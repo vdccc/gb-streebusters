@@ -1,0 +1,217 @@
+/* Title and commands share the game scene, rather than a menu card. */
+#dispatch {
+  --title-cream: #fff0c9;
+  --title-amber: #ffba68;
+  --title-blue: #a7dce1;
+  --title-quiet: #becfd1;
+  position: relative;
+  min-height: 100svh;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) clamp(30px, 7vw, 106px);
+  align-items: center;
+  justify-items: start;
+  isolation: isolate;
+}
+
+#dispatch::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, #0b1821fa, #0b1821e9 23%, #0b18217c 44%, transparent 69%),
+    linear-gradient(0deg, #0b1821a8, transparent 37%, #10242c4a);
+}
+
+#street[data-camera='attract'] {
+  filter: saturate(1.09) brightness(0.94) contrast(1.1);
+}
+
+#dispatch .dispatch-sheet {
+  display: block;
+  width: min(100%, 400px);
+  max-width: none;
+  padding: 0;
+  justify-self: auto;
+  background: none;
+  box-shadow: none;
+  color: var(--title-cream);
+}
+
+#dispatch .wordmark {
+  width: min(100%, 360px);
+  margin: 0 0 12px;
+  fill: var(--title-cream);
+  filter: drop-shadow(0 3px #162c33) drop-shadow(0 5px #b15d3c);
+}
+#dispatch #prototype-dispatch {
+  margin: 0;
+  display: flex;
+  gap: 3px 12px;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+#dispatch #prototype-dispatch p {
+  color: var(--title-blue);
+}
+#dispatch #prototype-dispatch a {
+  margin: 0;
+}
+
+#dispatch .dispatch-actions {
+  width: min(100%, 325px);
+  gap: 0;
+  margin-top: clamp(10px, 3vh, 23px);
+}
+#dispatch .dispatch-button {
+  position: relative;
+  justify-content: flex-start;
+  align-items: baseline;
+  min-height: 46px;
+  padding: 8px 8px 8px 22px;
+  color: var(--title-cream);
+  box-shadow: none;
+  background: transparent;
+}
+#dispatch .dispatch-button strong {
+  font-size: clamp(1.02rem, 3vw, 1.24rem);
+  font-weight: 820;
+}
+#dispatch .dispatch-button.primary {
+  color: var(--title-amber);
+}
+#dispatch .dispatch-button.primary::before,
+#dispatch .dispatch-button:focus-visible::before,
+#dispatch .dispatch-button:hover:not(:disabled)::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 16px;
+  width: 10px;
+  height: 11px;
+  background: currentColor;
+  clip-path: polygon(
+    0 0,
+    40% 0,
+    40% 20%,
+    70% 20%,
+    70% 39%,
+    100% 39%,
+    100% 61%,
+    70% 61%,
+    70% 80%,
+    40% 80%,
+    40% 100%,
+    0 100%
+  );
+}
+#dispatch .dispatch-button:hover:not(:disabled),
+#dispatch .dispatch-button:focus-visible {
+  color: var(--title-amber);
+}
+#dispatch .challenge-button:disabled {
+  color: var(--title-quiet);
+  opacity: 0.86;
+}
+#dispatch .challenge-button small {
+  color: var(--title-quiet);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+#dispatch .dispatch-footer {
+  margin-top: 7px;
+  border: 0;
+  padding: 0;
+  width: min(100%, 325px);
+  color: var(--title-quiet);
+  font-size: 0.83rem;
+}
+#dispatch .dispatch-footer strong {
+  color: var(--title-cream);
+}
+#dispatch .controls {
+  margin-top: 0;
+  border-color: transparent;
+  max-width: 360px;
+}
+#dispatch .controls[open] {
+  background: #101f28e8;
+  padding-inline: 8px;
+}
+#dispatch .controls summary {
+  color: var(--title-blue);
+  font-size: 0.83rem;
+}
+#dispatch :is(a, button, summary):focus-visible {
+  outline: 2px solid var(--title-blue);
+  outline-offset: 3px;
+}
+#dispatch .text-button:hover {
+  color: var(--title-blue);
+}
+
+.first-call {
+  display: none;
+}
+.expanded-district .first-call:not([hidden]) {
+  display: block;
+  position: absolute;
+  top: 100%;
+  margin-top: 4px;
+  width: max-content;
+  max-width: 44vw;
+  color: #e4faff;
+  background: #15313a;
+  border-bottom: 2px solid #7cd7e8;
+  padding: 4px 9px;
+  font-size: 0.83rem;
+  line-height: 1.2;
+  text-shadow: none;
+}
+.expanded-district .shift-clock {
+  position: relative;
+}
+.expanded-district.district-overview .first-call {
+  display: none !important;
+}
+
+@media (min-aspect-ratio: 4/3) and (max-height: 520px) {
+  #dispatch {
+    padding: max(15px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+      max(13px, env(safe-area-inset-bottom)) max(26px, env(safe-area-inset-left));
+  }
+  #dispatch .dispatch-sheet {
+    width: min(100%, 330px);
+  }
+  #dispatch .wordmark {
+    width: min(100%, 258px);
+    margin-block: 0 10px;
+  }
+  #dispatch .dispatch-actions {
+    margin-top: 7px;
+  }
+  #dispatch .dispatch-button {
+    min-height: 44px;
+  }
+  #dispatch .controls summary {
+    padding-block: 6px;
+    min-height: 38px;
+  }
+  #dispatch .dispatch-footer button {
+    min-height: 36px;
+  }
+}
+@media (max-aspect-ratio: 6/5) {
+  #dispatch {
+    align-items: end;
+    padding: max(145px, 28svh) max(20px, env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  }
+  #dispatch::before {
+    background: linear-gradient(0deg, #0b1821 19%, #0b1821eb 38%, #10242c63 68%, #10242c19);
+  }
+  #dispatch .wordmark {
+    max-width: 300px;
+  }
+}

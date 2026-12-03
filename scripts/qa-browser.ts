@@ -46,6 +46,7 @@ async function walkToTap(page: Page) {
 async function checkHose(page: Page) {
   await page.getByRole('button', { name: 'End prep' }).click();
   await checkText(page, '#phase-name', 'Defense');
+  await page.locator('#build-tools').waitFor({ state: 'hidden' });
   await page.mouse.move(405, 190);
   await page.mouse.down();
   await page.waitForFunction(
@@ -78,6 +79,17 @@ async function smoke(page: Page, url: string) {
   const borough = page.locator('#start-bonglandia');
   await borough.waitFor();
   assert(await borough.isDisabled(), 'Bonglandia should be locked on a fresh profile');
+  const controls = page.locator('.controls');
+  assert.equal(await controls.getAttribute('open'), null);
+  const controlToggle = page.getByText('Field controls', { exact: true });
+  await controlToggle.focus();
+  await page.keyboard.press('Enter');
+  await controls.getByText('Refill / interact', { exact: true }).waitFor();
+  await page.keyboard.press('Enter');
+  await controls.getByText('Refill / interact', { exact: true }).waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Back to dispatch' }).click();
   const start = page.getByRole('button', { name: /Short shift/ });
   await start.click();
   await checkText(page, '#phase-name', 'Preparation');
@@ -94,6 +106,157 @@ async function smoke(page: Page, url: string) {
   await page.getByRole('button', { name: 'Restart', exact: true }).click();
   await checkFreshShift(page);
   console.log('PASS browser: pause and restart');
+}
+
+async function checkTouchPlay(browser: Browser, url: string) {
+  const page = await browser.newPage({
+    viewport: { width: 360, height: 740 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  page.setDefaultTimeout(9000);
+  const session = await page.context().newCDPSession(page);
+  type Contact = { id: number; x: number; y: number };
+  const contacts = new Map<number, Contact>();
+  const send = async (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel') =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: [...contacts.values()] });
+  const down = async (id: number, x: number, y: number) => {
+    contacts.set(id, { id, x: Math.round(x), y: Math.round(y) });
+    await send('touchStart');
+  };
+  const up = async (id: number) => {
+    contacts.delete(id);
+    await send('touchEnd');
+  };
+  const box = async (selector: string) => {
+    const rect = await page.locator(selector).boundingBox();
+    assert(rect, `Missing ${selector}`);
+    return rect;
+  };
+  const hold = async (selector: string, id: number) => {
+    const rect = await box(selector);
+    await down(id, rect.x + rect.width / 2, rect.y + rect.height / 2);
+  };
+  try {
+    await page.goto(url);
+    await page.locator('.controls summary').tap();
+    await page.getByText('Use the left stick to move.', { exact: false }).waitFor();
+    await page.locator('.controls summary').tap();
+    if (process.env.QA_TOUCH_SCREENSHOTS) await page.screenshot({ path: '/tmp/sb-arcade-menu.png' });
+    await page.locator('#start-run').tap();
+    await checkFreshShift(page);
+    const rig = page.locator('#hud .touch-rig');
+    await rig.waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+
+    const street = page.locator('#street');
+    const mapView = page.getByRole('button', { name: 'Map', exact: true });
+    await street.and(page.locator('[data-camera=follow]')).waitFor();
+    if (process.env.QA_TOUCH_SCREENSHOTS) await page.screenshot({ path: '/tmp/sb-arcade-prep.png' });
+    await mapView.tap();
+    assert.equal(await mapView.getAttribute('aria-pressed'), 'true');
+    await street.and(page.locator('[data-camera=district]')).waitFor();
+    await page.locator('.build-button[data-kind="sprinkler"]').tap();
+    const map = await box('#street');
+    const horizontal = Math.max(17.5, 11.9 * (map.width / map.height));
+    const scale = map.width / (2 * horizontal);
+    const referenceScale = 800 / (2 * 11.9 * 1.6);
+    const floor = [
+      Math.round(map.x + map.width / 2 + (52 * scale) / referenceScale),
+      Math.round(map.y + map.height / 2 + (8 * scale) / referenceScale),
+    ] as const;
+    const tools = page.locator('#build-tools');
+    await tools.and(page.locator('[data-placement=ready]')).waitFor();
+    assert(!(await page.getByText('This tile is unavailable.', { exact: true }).isVisible()));
+    await page.touchscreen.tap(...floor);
+    await tools.and(page.locator('[data-placement=confirm][data-preview=valid]')).waitFor();
+    await checkText(page, '#civic-points', '36');
+    await page.touchscreen.tap(...floor);
+    await checkText(page, '#civic-points', '18');
+    await mapView.tap();
+    assert.equal(await mapView.getAttribute('aria-pressed'), 'false');
+    await street.and(page.locator('[data-camera=follow]')).waitFor();
+
+    const pad = await box('#hud .touch-pad');
+    await down(1, pad.x + 3, pad.y + pad.height / 2);
+    await checkText(page, '#interaction-label', 'Ask a Clanker');
+    await up(1);
+    await page.locator('[data-action="refill"]').tap();
+    await page.locator('#helper').waitFor();
+    await page.locator('#close-helper').tap();
+    await rig.waitFor();
+
+    await down(1, pad.x + 16, pad.y + 16);
+    await checkText(page, '#interaction-label', 'Tank full');
+    await up(1);
+    await page.locator('#skip-prep').tap();
+    await checkText(page, '#phase-name', 'Defense');
+
+    await down(1, pad.x + pad.width / 2 - 7, pad.y + pad.height / 2);
+    await down(2, map.x + map.width * 0.6, map.y + map.height * 0.4);
+    await page.waitForFunction(
+      () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 95,
+    );
+    // Cancel both contacts as a mobile browser would on interruption.
+    contacts.clear();
+    await send('touchCancel');
+    assert.equal(
+      await page
+        .locator('#hud .touch-pad span')
+        .evaluate((node) => (node as HTMLElement).style.transform),
+      '',
+    );
+    await hold('[data-action="refill"]', 1);
+    await page.waitForFunction(
+      () => document.querySelector<HTMLProgressElement>('#water-meter')!.value === 100,
+    );
+    await up(1);
+    if (process.env.QA_TOUCH_SCREENSHOTS) await page.screenshot({ path: '/tmp/sb-arcade-portrait.png' });
+
+    await page.locator('#pause-game').tap();
+    await page.getByRole('heading', { name: 'Shift paused' }).waitFor();
+    await page.locator('#resume-game').tap();
+    await rig.waitFor();
+    await page.locator('[data-action="pulse"]').tap();
+    await page
+      .locator('[data-action="pulse"]')
+      .filter({ hasText: /Pulse [1-5]s/ })
+      .waitFor();
+    const widthCheck = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    );
+    assert(widthCheck);
+
+    await page.setViewportSize({ width: 740, height: 360 });
+    await rig.waitFor();
+    assert((await box('#street')).height >= 180);
+    assert(await page.locator('[data-action="refill"]').isVisible());
+    if (process.env.QA_TOUCH_SCREENSHOTS)
+      await page.screenshot({ path: '/tmp/sb-arcade-landscape.png' });
+
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto(new URL('?bonglandia=1', url).href);
+    await page.locator('#bonglandia-start').tap();
+    await page.locator('.bonglandia .touch-pad').waitFor();
+    await page.locator('#street[data-camera=follow]').waitFor();
+    await page.locator('#bonglandia-map').tap();
+    await page.locator('#street[data-camera=district]').waitFor();
+    await page.locator('#bonglandia-map').tap();
+    await page.locator('#street[data-camera=follow]').waitFor();
+
+    await hold('[data-action="service"]', 1);
+    await checkText(page, '#bonglandia-quota', '1 / 4');
+    await up(1);
+    await page.locator('#bonglandia-pause').tap();
+    await page.locator('#bonglandia-resume').tap();
+    await page.locator('[data-action="service"]').waitFor();
+    if (process.env.QA_TOUCH_SCREENSHOTS) await page.screenshot({ path: '/tmp/sb-arcade-borough.png' });
+  } catch (error) {
+    if (process.env.QA_TOUCH_SCREENSHOTS) await page.screenshot({ path: '/tmp/sb-arcade-failure.png' });
+    throw error;
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkBorough(page: Page, url: string) {
@@ -249,17 +412,22 @@ try {
   });
   try {
     const url = `http://127.0.0.1:${address.port}/`;
-    await checkPage(browser, async (page) => {
-      await smoke(page, url);
-      await page.goto(new URL('?bonglandia=1', url).href);
-      await checkBorough(page, url);
-      assert(
-        await page.locator('#start-bonglandia').isDisabled(),
-        'Debug access must not unlock the menu',
-      );
-      console.log('PASS browser: secret debug launch, ticket, restart and return');
-    });
-    await checkCampaign(browser);
+    if (!process.env.QA_TOUCH_ONLY)
+      await checkPage(browser, async (page) => {
+        await smoke(page, url);
+        await page.goto(new URL('?bonglandia=1', url).href);
+        await checkBorough(page, url);
+        assert(
+          await page.locator('#start-bonglandia').isDisabled(),
+          'Debug access must not unlock the menu',
+        );
+        console.log('PASS browser: secret debug launch, ticket, restart and return');
+      });
+    await checkTouchPlay(browser, url);
+    console.log(
+      'PASS browser: mobile follow camera and map, preview and confirm placement, movement, two-finger hose, cancel, rotation and Bonglandia',
+    );
+    if (!process.env.QA_TOUCH_ONLY) await checkCampaign(browser);
   } finally {
     await browser.close();
   }

@@ -1,7 +1,9 @@
 import type { Building, District, DistrictMap, Ground, Objective, Point, Tile } from './model';
 
-export const WIDTH = 30;
-export const DEPTH = 24;
+import { expandedDistrict } from './district-preview';
+
+export const WIDTH = expandedDistrict ? 64 : 30;
+export const DEPTH = expandedDistrict ? 48 : 24;
 const SIZE = WIDTH * DEPTH;
 export const NO_CELL = -1;
 
@@ -16,6 +18,7 @@ export function distance(a: Point, b: Point) {
 }
 
 export function districtFor(wave: number): District {
+  if (expandedDistrict) return 'croatia';
   return wave <= 3 ? 'croatia' : wave <= 6 ? 'europe' : 'canada';
 }
 
@@ -61,6 +64,44 @@ const blocks = {
   ],
 };
 
+// The familiar fountain is the center of a connected 3 by 3 street network.
+// Parks, depot frontage and housing leave different ways around each block.
+function outerBlocks(): Building[] {
+  return [
+    structure(-27, -16.5, 5, 3, 0),
+    structure(-24, -10, 4, 3, 1),
+    structure(-27.5, 4.5, 5, 3, 2),
+    structure(-26.5, 11, 6, 3, 0),
+    structure(-25, 19.5, 7, 4, 1),
+    structure(-12.5, 19, 5, 3, 2),
+    structure(-6.5, 19.5, 4, 4, 0),
+    structure(8.5, 20, 6, 4, 1),
+    structure(23, 19, 4, 3, 1),
+    structure(28, 19.5, 4, 4, 0),
+    structure(26.5, 9.5, 7, 4, 2),
+    structure(27, 4, 5, 3, 0),
+    structure(27.5, -17.5, 6, 4, 1),
+    structure(27, -8, 7, 4, 3),
+    structure(12.5, -19, 6, 4, 2),
+    structure(5.5, -19.5, 4, 3, 0),
+    structure(-8.5, -19, 5, 4, 0),
+    structure(-14, -19.5, 3, 3, 1),
+  ];
+}
+
+export function previewRoad(at: Point) {
+  const x = Math.abs(at.x);
+  const z = Math.abs(at.z);
+  const streetX = x < 9 ? 0 : Math.sign(at.x) * 18;
+  const streetZ = z < 7 ? 0 : Math.sign(at.z) * 14;
+  return {
+    streetX,
+    streetZ,
+    alongZ: Math.abs(at.x - streetX) < 1,
+    alongX: Math.abs(at.z - streetZ) < 1,
+  };
+}
+
 const names = {
   croatia: ['Marina Flats', 'Old Post House', 'Market Square'],
   europe: ['Co-op Housing', 'Tram Depot', 'Union Square'],
@@ -80,7 +121,7 @@ function snowbank({ x, z }: Point) {
 }
 
 function constructionYard({ x, z }: Point) {
-  return x >= 5 && z >= 7;
+  return x >= 5 && z >= 7 && (!expandedDistrict || (x < 15 && z < 13));
 }
 
 function groundAt(district: District, at: Point, square: Objective): Ground {
@@ -89,6 +130,17 @@ function groundAt(district: District, at: Point, square: Objective): Ground {
   const { avenue, cross } = streetWidths[district];
 
   if (inside(square, at.x, at.z)) return 'paving';
+  if (expandedDistrict) {
+    const { alongX, alongZ } = previewRoad(at);
+    if (alongX || alongZ) return 'road';
+    if (
+      (at.x < -21 && at.z > -22 && at.z < -17) ||
+      (at.x > 20 && at.z > 3 && at.z < 12) ||
+      (at.z > 16 && Math.abs(at.x) < 4)
+    )
+      return 'garden';
+    return 'paving';
+  }
   if (district === 'europe' && at.z === -0.5) return 'rail';
   if (x < avenue || z < cross) return 'road';
   if (district === 'croatia' && at.z > 3 && at.x < -11 && at.x > -14) return 'paving';
@@ -118,22 +170,32 @@ function tileAt(
 
 export function makeMap(district: District): DistrictMap {
   const buildings = blocks[district]();
+  if (expandedDistrict) buildings.push(...outerBlocks());
   const [west, east, square] = names[district];
   const objectives = [
-    property(-6.5, -3.5, west, 150, 0),
-    property(6.5, -3.5, east, 150, 1),
+    property(expandedDistrict ? -22.5 : -6.5, expandedDistrict ? -7.5 : -3.5, west, 150, 0),
+    property(expandedDistrict ? 22.5 : 6.5, expandedDistrict ? -7.5 : -3.5, east, 150, 1),
     property(0.5, 1.5, square, 170, 2, district === 'europe' ? 5 : 3),
   ];
   const tiles = Array.from({ length: SIZE }, (_, index) =>
     tileAt(index, district, buildings, objectives),
   );
-  const gates = [
-    { x: -14.5, z: -0.5 },
-    { x: 14.5, z: -0.5 },
-    { x: 0.5, z: -11.5 },
-    { x: 0.5, z: 11.5 },
-  ];
-  if (district === 'europe') gates.push({ x: -14.5, z: 4.5 }, { x: 14.5, z: -4.5 });
+  const gates = expandedDistrict
+    ? [
+        { x: -18.5, z: -0.5 },
+        { x: 18.5, z: -0.5 },
+        { x: 0.5, z: -13.5 },
+        { x: 0.5, z: 13.5 },
+        { x: -18.5, z: -15.5 },
+        { x: 18.5, z: -15.5 },
+      ]
+    : [
+        { x: -14.5, z: -0.5 },
+        { x: 14.5, z: -0.5 },
+        { x: 0.5, z: -11.5 },
+        { x: 0.5, z: 11.5 },
+      ];
+  if (!expandedDistrict && district === 'europe') gates.push({ x: -14.5, z: 4.5 }, { x: 14.5, z: -4.5 });
 
   return {
     district,
@@ -143,6 +205,14 @@ export function makeMap(district: District): DistrictMap {
     taps: [
       { x: -4.5, z: 3.5, active: true },
       { x: 5.5, z: 4.5, active: district !== 'canada' },
+      ...(expandedDistrict
+        ? [
+            { x: -19.5, z: -4.5, active: true },
+            { x: 19.5, z: -4.5, active: true },
+            { x: 3.5, z: -14.5, active: true },
+            { x: -2.5, z: 17.5, active: true },
+          ]
+        : []),
     ],
     helper: { x: -2.5, z: 5.5 },
     start: { x: 0.5, z: 5.5 },

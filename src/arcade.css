@@ -1,0 +1,632 @@
+:root {
+  --night: #15252c;
+  --night-edge: #42575f;
+  --field-white: #fff3d4;
+  --field-soft: #d3dddb;
+  --amber: #ffba62;
+  --water-bright: #7cd7e8;
+  --health-bright: #f27b6b;
+  --field-bg: #14242cf2;
+}
+
+/* Title screen and equipment picks are the two places where play stops. */
+.dispatch-sheet {
+  color: var(--field-white);
+  background: var(--night);
+  box-shadow: 0 12px 40px #091c21b0;
+}
+
+.dispatch-sheet .agency,
+.dispatch-sheet .dispatch-footer,
+.dispatch-sheet .controls {
+  border-color: var(--night-edge);
+}
+
+.dispatch-sheet .agency-mark {
+  color: var(--amber);
+  background: transparent;
+}
+
+.dispatch-sheet .wordmark {
+  fill: var(--field-white);
+}
+
+.dispatch-sheet :is(.agency small, .work-id, .dispatch-footer, .touch-brief, .contractor) {
+  color: var(--field-soft);
+}
+
+.dispatch-sheet :is(.dispatch-footer strong, .controls summary) {
+  color: var(--field-white);
+}
+
+.dispatch-sheet .text-button:hover {
+  color: var(--amber);
+}
+
+.dispatch-sheet .primary {
+  background: var(--amber);
+}
+
+.dispatch-sheet .dispatch-button.secondary {
+  color: var(--field-white);
+  box-shadow: inset 0 -1px var(--night-edge);
+}
+
+.dispatch-sheet .dispatch-button.secondary:hover:not(:disabled) {
+  background: #263d45;
+}
+
+.dispatch-sheet .dispatch-button.challenge-button:disabled {
+  color: #a9bcbd;
+}
+
+.dispatch-sheet .controls summary:focus-visible,
+.dispatch-sheet :is(a, button):focus-visible {
+  outline-color: var(--amber);
+  box-shadow: none;
+}
+
+.upgrade-sheet {
+  max-width: 580px;
+  color: var(--field-white);
+  background: var(--night);
+  border-top: 5px solid var(--amber);
+}
+
+.upgrade-sheet .sheet-caption {
+  color: var(--field-soft);
+}
+
+.upgrade-choice {
+  min-height: 68px;
+  border: 1px solid var(--night-edge);
+  box-shadow: none;
+  background: #21353e;
+  color: var(--field-white);
+}
+
+.upgrade-choice strong {
+  font-size: 1.08rem;
+}
+
+.upgrade-choice :is(.upgrade-description, .upgrade-level) {
+  color: var(--field-soft);
+  font-size: 0.88rem;
+}
+
+.upgrade-choice .upgrade-level {
+  color: var(--amber);
+}
+
+.upgrade-choice:hover,
+.upgrade-choice:focus-visible {
+  background: #324650;
+  border-color: var(--amber);
+}
+
+.upgrade-choice:focus-visible {
+  outline-color: var(--amber);
+  box-shadow: none;
+}
+
+.view-button {
+  display: none;
+}
+
+.hud :is(.district-tag, .shift-clock, .objectives, .hud-right, .notice, .build-tools, .pulse) {
+  color: var(--field-white);
+  background: var(--field-bg);
+  box-shadow: none;
+}
+
+.hud .economy {
+  background: transparent;
+}
+
+.hud .field-condition {
+  border-color: var(--night-edge);
+}
+
+.hud :is(.economy, .gauge) span {
+  color: var(--field-soft);
+}
+
+.hud .district-tag span,
+.hud .pulse strong,
+.hud .notice strong {
+  color: var(--amber);
+}
+
+.hud .notice p,
+.hud .build-heading p {
+  color: var(--field-soft);
+}
+
+.hud .build-tools[data-placement='invalid'] .build-heading p {
+  color: #ffb4a5;
+}
+
+.hud .water-gauge progress,
+.hud .objective progress {
+  --fill: var(--water-bright);
+}
+
+.hud .health-gauge progress,
+.hud .objective[data-state='low'] progress {
+  --fill: var(--health-bright);
+}
+
+.hud .objective[data-state='lost'] span {
+  color: var(--field-soft);
+}
+
+.hud .objective[data-state='lost'] progress {
+  --fill: #6a7a7c;
+}
+
+.hud progress,
+.hud progress::-webkit-progress-bar {
+  background: #4a5b60;
+}
+
+.hud .shift-clock time {
+  color: var(--field-white);
+}
+
+.touch-play .dispatch {
+  align-items: center;
+  min-height: 100svh;
+  padding: var(--field-top) var(--field-right) var(--field-bottom) var(--field-left);
+}
+
+.touch-play .dispatch-sheet {
+  padding: 18px;
+}
+
+.touch-play .dispatch-sheet .wordmark {
+  margin-block: 18px 10px;
+  max-width: 320px;
+}
+
+.touch-play .dispatch-actions {
+  gap: 5px;
+  margin-top: 14px;
+}
+
+.touch-play .dispatch-button {
+  min-height: 54px;
+}
+
+.touch-play .dispatch-button strong {
+  font-size: 1.06rem;
+}
+
+.touch-play .dispatch-button small {
+  font-size: 0.8rem;
+}
+
+.touch-play #street:not(.bonglandia-street) {
+  touch-action: none;
+}
+
+.touch-play .hud {
+  overflow: visible;
+}
+
+.touch-play .hud-top {
+  grid-template-columns: minmax(0, 1fr) 44px 44px;
+  grid-template-areas: 'clock map pause' 'economy meters meters' 'objectives objectives objectives';
+  grid-template-rows: 52px auto auto;
+  column-gap: 5px;
+  row-gap: 3px;
+  align-items: stretch;
+  padding: 6px;
+  background: var(--field-bg);
+  border-bottom: 2px solid var(--night-edge);
+}
+
+.touch-play .hud-overview,
+.touch-play .hud-right {
+  display: contents;
+}
+
+.touch-play .hud .district-tag {
+  display: none;
+}
+
+.touch-play .hud .shift-clock {
+  grid-area: clock;
+  justify-content: flex-start;
+  align-items: center;
+  gap: clamp(9px, 4vw, 21px);
+  padding: 0 7px;
+  background: transparent;
+}
+
+.touch-play .shift-clock time {
+  font-size: clamp(1.7rem, 8vw, 2.2rem);
+}
+
+.touch-play .shift-clock span {
+  font-size: 0.72rem;
+  color: var(--amber);
+}
+
+.touch-play .shift-clock div strong {
+  font-size: 0.95rem;
+}
+
+.touch-play .view-button,
+.touch-play .pause-button {
+  align-self: center;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 3px;
+  background: #2a414b;
+  color: var(--field-white);
+  font-size: 0.82rem;
+  font-weight: 750;
+}
+
+.touch-play .view-button {
+  grid-area: map;
+}
+
+.touch-play .view-button[aria-pressed='true'] {
+  color: var(--night);
+  background: var(--amber);
+}
+
+.touch-play .pause-button {
+  grid-area: pause;
+}
+
+.touch-play .economy {
+  grid-area: economy;
+  justify-content: flex-start;
+  gap: clamp(11px, 4vw, 25px);
+  min-width: 0;
+  padding: 3px 4px 3px 7px;
+}
+
+.touch-play .economy span {
+  font-size: 0.68rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.touch-play .economy strong {
+  font-size: 1.04rem;
+}
+
+.touch-play .field-condition {
+  grid-area: meters;
+  align-content: center;
+  grid-template-columns: 1fr;
+  min-width: 0;
+  gap: 3px;
+  padding: 3px 0;
+  border: none;
+}
+
+.touch-play :is(.gauge span, .gauge strong) {
+  white-space: nowrap;
+  font-size: 0.68rem;
+  letter-spacing: 0;
+}
+
+.touch-play .gauge progress {
+  height: 5px;
+}
+
+.touch-play .gauge span {
+  text-transform: none;
+}
+
+.touch-play .hud .objectives {
+  grid-area: objectives;
+  width: 100%;
+  padding: 3px 2px 2px;
+  border-top: 1px solid var(--night-edge);
+  background: transparent;
+}
+
+.touch-play .objective {
+  align-content: end;
+}
+
+.touch-play .objective span,
+.touch-play .objective strong {
+  font-size: 0.71rem;
+}
+
+.touch-play .objective progress {
+  height: 5px;
+}
+
+.touch-play .skip-button {
+  top: 151px;
+  left: 0;
+  max-width: 44%;
+  background: var(--amber);
+}
+
+.touch-play .skip-button svg {
+  display: none;
+}
+
+.touch-play .hud-bottom {
+  padding-bottom: 118px;
+}
+
+.touch-play .build-tools {
+  width: 100%;
+  padding: 8px;
+}
+
+.touch-play .build-tools h2,
+.touch-play .build-tools p {
+  font-size: 0.76rem;
+}
+
+.touch-play .build-button {
+  min-height: 53px;
+}
+
+.touch-play .tool-name {
+  font-size: 0.72rem;
+}
+
+.touch-play .notice {
+  background: #14242ce8;
+}
+
+.touch-play .notice p {
+  font-size: 0.79rem;
+}
+
+.touch-play .hud-bottom .interaction {
+  background: var(--field-bg);
+  font-size: 0.79rem;
+}
+
+.touch-play .touch-pad {
+  --pad: clamp(92px, 30vw, 114px);
+  background: #14242cbd;
+}
+
+.touch-play .touch-pad span {
+  background: var(--amber);
+}
+
+.touch-play .touch-actions {
+  grid-template-columns: repeat(2, minmax(68px, auto));
+}
+
+.touch-play .touch-action {
+  min-height: 49px;
+  font-size: 0.93rem;
+}
+
+.touch-play .touch-action[data-action='refill'],
+.touch-play .touch-action[data-action='service'] {
+  background: #1c4552;
+}
+
+.touch-play .touch-action.is-held {
+  color: var(--night);
+  background: var(--amber);
+}
+
+.touch-play .upgrade-choice {
+  min-height: 78px;
+}
+
+.touch-play .upgrade-level kbd {
+  display: none;
+}
+
+@media (min-aspect-ratio: 4/3) {
+  .touch-play .dispatch {
+    justify-items: start;
+  }
+
+  .touch-play .dispatch-sheet {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 17px;
+    width: min(100%, 620px);
+    max-width: 620px;
+  }
+
+  .touch-play .dispatch-sheet :is(.agency, .dispatch-footer, .controls, .contractor, .commendation) {
+    grid-column: 1 / -1;
+  }
+
+  .touch-play .dispatch-actions {
+    grid-column: 2;
+    grid-row: 2 / span 3;
+  }
+
+  .touch-play .hud-top {
+    grid-template-columns: minmax(130px, auto) auto minmax(80px, 125px) minmax(130px, 1fr) 44px 44px;
+    grid-template-areas: 'clock economy meters objectives map pause';
+    grid-template-rows: 52px;
+  }
+
+  .touch-play .hud .objectives {
+    align-content: center;
+    border: 0;
+  }
+
+  .touch-play .economy {
+    gap: 12px;
+  }
+
+  .touch-play .skip-button {
+    top: 66px;
+  }
+
+  .touch-play .hud-bottom {
+    margin-inline: 113px 158px;
+    padding-bottom: 0;
+  }
+
+  .touch-play .touch-pad {
+    --pad: 90px;
+  }
+}
+
+@media (min-aspect-ratio: 4/3) and (max-width: 600px) {
+  .touch-play .hud-top {
+    grid-template-columns: minmax(100px, 1fr) auto minmax(70px, 100px) 44px 44px;
+    grid-template-areas: 'clock economy meters map pause' 'objectives objectives objectives objectives objectives';
+    grid-template-rows: 44px auto;
+  }
+  .touch-play .skip-button {
+    top: 89px;
+  }
+  .touch-play .hud-bottom {
+    margin-inline: 96px 130px;
+  }
+  .touch-play .touch-actions {
+    grid-template-columns: repeat(2, minmax(54px, auto));
+  }
+}
+
+.hud .build-button {
+  background: #29414b;
+  color: var(--field-white);
+  box-shadow: inset 0 0 0 1px #586f76;
+}
+
+.hud .build-button:not(:disabled):hover {
+  background: #3a5660;
+}
+
+.hud .build-button[aria-pressed='true'],
+.hud .build-button[aria-pressed='true']:hover {
+  color: var(--night);
+  background: var(--amber);
+  box-shadow: none;
+}
+
+.hud .build-button:disabled {
+  color: #b6c3c4;
+  background: #243740;
+}
+
+.hud .build-button:focus-visible {
+  outline-color: var(--amber);
+  box-shadow: none;
+}
+
+#bonglandia-map {
+  display: none;
+}
+
+.touch-play #bonglandia-map {
+  display: block;
+  min-height: 44px;
+  min-width: 44px;
+  background: #304953;
+  font-size: 0.83rem;
+  font-weight: 750;
+}
+
+.touch-play #bonglandia-map[aria-pressed='true'] {
+  color: var(--night);
+  background: var(--amber);
+}
+
+.touch-play .borough-masthead {
+  gap: 5px;
+  padding-inline: var(--field-left) var(--field-right);
+}
+
+.touch-play #bonglandia-pause {
+  padding-inline: 8px;
+  min-height: 44px;
+  font-size: 0.83rem;
+}
+
+.touch-play #bonglandia-timer {
+  font-size: 1.65rem;
+}
+
+.touch-play .borough-rail {
+  color: var(--field-white);
+  background: var(--night);
+}
+
+.touch-play .borough-controls {
+  bottom: calc(109px + var(--field-bottom));
+}
+
+.touch-play.bonglandia-page {
+  --borough-foot: calc(154px + var(--field-bottom));
+}
+
+@media (max-width: 820px) {
+  .touch-play .borough-rail {
+    padding-block: 4px;
+  }
+
+  .touch-play #bonglandia-tickets {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 3px;
+  }
+
+  .touch-play #bonglandia-tickets li {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .touch-play #bonglandia-tickets li > span:nth-child(2) {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .touch-play #bonglandia-tickets li small {
+    margin: 0;
+    color: var(--field-soft);
+    font-size: 0.7rem;
+  }
+
+  .touch-play #street.bonglandia-street {
+    top: calc(var(--borough-head) + 52px);
+    height: max(1px, calc(100dvh - var(--borough-head) - 52px - var(--borough-foot)));
+  }
+}
+
+@media (min-aspect-ratio: 4/3) {
+  .touch-play.bonglandia-page {
+    --borough-foot: 56px;
+  }
+
+  .touch-play .borough-controls {
+    bottom: var(--field-bottom);
+    left: 112px;
+    right: 154px;
+  }
+}
+
+.objective-short {
+  display: none;
+}
+
+.touch-play .objective-full {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+}
+
+.touch-play .objective-short {
+  display: inline;
+  font-size: 0.77rem;
+}

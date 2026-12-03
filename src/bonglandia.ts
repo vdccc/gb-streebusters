@@ -1,3 +1,4 @@
+import { TouchRig, touchLayout } from './touch';
 import { BonglandiaView } from './bonglandia-view';
 import type { GameEvent, Point } from './model';
 import { Sound } from './sound';
@@ -285,6 +286,9 @@ export function startBonglandia(canvas: HTMLCanvasElement): void {
   const input: BoroughInput = { x: 0, z: 0, service: false };
   let previous = performance.now();
   let carried = 0;
+  const isTouch = touchLayout();
+  let touchService = false;
+  let overview = false;
 
   const has = (first: string, second: string) => keys.has(first) || keys.has(second);
   const restart = () => {
@@ -294,6 +298,8 @@ export function startBonglandia(canvas: HTMLCanvasElement): void {
   };
   const resetInput = () => {
     keys.clear();
+    rig.reset();
+    touchService = false;
     carried = 0;
     previous = performance.now();
   };
@@ -305,12 +311,29 @@ export function startBonglandia(canvas: HTMLCanvasElement): void {
     restart,
     pause,
     settings,
+    isTouch,
+    toggleMap() {
+      overview = !overview;
+      document.getElementById('bonglandia-map')?.setAttribute('aria-pressed', String(overview));
+    },
     save() {
       try {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
       } catch {
         // Controls remain usable without persisted preferences.
       }
+    },
+  });
+  const rig = new TouchRig(document.querySelector<HTMLElement>('.bonglandia')!, {
+    service: {
+      label: 'Hold to service',
+      press: () => {
+        touchService = true;
+        sound.unlock();
+      },
+      release: () => {
+        touchService = false;
+      },
     },
   });
   const desk = document.querySelector<HTMLElement>('#desk');
@@ -338,10 +361,11 @@ export function startBonglandia(canvas: HTMLCanvasElement): void {
   function frame(now: number) {
     carried += clamp((now - previous) / 1000, 0, 0.1);
     previous = now;
+    rig.active(isTouch() && shift.phase === 'work');
     if (shift.phase === 'work') {
-      input.x = Number(has('KeyD', 'ArrowRight')) - Number(has('KeyA', 'ArrowLeft'));
-      input.z = Number(has('KeyS', 'ArrowDown')) - Number(has('KeyW', 'ArrowUp'));
-      input.service = keys.has('KeyE');
+      input.x = Number(has('KeyD', 'ArrowRight')) - Number(has('KeyA', 'ArrowLeft')) || rig.vector.x;
+      input.z = Number(has('KeyS', 'ArrowDown')) - Number(has('KeyW', 'ArrowUp')) || rig.vector.z;
+      input.service = keys.has('KeyE') || touchService;
       while (carried >= FRAME_STEP && shift.phase === 'work') {
         shift.step(input);
         carried -= FRAME_STEP;
@@ -349,7 +373,7 @@ export function startBonglandia(canvas: HTMLCanvasElement): void {
     } else {
       carried = 0;
     }
-    view.draw(shift, settings.reduced);
+    view.draw(shift, settings.reduced, isTouch() && !overview);
     sound.render(shift.events, false, 0, settings.volume, shift.phase === 'work');
     shift.events.length = 0;
     requestAnimationFrame(frame);

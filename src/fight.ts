@@ -1,3 +1,4 @@
+import { callBudget } from './calls';
 import { BOSS_TACTICS, IMPACTS, UNITS } from './content';
 import type { Game } from './game';
 import type { Deployable, Enemy, EnemyKind, Input, Objective, Point } from './model';
@@ -56,6 +57,7 @@ export class Fight {
   private nextId = 0;
   private spawnClock = 0;
   private spawnInterval = 0;
+  private callGates: Point[] = [];
   private sprinklerClock = 0;
   private injectionClock = 0;
   private priorityClock = 0;
@@ -73,7 +75,7 @@ export class Fight {
     const openingBudget = 28 + (wave - 1) * 2;
     const baseBudget = Math.max(openingBudget, 12 * 1.31 ** (wave - 1));
     const scale = (1 + pressure * 0.045) * (short ? 0.27 : 1);
-    let budget = Math.ceil(baseBudget * scale);
+    let budget = this.game.call ? callBudget(wave, short) : Math.ceil(baseBudget * scale);
     while (budget > 0) {
       const available = ROSTER.filter((r) => r.from <= wave && UNITS[r.kind].cost <= budget);
       let roll = this.game.random() * available.reduce((sum, r) => sum + r.weight, 0);
@@ -83,7 +85,9 @@ export class Fight {
     }
     if (boss) this.queue.splice(short ? 0 : Math.floor(this.queue.length * 0.4), 0, boss);
     this.spawnInterval = (duration * (short ? 0.61 : 0.78)) / this.queue.length;
-    this.spawnClock = short ? 0.12 : 0.9;
+    this.spawnClock = this.game.call ? 1.8 : short ? 0.12 : 0.9;
+    if (this.game.call) this.nextGate = 0;
+    this.callGates = this.game.call ? this.game.gatesForCall() : [];
   }
 
   clear() {
@@ -126,10 +130,13 @@ export class Fight {
     if (this.nextUnit >= this.queue.length || this.enemies.length >= MAX_ENEMIES) return;
     this.spawnClock -= dt;
     if (this.spawnClock > 0) return;
-    const { gates } = this.game.map;
+    const gates = this.callGates.length ? this.callGates : this.game.map.gates;
     const kind = this.queue[this.nextUnit];
     for (let i = 0; i < gates.length; i++) {
-      const gate = gates[this.nextGate++ % gates.length];
+      const front = Math.min(this.game.wave <= 3 ? 1 : 2, gates.length);
+      const gate = this.game.call
+        ? gates[((this.nextUnit % front) + i) % gates.length]
+        : gates[this.nextGate++ % gates.length];
       if (!this.safeSpawn(kind, gate)) continue;
       this.spawn(kind, gate);
       this.nextUnit++;
@@ -175,6 +182,10 @@ export class Fight {
     if (replica) this.replicas++;
     const tactic = BOSS_TACTICS[kind];
     if (tactic) this.game.say('Neon', tactic, 8);
+  }
+
+  practiceHose(dt: number, input: Input) {
+    this.tools(dt, { ...input, pulse: false, burst: false });
   }
 
   private tools(dt: number, input: Input) {
@@ -227,7 +238,8 @@ export class Fight {
     if (!input.spray) return;
     const trickle = p.water === 0;
     const strength = trickle ? 0.24 : 1;
-    if (!trickle) this.spend(dt * 9 * (1 - 0.12 * levels.recycle) * (game.wave >= 3 ? 1.15 : 1));
+    if (!trickle)
+      this.spend(dt * (game.call ? 5 : 9) * (1 - 0.12 * levels.recycle) * (game.wave >= 3 ? 1.15 : 1));
     const limit = this.sweep(
       ux,
       uz,
@@ -361,7 +373,7 @@ export class Fight {
     route.clear();
     for (let k = 0; k < map.objectives.length; k++) {
       const objective = map.objectives[k];
-      if (!isCondemnable(objective)) continue;
+      if (!this.game.attackable(k) || !isCondemnable(objective)) continue;
       for (let i = 0; i < map.tiles.length; i++) {
         if (!blocked(i) && frontage(objective, map.tiles[i])) route.seed(i, k);
       }
@@ -515,8 +527,8 @@ export class Fight {
   private nearestObjective(at: Point) {
     let nearest: Objective | undefined;
     let closest = Infinity;
-    for (const objective of this.game.map.objectives) {
-      if (objective.hp <= 0) continue;
+    for (const [index, objective] of this.game.map.objectives.entries()) {
+      if (!this.game.attackable(index)) continue;
       const gap = distance(at, objective);
       if (gap >= closest) continue;
       nearest = objective;
@@ -535,7 +547,9 @@ export class Fight {
         (unit.kind !== 'developer' || isCondemnable(this.game.map.objectives[target.index])));
     if (setup && aimed) {
       unit.impact = { x: at.x, z: at.z };
-      unit.windup = setup.windup;
+      unit.windup =
+        setup.windup +
+        (this.game.call ? (unit.kind === 'permit' ? 0.45 : unit.kind === 'market' ? 0.75 : 0) : 0);
     } else {
       unit.windup = unit.kind === 'inspector' ? 0.9 : UNITS[unit.kind].mass >= 4 ? 1.12 : 0.56;
     }
@@ -575,7 +589,7 @@ export class Fight {
     const { player } = this.game;
     if (player.hurt > 0 || distance(player, at) > reach) return;
     player.hurt = 0.55;
-    player.hp = Math.max(0, player.hp - damage);
+    player.hp = Math.max(0, player.hp - damage * (this.game.call ? 0.66 : 1));
     this.game.signal('hit', player, 1);
   }
 
@@ -589,8 +603,8 @@ export class Fight {
   private hitProperty(unit: Unit, index: number, damage: number, impact?: Point) {
     const game = this.game;
     const objective = game.map.objectives[index];
-    if (objective.hp <= 0 || distance(unit, objective) > 3.6) return;
-    if (unit.kind === 'developer' && impact && isCondemnable(objective)) {
+    if (!game.attackable(index) || distance(unit, objective) > 3.6) return;
+    if (!game.call && unit.kind === 'developer' && impact && isCondemnable(objective)) {
       game.damageObjective(index, objective.hp);
       objective.construction = true;
       for (const tile of game.map.tiles) {
@@ -603,7 +617,7 @@ export class Fight {
       this.hitPlayer(impact, IMPACTS.permit!.radius, damage * 0.65);
       game.signal('claim', impact);
     }
-    game.damageObjective(index, damage);
+    game.damageObjective(index, damage * (game.call ? (unit.kind === 'permit' ? 0.56 : 0.72) : 1));
     if (objective.hp > 0) game.signal('hit', objective, 0.4);
     if (isCondemnable(objective)) game.say('Neon', `${objective.name} is vulnerable to redevelopment.`);
   }
@@ -611,11 +625,11 @@ export class Fight {
   private landArea(unit: Unit, impact: Point, damage: number) {
     const game = this.game;
     const radius = IMPACTS[unit.kind]!.radius;
-    this.hitPlayer(impact, radius, damage);
+    this.hitPlayer(impact, radius, damage * (game.call && unit.kind === 'market' ? 0.58 : 1));
     for (let i = 0; i < game.map.objectives.length; i++) {
       const objective = game.map.objectives[i];
       if (objective.hp <= 0 || distance(objective, impact) > radius) continue;
-      game.damageObjective(i, damage * (unit.kind === 'drone' ? 0.45 : 1));
+      game.damageObjective(i, damage * (unit.kind === 'drone' ? 0.45 : 1) * (game.call ? 0.72 : 1));
     }
     if (unit.kind === 'market') {
       unit.open = true;

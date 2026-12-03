@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun --bun vite --host 127.0.0.1",
+    "dev": "vite --host 127.0.0.1",
     "build": "bun --bun tsc --noEmit && bun --bun vite build",
     "preview": "bun --bun vite preview --host 127.0.0.1",
     "check": "bun --bun tsc --noEmit",

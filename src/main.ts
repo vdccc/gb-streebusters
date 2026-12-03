@@ -1,10 +1,21 @@
 import { Desk, type Settings } from './desk';
 import { Game, STEP } from './game';
+import { DEPOT_GATE, PRACTICE_TAP, PracticeDepot } from './depot';
+import { BuildGuide } from './build-guide';
+import { expandedDistrict } from './district-preview';
+import { DistrictIndicators } from './district-indicators';
 import type { BuildKind, Input, Phase, Point } from './model';
 import { Sound } from './sound';
 import { Streets } from './view';
 import './style.css';
 import './bonglandia.css';
+import './touch.css';
+import './arcade.css';
+import './district-preview.css';
+import './title-screen.css';
+import './depot.css';
+import './placement.css';
+import { TouchRig, touchLayout } from './touch';
 
 const DEFAULT_SETTINGS: Settings = {
   volume: 0.6,
@@ -12,7 +23,7 @@ const DEFAULT_SETTINGS: Settings = {
   reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
   subtitles: true,
 };
-const STORAGE = 'streetbusters.v1';
+const STORAGE = expandedDistrict ? 'streetbusters.expanded.v1' : 'streetbusters.v1';
 const COMMENDATION_NEIGHBORS = 5;
 const BINDINGS: Record<string, BuildKind | undefined> = {
   Digit1: 'planter',
@@ -56,7 +67,29 @@ function save(key: string, value: Settings | number | boolean) {
 
 function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested: boolean) {
   const sound = new Sound();
+  if (expandedDistrict) {
+    document.documentElement.classList.add('expanded-district');
+    document.getElementById('prototype-dispatch')!.hidden = false;
+    document.getElementById('prototype-link')!.hidden = true;
+    document.getElementById('prototype-indicators')!.hidden = false;
+    document.getElementById('build-heading')!.prepend(document.getElementById('civic-budget')!);
+    document.querySelector('#start-run small')!.textContent = '10 waves · one connected district';
+    document.querySelector('#start-short small')!.textContent = 'Same district, shorter waves';
+    document.querySelector('#skip-prep')!.textContent = 'Start wave';
+    document.querySelector('#civic-budget span')!.textContent = 'CP';
+    document.querySelector('.touch-guide')!.textContent =
+      'Use the left stick to move and hold the street to spray. To build, pick gear, tap a tile to preview it, then tap Place. Hold Refill / use at a blue tap.';
+  }
+  const indicators = expandedDistrict ? new DistrictIndicators(streets) : null;
   const preview = new Game();
+  const depot = expandedDistrict ? new PracticeDepot() : null;
+  let inDepot = depot !== null;
+  let openingSince: number | null = null;
+  const GATE_TIME = 320;
+  const depotPanel = document.querySelector<HTMLElement>('#depot')!;
+  const gate = document.querySelector<HTMLButtonElement>('#depot-gate')!;
+  const depotTip = document.querySelector<HTMLElement>('#depot-tip')!;
+  const depotWater = document.querySelector<HTMLProgressElement>('#depot-water')!;
   const settings = { ...DEFAULT_SETTINGS, ...load<Partial<Settings>>('settings', {}) };
   const best = { normal: load('best', 0), short: load('shortBest', 0) };
   let challengeUnlocked = load<boolean>('bonglandiaUnlocked', false);
@@ -67,6 +100,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   let endingRecorded = false;
   let lastShort = false;
   let pointer: Point | null = null;
+  let mouseOnStreet = false;
   let aimAt: Point | null = null;
   let elapsed = 0;
   let previous = performance.now();
@@ -81,13 +115,139 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     pulse: false,
   };
 
-  function clearInput() {
+  const isTouch = touchLayout();
+  const buildGuide = new BuildGuide(expandedDistrict);
+  let touchAim: { id: number; x: number; y: number; aimX: number; aimY: number; place: boolean } | null =
+    null;
+  let overview = false;
+  const mapView = document.querySelector<HTMLButtonElement>('#map-view')!;
+  let touchRefill = false;
+
+  function clearTouchAim() {
+    if (!touchAim) return;
+    const { id } = touchAim;
+    touchAim = null;
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    input.spray = false;
+  }
+
+  function setOverview(next: boolean) {
+    overview = next;
+    buildGuide.reset();
+    clearTouchAim();
+    aimAt = null;
+    mapView.setAttribute('aria-pressed', String(next));
+    if (expandedDistrict) {
+      document.documentElement.classList.toggle('district-overview', next);
+      if (next) clearInput();
+      focusStreet();
+    }
+  }
+  mapView.addEventListener('click', () => setOverview(!overview));
+
+  function useField() {
+    if (!game || paused || helper) return;
+    if (game.interact()) {
+      clearInput();
+      helper = true;
+    }
+  }
+
+  const rig = new TouchRig(document.getElementById('hud')!, {
+    burst: {
+      label: 'Burst',
+      press: () => {
+        if (game?.phase === 'combat') input.burst = true;
+      },
+    },
+    pulse: {
+      label: 'Pulse',
+      press: () => {
+        if (game?.phase === 'combat') input.pulse = true;
+      },
+    },
+    refill: {
+      label: 'Refill / use',
+      press: () => {
+        sound.unlock();
+        touchRefill = true;
+        useField();
+      },
+      release: () => {
+        touchRefill = false;
+      },
+    },
+  });
+  const pulseButton = rig.buttons.get('pulse')!;
+  const depotRig =
+    depot &&
+    new TouchRig(depotPanel, {
+      refill: {
+        label: 'Refill',
+        press: () => {
+          sound.unlock();
+          touchRefill = true;
+        },
+        release: () => {
+          touchRefill = false;
+        },
+      },
+    });
+  const practice = () => (inDepot ? (depot?.game ?? null) : null);
+
+  function setDepot(open: boolean, reset = false) {
+    if (!depot) return;
+    clearInput();
+    openingSince = null;
+    gate.disabled = false;
+    streets.drawGateOpening(0);
+    if (reset) depot.reset();
+    inDepot = open;
+    depotPanel.hidden = !open;
+    document.documentElement.classList.toggle('depot-open', open);
+    if (open) {
+      Object.assign(input.aim, depot.game.player.aim);
+      focusStreet();
+    } else {
+      depotRig?.active(false);
+    }
+  }
+
+  function openGate() {
+    if (!inDepot || openingSince !== null) return;
+    if (settings.reduced) {
+      begin(false);
+      return;
+    }
+    clearInput();
+    sound.unlock();
+    openingSince = performance.now();
+    gate.disabled = true;
+  }
+  gate.addEventListener('click', openGate);
+  document.getElementById('depot-menu')!.addEventListener('click', () => {
+    setDepot(false);
+    document.querySelector<HTMLButtonElement>('#start-run')?.focus({ preventScroll: true });
+  });
+  document.getElementById('return-depot')!.addEventListener('click', () => setDepot(true));
+
+  function clearInput(switchingPhase = false) {
     keys.clear();
+    clearTouchAim();
+    if (!switchingPhase) {
+      rig.reset();
+      depotRig?.reset();
+    }
+    if (!switchingPhase) touchRefill = false;
     input.spray = false;
     input.burst = false;
     input.pulse = false;
     elapsed = 0;
-    if (game) game.player.spraying = false;
+    const active = game ?? practice();
+    if (active) {
+      active.player.spraying = false;
+      active.player.moving = false;
+    }
   }
 
   function focusStreet() {
@@ -95,7 +255,9 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   }
 
   function begin(short: boolean) {
+    setDepot(false);
     clearInput();
+    setOverview(false);
     game = new Game(short);
     aimAt = null;
     pointer = null;
@@ -126,6 +288,24 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     focusStreet();
   }
 
+  function pickTool(kind: BuildKind) {
+    if (!paused && !helper) {
+      game?.select(kind);
+      mouseOnStreet = false;
+      buildGuide.reset();
+    }
+    focusStreet();
+  }
+
+  function confirmPlacement() {
+    if (game && !paused && !helper && !overview) buildGuide.confirm(game);
+    focusStreet();
+  }
+
+  function cancelPlacement() {
+    if (game?.build && game.phase === 'prep') pickTool(game.build);
+  }
+
   function closeHelper() {
     helper = false;
     focusStreet();
@@ -139,15 +319,16 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       menu: () => {
         clearInput();
         game = null;
+        setOverview(false);
         helper = false;
         paused = false;
+        if (depot) setDepot(true, true);
       },
       restart: () => begin(lastShort),
       skip,
-      select: (kind) => {
-        if (!paused && !helper) game?.select(kind);
-        focusStreet();
-      },
+      select: pickTool,
+      confirmPlacement,
+      cancelPlacement,
       upgrade: (id) => {
         if (!paused && game?.buyUpgrade(id)) focusStreet();
       },
@@ -185,6 +366,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
 
   function aimPointer(event: PointerEvent) {
     if (event.pointerType === 'touch') return;
+    mouseOnStreet = event.target === canvas;
     if (pointer === null) pointer = { x: event.clientX, z: event.clientY };
     else {
       pointer.x = event.clientX;
@@ -198,34 +380,97 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     if (pointer) aimAt = streets.aim(pointer.x, pointer.z);
   });
   canvas.addEventListener('pointerdown', (event) => {
-    if (!game || paused || helper || event.pointerType === 'touch') return;
+    if (
+      (!game && !inDepot) ||
+      openingSince !== null ||
+      paused ||
+      helper ||
+      (expandedDistrict && overview)
+    )
+      return;
+    if (event.pointerType === 'touch') {
+      if (touchAim || (!inDepot && game?.phase !== 'prep' && game?.phase !== 'combat')) return;
+      event.preventDefault();
+      sound.unlock();
+      const place = !inDepot && game?.phase === 'prep';
+      touchAim = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        aimX: event.clientX,
+        aimY: event.clientY,
+        place,
+      };
+      aimAt = streets.aim(event.clientX, event.clientY);
+      canvas.setPointerCapture(event.pointerId);
+      input.spray = !place;
+      return;
+    }
     aimPointer(event);
     focusStreet();
     sound.unlock();
-    if (game.phase === 'prep' && event.button === 0 && aimAt) game.place(aimAt);
-    if (game.phase !== 'combat') return;
+    if (game?.phase === 'prep' && event.button === 0 && aimAt) buildGuide.attempt(game, aimAt);
+    if (!inDepot && game?.phase !== 'combat') return;
     if (event.button === 0) {
       input.spray = true;
       canvas.setPointerCapture(event.pointerId);
     }
-    if (event.button === 2) input.burst = true;
+    if (event.button === 2 && !inDepot) input.burst = true;
   });
+  canvas.addEventListener('pointermove', (event) => {
+    if (touchAim?.id !== event.pointerId) return;
+    touchAim.aimX = event.clientX;
+    touchAim.aimY = event.clientY;
+    aimAt = streets.aim(event.clientX, event.clientY);
+  });
+  canvas.addEventListener('pointerup', (event) => {
+    if (touchAim?.id !== event.pointerId) return;
+    if (
+      touchAim.place &&
+      game?.phase === 'prep' &&
+      !paused &&
+      !helper &&
+      Math.hypot(touchAim.x - event.clientX, touchAim.y - event.clientY) < 14
+    ) {
+      const tile = streets.aim(event.clientX, event.clientY);
+      if (tile) buildGuide.tap(game, tile);
+    }
+    clearTouchAim();
+  });
+  for (const type of ['pointercancel', 'lostpointercapture'] as const) {
+    canvas.addEventListener(type, (event) => {
+      if (touchAim?.id === event.pointerId) clearTouchAim();
+      else if (event.pointerType !== 'touch') input.spray = false;
+    });
+  }
   window.addEventListener('pointerup', (event) => {
-    if (event.button === 0) input.spray = false;
+    if (event.pointerType !== 'touch' && event.button === 0) input.spray = false;
   });
-  window.addEventListener('pointercancel', clearInput);
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
   window.addEventListener('keydown', (event) => {
-    if (!game) return;
+    if (!game && !inDepot) return;
     if (event.code === 'Escape' && !event.repeat) {
       event.preventDefault();
-      if (helper) closeHelper();
+      if (inDepot) {
+        document.getElementById('depot-menu')!.click();
+        return;
+      }
+      if (expandedDistrict && overview) setOverview(false);
+      else if (helper) closeHelper();
       else if (paused) resume();
       else pause();
       return;
     }
-    if (paused || helper || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (
+      paused ||
+      helper ||
+      (expandedDistrict && overview) ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    )
+      return;
     if (
       event.target instanceof HTMLElement &&
       event.target.closest('button, input, select, textarea, a[href]')
@@ -238,75 +483,166 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       keys.add(code);
     }
     if (event.repeat) return;
+    if (inDepot) {
+      if (code === 'Enter') {
+        event.preventDefault();
+        openGate();
+      }
+      return;
+    }
+    if (!game) return;
     if (game.phase === 'upgrade' && /^Digit[123]$/.test(code)) {
       const choice = game.choices[Number(code.at(-1)) - 1];
       if (choice && game.buyUpgrade(choice)) focusStreet();
       return;
     }
-    if (code === 'KeyE' && game.interact()) {
-      clearInput();
-      helper = true;
-    }
+    if (code === 'KeyE') useField();
     if (code === 'Space' && game.phase === 'combat') input.pulse = true;
     const kind = BINDINGS[code];
-    if (kind) game.select(kind);
+    if (kind) pickTool(kind);
     if (code === 'Enter' && (game.phase === 'prep' || game.phase === 'resolution')) skip();
   });
   window.addEventListener('keyup', (event) => keys.delete(event.code));
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && !helper) pause();
+    if (document.hidden) {
+      if (inDepot) clearInput();
+      else if (!helper) pause();
+    }
   });
-  window.addEventListener('blur', clearInput);
+  window.addEventListener('blur', () => clearInput());
 
   function update(now: number) {
     const dt = Math.min(0.1, (now - previous) / 1000);
     previous = now;
-    if (game && !paused && !helper) {
+    if (openingSince !== null) {
+      const t = Math.max(0, Math.min(1, (now - openingSince) / GATE_TIME));
+      streets.drawGateOpening(t * t * (3 - 2 * t));
+      if (t >= 1) begin(false);
+    }
+    const playing =
+      isTouch() &&
+      !!game &&
+      !paused &&
+      !helper &&
+      !(expandedDistrict && overview) &&
+      (game.phase === 'prep' || game.phase === 'combat' || game.phase === 'resolution');
+    rig.active(playing);
+    depotRig?.active(inDepot && openingSince === null && isTouch());
+
+    if (playing && game) {
+      const combat = game.phase === 'combat';
+      for (const action of ['burst', 'pulse']) {
+        const button = rig.buttons.get(action)!;
+        if (button.hidden !== !combat) button.hidden = !combat;
+      }
+      const cooldown = Math.ceil(game.player.pulseCooldown);
+      const pulseLabel = cooldown ? `Pulse ${cooldown}s` : 'Pulse';
+      if (pulseButton.textContent !== pulseLabel) pulseButton.textContent = pulseLabel;
+    }
+    const training = practice();
+    if (
+      (game || training) &&
+      openingSince === null &&
+      !paused &&
+      !helper &&
+      !(expandedDistrict && overview)
+    ) {
       const dx =
         +Boolean(keys.has('KeyD') || keys.has('ArrowRight')) -
         +Boolean(keys.has('KeyA') || keys.has('ArrowLeft'));
       const dz =
         +Boolean(keys.has('KeyS') || keys.has('ArrowDown')) -
         +Boolean(keys.has('KeyW') || keys.has('ArrowUp'));
-      input.x = dx;
-      input.z = dz;
-      input.refill = keys.has('KeyE');
+      const stick = training ? depotRig!.vector : rig.vector;
+      const x = dx || stick.x;
+      const z = dz || stick.z;
+      input.x = training ? x * 0.94 + z * 0.34 : x;
+      input.z = training ? z * 0.94 - x * 0.34 : z;
+      input.refill = keys.has('KeyE') || touchRefill;
+      if (touchAim) aimAt = streets.aim(touchAim.aimX, touchAim.aimY);
+      else if (expandedDistrict && pointer) aimAt = streets.aim(pointer.x, pointer.z);
       if (aimAt) {
-        const snap = game.phase === 'prep' ? 1 : 1 - Math.exp(-dt * 38 * settings.sensitivity);
+        const snap = game?.phase === 'prep' ? 1 : 1 - Math.exp(-dt * 38 * settings.sensitivity);
         input.aim.x += (aimAt.x - input.aim.x) * snap;
         input.aim.z += (aimAt.z - input.aim.z) * snap;
       }
       elapsed += dt;
       while (elapsed >= STEP) {
-        const phase = game.phase;
-        game.step(STEP, input);
+        const phase = game?.phase;
+        if (training) depot!.step(STEP, input);
+        else game?.step(STEP, input);
         input.burst = false;
         input.pulse = false;
         elapsed -= STEP;
-        if (phase !== game.phase) clearInput();
+        if (phase !== game?.phase) {
+          clearInput(true);
+          buildGuide.reset();
+        }
       }
     }
     if (game && !endingRecorded && (game.evicted || game.phase === 'defeat')) recordEnding(game);
-    desk.draw(game, paused, helper, game?.short ? best.short : best.normal);
-    streets.draw(game ?? preview, dt, settings.reduced);
+    if (
+      game?.build &&
+      game.phase === 'prep' &&
+      !paused &&
+      !helper &&
+      !(expandedDistrict && overview) &&
+      !isTouch() &&
+      mouseOnStreet &&
+      pointer
+    ) {
+      buildGuide.hover(streets.aim(pointer.x, pointer.z));
+    }
+    const placement = buildGuide.draw(
+      paused || helper || (expandedDistrict && overview) ? null : game,
+      isTouch(),
+    );
+    desk.draw(game, paused, helper, game?.short ? best.short : best.normal, placement);
+    const follows = expandedDistrict || isTouch();
+    const camera = training ? 'depot' : !game ? 'attract' : !follows || overview ? 'district' : 'follow';
+    streets.draw(game ?? training ?? preview, dt, settings.reduced, camera, placement);
+    if (training) {
+      const anchor = streets.screenPoint(DEPOT_GATE, 1.66);
+      gate.style.left = `${Math.round(Math.max(72, Math.min(canvas.clientWidth - 72, anchor.x)))}px`;
+      gate.style.top = `${Math.round(Math.max(106, Math.min(canvas.clientHeight - 98, anchor.y)))}px`;
+      const nearTap =
+        Math.hypot(training.player.x - PRACTICE_TAP.x, training.player.z - PRACTICE_TAP.z) < 1.75;
+      const tip = nearTap
+        ? isTouch()
+          ? 'Hold Refill at the tap'
+          : 'Hold E at the blue tap'
+        : isTouch()
+          ? 'Hold the street to spray'
+          : 'WASD to move · Hold click to spray';
+      if (depotTip.textContent !== tip) depotTip.textContent = tip;
+      depotWater.value = training.player.water;
+      sound.render(
+        training.events,
+        training.player.spraying,
+        training.player.water,
+        settings.volume,
+        false,
+      );
+      training.events.length = 0;
+    }
+    indicators?.draw(game && !paused && !helper && LIVE[game.phase] ? game : null, overview, now);
     if (game) {
       sound.render(
         game.events,
         !paused && !helper && game.player.spraying,
         game.player.water,
         settings.volume,
-        !paused && !helper && Boolean(LIVE[game.phase]),
+        !paused && !helper && !(expandedDistrict && overview) && Boolean(LIVE[game.phase]),
       );
       game.events.length = 0;
-    } else {
+    } else if (!training) {
       sound.render(preview.events, false, preview.player.water, settings.volume, false);
     }
     requestAnimationFrame(update);
   }
 
-  const touchOnly =
-    matchMedia('(any-pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
-  if (!touchOnly && shortRequested) begin(true);
+  if (shortRequested) begin(true);
+  else if (depot) setDepot(true);
   requestAnimationFrame(update);
 }
 
@@ -330,7 +666,7 @@ async function launch(street: HTMLCanvasElement): Promise<void> {
     alert.setAttribute('role', 'alert');
     alert.className = 'startup-error';
     alert.textContent =
-      'Streetbusters could not open the street. Use a desktop browser with WebGL enabled and reload.';
+      'Streetbusters could not open the street. Try a browser with WebGL 2 enabled, then reload.';
     document.body.append(alert);
     console.error(error);
   }

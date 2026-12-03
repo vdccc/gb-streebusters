@@ -1,0 +1,356 @@
+#prototype-link,
+#prototype-dispatch {
+  margin-top: 10px;
+  color: var(--field-soft);
+  font-size: 0.83rem;
+  line-height: 1.4;
+}
+
+#prototype-link a,
+#prototype-dispatch a {
+  color: inherit;
+}
+
+#prototype-dispatch p {
+  color: var(--amber);
+  font-weight: 750;
+}
+
+#prototype-dispatch a {
+  display: inline-block;
+  margin-top: 5px;
+}
+
+#prototype-indicators {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+#prototype-meters,
+#prototype-refill,
+#prototype-warning,
+#prototype-position {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+
+#prototype-meters {
+  width: 42px;
+  display: grid;
+  gap: 2px;
+}
+
+#prototype-meters span {
+  display: block;
+  height: 5px;
+  background: #19333b;
+  box-shadow: 0 0 0 1px #132026;
+}
+
+#prototype-meters i {
+  display: block;
+  height: 100%;
+  transform-origin: left center;
+  background: #f27b6b;
+}
+
+#prototype-meters span:last-child i {
+  background: #7cd7e8;
+}
+
+#prototype-refill,
+#prototype-warning,
+#prototype-map-caption {
+  padding: 5px 8px;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+#prototype-refill,
+#prototype-map-caption {
+  color: var(--field-white);
+  background: var(--field-bg);
+}
+
+#prototype-warning {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  color: var(--night);
+  background: var(--amber);
+  border: 1px solid #392e23;
+}
+
+#prototype-warning i {
+  width: 11px;
+  height: 12px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%, 22% 50%);
+}
+
+#prototype-position {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #1d2724;
+  border-radius: 50%;
+  background: var(--amber);
+  outline: 1px solid var(--field-white);
+}
+
+#prototype-map-caption {
+  position: absolute;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.expanded-district .hud {
+  inset: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+}
+
+.expanded-district .hud-top {
+  grid-template: 'objectives clock buttons' auto / 1fr auto 1fr;
+  gap: 8px;
+  align-items: start;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.expanded-district .hud-overview,
+.expanded-district .hud-right {
+  display: contents;
+}
+
+.expanded-district .hud .shift-clock {
+  grid-area: clock;
+  display: grid;
+  place-items: center;
+  gap: 1px;
+  padding: 0 8px;
+  background: transparent;
+  text-shadow:
+    -1px -1px #182c32,
+    1px 1px #182c32,
+    0 2px 6px #000b;
+}
+
+.expanded-district .shift-clock div {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.expanded-district .shift-clock span,
+.expanded-district .shift-clock div strong {
+  font-size: 0.8rem;
+  color: var(--field-white);
+}
+
+.expanded-district .shift-clock time {
+  font-size: clamp(1.7rem, 6vw, 2.45rem);
+}
+
+.expanded-district .hud .economy,
+.expanded-district .hud .district-tag,
+.expanded-district .hud .field-condition,
+.expanded-district:not(.district-overview) .hud .objectives {
+  display: none;
+}
+
+.expanded-district.district-overview .hud .objectives {
+  grid-area: objectives;
+  justify-self: start;
+  min-width: 120px;
+  width: min(265px, 100%);
+  border: 0;
+  padding: 7px;
+  background: var(--field-bg);
+}
+
+.expanded-district.district-overview .hud .objective-list {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+.expanded-district :is(.view-button, .pause-button) {
+  grid-area: buttons;
+  justify-self: end;
+  align-self: start;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  color: var(--field-white);
+  background: var(--field-bg);
+  font-size: 0.79rem;
+  font-weight: 750;
+}
+
+.expanded-district .view-button {
+  margin-right: 50px;
+}
+
+.expanded-district .view-button[aria-pressed='true'] {
+  background: var(--amber);
+  color: var(--night);
+}
+
+.expanded-district .pause-button span {
+  display: none;
+}
+
+.expanded-district .hud .skip-button {
+  position: absolute;
+  inset: auto 0 0 auto;
+  min-height: 45px;
+  padding: 6px 12px;
+  background: var(--amber);
+  font-size: 0.84rem;
+  box-shadow: 0 2px 0 #45342d;
+  z-index: 2;
+}
+
+.expanded-district .hud .skip-button svg {
+  display: none;
+}
+
+.expanded-district .hud-bottom {
+  grid-template: 'interaction bulletins' auto 'build build' auto / 1fr 1fr;
+  gap: 6px;
+  margin: 0 clamp(91px, 14vw, 140px) 0;
+  padding-bottom: 0;
+  align-items: end;
+}
+
+.expanded-district .hud-bottom .build-tools {
+  justify-self: center;
+  width: min(460px, 100%);
+  margin: 0;
+  padding: 6px 8px;
+}
+
+.expanded-district #civic-budget {
+  display: flex;
+  align-items: baseline;
+  flex-direction: row-reverse;
+  gap: 4px;
+  color: var(--amber);
+  font-size: 0.87rem;
+  white-space: nowrap;
+}
+
+.expanded-district #civic-budget strong {
+  font-size: 1.13rem;
+}
+
+.expanded-district .build-heading h2 {
+  display: none;
+}
+
+.expanded-district .build-button {
+  min-height: 44px;
+}
+
+.expanded-district .hud[data-phase='combat'] #notice {
+  display: none;
+}
+
+.expanded-district .hud .interaction {
+  justify-self: start;
+}
+
+.district-overview :is(.skip-button, .hud-bottom) {
+  display: none;
+}
+
+.expanded-district .touch-action[data-action='burst'],
+.expanded-district .touch-action[data-action='pulse'] {
+  min-height: 50px;
+  min-width: 54px;
+  border: 1px solid #d6e5e3a8;
+  border-radius: 50%;
+  background: var(--field-bg);
+  box-shadow: none;
+  font-size: 0.73rem;
+}
+
+.expanded-district .touch-action.is-held {
+  background: var(--amber);
+}
+
+.expanded-district .hud[data-phase='prep'] .touch-actions {
+  inset: auto 0 53px auto;
+  position: absolute;
+}
+
+.expanded-district .touch-action[data-action='refill'] {
+  min-width: 74px;
+  min-height: 43px;
+  padding-inline: 5px;
+  font-size: 0.78rem;
+}
+
+@media (orientation: portrait) and (max-width: 520px) {
+  .expanded-district .hud-bottom {
+    margin-inline: 0;
+    padding-bottom: 110px;
+  }
+}
+
+/* Only the active call needs to be watched while the player is on the street. */
+.expanded-district #call-status {
+  position: absolute;
+  top: calc(100% + 5px);
+  width: max-content;
+  max-width: min(60vw, 260px);
+  display: grid;
+  gap: 3px;
+  padding: 5px 8px;
+  color: #fff3d4;
+  background: #192f37ee;
+  border-bottom: 1px solid #82a7a4;
+  text-shadow: none;
+  text-align: center;
+}
+.expanded-district #call-status strong {
+  font-size: 0.84rem;
+  line-height: 1.13;
+}
+.expanded-district #call-status small {
+  color: #dae6df;
+  font-size: 0.73rem;
+  line-height: 1.1;
+}
+.expanded-district #call-health {
+  width: 100%;
+  height: 5px;
+  border: 0;
+  accent-color: #9bd194;
+  appearance: none;
+  background: #34484e;
+}
+.expanded-district #call-health::-webkit-progress-bar {
+  background: #34484e;
+}
+.expanded-district #call-health::-webkit-progress-value {
+  background: #9bd194;
+}
+.expanded-district #call-health::-moz-progress-bar {
+  background: #9bd194;
+}
+.expanded-district #call-status:is([data-state='lost'], [data-state='low']) {
+  border-color: #ed977e;
+}
+.expanded-district #call-status[data-state='low'] #call-health::-webkit-progress-value {
+  background: #ed977e;
+}
+.expanded-district #call-status[data-state='low'] #call-health::-moz-progress-bar {
+  background: #ed977e;
+}

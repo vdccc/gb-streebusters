@@ -1,0 +1,9 @@
+Streetbusters
+This edition adds an arcade-style dispatch, touchscreen controls, and an expanded district playtest (2026-12-03).
+Copyright (C) 2026 vdccc and sneedcat
+Original project: https://github.com/vdccc/gb-streebusters
+Licensed under the GNU General Public License, version 3. See LICENSE.
+
+Modified on 2026-12-03: dispatch and HUD layout, interface copy,
+expanded district objectives and controls, and browser UI checks.
+Build the game with Bun using `bun install --frozen-lockfile` and `bun run build`.

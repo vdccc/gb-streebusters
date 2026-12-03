@@ -8,7 +8,7 @@
 
 ## Run locally
 
-🧰 Requires Bun and a desktop browser with WebGL 2, keyboard ⌨️, and mouse 🖱️. (ง •̀ᴗ•́)ง
+🧰 Requires Bun and a browser with WebGL 2. Play with keyboard and mouse or with touch controls. (ง •̀ᴗ•́)ง
 
 ```sh
 bun install
@@ -34,7 +34,15 @@ bun run format:check  # check formatting
 
 🌐 The browser check uses an installed Chromium/Chrome. If none is available, run `bunx playwright-core install chromium` once, or point `CHROMIUM_PATH` at a compatible executable.
 
+## Expanded district preview
+
+Append `?district=expanded` to the game URL. The expanded district starts at a practice depot and tracks its own scores. Open the gate when you are ready, then defend one building per wave. Prep has no time limit; choose **Start wave** when you are set. You can miss two calls and still finish the shift.
+
+The camera follows you through the 64 × 48 district. Open **Map** to pause and see the whole district. Landscape is recommended on phones. During prep, select a deployable, tap a tile to preview it, then tap **Place** to build.
+
 ## Controls
+
+On a touchscreen, use the left pad to move. The camera follows you, and Map switches to the whole district. During prep, select a deployable to see nearby valid tiles, then tap a tile to preview. In the original campaign, tap the same tile again to build. In a fight, hold and drag on the map to aim and spray; Burst and Pulse are on the right. Hold Refill / use beside a working tap, or tap the same button to interact. In Bonglandia, hold the service button by a numbered drain.
 
 - 👟 **WASD / arrows:** Move. 🎯 **Mouse:** Aim. ᕕ( ᐛ )ᕗ
 - 🚿 **Hold LMB:** Spray, clean, and soak machines. 💥 **RMB:** High-pressure burst (19 L). ( •̀\_•́)ง💦

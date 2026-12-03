@@ -69,6 +69,11 @@ input:focus-visible {
   outline-offset: 3px;
   box-shadow: 0 0 0 3px var(--paper-light);
 }
+.pause-button:focus-visible {
+  outline: 2px solid var(--paper-light);
+  outline-offset: -4px;
+  box-shadow: none;
+}
 [tabindex='-1']:focus {
   outline: none;
 }
@@ -211,6 +216,13 @@ button:disabled:not(.build-button) {
   background: var(--paper-light);
   box-shadow: inset 0 0 0 1px var(--line);
 }
+.dispatch-button.secondary {
+  background: transparent;
+  box-shadow: inset 0 -1px var(--line);
+}
+.dispatch-button.secondary:hover:not(:disabled) {
+  background: var(--paper-light);
+}
 .secondary:hover:not(:disabled) {
   background: #e9dcc0;
 }
@@ -231,32 +243,40 @@ button:disabled:not(.build-button) {
   text-decoration-color: currentColor;
 }
 .desktop-note {
-  margin-top: 10px;
-  font-size: 0.8rem;
+  margin-top: 14px;
   color: var(--alert);
+  font-size: 0.83rem;
   font-weight: 650;
+  line-height: 1.4;
 }
 
 .controls {
-  margin-top: 20px;
-  padding-top: 11px;
-  border-top: 1px solid var(--line);
+  border-block-end: 1px solid var(--line);
 }
-.controls h2,
+.controls summary {
+  width: fit-content;
+  padding: 11px 6px 11px 0;
+  color: var(--ink);
+  font-size: 0.83rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.controls summary:focus-visible {
+  outline: 2px solid var(--ink-strong);
+  outline-offset: 3px;
+}
 .build-heading h2,
 .objectives h2,
 .score-columns h3 {
   font-size: 0.66rem;
   line-height: 1.2;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
   font-weight: 800;
 }
 .controls dl {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px 12px;
-  margin-top: 8px;
+  margin: 0 0 12px;
 }
 .controls dl div {
   display: flex;
@@ -278,44 +298,35 @@ kbd {
   box-shadow: 0 1px #9a917c;
 }
 .contractor {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 9px;
-  margin-top: 15px;
-  border: 1px solid var(--contractor-line);
+  gap: 7px;
+  margin-top: 11px;
   color: var(--contractor-ink);
-  background: var(--contractor-paper);
 }
-.contractor svg,
+.contractor svg {
+  width: 23px;
+  height: 23px;
+  flex: none;
+}
 .model-badge svg {
   width: 30px;
   height: 30px;
   flex: none;
 }
+.contractor p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+}
 .contractor strong {
-  display: block;
   font:
-    bold 1.15rem/1.05 Georgia,
+    bold 0.94rem Georgia,
     serif;
-  letter-spacing: -0.02em;
 }
 .contractor small {
-  display: block;
-  margin-top: 1px;
-  font-size: 0.68rem;
-}
-.contractor-seal {
-  padding: 3px 4px;
-  border: 1px solid currentColor;
-  font-size: 0.54rem;
-  font-weight: 800;
-  line-height: 1.12;
-  text-align: center;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  transform: rotate(-5deg);
+  font-size: 0.71rem;
 }
 
 .dispatch-footer {
@@ -329,6 +340,15 @@ kbd {
   color: var(--muted);
   font-size: 0.76rem;
 }
+.dispatch-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+}
+.dispatch-footer a {
+  color: inherit;
+}
 .dispatch-footer button {
   padding: 7px 4px 7px 0;
   font-weight: 700;
@@ -339,18 +359,6 @@ kbd {
   color: var(--ink);
 }
 
-.survey-frame {
-  --mark: #f3ead4ae;
-  --corner: 25px;
-  position: fixed;
-  inset: var(--edge) var(--edge) var(--edge) max(var(--edge), 28vw);
-  background:
-    linear-gradient(var(--mark), var(--mark)) top right / var(--corner) 1px,
-    linear-gradient(var(--mark), var(--mark)) top right / 1px var(--corner),
-    linear-gradient(var(--mark), var(--mark)) bottom right / var(--corner) 1px,
-    linear-gradient(var(--mark), var(--mark)) bottom right / 1px var(--corner);
-  background-repeat: no-repeat;
-}
 .survey-caption {
   position: fixed;
   right: calc(var(--edge) + 10px);
@@ -413,9 +421,6 @@ kbd {
 .district-tag,
 .shift-clock,
 .objectives,
-.economy,
-.pause-button,
-.field-condition,
 .build-tools,
 .interaction,
 .notice,
@@ -561,8 +566,11 @@ progress::-moz-progress-bar {
   grid-area: resources;
   display: grid;
   grid-template-columns: auto auto;
-  justify-content: end;
-  gap: 5px;
+  justify-self: end;
+  max-width: 100%;
+  gap: 0;
+  background: var(--paper);
+  box-shadow: 3px 5px 13px #122c3328;
 }
 .economy {
   display: flex;
@@ -596,7 +604,7 @@ progress::-moz-progress-bar {
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   padding: 8px 10px 9px;
-  background: var(--paper);
+  border-top: 1px solid var(--line);
 }
 .gauge {
   display: grid;
@@ -812,27 +820,21 @@ progress::-moz-progress-bar {
   letter-spacing: -0.032em;
 }
 
-:is(.sheet, .borough-sheet) > h2 {
+:is(.contractor-sheet, .borough-sheet) > h2 {
   position: relative;
   padding-inline-end: 1.25em;
 }
-:is(.sheet, .borough-sheet, .evacuation-screen) > h2::after,
-.stamp-caption::after {
+:is(.contractor-sheet, .borough-sheet) > h2::after {
   content: '';
   display: inline-block;
   inline-size: 1em;
   block-size: 1em;
   background: url('./anthropipe-seal.svg') center / contain no-repeat;
 }
-:is(.sheet, .borough-sheet) > h2::after {
+:is(.contractor-sheet, .borough-sheet) > h2::after {
   position: absolute;
   inset-block-start: 0;
   inset-inline-end: 0;
-}
-.evacuation-screen > h2::after,
-.stamp-caption::after {
-  margin-inline-start: 0.5em;
-  vertical-align: -0.15em;
 }
 
 .sheet-caption {
@@ -1157,15 +1159,18 @@ body:has(.startup-error) :is(.dispatch-actions, #open-settings) {
 @media (max-width: 720px) {
   .dispatch {
     align-items: end;
-    padding-top: max(86px, 19svh);
+    padding-top: clamp(42px, 10svh, 80px);
   }
   .dispatch-sheet {
     max-width: 410px;
     justify-self: center;
   }
-  .survey-caption,
-  .survey-frame {
+  .survey-caption {
     display: none;
+  }
+  .dispatch-footer button,
+  .controls summary {
+    min-height: 44px;
   }
   .hud-top {
     gap: 5px;
@@ -1206,7 +1211,6 @@ body:has(.startup-error) :is(.dispatch-actions, #open-settings) {
     margin-top: 15px;
   }
   .dispatch-actions,
-  .controls,
   .contractor,
   .dispatch-footer {
     margin-top: 10px;

@@ -369,6 +369,7 @@ class RainyStreet {
   private lastFrame = -1;
   private lastPhase?: BoroughShift['phase'];
   private reduced?: boolean;
+  private follows = false;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -424,8 +425,11 @@ class RainyStreet {
     });
   }
 
-  draw(shift: BoroughShift, reduced: boolean) {
-    const resized = this.resize();
+  draw(shift: BoroughShift, reduced: boolean, follows: boolean) {
+    const changed = this.follows !== follows;
+    this.follows = follows;
+    const resized = this.resize(changed);
+    if (changed) this.canvas.dataset.camera = follows ? 'follow' : 'district';
     const { player, rival, nearby, seconds } = shift;
     const visuals = shift.phase === 'ready' && !reduced ? performance.now() / 1000 : seconds;
     if (
@@ -457,6 +461,7 @@ class RainyStreet {
       pin.material.opacity = ticket.done ? 0.62 : 1;
     });
     this.drawHazards(shift, reduced);
+    this.camera.position.set(follows ? player.x : 0, 23, follows ? 18.15 + player.z : 17);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -483,18 +488,19 @@ class RainyStreet {
     this.lane.scale.set(1.8, 0.02, Math.hypot(target.x - rival.x, target.z - rival.z));
   }
 
-  private resize() {
+  private resize(force: boolean) {
     const width = Math.max(1, this.canvas.clientWidth);
     const height = Math.max(1, this.canvas.clientHeight);
     const density = Math.min(devicePixelRatio, 2, Math.sqrt(3_000_000 / (width * height)));
-    if (width === this.width && height === this.height && density === this.density) return false;
+    if (!force && width === this.width && height === this.height && density === this.density)
+      return false;
     this.width = width;
     this.height = height;
     this.density = density;
     this.renderer.setPixelRatio(density);
     this.renderer.setSize(width, height, false);
     const aspect = width / height;
-    const halfHeight = Math.max(7.85, 13.15 / aspect);
+    const halfHeight = this.follows ? Math.max(4.3, 7.6 / aspect) : Math.max(7.85, 13.15 / aspect);
     this.camera.left = -halfHeight * aspect;
     this.camera.right = halfHeight * aspect;
     this.camera.top = halfHeight;
@@ -508,6 +514,8 @@ interface PanelActions {
   restart(): void;
   pause(): void;
   save(): void;
+  isTouch(): boolean;
+  toggleMap(): void;
   settings: { volume: number; reduced: boolean };
 }
 
@@ -517,6 +525,7 @@ const DESK = `
     <div class="borough-clock">
       <span>Shift left</span><strong id="bonglandia-timer" role="timer">0:42</strong>
     </div>
+    <button id="bonglandia-map" type="button" aria-pressed="false">Map</button>
     <button id="bonglandia-pause" type="button" aria-keyshortcuts="Escape">Pause</button>
   </header>
   <aside class="borough-rail" aria-labelledby="bonglandia-work-orders">
@@ -542,7 +551,8 @@ const DESK = `
     <p id="bonglandia-dialog-copy"></p>
     <fieldset id="bonglandia-orientation">
       <legend>Field instructions</legend>
-      <p><kbd>WASD</kbd> or <kbd>arrows</kbd> to move. Stop at a numbered drain and hold <kbd>E</kbd> until it clears.</p>
+      <p class="keyboard-guide"><kbd>WASD</kbd> or <kbd>arrows</kbd> to move. Stop at a numbered drain and hold <kbd>E</kbd> until it clears.</p>
+      <p class="touch-guide">Drag the left pad to move. Stop at a numbered drain and hold the service button until it clears.</p>
       <p>Amber circles warn before a sprinkler fires. When the orange rival locks on, step off its marked path.</p>
     </fieldset>
     <div class="borough-actions">
@@ -592,7 +602,7 @@ class BoroughDesk {
   constructor(
     private readonly canvas: HTMLCanvasElement,
     shift: BoroughShift,
-    actions: PanelActions,
+    private readonly actions: PanelActions,
   ) {
     this.root.className = 'bonglandia';
     this.root.innerHTML = DESK;
@@ -626,6 +636,7 @@ class BoroughDesk {
       return { row, status };
     });
 
+    query('#bonglandia-map').addEventListener('click', actions.toggleMap);
     this.start.addEventListener('click', actions.restart);
     this.retry.addEventListener('click', actions.restart);
     this.pause.addEventListener('click', actions.pause);
@@ -672,7 +683,9 @@ class BoroughDesk {
     const nearby = shift.nearby;
     setText(
       this.prompt,
-      nearby ? `Hold E to service: ${nearby.name}` : 'Move to a numbered work order.',
+      nearby
+        ? `${this.actions.isTouch() ? 'Hold to service' : 'Hold E to service'}: ${nearby.name}`
+        : 'Move to a numbered work order.',
     );
     const progressHidden = !nearby || shift.phase !== 'work';
     if (this.progressGroup.hidden !== progressHidden) this.progressGroup.hidden = progressHidden;
@@ -731,8 +744,8 @@ export class BonglandiaView {
     this.desk = new BoroughDesk(canvas, shift, actions);
   }
 
-  draw(shift: BoroughShift, reduced: boolean) {
+  draw(shift: BoroughShift, reduced: boolean, follows: boolean) {
     this.desk.draw(shift);
-    this.street.draw(shift, reduced);
+    this.street.draw(shift, reduced, follows);
   }
 }

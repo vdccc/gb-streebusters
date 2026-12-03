@@ -124,7 +124,14 @@ export interface Score {
   efficiency: number;
 }
 
+export interface CallStatus {
+  target: number;
+  missed: number;
+  limit: number;
+}
+
 export interface GameView {
+  call: CallStatus | null;
   map: DistrictMap;
   player: Player;
   phase: Phase;

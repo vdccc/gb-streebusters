@@ -1,3 +1,5 @@
+import { expandedDistrict } from './district-preview';
+import { BUILD_MARK_LIMIT, type BuildFeedback } from './build-guide';
 import * as T from 'three';
 import { IMPACTS, UNITS } from './content';
 import type { Enemy, GameView, Player, Point } from './model';
@@ -638,6 +640,7 @@ export class Actors {
   private readonly danger = new Telegraphs();
   private readonly cursor = new GroundBatch(15, 0.86, 5);
   private readonly symbols = new GroundBatch(4, 0.94, 6, point);
+  private readonly buildMarks = new GroundBatch(BUILD_MARK_LIMIT, 0.78, 5, groundRing(0.36, 0.5, 4));
   private readonly ghostMaterial = new T.MeshBasicMaterial({
     transparent: true,
     opacity: 0.43,
@@ -662,7 +665,7 @@ export class Actors {
       this.ghost,
       this.bars.group,
     );
-    this.group.add(this.cursor.mesh, this.symbols.mesh, this.shadows.mesh);
+    this.group.add(this.cursor.mesh, this.symbols.mesh, this.shadows.mesh, this.buildMarks.mesh);
     this.group.add(this.danger.rings.mesh, this.danger.marks.mesh);
     this.group.add(this.neighbors.labels.mesh, ...this.neighbors.models);
     this.group.add(...this.instances, ...this.tools.meshes);
@@ -786,8 +789,25 @@ export class Actors {
     }
   }
 
-  private feedback(game: GameView, time: number, reduced: boolean) {
-    const { placement, build, player, phase, pickup } = game;
+  private feedback(game: GameView, time: number, reduced: boolean, guide?: BuildFeedback) {
+    const { build, player, phase, pickup } = game;
+    const placement = guide?.preview;
+    let available = 0;
+    for (const point of guide?.suggestions ?? []) {
+      if (placement?.at.x === point.x && placement.at.z === point.z) continue;
+      const size = expandedDistrict ? 0.32 : 0.56;
+      this.buildMarks.at(
+        available++,
+        point.x,
+        0.06,
+        point.z,
+        size,
+        size,
+        expandedDistrict ? 0x366e62 : 0x278e68,
+        Math.PI / 4,
+      );
+    }
+    this.buildMarks.show(available);
     let n = 0;
     let marks = 0;
     this.ghost.visible = false;
@@ -803,7 +823,7 @@ export class Actors {
     if (placement && build) {
       const { x, z } = placement.at;
       const hue = placement.valid ? 0x94e4a9 : 0xed6e64;
-      this.ghost.visible = true;
+      this.ghost.visible = placement.valid || !expandedDistrict;
       this.ghost.geometry = this.defenses[build].geometry;
       this.ghostMaterial.color.setHex(hue);
       this.ghostMaterial.depthTest = placement.valid;
@@ -847,9 +867,10 @@ export class Actors {
     this.symbols.show(marks);
   }
 
-  draw(game: GameView, time: number, reduced: boolean) {
+  draw(game: GameView, time: number, reduced: boolean, guide?: BuildFeedback, title = false) {
     this.animateWorker(game, time, reduced);
     this.drawFleet(game, time, reduced);
-    this.feedback(game, time, reduced);
+    this.neighbors.labels.mesh.visible = !title;
+    this.feedback(game, time, reduced, guide);
   }
 }

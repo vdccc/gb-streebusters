@@ -1,3 +1,5 @@
+import type { BuildFeedback } from './build-guide';
+import { expandedDistrict } from './district-preview';
 import { BUILD, CLANKER, DISTRICTS, POLICY, UPGRADES } from './content';
 import type { BuildKind, GameView, Phase, UpgradeId } from './model';
 
@@ -10,6 +12,8 @@ export type DeskActions = {
   restart: () => void;
   skip: () => void;
   select: (kind: BuildKind) => void;
+  confirmPlacement: () => void;
+  cancelPlacement: () => void;
   upgrade: (id: UpgradeId) => void;
   settings: (patch: Partial<Settings>) => void;
   closeHelper: () => void;
@@ -28,16 +32,14 @@ const PHASE: Record<Phase, string> = {
   summary: 'Report',
 };
 const TOOLS = ['planter', 'barrier', 'sprinkler', 'tap'] as const;
-const PLACEMENT = {
-  closed: 'Build permits open during prep.',
-  choose: 'Select a deployable to place.',
-  ready: 'Aim at a tile and click to place.',
-  invalid: 'This tile is unavailable.',
-  costly: 'Not enough civic points.',
-};
 const numbers = new Intl.NumberFormat();
 const formatNumber = (value: number) => numbers.format(Math.round(value));
 const formatPercent = (value: number) => `${Math.round(value * 100)}%`;
+const touchMode = () => document.documentElement.classList.contains('touch-play');
+const inputCopy = (value: string) =>
+  touchMode()
+    ? value.replace(/Hold E/g, 'Hold Refill / use').replace(/Tap E/g, 'Tap Refill / use')
+    : value;
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
@@ -107,15 +109,15 @@ function mountTool(
   const tool = BUILD[kind];
   const choice = createButton(parent, 'build-button');
   choice.dataset.kind = kind;
-  choice.title = `${tool.name} · ${tool.cost} civic points. ${tool.description}`;
+  choice.title = `${tool.name} · ${tool.cost} civic points. ${inputCopy(tool.description)}`;
   choice.setAttribute('aria-label', `${tool.name}, ${tool.cost} civic points`);
-  choice.setAttribute('aria-description', tool.description);
+  choice.setAttribute('aria-description', inputCopy(tool.description));
   choice.setAttribute('aria-pressed', 'false');
 
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   const use = document.createElementNS(svg.namespaceURI, 'use');
   svg.setAttribute('aria-hidden', 'true');
-  use.setAttribute('href', `#${kind}-icon`);
+  use.setAttribute('href', expandedDistrict ? `#gear-${kind}` : `#${kind}-icon`);
   svg.append(use);
   choice.append(svg);
 
@@ -137,20 +139,29 @@ function warningFor(game: GameView): string {
   return '';
 }
 
-function placementFor(game: GameView): keyof typeof PLACEMENT {
-  if (game.phase !== 'prep') return 'closed';
-  if (!game.build) return 'choose';
-  if (BUILD[game.build].cost > game.points) return 'costly';
-  if (game.placement?.valid === false) return 'invalid';
-  return 'ready';
-}
-
 type ObjectiveGauge = { row: HTMLElement; value: HTMLElement; bar: HTMLProgressElement; shown: number };
+
+const SHORT_PROPERTY: Record<string, string> = {
+  'Marina Flats': 'Marina',
+  'Old Post House': 'Post',
+  'Market Square': 'Market',
+  'Co-op Housing': 'Co-op',
+  'Tram Depot': 'Depot',
+  'Union Square': 'Union',
+  'Northbank Co-op': 'Northbank',
+  'Maple Court': 'Maple',
+  'Library Commons': 'Library',
+};
 
 function mountObjective(parent: HTMLElement, name: string): ObjectiveGauge {
   const row = document.createElement('div');
   row.className = 'objective';
-  addText(row, 'span', name);
+  addText(row, 'span', name, 'objective-full');
+  addText(row, 'span', SHORT_PROPERTY[name] ?? name, 'objective-short').setAttribute(
+    'aria-hidden',
+    'true',
+  );
+  row.title = name;
   const value = addText(row, 'strong', '');
   const bar = document.createElement('progress');
   bar.setAttribute('aria-label', `${name} integrity`);
@@ -165,6 +176,12 @@ class FieldHud {
   private phase = label<Phase>('phase-name', (phase) => PHASE[phase]);
   private wave = label<number>('wave-number', (value) => `Wave ${value}`);
   private time = label('wave-clock', clock);
+  private callStatus = el('call-status');
+  private callAddress = label('call-address');
+  private callHealth = el<HTMLProgressElement>('call-health');
+  private callMissed = label('call-missed');
+  private firstCall = el('first-call');
+  private combatStartedAt: number | null = null;
   private points = label<number>('civic-points');
   private pressure = label<number>('structural-pressure', (tenths) => (tenths / 10).toFixed(1));
   private pulse = label<number>('pulse-status', (seconds) => (seconds ? `${seconds}s` : 'Ready'));
@@ -180,6 +197,8 @@ class FieldHud {
   private build = el('build-tools');
   private tools: ToolButton[];
   private hint = label('build-hint');
+  private placementActions = el('placement-actions');
+  private placementConfirm = el<HTMLButtonElement>('placement-confirm');
   private interaction = el('interaction');
   private interactionKey = el('interaction-key');
   private interactionLabel = label('interaction-label');
@@ -193,11 +212,13 @@ class FieldHud {
   constructor(actions: DeskActions) {
     const toolbar = el('build-buttons');
     this.tools = TOOLS.map((kind, index) => mountTool(toolbar, kind, index, actions.select));
+    button('placement-confirm', actions.confirmPlacement);
+    button('placement-cancel', actions.cancelPlacement);
     button('skip-prep', actions.skip);
     button('pause-game', actions.pause);
   }
 
-  draw(game: GameView, subtitles: boolean): void {
+  draw(game: GameView, subtitles: boolean, placement: BuildFeedback): void {
     const { phase, player } = game;
     const district = DISTRICTS[game.map.district];
     if (this.root.dataset.phase !== phase) this.root.dataset.phase = phase;
@@ -205,7 +226,27 @@ class FieldHud {
     this.districtName(district.site);
     this.phase(phase);
     this.wave(game.wave);
+    if (phase !== 'combat') this.combatStartedAt = null;
+    else if (this.combatStartedAt === null) this.combatStartedAt = game.timer;
+    hide(
+      this.firstCall,
+      Boolean(game.call) ||
+        phase !== 'combat' ||
+        game.wave !== 1 ||
+        this.combatStartedAt === null ||
+        this.combatStartedAt - game.timer >= 3,
+    );
     this.time(Math.max(0, Math.ceil(game.timer)));
+    hide(this.callStatus, !game.call);
+    hide(el('wave-clock'), Boolean(game.call) && phase === 'prep');
+    if (game.call) {
+      const lot = game.map.objectives[game.call.target];
+      this.callAddress(`Defend ${lot.name}`);
+      meter(this.callHealth, Math.ceil(lot.hp), lot.capacity);
+      this.callMissed(`${game.call.missed}/${game.call.limit} calls lost`);
+      const state = lot.hp <= 0 ? 'lost' : lot.hp / lot.capacity < 0.3 ? 'low' : 'safe';
+      if (this.callStatus.dataset.state !== state) this.callStatus.dataset.state = state;
+    }
     this.points(Math.floor(game.points));
     this.pressure(Math.round(game.pressure * 10));
     hide(this.skip, phase !== 'prep');
@@ -218,12 +259,12 @@ class FieldHud {
     meter(this.tank, water, player.tank);
     meter(this.healthBar, health, 100);
 
-    this.drawObjectives(game.map.objectives);
-    this.drawTools(game);
+    this.drawObjectives(game.map.objectives, game.call?.target);
+    this.drawTools(game, placement);
     this.drawBulletins(game, subtitles);
   }
 
-  private drawObjectives(objectives: GameView['map']['objectives']): void {
+  private drawObjectives(objectives: GameView['map']['objectives'], active?: number): void {
     if (this.trackedObjectives !== objectives) {
       this.trackedObjectives = objectives;
       this.objectives.replaceChildren();
@@ -234,6 +275,7 @@ class FieldHud {
       const gauge = this.gauges[i];
       const { row, value, bar } = gauge;
       const current = Math.max(0, Math.ceil(hp));
+      hide(row, active !== undefined && i !== active);
       if (gauge.shown === current && bar.max === capacity) continue;
       gauge.shown = current;
       const state = current === 0 ? 'lost' : current <= capacity * 0.25 ? 'low' : 'intact';
@@ -243,13 +285,23 @@ class FieldHud {
     }
   }
 
-  private drawTools(game: GameView): void {
-    const placement = placementFor(game);
-    if (this.build.dataset.placement !== placement) this.build.dataset.placement = placement;
-    this.hint(PLACEMENT[placement]);
+  private drawTools(game: GameView, placement: BuildFeedback): void {
+    const inPrep = game.phase === 'prep';
+    hide(this.build, !inPrep);
+    if (this.build.dataset.placement !== placement.state) this.build.dataset.placement = placement.state;
+    const preview = placement.preview ? (placement.preview.valid ? 'valid' : 'blocked') : 'none';
+    if (this.build.dataset.preview !== preview) this.build.dataset.preview = preview;
+    const slots = String(placement.suggestions.length);
+    if (this.build.dataset.options !== slots) this.build.dataset.options = slots;
+    this.hint(placement.hint);
+    hide(this.placementActions, !(expandedDistrict && inPrep && game.build));
+    hide(this.placementConfirm, !touchMode());
+    const canConfirm =
+      placement.state === 'confirm' || placement.state === 'invalid' || placement.state === 'costly';
+    if (this.placementConfirm.disabled === canConfirm) this.placementConfirm.disabled = !canConfirm;
     for (const { choice, kind, cost } of this.tools) {
       const active = kind === game.build;
-      const disabled = game.phase !== 'prep' || (!active && game.points < cost);
+      const disabled = !inPrep || (!active && game.points < cost);
       if (choice.disabled !== disabled) choice.disabled = disabled;
       setPressed(choice, active);
     }
@@ -258,8 +310,13 @@ class FieldHud {
   private drawBulletins(game: GameView, subtitles: boolean): void {
     const { interaction, notice } = game;
     if (interaction) {
-      this.interactionLabel(interaction.label);
-      hide(this.interactionKey, interaction.kind === 'refill');
+      const touch = touchMode();
+      this.interactionLabel(
+        touch && interaction.label === 'Hold E to refill'
+          ? 'Blue tap in range'
+          : inputCopy(interaction.label),
+      );
+      hide(this.interactionKey, touch || interaction.kind === 'refill');
     }
     hide(this.interaction, !interaction);
 
@@ -274,7 +331,7 @@ class FieldHud {
     const showNotice = notice && notice.text !== policy && (!notice.subtitle || subtitles);
     if (showNotice) {
       this.noticeSpeaker(notice.speaker);
-      this.noticeText(notice.text);
+      this.noticeText(inputCopy(notice.text));
     }
     hide(this.notice, !showNotice);
   }
@@ -344,7 +401,7 @@ class ClankerDesk {
     if (this.selected) setPressed(this.selected, false);
     this.selected = item;
     setPressed(item, true);
-    text(this.answer, answer);
+    text(this.answer, inputCopy(answer));
   }
 }
 
@@ -369,11 +426,24 @@ class RunReport {
 
   draw(game: GameView, commendationTarget: number): void {
     const { score } = game;
-    this.title(game.evicted ? 'YOU HAVE BEEN EVICTED' : 'EMERGENCY EVACUATION');
+    this.title(
+      game.call
+        ? game.evicted
+          ? 'SHIFT COMPLETE'
+          : game.call.missed >= game.call.limit
+            ? 'THREE CALLS LOST'
+            : 'EMERGENCY EVACUATION'
+        : game.evicted
+          ? 'YOU HAVE BEEN EVICTED'
+          : 'EMERGENCY EVACUATION',
+    );
+    const missed = game.call ? `${game.completed} of ${game.wave} calls held.` : '';
     this.caption(
-      game.evicted
-        ? 'Shift complete. The city has rezoned the block. Your lease was outside the context window.'
-        : 'The work order closed before the shift was complete.',
+      game.call
+        ? missed
+        : game.evicted
+          ? 'Shift complete. The city has rezoned the block. Your lease was outside the context window.'
+          : 'The work order closed before the shift was complete.',
     );
     this.total(score.total);
     this.wavePoints(score.waves);
@@ -394,27 +464,11 @@ class RunReport {
 }
 
 function mountDispatchAvailability(): (unlocked: boolean) => void {
-  const fine = matchMedia('(any-pointer: fine)');
-  const coarse = matchMedia('(any-pointer: coarse)');
-  const full = el<HTMLButtonElement>('start-run');
-  const short = el<HTMLButtonElement>('start-short');
   const challenge = el<HTMLButtonElement>('start-bonglandia');
   const status = label('bonglandia-status');
-  const note = el('desktop-note');
-  let unlocked = false;
-  const refresh = () => {
-    const touchOnly = coarse.matches && !fine.matches;
-    full.disabled = touchOnly;
-    short.disabled = touchOnly;
-    challenge.disabled = touchOnly || !unlocked;
-    hide(note, !touchOnly);
-  };
-  fine.addEventListener('change', refresh);
-  coarse.addEventListener('change', refresh);
-  return (available) => {
-    unlocked = available;
-    status(available ? 'Council robot · Maintenance quota' : 'Locked · Finish all 10 waves');
-    refresh();
+  return (unlocked) => {
+    challenge.disabled = !unlocked;
+    status(unlocked ? 'Clear four drains in 42 seconds' : 'Unlocks after 10 waves');
   };
 }
 
@@ -487,7 +541,13 @@ export class Desk {
     hide(this.menuCommendation, !commendation);
   }
 
-  draw(game: GameView | null, paused: boolean, helper: boolean, best: number): void {
+  draw(
+    game: GameView | null,
+    paused: boolean,
+    helper: boolean,
+    best: number,
+    placement: BuildFeedback,
+  ): void {
     const next = surfaceFor(game, paused, helper, this.configuring);
     if (!game) this.menuBest(best);
     const entering = next !== this.surface;
@@ -495,7 +555,7 @@ export class Desk {
       if (entering) this.report.draw(game, this.commendationTarget);
       this.summaryBest(best);
     } else if (game && (next === 'field' || entering)) {
-      this.field.draw(game, this.settings.subtitles);
+      this.field.draw(game, this.settings.subtitles, placement);
     }
     if (game && next === 'stamp') {
       const departing = String(game.stamp >= 0.4);
@@ -503,6 +563,11 @@ export class Desk {
     }
     if (entering) {
       if (next === 'settings') this.drawSettings(!!game);
+      if (game && next === 'evacuation')
+        text(
+          el('evacuation-title'),
+          game.call && game.call.missed >= game.call.limit ? 'Three calls lost' : 'Emergency evacuation',
+        );
       if (game && next === 'helper') this.clanker.reset(game);
       if (game && next === 'upgrade') this.drawUpgrade(game);
     }
@@ -527,9 +592,12 @@ export class Desk {
   }
 
   private drawUpgrade(game: GameView): void {
+    const lost = game.call && game.map.objectives[game.call.target].hp <= 0;
     text(
       el('upgrade-caption'),
-      `Wave ${game.wave} cleared. Approve one improvement before the next wave.`,
+      lost
+        ? 'Call lost. Pick an upgrade and regroup at the next address.'
+        : `Wave ${game.wave} cleared. Pick one before the next wave.`,
     );
     const list = el('upgrade-choices');
     list.replaceChildren();

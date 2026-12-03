@@ -2,21 +2,17 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#183e4c" />
     <meta
       name="description"
       content="A municipal street defense game. The city gave you a hose and a work order."
     />
-    <title>Streetbusters — Municipal Public Works</title>
+    <title>Streetbusters | Municipal Public Works</title>
     <link rel="icon" href="/streetbusters.svg" type="image/svg+xml" />
   </head>
   <body>
-    <canvas
-      id="street"
-      tabindex="-1"
-      aria-label="Streetbusters district, played with keyboard and mouse"
-    ></canvas>
+    <canvas id="street" tabindex="-1" aria-label="Streetbusters district"></canvas>
 
     <svg class="art-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <defs>
@@ -68,6 +64,32 @@
             d="M3 10h10c3 0 5 2 5 4v1h-4v-1H3m7-4V5m-4 0h8m2 12c-1 2-2 3-2 4a2 2 0 0 0 4 0c0-1-1-2-2-4Z"
           />
         </symbol>
+        <symbol id="gear-planter" viewBox="0 0 24 24" shape-rendering="crispEdges">
+          <path fill="#825041" d="M3 13h18v4h-2v5H5v-5H3z" />
+          <path fill="#d78a67" d="M3 13h18v3H3zM6 17h12v3H6z" />
+          <path fill="#80b779" d="M10 6h3v7h-3zM6 7h3v3h2v3H8v-2H5V8zM13 8h3V5h4v4h-3v2h-4z" />
+          <path fill="#e2c47f" d="M10 3h4v4h-4z" />
+        </symbol>
+        <symbol id="gear-barrier" viewBox="0 0 24 24" shape-rendering="crispEdges">
+          <path fill="#939c99" d="M5 11h3v10H5zM16 11h3v10h-3z" />
+          <path fill="#eab369" d="M2 6h20v8H2z" />
+          <path
+            fill="#343a39"
+            d="M2 11h2V9h2V7h3v2H7v2H5v2H2zM11 12h2v-2h2V8h2V6h3v2h-2v2h-2v2h-2v2h-3z"
+          />
+          <path fill="#ffda91" d="M2 6h20v1H2z" />
+        </symbol>
+        <symbol id="gear-sprinkler" viewBox="0 0 24 24" shape-rendering="crispEdges">
+          <path fill="#577c88" d="M4 19h16v3H4zM10 10h4v9h-4z" />
+          <path fill="#aed4d0" d="M7 9h11v4H7zM11 13h2v6h-2z" />
+          <path fill="#7aceff" d="M4 4h3v2H4zM2 7h2v2H2zM10 2h3v2h-3zM19 4h3v2h-3zM21 7h2v2h-2z" />
+        </symbol>
+        <symbol id="gear-tap" viewBox="0 0 24 24" shape-rendering="crispEdges">
+          <path fill="#448cab" d="M5 5h12v3h-2v11h3v3H4v-3h3V8H5z" />
+          <path fill="#83d8f6" d="M5 5h12v2H5zM7 8h3v11H7z" />
+          <path fill="#cfaa6c" d="M11 9h8v2h2v4h-3v-3h-7z" />
+          <path fill="#9ee6ff" d="M18 17h3v4h-3z" />
+        </symbol>
         <symbol id="anthropipe-mark" viewBox="0 0 32 32">
           <path
             fill="none"
@@ -98,12 +120,6 @@
     <main id="desk">
       <section id="dispatch" class="dispatch screen" aria-labelledby="game-title">
         <div class="dispatch-sheet">
-          <header class="agency">
-            <svg class="agency-mark" aria-hidden="true"><use href="#works" /></svg>
-            <span><strong>Public Works</strong><small>Municipal water service</small></span>
-            <span class="work-id" aria-label="Work order HR–01">WORK ORDER<br />HR–01</span>
-          </header>
-
           <h1 id="game-title" tabindex="-1">
             <span class="sr-only">Streetbusters</span>
             <svg class="wordmark" viewBox="0 0 310 113" aria-hidden="true">
@@ -126,40 +142,53 @@
               </g>
             </svg>
           </h1>
-          <p class="assignment">
-            You have a hose and a work order. Keep the neighborhood standing while the city makes other
-            plans.
-          </p>
-
+          <div id="prototype-dispatch" hidden>
+            <p>Expanded Luka District</p>
+            <a class="text-button" href="./">Original campaign</a>
+            <button type="button" class="text-button" id="return-depot">Return to depot</button>
+          </div>
           <div class="dispatch-actions">
-            <button type="button" class="dispatch-button primary" id="start-run">
-              <span><strong>Start dispatch</strong><small>10 waves · 3 districts</small></span>
-              <svg aria-hidden="true"><use href="#arrow" /></svg>
+            <button
+              type="button"
+              class="dispatch-button primary"
+              id="start-run"
+              aria-describedby="run-detail"
+            >
+              <strong>Start game</strong
+              ><small id="run-detail" class="sr-only">3 districts, about 20 minutes</small>
             </button>
-            <button type="button" class="dispatch-button secondary" id="start-short">
-              <span><strong>Short shift</strong><small>Accelerated waves</small></span>
-              <svg aria-hidden="true"><use href="#arrow" /></svg>
+            <button
+              type="button"
+              class="dispatch-button secondary"
+              id="start-short"
+              aria-describedby="short-detail"
+            >
+              <strong>Short shift</strong
+              ><small id="short-detail" class="sr-only">Same campaign, shorter waves</small>
             </button>
             <button
               type="button"
               class="dispatch-button secondary challenge-button"
               id="start-bonglandia"
+              aria-describedby="bonglandia-status"
               disabled
             >
-              <span>
-                <strong>Bonglandia challenge</strong>
-                <small id="bonglandia-status">Locked · Finish all 10 waves</small>
-              </span>
-              <svg aria-hidden="true"><use href="#arrow" /></svg>
+              <strong>Bonglandia</strong><small id="bonglandia-status">Unlocks after 10 waves</small>
             </button>
           </div>
-          <p id="desktop-note" class="desktop-note" hidden>
-            To play, open Streetbusters on a device with a keyboard and mouse.
-          </p>
 
-          <section class="controls" aria-label="Keyboard and mouse controls">
-            <h2>Field controls</h2>
-            <dl>
+          <footer class="dispatch-footer">
+            <div class="dispatch-links">
+              <button type="button" class="text-button" id="open-settings">Settings</button>
+            </div>
+            <span>High score <strong id="menu-best">0</strong></span>
+          </footer>
+          <p id="prototype-link">
+            <a class="text-button" href="?district=expanded">Try the expanded district</a>
+          </p>
+          <details class="controls">
+            <summary>Field controls</summary>
+            <dl class="keyboard-guide">
               <div>
                 <dt><kbd>WASD</kbd></dt>
                 <dd>Move</dd>
@@ -193,27 +222,45 @@
                 <dd>Pause</dd>
               </div>
             </dl>
-          </section>
-          <aside class="contractor" aria-label="Fictional contractor notice">
-            <svg aria-hidden="true"><use href="#anthropipe-mark" /></svg>
-            <p><strong>Anthropipe</strong><small>Water, with guardrails.</small></p>
-            <span class="contractor-seal">Contract<br />awarded</span>
-          </aside>
-          <footer class="dispatch-footer">
-            <button type="button" class="text-button" id="open-settings">Settings</button>
-            <span>Best score <strong id="menu-best">0</strong></span>
-          </footer>
+            <p class="touch-guide">
+              Use the left stick to move. Hold the street to aim and spray. During prep, choose a tool
+              and tap a tile to preview it. Tap the same tile again to place it. Tap Map for the whole
+              district. Hold Refill / use at a blue tap, or tap it to talk, collect, or repair when
+              prompted.
+            </p>
+          </details>
           <p id="menu-distinction" class="commendation" hidden></p>
         </div>
+      </section>
 
-        <div class="survey-frame" aria-hidden="true"></div>
-        <div class="survey-caption" aria-hidden="true">
-          <svg viewBox="0 0 36 36">
-            <circle cx="18" cy="18" r="15" />
-            <path d="M18 5v26M5 18h26M12 24l6-16 6 16-6-4Z" />
+      <section id="depot" aria-label="Practice depot" hidden>
+        <div class="depot-title" role="img" aria-label="Streetbusters">
+          <svg class="depot-wordmark" viewBox="0 0 310 113" aria-hidden="true">
+            <g transform="scale(1.165 1)">
+              <use href="#letter-s" x="0" />
+              <use href="#letter-t" x="44" />
+              <use href="#letter-r" x="91" />
+              <use href="#letter-e" x="137" />
+              <use href="#letter-e" x="180" />
+              <use href="#letter-t" x="224" />
+            </g>
+            <g transform="translate(0 61)">
+              <use href="#letter-b" x="0" />
+              <use href="#letter-u" x="45" />
+              <use href="#letter-s" x="90" />
+              <use href="#letter-t" x="134" />
+              <use href="#letter-e" x="181" />
+              <use href="#letter-r" x="224" />
+              <use href="#letter-s" x="271" />
+            </g>
           </svg>
-          <div><b>Luka District</b><span>Croatia · HR–01</span></div>
         </div>
+        <button id="depot-menu" type="button">Menu</button>
+        <button id="depot-gate" type="button" aria-keyshortcuts="Enter">
+          Open gate <kbd>Enter</kbd>
+        </button>
+        <p id="depot-tip"></p>
+        <progress id="depot-water" aria-label="Practice tank" max="100" value="100"></progress>
       </section>
 
       <section id="hud" class="hud screen" aria-label="Shift status" hidden>
@@ -225,6 +272,17 @@
             <div class="shift-clock">
               <div><span id="phase-name"></span><strong id="wave-number"></strong></div>
               <time id="wave-clock" aria-label="Time remaining"></time>
+              <div id="call-status" hidden>
+                <strong id="call-address" aria-live="polite"></strong>
+                <progress
+                  id="call-health"
+                  aria-label="Building integrity"
+                  value="100"
+                  max="100"
+                ></progress>
+                <small id="call-missed"></small>
+              </div>
+              <p id="first-call" class="first-call" hidden>Refill at the blue taps</p>
             </div>
             <button type="button" id="skip-prep" class="skip-button">
               End prep <svg aria-hidden="true"><use href="#arrow" /></svg>
@@ -232,13 +290,13 @@
           </div>
 
           <section class="objectives" aria-labelledby="objective-title">
-            <h2 id="objective-title">Neighborhood integrity</h2>
+            <h2 id="objective-title">Building condition</h2>
             <div id="objective-list" class="objective-list"></div>
           </section>
 
           <div class="hud-right">
             <div class="economy" aria-label="Civic economy">
-              <div><span>Civic points</span><strong id="civic-points"></strong></div>
+              <div id="civic-budget"><span>Civic points</span><strong id="civic-points"></strong></div>
               <div><span>Pressure</span><strong id="structural-pressure"></strong></div>
             </div>
             <button
@@ -250,6 +308,7 @@
             >
               <svg aria-hidden="true"><use href="#pause-icon" /></svg><span>Esc</span>
             </button>
+            <button type="button" class="view-button" id="map-view" aria-pressed="false">Map</button>
             <div class="field-condition">
               <div class="gauge water-gauge">
                 <span>Water</span><strong id="water-value"></strong>
@@ -265,9 +324,13 @@
 
         <div class="hud-bottom">
           <section id="build-tools" class="build-tools" aria-labelledby="build-title">
-            <div class="build-heading">
+            <div class="build-heading" id="build-heading">
               <h2 id="build-title">Field works</h2>
-              <p id="build-hint"></p>
+              <p id="build-hint" aria-live="polite"></p>
+              <div id="placement-actions" hidden>
+                <button type="button" id="placement-cancel" aria-label="Cancel placement">×</button>
+                <button type="button" id="placement-confirm" disabled>Place</button>
+              </div>
             </div>
             <div
               id="build-buttons"
@@ -296,6 +359,15 @@
         </div>
       </section>
 
+      <div id="prototype-indicators" hidden>
+        <div id="prototype-meters" hidden aria-hidden="true">
+          <span><i></i></span><span><i></i></span>
+        </div>
+        <div id="prototype-refill" hidden aria-hidden="true">Refill</div>
+        <div id="prototype-warning" hidden role="status"><i aria-hidden="true"></i><span></span></div>
+        <div id="prototype-position" hidden aria-hidden="true"></div>
+        <p id="prototype-map-caption" hidden>District map · Wave paused</p>
+      </div>
       <div id="cover" class="cover" hidden>
         <section
           id="settings"
@@ -328,6 +400,7 @@
             >
           </div>
           <div class="sheet-actions">
+            <a class="text-button" href="https://github.com/vdccc/gb-streebusters">Source code</a>
             <button type="button" id="settings-back" class="primary">Back to dispatch</button>
             <button type="button" id="resume-game" class="primary" hidden>Resume shift</button>
             <button type="button" id="pause-restart" class="secondary" hidden>Restart</button>
@@ -378,7 +451,7 @@
           aria-labelledby="upgrade-title"
           hidden
         >
-          <h2 id="upgrade-title" tabindex="-1">Equipment report</h2>
+          <h2 id="upgrade-title" tabindex="-1">Choose an upgrade</h2>
           <p id="upgrade-caption" class="sheet-caption"></p>
           <div id="upgrade-choices" role="group" aria-label="Choose one upgrade"></div>
         </section>

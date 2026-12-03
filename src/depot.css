@@ -1,0 +1,102 @@
+.depot-open #dispatch {
+  display: none !important;
+}
+#depot {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  color: #fff0c9;
+  z-index: 2;
+  --field-bg: #122831ed;
+}
+.depot-title {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  left: max(18px, env(safe-area-inset-left));
+  width: clamp(110px, 19vw, 218px);
+}
+.depot-wordmark {
+  display: block;
+  width: 100%;
+  height: auto;
+  fill: #fff0c9;
+  filter: drop-shadow(0 2px #12222c) drop-shadow(0 4px #a95f47);
+}
+#depot-menu,
+#depot-gate {
+  position: absolute;
+  pointer-events: auto;
+  min-height: 44px;
+  min-width: 54px;
+  border: 1px solid #e6bc7e;
+  color: #fff0c9;
+  background: #182b34;
+  font-weight: 750;
+  box-shadow: 2px 3px #12222c;
+  padding: 6px 12px;
+}
+#depot-menu {
+  top: max(12px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+}
+#depot-gate {
+  top: 36%;
+  left: 64%;
+  transform: translate(-50%, -115%);
+  white-space: nowrap;
+}
+#depot-gate::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 6px);
+  border: 6px solid transparent;
+  border-top-color: #e6bc7e;
+}
+#depot :is(#depot-menu, #depot-gate):hover {
+  background: #2a424c;
+}
+#depot :is(#depot-menu, #depot-gate):focus-visible {
+  outline-color: #ffc77e;
+}
+.touch-play #depot-gate kbd {
+  display: none;
+}
+#depot-tip,
+#depot-water {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+#depot-tip {
+  bottom: max(29px, calc(env(safe-area-inset-bottom) + 25px));
+  background: #11252c;
+  border-bottom: 1px solid #63848b;
+  padding: 4px 8px;
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+#depot-water {
+  bottom: max(15px, calc(env(safe-area-inset-bottom) + 11px));
+  width: 76px;
+  height: 6px;
+  border: 0;
+  accent-color: #91e5f1;
+}
+#depot .touch-rig {
+  inset: auto max(13px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+    max(13px, env(safe-area-inset-left));
+}
+#depot .touch-action {
+  min-height: 46px;
+  background: #182b34;
+  color: #fff0c9;
+  border: 1px solid #e6bc7e;
+}
+@media (max-width: 500px) and (orientation: portrait) {
+  #depot-tip {
+    max-width: 43vw;
+    font-size: 0.75rem;
+  }
+}

@@ -1,0 +1,334 @@
+.touch-brief,
+.touch-guide {
+  display: none;
+}
+
+.touch-play {
+  --field-edge: 10px;
+  --field-top: max(var(--field-edge), env(safe-area-inset-top));
+  --field-left: max(var(--field-edge), env(safe-area-inset-left));
+  --field-right: max(var(--field-edge), env(safe-area-inset-right));
+  --field-bottom: max(var(--field-edge), env(safe-area-inset-bottom));
+}
+
+.touch-play .touch-brief,
+.touch-play .touch-guide {
+  display: block;
+  font-size: 0.83rem;
+  line-height: 1.4;
+}
+
+.touch-play .touch-brief {
+  margin-top: 9px;
+  color: var(--muted);
+}
+
+.touch-play .touch-guide {
+  margin-bottom: 12px;
+}
+
+.touch-play .keyboard-guide,
+.touch-play .pause-button span,
+.touch-play .pulse,
+.touch-play .build-button kbd {
+  display: none;
+}
+
+.touch-rig {
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.touch-pad,
+.touch-action {
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.touch-pad {
+  --pad: clamp(76px, 23vw, 104px);
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex: 0 0 var(--pad);
+  width: var(--pad);
+  height: var(--pad);
+  border: 1px solid #f3ead4a6;
+  border-radius: 50%;
+  color: var(--paper-light);
+  background: #193943ed;
+}
+
+.touch-pad::before {
+  content: '';
+  position: absolute;
+  inset: 14%;
+  border: 1px solid #f3ead452;
+  border-radius: inherit;
+}
+
+.touch-pad span {
+  width: 34%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--work);
+  pointer-events: none;
+}
+
+.touch-pad small {
+  position: absolute;
+  bottom: 5px;
+  font-size: 0.68rem;
+  pointer-events: none;
+}
+
+.touch-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(62px, auto));
+  gap: 6px;
+  justify-items: stretch;
+}
+
+.touch-action {
+  min-height: 44px;
+  padding: 6px 10px;
+  color: var(--paper-light);
+  background: var(--ink);
+  box-shadow: inset 0 0 0 1px #f3ead499;
+  font-size: 0.82rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.touch-action[data-action='refill'],
+.touch-action[data-action='service'] {
+  grid-column: 1 / -1;
+}
+
+.touch-action.is-held {
+  color: var(--ink);
+  background: var(--work);
+}
+
+.touch-play:has(#street.touch-street) {
+  background: #2e656d;
+}
+.touch-play #street.touch-street {
+  inset: calc(var(--field-top) + 108px) 0 auto;
+  height: max(1px, calc(100dvh - var(--field-top) - var(--field-bottom) - 242px));
+  touch-action: none;
+}
+.touch-play .hud {
+  inset: var(--field-top) var(--field-right) var(--field-bottom) var(--field-left);
+  overflow: clip;
+}
+.touch-play .hud-top {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'overview resources' 'objectives objectives';
+  gap: 4px;
+}
+.touch-play .hud-overview {
+  position: relative;
+}
+.touch-play .district-tag {
+  padding: 4px 7px;
+}
+.touch-play .district-tag span {
+  display: none;
+}
+.touch-play .shift-clock {
+  margin-top: 0;
+  padding: 3px 7px;
+  min-height: 32px;
+  gap: 8px;
+}
+.touch-play .shift-clock time {
+  font-size: 1.17rem;
+}
+.touch-play .skip-button {
+  position: absolute;
+  top: calc(100% + 45px);
+  left: 0;
+  z-index: 1;
+  min-height: 44px;
+  margin: 0;
+}
+.touch-play .objectives {
+  width: 100%;
+  padding: 4px 7px 6px;
+}
+.touch-play .objectives h2 {
+  display: none;
+}
+.touch-play .objective-list {
+  gap: 4px 7px;
+  flex-wrap: nowrap;
+}
+.touch-play .objective {
+  flex: 1 1 0;
+  min-width: 0;
+  gap: 2px 3px;
+}
+.touch-play .objective span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.touch-play .objective span,
+.touch-play .objective strong {
+  font-size: 0.66rem;
+}
+.touch-play .hud-right {
+  align-self: start;
+}
+.touch-play .economy {
+  gap: 5px;
+  padding: 5px 6px;
+}
+.touch-play .economy span {
+  font-size: 0.58rem;
+  white-space: nowrap;
+}
+.touch-play .economy strong {
+  font-size: 0.9rem;
+}
+.touch-play .field-condition {
+  gap: 5px;
+  padding: 5px 6px;
+}
+.touch-play .gauge {
+  gap: 2px;
+}
+.touch-play .gauge span,
+.touch-play .gauge strong {
+  font-size: 0.62rem;
+}
+.touch-play .pause-button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.touch-play .hud-bottom {
+  grid-template: auto auto / 1fr 1fr;
+  grid-template-areas: 'interaction bulletins' 'build build';
+  gap: 4px;
+  padding-bottom: 108px;
+}
+.touch-play .hud-bottom .interaction {
+  justify-self: start;
+  max-width: 100%;
+  padding: 4px 7px;
+  font-size: 0.72rem;
+}
+.touch-play .bulletins {
+  width: min(100%, 220px);
+}
+.touch-play :is(.notice, .warning) {
+  padding: 4px 7px;
+}
+.touch-play .notice p {
+  font-size: 0.69rem;
+}
+.touch-play .build-tools {
+  width: min(100%, 390px);
+  padding: 5px;
+}
+.touch-play .build-heading {
+  margin-bottom: 4px;
+}
+.touch-play .build-heading p {
+  max-width: none;
+}
+.touch-play .build-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.touch-play .build-button {
+  grid-template: auto auto / minmax(0, 1fr) auto;
+  min-height: 44px;
+  padding: 4px;
+}
+.touch-play .build-button svg {
+  grid-column: 1;
+  width: 16px;
+  height: 16px;
+}
+.touch-play .tool-name {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+  font-size: 0.65rem;
+}
+.touch-play .tool-cost {
+  grid-column: 2;
+  grid-row: 1;
+}
+.touch-play .build-button[data-kind='tap'] {
+  margin-left: 0;
+}
+.touch-play .build-button[data-kind='tap']::before {
+  display: none;
+}
+
+@media (min-aspect-ratio: 4/3) {
+  .touch-play #street.touch-street {
+    top: calc(var(--field-top) + 60px);
+    height: max(1px, calc(100dvh - var(--field-top) - var(--field-bottom) - 104px));
+  }
+  .touch-play .hud-top {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'overview objectives resources';
+  }
+  .touch-play .objectives {
+    width: auto;
+  }
+  .touch-play .skip-button {
+    top: calc(100% + 4px);
+  }
+  .touch-play .hud-bottom {
+    padding-bottom: 0;
+    margin-inline: 112px 146px;
+  }
+  .touch-play .touch-pad {
+    --pad: 82px;
+  }
+}
+
+.touch-play.bonglandia-page {
+  --borough-foot: calc(135px + var(--field-bottom));
+}
+.touch-play .borough-keys {
+  display: none;
+}
+.touch-play .bonglandia .touch-rig {
+  inset: auto var(--field-right) var(--field-bottom) var(--field-left);
+}
+.touch-play .borough-controls {
+  bottom: calc(88px + var(--field-bottom));
+  min-height: 45px;
+}
+@media (max-width: 820px) {
+  .touch-play .borough-rail {
+    top: var(--borough-head);
+    bottom: auto;
+    min-height: 0;
+  }
+  .touch-play #street.bonglandia-street {
+    top: calc(var(--borough-head) + 90px);
+    height: max(1px, calc(100dvh - var(--borough-head) - 90px - var(--borough-foot)));
+  }
+  .touch-play .borough-serial,
+  .touch-play .borough-aside {
+    display: none;
+  }
+}

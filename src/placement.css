@@ -1,0 +1,124 @@
+/* A compact equipment belt. The ground preview, not the belt, is the main surface. */
+.expanded-district .hud-bottom .build-tools {
+  width: min(390px, 100%);
+  padding: 5px 7px 7px;
+  background: #192b32f5;
+  border: 1px solid #6e807d;
+  border-bottom: 3px solid #16262b;
+  box-shadow: 0 3px 12px #1c22276b;
+}
+.expanded-district .build-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 34px;
+  margin-bottom: 2px;
+}
+.expanded-district .build-heading p {
+  margin: 0;
+  color: #e2e8de;
+  font-size: 0.81rem;
+  font-weight: 650;
+}
+.expanded-district
+  .build-tools:is([data-placement='invalid'], [data-placement='costly'])
+  .build-heading
+  p {
+  color: #ffd1b8;
+}
+.expanded-district .build-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+}
+.expanded-district .hud .build-button {
+  display: grid;
+  grid-template: auto auto / 1fr auto;
+  align-content: center;
+  justify-items: start;
+  min-height: 47px;
+  margin: 0;
+  gap: 1px 3px;
+  padding: 3px 5px;
+  color: #e6e5d6;
+  background: #263d43;
+  border-bottom: 2px solid #607c7b;
+  box-shadow: none;
+}
+.expanded-district .build-button[data-kind='tap']::before {
+  display: none;
+}
+.expanded-district .build-button svg {
+  grid-area: 1 / 1;
+  width: 23px;
+  height: 23px;
+  color: #c2dddd;
+}
+.expanded-district .build-button kbd {
+  grid-area: 1 / 2;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: currentColor;
+  box-shadow: none;
+}
+.expanded-district .build-button .tool-name {
+  grid-area: 2 / 1;
+  font-size: clamp(0.69rem, 1.55vw, 0.8rem);
+  line-height: 1;
+}
+.expanded-district .build-button .tool-cost {
+  grid-area: 2 / 2;
+  justify-self: end;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.expanded-district .hud .build-button[aria-pressed='true'] {
+  color: #ffe2aa;
+  background: #463d2b;
+  border-bottom-color: #f2b66a;
+}
+.expanded-district .build-button[aria-pressed='true'] svg {
+  color: #ffd38a;
+}
+.expanded-district .hud .build-button:disabled {
+  opacity: 0.54;
+  border-bottom-color: #62706d;
+}
+#placement-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#placement-confirm,
+#placement-cancel {
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 0.84rem;
+  font-weight: 850;
+  color: #1c2a2a;
+  background: #fac172;
+}
+#placement-cancel {
+  width: 44px;
+  padding: 0;
+  color: #f5e8c9;
+  background: #2f464c;
+  font-size: 1.35rem;
+}
+#placement-confirm {
+  min-width: 62px;
+  padding: 0 10px;
+}
+#placement-confirm:disabled {
+  opacity: 0.5;
+}
+#placement-actions button:focus-visible {
+  outline-color: #ffe0a2;
+}
+
+/* The general dispatch message must not sit on top of a placement preview. */
+.expanded-district .hud[data-phase='prep']:has(.build-button[aria-pressed='true']) #notice {
+  display: none;
+}

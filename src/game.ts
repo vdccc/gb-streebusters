@@ -10,8 +10,11 @@ import {
 } from './civic';
 import { BOSSES, BUILD, POLICY, UPGRADES } from './content';
 import { Fight } from './fight';
+import { CALL_ORDER, MISSED_CALL_LIMIT } from './calls';
+import { expandedDistrict } from './district-preview';
 import type {
   BuildKind,
+  CallStatus,
   ContextAction,
   Deployable,
   GameEvent,
@@ -47,6 +50,7 @@ const ECONOMY_BONUS = 2;
 const PLAYER_RADIUS = 0.25;
 const GENERAL_THREAT = 'Protect the marked properties. Keep an open lane to a tap.';
 const TIMINGS = { normal: [20, 90, 10], short: [9, 11, 2] } as const;
+const CALL_TIMINGS = { normal: [20, 46, 2], short: [9, 24, 2] } as const;
 const UPGRADE_LIST = Object.keys(UPGRADES) as UpgradeId[];
 const EMPTY_LEVELS: Record<UpgradeId, number> = {
   width: 0,
@@ -84,6 +88,7 @@ export class Game implements GameView {
   helped = 0;
   liters = 0;
   completed = 0;
+  call: CallStatus | null = null;
 
   navigation = new Flow();
   private housingCheck = new Flow();
@@ -114,16 +119,23 @@ export class Game implements GameView {
   constructor(
     readonly short = false,
     seed = 0x53425553,
+    oneCall = expandedDistrict,
   ) {
     this.rng = seed || 1;
-    this.durations = short ? TIMINGS.short : TIMINGS.normal;
+    const timings = oneCall ? CALL_TIMINGS : TIMINGS;
+    this.durations = short ? timings.short : timings.normal;
     this.timer = this.durations[0];
     this.loadCivicSites();
-    this.say(
-      'Dispatch',
-      'Protect the marked properties. Buy a sprinkler or meet a neighbor before the shift.',
-      9,
-    );
+    if (oneCall) {
+      this.call = { target: CALL_ORDER[0], missed: 0, limit: MISSED_CALL_LIMIT };
+      this.say('Dispatch', 'One address per wave. Start when you’re ready.', 6);
+    } else {
+      this.say(
+        'Dispatch',
+        'Protect the marked properties. Buy a sprinkler or meet a neighbor before the shift.',
+        9,
+      );
+    }
   }
 
   get enemies() {
@@ -163,8 +175,12 @@ export class Game implements GameView {
   }
 
   get placement() {
+    return this.placementAt(this.player.aim);
+  }
+
+  placementAt(at: Point) {
     if (this.phase !== 'prep' || !this.build) return null;
-    const index = cellAt(this.player.aim.x, this.player.aim.z);
+    const index = cellAt(at.x, at.z);
     return index === NO_CELL
       ? null
       : { at: this.map.tiles[index], valid: this.canPlace(this.build, index) };
@@ -183,13 +199,25 @@ export class Game implements GameView {
     this.clock(dt);
     if (this.phase !== 'resolution') this.movePlayer(dt, input);
     if (this.phase === 'combat') this.fight.step(dt, input);
-    if (this.player.hp <= 0 || !this.map.objectives.some((o) => o.hp > 0)) {
+    if (this.player.hp <= 0 || (!this.call && !this.map.objectives.some((o) => o.hp > 0))) {
       this.finish(false);
       return;
     }
 
+    if (this.call && this.phase === 'prep') return; // Give the player time to walk the block.
+    if (this.call && this.phase === 'combat' && this.map.objectives[this.call.target].hp <= 0) {
+      this.resolve(true);
+      return;
+    }
     this.timer = Math.max(0, this.timer - dt);
     if (this.timer <= 1e-8) this.advance();
+  }
+
+  // The depot uses the real controls without spawning enemies or advancing a shift.
+  stepPractice(dt: number, input: Input) {
+    this.clock(dt);
+    this.movePlayer(dt, input);
+    this.fight.practiceHose(dt, input);
   }
 
   skip() {
@@ -200,7 +228,7 @@ export class Game implements GameView {
     if (this.phase === 'prep') this.build = kind === this.build ? null : kind;
   }
 
-  place(at: Point) {
+  place(at: Point, notify = true) {
     if (this.phase !== 'prep' || !this.build) return false;
     const index = cellAt(at.x, at.z);
     if (!this.canPlace(this.build, index)) {
@@ -208,7 +236,7 @@ export class Game implements GameView {
         this.points < BUILD[this.build].cost
           ? 'Not enough civic points.'
           : 'Invalid site. Keep routes to the tap, terminal, neighbors and properties.';
-      this.say('Dispatch', message, 2.4);
+      if (notify) this.say('Dispatch', message, 2.4);
       return false;
     }
     const { x, z } = this.map.tiles[index];
@@ -351,15 +379,23 @@ export class Game implements GameView {
   refreshRoutes() {
     if (!this.layoutChanged) return;
     this.layoutChanged = false;
-    this.buildFlow(this.navigation);
+    this.buildFlow(this.navigation, NO_CELL, true);
+  }
+
+  attackable(index: number) {
+    return (!this.call || this.call.target === index) && (this.map.objectives[index]?.hp ?? 0) > 0;
   }
 
   damageObjective(index: number, damage: number) {
+    if (!this.attackable(index)) return;
     const objective = this.map.objectives[index];
-    if (objective.hp <= 0) return;
     objective.hp = Math.max(0, objective.hp - damage);
     if (objective.hp > 0) return;
     this.layoutChanged = true;
+    if (this.call) {
+      this.signal('claim', objective);
+      return;
+    }
     for (const tile of this.map.tiles) {
       if (!frontage(objective, tile)) continue;
       tile.claimed = true;
@@ -443,8 +479,12 @@ export class Game implements GameView {
     }
   }
 
-  private resolve() {
-    this.completed++;
+  private resolve(missedCall = false) {
+    if (missedCall && this.call) {
+      this.call.missed++;
+    } else {
+      this.completed++;
+    }
     this.fight.clear();
     this.player.spraying = false;
     for (let i = this.deployables.length - 1; i >= 0; i--) {
@@ -452,15 +492,22 @@ export class Game implements GameView {
       if (item.kind === 'barrier') this.removeBuild(item);
     }
 
-    const districtHealth = this.map.objectives.reduce((sum, o) => sum + o.hp / o.capacity, 0);
+    const lot = this.call && this.map.objectives[this.call.target];
+    const districtHealth = lot
+      ? (3 * lot.hp) / lot.capacity
+      : this.map.objectives.reduce((sum, o) => sum + o.hp / o.capacity, 0);
     const cleaned =
       this.map.tiles.reduce((sum, t) => sum + (1 - t.dirt) * (t.claimed ? 0.25 : 1), 0) /
       this.map.tiles.length;
     this.defenseScore += Math.round(42 * districtHealth);
-    const income = 6 + Math.floor(4 * districtHealth + cleaned * 5);
+    const income = missedCall ? 7 : 6 + Math.floor(4 * districtHealth + cleaned * 5);
     this.points += income + ECONOMY_BONUS * this.levels.economy;
     this.desirability = Math.min(1.5, this.desirability + cleaned * districtHealth * 0.06);
-    this.pressure = this.completed * 0.58 + this.desirability;
+    this.pressure = (this.call ? this.wave : this.completed) * 0.58 + this.desirability;
+    if (this.call && this.call.missed >= this.call.limit) {
+      this.finish(false);
+      return;
+    }
     if (this.wave === LAPS) {
       this.finish(true);
       return;
@@ -503,7 +550,20 @@ export class Game implements GameView {
     if (this.wave >= 5) this.map.taps[1].active = false;
     if (this.wave === 7) claimConstructionYard(this.map);
     if (this.wave === FRAGRANCE_WAVES[this.map.district]) this.pickup = this.fragranceSite;
-    if (this.wave >= 4) this.player.hp = Math.min(100, this.player.hp + 10);
+    if (this.call) {
+      const was = this.call.target;
+      this.call.target = CALL_ORDER[this.wave - 1];
+      for (const lot of this.map.objectives) {
+        lot.hp = lot.capacity;
+        delete lot.construction;
+      }
+      this.layoutChanged = true;
+      if (this.call.target !== was) this.stageCrew(this.map.objectives[this.call.target]);
+      this.player.hp = Math.min(100, this.player.hp + 32);
+      this.player.water = this.player.tank;
+    } else if (this.wave >= 4) {
+      this.player.hp = Math.min(100, this.player.hp + 10);
+    }
     this.placementKey = NO_CELL;
     const policy = POLICY[this.wave];
     if (policy) this.say('Hydrogen', policy, 8);
@@ -584,11 +644,60 @@ export class Game implements GameView {
     return this.placementValid;
   }
 
-  private buildFlow(flow: Flow, candidate = NO_CELL) {
+  gatesForCall() {
+    return this.map.gates
+      .filter((gate) => this.navigation.distance[cellAt(gate.x, gate.z)] >= 0)
+      .sort(
+        (a, b) =>
+          this.navigation.distance[cellAt(a.x, a.z)] - this.navigation.distance[cellAt(b.x, b.z)],
+      );
+  }
+
+  private stageCrew(lot: Objective) {
+    this.refreshRoutes();
+    const at = this.gatesForCall().find((gate) => this.navigation.distance[cellAt(gate.x, gate.z)] >= 5);
+    const gate = at && { cell: cellAt(at.x, at.z), at };
+    if (gate) {
+      let cell = gate.cell;
+      while (this.navigation.distance[cell] > 2) {
+        const next = this.navigation.next(cell);
+        if (next === cell) break;
+        cell = next;
+      }
+      const tile = this.map.tiles[cell];
+      if (tile && this.clearAt(tile.x, tile.z, PLAYER_RADIUS, false)) {
+        this.moveCrewTo(tile);
+        return;
+      }
+    }
+    const tap = [...this.map.taps]
+      .filter((t) => t.active)
+      .sort((a, b) => distance(a, lot) - distance(b, lot))[0];
+    const dir = tap ? { x: tap.x - lot.x, z: tap.z - lot.z } : { x: 0, z: 1 };
+    const size = Math.hypot(dir.x, dir.z) || 1;
+    const front = { x: lot.x + (dir.x * 3.1) / size, z: lot.z + (dir.z * 3.1) / size };
+    let best: Point | null = null;
+    let gap = Infinity;
+    for (const tile of this.map.tiles) {
+      const d = distance(tile, front);
+      if (d >= gap || distance(tile, lot) < 2.5 || !this.clearAt(tile.x, tile.z, PLAYER_RADIUS, false))
+        continue;
+      gap = d;
+      best = tile;
+    }
+    if (!best) return;
+    this.moveCrewTo(best);
+  }
+
+  private moveCrewTo({ x, z }: Point) {
+    Object.assign(this.player, { x, z, aim: { x, z: z - 1 }, streamEnd: { x, z } });
+  }
+
+  private buildFlow(flow: Flow, candidate = NO_CELL, attackRoutes = false) {
     flow.clear();
     for (let k = 0; k < this.map.objectives.length; k++) {
       const objective = this.map.objectives[k];
-      if (objective.hp <= 0) continue;
+      if (objective.hp <= 0 || (attackRoutes && !this.attackable(k))) continue;
       for (let i = 0; i < this.map.tiles.length; i++) {
         if (i !== candidate && !this.blocked(i) && frontage(objective, this.map.tiles[i]))
           flow.seed(i, k);
