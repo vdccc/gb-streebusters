@@ -1,0 +1,287 @@
+/* Painted enamel and indicator glass: a warm companion to the water instrument. */
+.hud .field-cluster.field-condition {
+  --wound: #9ce2b9;
+  --cluster-dial: clamp(72px, 7.3vw, 94px);
+  --health-gap: 0;
+  --health-turn: 315deg;
+  container-type: inline-size;
+  display: grid;
+  grid-area: status;
+  grid-template-columns: var(--cluster-dial) minmax(0, 1fr);
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 3px 6px 3px 3px;
+  border: 2px solid #131821;
+  border-radius: 12px 3px 3px 12px;
+  background:
+    repeating-linear-gradient(130deg, #f8b86b16 0 2px, transparent 2px 6px),
+    linear-gradient(135deg, #3e4c40, #263333 66%);
+  box-shadow:
+    2px 3px 0 #111720,
+    4px 5px 0 #12182550;
+  color: #fff3d4;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+}
+.hud .field-cluster[data-vital='strained'] {
+  --wound: #ffc676;
+}
+.hud .field-cluster[data-vital='critical'] {
+  --wound: #ff8875;
+}
+.hud .status-dial {
+  position: relative;
+  aspect-ratio: 1;
+  width: 100%;
+  container-type: inline-size;
+}
+.status-dial svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(1px 2px #151822);
+}
+.status-dial-case {
+  fill: #b0ab77;
+  stroke: #151c24;
+  stroke-width: 4;
+}
+.status-dial-rim {
+  fill: #272d2d;
+  stroke: #f2c47a;
+  stroke-width: 2;
+}
+.status-dial-glass {
+  fill: #16212a;
+  stroke: #121720;
+  stroke-width: 3;
+}
+.status-dial-track {
+  stroke: #473b37;
+  stroke-width: 7;
+}
+.status-dial-arc {
+  stroke: var(--wound);
+  stroke-width: 6;
+  stroke-dasharray: 100;
+  stroke-dashoffset: var(--health-gap);
+  transition:
+    stroke-dashoffset 235ms ease-out,
+    stroke 165ms;
+}
+.status-dial-needle {
+  fill: #fff1ca;
+  stroke: #1d2025;
+  stroke-width: 1.2;
+  transform-origin: 48px 48px;
+  transform: rotate(var(--health-turn));
+  transition: transform 230ms cubic-bezier(0.19, 0.7, 0.27, 1.12);
+}
+.status-dial-screws {
+  stroke: #edcc8f;
+  stroke-width: 1.5;
+}
+.status-health {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1px;
+  padding-top: 1px;
+  text-shadow: 0 1px #111621;
+}
+.status-health-label,
+.status-pocket dt {
+  color: #fff0c8;
+  font-size: 0.56rem;
+  font-weight: 850;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.status-health-label {
+  font-size: max(0.45rem, 11cqw);
+}
+#health-value {
+  color: var(--wound);
+  font-style: italic;
+  font-weight: 950;
+  font-size: max(0.6rem, 16cqw);
+  letter-spacing: -0.055em;
+  line-height: 1.12;
+  white-space: nowrap;
+}
+#health-meter {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.status-readouts {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+}
+.status-pocket {
+  min-width: 0;
+  border: 1px solid #131820;
+  border-left: 3px solid var(--pocket-color);
+  padding: 4px 5px;
+  background: #18212a;
+  box-shadow: 1px 1px #10141a;
+}
+.status-civic {
+  --pocket-color: #ffe193;
+}
+.status-pressure {
+  --pocket-color: #ff9a79;
+}
+.status-pocket dd {
+  overflow: hidden;
+  color: var(--pocket-color);
+  font-size: 1rem;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: -0.025em;
+  line-height: 1.04;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 1px 0 0;
+}
+:root:not(.touch-play):not(.expanded-district) .hud .hud-right {
+  grid-template-columns: clamp(146px, 15vw, 181px) minmax(45px, 1fr) minmax(44px, 1fr);
+  grid-template-areas: 'status pause map' 'status nozzle nozzle';
+  gap: 2px;
+  background: none;
+}
+:root:not(.touch-play):not(.expanded-district) .hud :is(.pause-button, .view-button, .field-loadout) {
+  border-radius: 2px;
+}
+:root:not(.expanded-district) .hud .pause-button {
+  grid-area: pause;
+}
+:root:not(.expanded-district) .hud .view-button {
+  grid-area: map;
+}
+:root:not(.expanded-district) .hud .field-loadout {
+  grid-area: nozzle;
+}
+:root.expanded-district .hud .field-cluster.field-condition {
+  --cluster-dial: 57px;
+  display: grid;
+  position: absolute;
+  width: 156px;
+  top: 89px;
+  right: 0;
+  padding: 2px 5px 2px 2px;
+}
+:root.expanded-district.district-overview .hud .field-cluster.field-condition {
+  display: none;
+}
+@media (max-width: 520px) and (orientation: portrait) {
+  :root.expanded-district .hud .field-cluster.field-condition {
+    --cluster-dial: 49px;
+    width: 133px;
+    top: 148px;
+  }
+}
+
+:root.touch-play:not(.expanded-district) .hud .field-cluster.field-condition {
+  --cluster-dial: 54px;
+  width: 100%;
+  padding: 2px 5px 2px 2px;
+}
+:root.touch-play:not(.expanded-district) .hud .status-readouts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+:root.touch-play:not(.expanded-district) .hud .skip-button {
+  position: static;
+  grid-area: skip;
+  justify-self: start;
+  align-self: stretch;
+  min-height: 44px;
+}
+:root.touch-play:not(.expanded-district) .hud-top {
+  grid-template-columns: minmax(0, 1fr) 44px 44px;
+  grid-template-areas:
+    'clock map pause' 'status status status'
+    'objectives objectives objectives' 'skip nozzle nozzle';
+  grid-template-rows: 52px auto auto auto;
+}
+:root.touch-play:not(.expanded-district) .hud .field-loadout {
+  grid-column: 1 / -1;
+  width: min(68%, 244px);
+  justify-self: end;
+}
+@media (min-aspect-ratio: 4/3) and (max-width: 960px) {
+  :root.touch-play:not(.expanded-district) .hud-top {
+    grid-template-columns: minmax(105px, 1fr) minmax(172px, 1.35fr) minmax(105px, 1fr) 44px 44px;
+    grid-template-areas: 'clock status objectives map pause' 'skip . nozzle nozzle nozzle';
+    grid-template-rows: 56px auto;
+  }
+  :root.touch-play:not(.expanded-district) .hud .field-cluster.field-condition {
+    --cluster-dial: 40px;
+  }
+  :root.touch-play:not(.expanded-district) .hud .status-pocket dt {
+    font-size: 0.49rem;
+    letter-spacing: 0.01em;
+  }
+  :root.touch-play:not(.expanded-district) .hud .status-pocket dd {
+    font-size: 0.85rem;
+  }
+  :root.touch-play:not(.expanded-district) .hud .field-loadout {
+    grid-column: 3 / -1;
+    width: min(100%, 174px);
+  }
+}
+@media (min-aspect-ratio: 4/3) and (max-width: 550px) {
+  :root.touch-play:not(.expanded-district) .hud-top {
+    grid-template-columns: minmax(105px, 1fr) minmax(168px, 1.4fr) 44px 44px;
+    grid-template-areas: 'clock status map pause' 'objectives skip nozzle nozzle';
+  }
+  :root.touch-play:not(.expanded-district) .hud:not([data-phase='prep']) .objectives {
+    grid-column: 1 / 3;
+  }
+  :root.touch-play:not(.expanded-district) .hud .field-loadout {
+    padding: 2px;
+  }
+  :root.touch-play:not(.expanded-district) .hud .field-loadout > span {
+    display: none;
+  }
+}
+@media (max-width: 670px) {
+  :root:not(.touch-play):not(.expanded-district) .hud .hud-right {
+    grid-template-columns: 45px 40px minmax(75px, 1fr);
+    grid-template-areas: 'status status status' 'pause map nozzle';
+  }
+  :root:not(.touch-play):not(.expanded-district) .hud .field-cluster.field-condition {
+    --cluster-dial: 48px;
+  }
+  :root:not(.touch-play):not(.expanded-district) .hud .status-readouts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  :root:not(.touch-play):not(.expanded-district) .hud .field-loadout {
+    padding: 2px;
+  }
+  :root:not(.touch-play):not(.expanded-district) .hud .field-loadout > span {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .field-cluster * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+:root[data-reduced='true'] .field-cluster * {
+  animation: none !important;
+  transition: none !important;
+}

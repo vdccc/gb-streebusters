@@ -23,6 +23,8 @@ type Target = Point & { hp: number };
 export const SALVAGE_CAP = 128;
 const combinations: Rank[] = ['rotor', 'ring', 'gate', 'coil', 'magnet'];
 const EVOLUTION_WAVE = 4;
+const OPENING_XP = 8;
+const OPENING_DRAFT_GAP = 4.5;
 const SUPPORT_PER_RANK = 0.12;
 const WASP_RANGE = 4.5;
 const WASP_INTERVAL = 1.65;
@@ -47,6 +49,7 @@ export class FieldKit {
   private serial = 0;
   private defeats = 0;
   private wavesStarted = 0;
+  private nextOpeningDraftAt = 0;
   private drawSeed: number;
   private rotorClock = 0;
   private ringClock = 0;
@@ -59,7 +62,7 @@ export class FieldKit {
     return this.drawSeed / 4294967296;
   }
   get goal() {
-    return this.level * 5 + Math.max(0, this.level - 4) * 2;
+    return this.level === 1 ? OPENING_XP : this.level * 5 + Math.max(0, this.level - 4) * 2;
   }
   private roll(avoid: readonly FieldCard[] = []) {
     const pool: FieldCard[] = combinations.filter((k) => this.rank[k] < 3);
@@ -115,11 +118,15 @@ export class FieldKit {
     return true;
   }
   private nextDraft() {
-    if (!this.choices.length && this.xp >= this.goal) {
-      this.xp -= this.goal;
-      this.level++;
-      this.roll();
-    }
+    if (this.choices.length || this.xp < this.goal) return;
+    // Bank every pickup. In the first wave only, give the player a few combat
+    // seconds between choices even if an early magnet pulls in several levels.
+    const opening = this.wavesStarted === 1;
+    if (opening && this.time + 1e-8 < this.nextOpeningDraftAt) return;
+    this.xp -= this.goal;
+    this.level++;
+    if (opening) this.nextOpeningDraftAt = this.time + OPENING_DRAFT_GAP;
+    this.roll();
   }
   choose(card: FieldCard) {
     if (!this.choices.includes(card)) return false;

@@ -23,7 +23,8 @@ export class WaterGauge {
     this.root.className = 'pump-dial';
     meter.before(this.root);
     this.root.innerHTML = `
-      <div class="pump-glass" aria-hidden="true">
+      <div class="pump-suspension" aria-hidden="true"><div class="pump-unit">
+      <div class="pump-glass">
         <svg viewBox="0 0 160 160" fill="none" focusable="false">
           <defs>
             <pattern id="${uid}-ink" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r="0.85" fill="#06151d" opacity=".48"/></pattern>
@@ -70,13 +71,30 @@ export class WaterGauge {
         <div class="pump-type"><span class="pump-kicker">TANK</span><strong class="pump-amount"><b></b> <small>L</small></strong><span class="pump-state"></span></div>
         <div class="pump-thruster"><i></i><span></span></div>
       </div>
-      <div class="pump-leaks" aria-hidden="true">
-        <svg class="pump-spatter" viewBox="0 0 40 28" focusable="false">
-          <path d="M2 14q8 0 14-8t11-5l-1 6 8 3-10 4 14 6-10 1-4 6-5-8-7 1-7-2Z"/>
-          <path d="m9 15 13-7m0 8 8 3m-12-5 3-3" class="pump-spatter-sheen"/>
+      <div class="pump-leaks">
+        <svg class="pump-spatter" viewBox="0 0 96 58" focusable="false">
+          <g class="pump-stream pump-stream-hose">
+            <path d="M2 28c10 2 22-4 33-11l19-9 5 5 17-8 9 2-9 9 14 2 4 4-17 1-10 9 19 3 7 11-27-6-14 3-10-4-13 1-14-6-13-1Z"/>
+            <path class="pump-water-cut" d="m18 30 18-7 12 1 11-6 10-1-11 7-10 5 18 2-16 5-15-6Z"/>
+            <path class="pump-spatter-sheen" d="m15 28 16-6 8-5m13 7 17-7 10-2m-30 20 13 3 12-1"/>
+          </g>
+          <g class="pump-stream pump-stream-jet">
+            <path d="M2 29c10-1 18-12 30-16L57 4 69 1l-6 8 15-6 14 1-14 9-12 3 16 1-13 6-21 2-8 5-21 4-15-1Z"/>
+            <path class="pump-water-cut" d="m18 28 15-10 24-7-10 6 16-2-26 10-15 5Z"/>
+            <path class="pump-spatter-sheen" d="m14 26 16-10 21-7m0 12 15-5"/>
+          </g>
+          <g class="pump-stream pump-stream-dual">
+            <path d="M2 28c11 1 19-9 33-15L55 7l12-6-3 9 18-6 12 3-15 9-10-1-14 10 23 1 16 10-13 3 14 9-5 5-16-9-13 5-18-6-9 2-15-8-16-3Z"/>
+            <path class="pump-water-cut" d="m17 29 20-10 20-6-7 7-12 7 19 4 14-1 14 8-16-1-10 6-15-9-15 1Z"/>
+            <path class="pump-spatter-sheen" d="m13 28 16-8 12-6m12 6 11-6 14-3M35 32l14 3 10 5 13-2"/>
+          </g>
+          <g class="pump-flare">
+            <path d="m12 29 11-12 2 8 16-5-7 10 11 4-18 2-3 6-5-7-8-1Z"/>
+            <path class="pump-spatter-sheen" d="m18 31 10-1 5-4"/>
+          </g>
         </svg>
         <i></i><i></i><i></i><i></i><i></i>
-      </div>`;
+      </div></div></div>`;
     this.root.append(meter);
     this.readout = this.root.querySelector('.pump-amount')!;
     if (uid === 'water-meter') this.readout.id = 'water-value';

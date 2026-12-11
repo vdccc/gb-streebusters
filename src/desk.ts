@@ -1,4 +1,5 @@
 import { WaterGauge } from './water-gauge';
+import { FieldCluster } from './field-cluster';
 import './streak.css';
 import { graphicsMode, type GraphicsMode } from './graphics';
 import type { BuildFeedback } from './build-guide';
@@ -187,8 +188,7 @@ class FieldHud {
   private callMissed = label('call-missed');
   private firstCall = el('first-call');
   private combatStartedAt: number | null = null;
-  private points = label<number>('civic-points');
-  private pressure = label<number>('structural-pressure', (tenths) => (tenths / 10).toFixed(1));
+  private readonly instruments = new FieldCluster();
   private pulse = label<number>('pulse-status', (seconds) => (seconds ? `${seconds}s` : 'Ready'));
   private districtCode = label('district-code');
   private districtName = label('district-name');
@@ -197,8 +197,6 @@ class FieldHud {
   private readonly chainCount = label<number>('scrap-chain-count', (count) => `${count}×`);
   private readonly chainLabel = label('scrap-chain-label');
   private chainProgress = -1;
-  private health = label<number>('health-value', (value) => `${value} HP`);
-  private healthBar = el<HTMLProgressElement>('health-meter');
   private objectives = el('objective-list');
   private trackedObjectives: GameView['map']['objectives'] | null = null;
   private gauges: ObjectiveGauge[] = [];
@@ -255,16 +253,12 @@ class FieldHud {
       const state = lot.hp <= 0 ? 'lost' : lot.hp / lot.capacity < 0.3 ? 'low' : 'safe';
       if (this.callStatus.dataset.state !== state) this.callStatus.dataset.state = state;
     }
-    this.points(Math.floor(game.points));
-    this.pressure(Math.round(game.pressure * 10));
+    this.instruments.draw(game);
     hide(this.skip, phase !== 'prep');
 
-    const health = Math.max(0, Math.ceil(player.hp));
     this.water.draw(player);
     this.drawChain(game);
-    this.health(health);
     this.pulse(Math.max(0, Math.ceil(player.pulseCooldown)));
-    meter(this.healthBar, health, 100);
 
     this.drawObjectives(game.map.objectives, game.call?.target);
     this.drawTools(game, placement);

@@ -24,6 +24,36 @@
 #depot .pump-dial {
   left: max(14px, env(safe-area-inset-left));
 }
+.pump-suspension,
+.pump-unit {
+  position: absolute;
+  inset: 0;
+  transform-origin: 45% 50%;
+}
+.pump-suspension {
+  /* Outer suspension settles to the fixed anchor even if the ratchet stops mid-cycle. */
+  transform: translateX(var(--body-inset, 0cqw)) rotate(var(--body-tilt, 0deg))
+    scale(var(--body-scale, 1));
+  transition: transform 230ms cubic-bezier(0.25, 1.46, 0.5, 1);
+}
+.pump-dial:is([data-pressure='hose'], [data-pressure='jet'], [data-pressure='dual']) .pump-unit {
+  animation: pump-ratchet var(--pump-tempo) cubic-bezier(0.36, 0, 0.23, 1) infinite;
+}
+@keyframes pump-ratchet {
+  0%,
+  100% {
+    transform: none;
+  }
+  31% {
+    transform: translateY(0.8cqw) rotate(var(--body-crank));
+  }
+  52% {
+    transform: translateY(0.3cqw) rotate(var(--body-crank));
+  }
+  70% {
+    transform: translateY(-0.45cqw) rotate(-0.7deg);
+  }
+}
 .pump-dial .pump-glass {
   position: absolute;
   inset: 0;
@@ -221,10 +251,18 @@
 }
 .pump-dial[data-pressure='hose'] {
   --pump-load-angle: -41deg;
+  --body-tilt: -1.6deg;
+  --body-scale: 1.035;
+  --body-inset: 1.4cqw;
+  --body-crank: 1.8deg;
   --seal-color: #9fffea;
 }
 .pump-dial[data-pressure='jet'] {
   --pump-load-angle: -55deg;
+  --body-tilt: 1.9deg;
+  --body-scale: 1.04;
+  --body-inset: 1.5cqw;
+  --body-crank: -2.35deg;
   --pump-resistance: 25deg;
   --pump-tempo: 0.46s;
   --leak-reach: 1.13;
@@ -232,6 +270,10 @@
 }
 .pump-dial[data-pressure='dual'] {
   --pump-load-angle: -65deg;
+  --body-tilt: -2.35deg;
+  --body-scale: 1.052;
+  --body-inset: 2.4cqw;
+  --body-crank: 3.2deg;
   --pump-resistance: 36deg;
   --pump-tempo: 0.32s;
   --leak-reach: 1.35;
@@ -265,45 +307,45 @@
   opacity: 1;
 }
 .pump-leaks i {
-  --dx: 20cqw;
-  --drop: 11cqw;
-  --bend: -7cqw;
+  --dx: min(41cqw, 63px);
+  --drop: 14cqw;
+  --bend: -14cqw;
   --delay: -0.5s;
   position: absolute;
   top: 0;
   left: 0;
-  width: 6.3cqw;
-  height: 3.9cqw;
+  width: 9.5cqw;
+  height: 5.7cqw;
   border-radius: 34% 86% 54% 26%;
-  border: 1px solid #102333;
-  background: linear-gradient(168deg, #ddfffa 34%, #39d6cd 48% 77%, #162a3d 78%);
-  box-shadow: 0.6px 0.7px #091826;
+  border: max(1px, 1.1cqw) solid #102333;
+  background: linear-gradient(158deg, #f8fff8 34%, #39d6cd 48% 76%, #20717e 77%);
+  box-shadow: 0.9px 1.1px #091826;
   animation: pump-leak 0.64s linear var(--delay) infinite paused;
 }
 .pump-leaks i:nth-of-type(2) {
-  --dx: 16cqw;
-  --drop: 16cqw;
-  width: 5cqw;
-  --bend: -1cqw;
+  --dx: min(35cqw, 54px);
+  --drop: 27cqw;
+  width: 7.5cqw;
+  --bend: 1cqw;
   --delay: -0.36s;
 }
 .pump-leaks i:nth-of-type(3) {
-  --dx: 22cqw;
-  --drop: 5cqw;
-  --bend: -9cqw;
-  width: 7.6cqw;
+  --dx: min(46cqw, 68px);
+  --drop: 9cqw;
+  --bend: -15cqw;
+  width: 12.2cqw;
   --delay: -0.18s;
 }
 .pump-leaks i:nth-of-type(4) {
-  --dx: 13cqw;
-  --drop: 17cqw;
-  --bend: 0cqw;
+  --dx: min(28cqw, 45px);
+  --drop: 31cqw;
+  --bend: 4cqw;
   --delay: -0.25s;
 }
 .pump-leaks i:nth-of-type(5) {
-  --dx: 20cqw;
-  --drop: 0cqw;
-  --bend: -10cqw;
+  --dx: min(45cqw, 65px);
+  --drop: 1cqw;
+  --bend: -19cqw;
   --delay: -0.56s;
 }
 .pump-dial:is([data-pressure='hose'], [data-pressure='jet'], [data-pressure='dual'])
@@ -317,50 +359,85 @@
 }
 .pump-leaks .pump-spatter {
   position: absolute;
-  top: -9cqw;
+  top: -17cqw;
   left: -1cqw;
-  width: 20cqw;
+  width: min(57cqw, 94px);
   height: auto;
   overflow: visible;
-  transform-origin: 7% 50%;
-  fill: #44ddd9;
-  stroke: #122335;
-  stroke-width: 2;
+  transform-origin: 3% 50%;
+  fill: #64f3e4;
+  stroke: #142031;
+  stroke-width: 2.7;
   stroke-linejoin: round;
   opacity: 0;
 }
 .pump-spatter-sheen {
   fill: none;
-  stroke: #e0fffa;
+  stroke: #f0fff2;
   stroke-width: 2.3;
 }
+.pump-water-cut {
+  fill: #248998;
+  stroke: none;
+}
+.pump-stream {
+  display: none;
+}
+.pump-dial[data-pressure='hose'] .pump-stream-hose,
+.pump-dial[data-pressure='jet'] .pump-stream-jet,
+.pump-dial[data-pressure='dual'] .pump-stream-dual {
+  display: inline;
+}
 .pump-dial:is([data-pressure='hose'], [data-pressure='jet'], [data-pressure='dual']) .pump-spatter {
-  animation: pump-spit var(--pump-tempo) linear infinite;
+  animation: pump-plume var(--pump-tempo) linear infinite;
 }
 .pump-dial[data-pressure='jet'] .pump-spatter {
-  --spit-angle: -15deg;
+  --stream-tilt: -8deg;
+  --stream-lift: 4deg;
+  fill: #6fdefc;
 }
 .pump-dial[data-pressure='dual'] .pump-spatter {
-  width: 26cqw;
-  --spit-angle: 6deg;
+  width: min(69cqw, 112px);
+  top: -20cqw;
+  --stream-tilt: 3deg;
+  --stream-lift: -7deg;
 }
-@keyframes pump-spit {
+.pump-flare {
+  transform-origin: 3% 50%;
+  opacity: 0;
+  fill: #b6fffb;
+}
+.pump-dial:is([data-pressure='hose'], [data-pressure='jet'], [data-pressure='dual']) .pump-flare {
+  animation: pump-flare var(--pump-tempo) ease-out infinite;
+}
+@keyframes pump-plume {
+  0%,
+  100% {
+    opacity: 0.7;
+    transform: rotate(var(--stream-tilt, 0deg)) scale(0.68, 0.7);
+  }
+  24% {
+    opacity: 1;
+    transform: rotate(var(--stream-lift, -5deg)) scale(1.02, 0.98);
+  }
+  59% {
+    opacity: 0.88;
+    transform: rotate(var(--stream-tilt, 0deg)) scale(0.89, 0.85);
+  }
+}
+@keyframes pump-flare {
   0%,
   100% {
     opacity: 0;
-    transform: scale(0.45);
+    transform: scale(0.51);
   }
-  20% {
-    opacity: 0.97;
-    transform: rotate(var(--spit-angle, 0deg)) scale(1.02);
+  16% {
+    opacity: 1;
+    transform: scale(0.98);
   }
-  57% {
-    opacity: 0.5;
-    transform: translateX(3cqw) rotate(var(--spit-angle, 0deg)) scale(0.84);
-  }
-  72% {
+  46% {
     opacity: 0;
-    transform: translateX(6cqw) scale(0.6);
+    transform: translateX(7cqw) scale(0.97);
   }
 }
 @keyframes pump-crank {
@@ -462,6 +539,9 @@
   .pump-dial .pump-leaks {
     visibility: hidden;
   }
+  .pump-dial .pump-suspension {
+    transform: none;
+  }
 }
 :root[data-reduced='true'] .pump-dial * {
   animation: none !important;
@@ -470,8 +550,23 @@
 :root[data-reduced='true'] .pump-dial .pump-leaks {
   visibility: hidden;
 }
+:root[data-reduced='true'] .pump-dial .pump-suspension {
+  transform: none;
+}
 
 /* Give the two instrument labels slightly larger type on a handheld. */
+.touch-play .pump-leaks .pump-spatter {
+  width: min(54cqw, 55px);
+  top: max(-16.5cqw, -16.5px);
+}
+.touch-play .pump-dial[data-pressure='dual'] .pump-spatter {
+  width: min(59cqw, 59px);
+  top: max(-18cqw, -18px);
+}
+.touch-play .pump-leaks i {
+  --leak-reach: 0.85;
+}
+
 .touch-play .pump-state,
 .touch-play .pump-thruster {
   font-size: 7.3cqw;

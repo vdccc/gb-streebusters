@@ -15,8 +15,7 @@ function position(node: HTMLElement, point: ScreenPoint) {
 
 export class DistrictIndicators {
   private readonly meters = byId('prototype-meters');
-  private readonly hp = this.meters.querySelector<HTMLElement>('span:first-child i')!;
-  private readonly water = this.meters.querySelector<HTMLElement>('span:last-child i')!;
+  private readonly water = this.meters.querySelector<HTMLElement>('span i')!;
   private readonly refill = byId('prototype-refill');
   private readonly warning = byId('prototype-warning');
   private readonly callStatus = byId('call-status');
@@ -60,7 +59,6 @@ export class DistrictIndicators {
     }
     const here = this.streets.screenPoint(game.player, 0.05);
     position(this.meters, { x: here.x, y: here.y + 13 });
-    this.hp.style.transform = `scaleX(${game.player.hp / 100})`;
     this.water.style.transform = `scaleX(${game.player.water / game.player.tank})`;
 
     if (game.interaction?.kind === 'refill' && game.player.water < game.player.tank) {

@@ -82,6 +82,11 @@ async function checkHose(page: Page) {
     'none',
     'reduced motion should show pressure without cranking',
   );
+  assert.equal(
+    await pressure.locator('.pump-unit').evaluate((node) => getComputedStyle(node).animationName),
+    'none',
+    'reduced motion should also suppress the whole dial kick',
+  );
   await page.waitForFunction(
     () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 95,
   );
@@ -237,10 +242,25 @@ async function checkTouchPlay(browser: Browser, url: string) {
     await page.locator('#skip-prep').tap();
     await checkText(page, '#phase-name', 'Defense');
 
-    await down(1, pad.x + pad.width / 2 - 7, pad.y + pad.height / 2);
+    // Keep an active joystick contact inside its dead zone so the spray and
+    // cancellation checks don't drift away from the tap while reading the HUD.
+    const combatPad = await box('#hud .touch-pad');
+    await down(1, combatPad.x + combatPad.width / 2, combatPad.y + combatPad.height / 2);
     await down(2, map.x + map.width * 0.6, map.y + map.height * 0.4);
     const activeGauge = page.locator('#hud .pump-dial[data-pressure="hose"]');
     await activeGauge.waitFor();
+    assert.notEqual(
+      await activeGauge.locator('.pump-unit').evaluate((node) => getComputedStyle(node).animationName),
+      'none',
+      'active hose should crank the whole dial',
+    );
+    assert(
+      await activeGauge.evaluate((node) => {
+        const splash = node.querySelector('.pump-spatter');
+        return splash && splash.getBoundingClientRect().width > node.clientWidth * 0.4;
+      }),
+      'the inked spray should extend well beyond the gauge housing',
+    );
     const firstDrop = activeGauge.locator('.pump-leaks i').first();
     assert.equal(
       await firstDrop.evaluate((node) => getComputedStyle(node).animationPlayState),

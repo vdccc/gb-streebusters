@@ -14,7 +14,7 @@ describe('field salvage and evolving gear', () => {
       b = new Game(true, 19);
     for (let i = 0; i < 100; i++) a.random();
     for (const g of [a, b]) {
-      for (let i = 0; i < 5; i++) g.wreck({ x: 9, z: 0 }, 2);
+      for (let i = 0; i < g.survivors.goal; i++) g.wreck({ x: 9, z: 0 }, 2);
       g.survivors.tick(STEP, p, [], nohit);
       expect(g.survivors.xp).toBe(0);
       g.survivors.tick(STEP, { x: 9, z: 0 }, [], nohit);
@@ -33,7 +33,7 @@ describe('field salvage and evolving gear', () => {
   test('a draft pauses the live clock, and selecting exactly one card resumes the same shift', () => {
     const game = new Game(true, 1);
     game.skip();
-    for (let i = 0; i < 5; i++) game.wreck(game.player, 2);
+    for (let i = 0; i < game.survivors.goal; i++) game.wreck(game.player, 2);
     game.step(STEP, idle);
     expect(game.survivors.choices.length).toBe(3);
     const before = game.timer,
@@ -59,7 +59,7 @@ describe('field salvage and evolving gear', () => {
     expect(kit.drops[0].kind).toBe('cache');
     kit.tick(0.01, p, [], nohit);
     expect(kit.level).toBe(2);
-    expect(kit.xp).toBe(8);
+    expect(kit.xp).toBe(5);
     kit.choose(kit.choices[0]);
     expect(kit.level).toBe(2);
     expect(kit.choices.length).toBe(0);
@@ -67,6 +67,43 @@ describe('field salvage and evolving gear', () => {
     draft(kit);
     expect(kit.level).toBe(3);
     expect(kit.choices).toContain('patch');
+  });
+  test('the first pick requires eight salvage, and wave one banks overflow between picks', () => {
+    const kit = new FieldKit(14);
+    kit.startWave();
+    for (let i = 0; i < 7; i++) kit.drop(p, 2);
+    kit.tick(STEP, p, [], nohit);
+    expect(kit.xp).toBe(7);
+    expect(kit.choices).toHaveLength(0);
+    for (let i = 0; i < 11; i++) kit.drop(p, 2);
+    kit.tick(STEP, p, [], nohit);
+    expect(kit.level).toBe(2);
+    expect(kit.xp).toBe(10);
+    expect(kit.choose(kit.choices[0])).toBe(true);
+    expect(kit.choices).toHaveLength(0);
+    kit.tick(4.49, p, [], nohit);
+    expect(kit.xp).toBe(10);
+    expect(kit.choices).toHaveLength(0);
+    kit.tick(0.01, p, [], nohit);
+    expect(kit.level).toBe(3);
+    expect(kit.xp).toBe(0);
+  });
+  test('the opening delay is gone in wave two, with the original later XP curve', () => {
+    const kit = new FieldKit(14);
+    kit.startWave();
+    for (let i = 0; i < 33; i++) kit.drop(p, 2);
+    kit.tick(STEP, p, [], nohit);
+    expect(kit.level).toBe(2);
+    expect(kit.choose(kit.choices[0])).toBe(true);
+    expect(kit.choices).toHaveLength(0);
+    kit.endWave();
+    kit.startWave();
+    kit.tick(STEP, p, [], nohit);
+    expect(kit.level).toBe(3);
+    expect(kit.goal).toBe(15);
+    expect(kit.choose(kit.choices[0])).toBe(true);
+    expect(kit.level).toBe(4);
+    expect(kit.xp).toBe(0);
   });
   test('cash value is conserved at the hard pickup cap', () => {
     const kit = new FieldKit(15);
