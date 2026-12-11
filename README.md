@@ -46,9 +46,9 @@ The old town is now surrounded by a walkable island with a coastal promenade, be
 
 Waves dispatch about four times as many machines, not four times the health. Enemies break into loose panels, wheels and motors. The actual hose jets can push those pieces around before they fade. Starting in wave two, a drone sweeps overhead before dropping five small bots at your last position. Move or glide out of the landing zone; the impact leaves cracks, dust and bouncing chunks.
 
-Watch the amber lanes: a heavy bot locks its aim before releasing a spread. Step or glide between the lanes, duck behind cover, or interrupt the charge with a strong blast of water. Bots will break crates, drums and other light obstacles in their way; a reinforced barricade buys you more time.
+Watch the amber lanes: a heavy bot slowly tracks you, then locks its aim just before firing. Step or glide between the lanes, duck behind cover, or take it out before it fires. Knocking it back won’t cancel the charge. Bots will break crates, drums and other light obstacles in their way; a reinforced barricade buys you more time.
 
-String together three or more hose, pulse, or glide takedowns to start a **Scrap Streak**. Keep the chain alive for score bonuses. Unattended sprinkler and side-gear takedowns don't extend it.
+String together three or more hose, pulse, or glide takedowns to start a **Scrap Streak** at the top center of the screen. Keep the chain alive for score bonuses. Unattended sprinkler and side-gear takedowns don't extend it.
 
 ### Hose fittings
 
@@ -80,7 +80,7 @@ On a touchscreen, use the left pad to move. The camera follows you, and Map swit
 - 🪴 **1–4, then click a tile during prep:** Place a planter, barricade 🚧, sprinkler ⛲, or field tap 🚰. During the upgrade report, **1–3** choose an upgrade ⬆️.
 - ⏩ **Enter:** Start the wave during prep. Choosing equipment after a wave takes you straight to the next prep. ⏸️ **Esc:** Pause or close the Clanker terminal. (￣o￣) zzZ
 
-The tank dial rocks and throws a fan of spray under pressure. The HUD splashes don't cost water. The matching crew panel shows health, civic points, and structural pressure.
+The tank dial rocks and throws a fan of spray under pressure. The HUD splashes don't cost water. In the classic campaign on a roomy desktop, building condition, build icons, and city bulletins sit under the clock; Pulse sits under the tank, and the larger crew panel sits opposite it.
 
 ⛲ A sprinkler buys time to refill, but bots can dismantle it if you leave it exposed. Spread sprinklers across approaches: nearby heads share water pressure, and overlapping spray doesn't deal extra damage. Bots pour through the gates in packs, speed up on straightaways, and carry momentum into turns. Catch the group with a wide nozzle or ram through it once your glide gets up to speed.
 

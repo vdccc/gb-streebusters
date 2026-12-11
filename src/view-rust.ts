@@ -11,6 +11,10 @@ const LIFETIME = 42;
 const FADE = 6;
 const SETTLE = 0.6;
 const INTERVAL = 1 / 12;
+const LINK_RANGE = 1.68;
+const LINK_MIN = 0.57;
+const LINK_SITES = 96;
+type Spill = Point & { expires: number };
 const quad = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 type Terrain = Pick<GameView, 'map' | 'deployables' | 'scenery'>;
 
@@ -46,6 +50,8 @@ export class RustStains {
   private readonly rinsePressure = new Uint8Array(W * H);
   private readonly rinsed: number[] = [];
   private readonly barriers = new Set<number>();
+  private readonly spills: Spill[] = [];
+  private spillSlot = 0;
   private previous: Terrain['map'] | undefined;
   private previousScenery: Terrain['scenery'];
   private previousRevision = -1;
@@ -89,7 +95,7 @@ export class RustStains {
         // Color and grit belong to the road, not to whichever bot supplied the rust.
         float grain = grit(floor(p * 56.));
         float aggregate = sin(p.x*23.+p.y*9.)*.014 + cos(p.y*18.-p.x*11.)*.01;
-        float flood = smoothstep(.024, .56, density + aggregate - grain*.022);
+        float flood = smoothstep(.024, .46, density + aggregate - grain*.022);
         float oxide = clamp(.72 - density*.66 + grain*.26 + .1*sin(p.x*3.1-p.y*4.8),0.,1.);
         vec3 color = mix(vec3(.12,.026,.014),vec3(.62,.205,.048),oxide);
         gl_FragColor = vec4(color, flood * (.48 + density * .25));
@@ -145,19 +151,111 @@ export class RustStains {
     return this.openTiles[cellAt(x, z)] === 255;
   }
 
-  // Every stamp/lateral rinse reaches less than one tile. For a diagonal
-  // crossing, also check the intervening tile so a corner doesn't leak.
+  // Grid traversal works for longer links as well as a single stain or a lateral wash.
   private openSegment(ax: number, az: number, bx: number, bz: number) {
-    const x = Math.floor(ax),
+    if (!this.open(ax, az) || !this.open(bx, bz)) return false;
+    let x = Math.floor(ax),
       z = Math.floor(az);
     const tx = Math.floor(bx),
       tz = Math.floor(bz);
-    if (!this.open(ax, az) || !this.open(bx, bz)) return false;
-    if (x === tx || z === tz) return true;
-    const crossX = ((tx > x ? tx : x) - ax) / (bx - ax);
-    const crossZ = ((tz > z ? tz : z) - az) / (bz - az);
-    if (Math.abs(crossX - crossZ) < 1e-8) return this.open(bx, az) || this.open(ax, bz);
-    return crossX < crossZ ? this.open(bx, az) : this.open(ax, bz);
+    const stepX = Math.sign(tx - x),
+      stepZ = Math.sign(tz - z);
+    const strideX = stepX ? 1 / Math.abs(bx - ax) : Infinity;
+    const strideZ = stepZ ? 1 / Math.abs(bz - az) : Infinity;
+    let nextX = stepX ? ((stepX > 0 ? x + 1 : x) - ax) / (bx - ax) : Infinity;
+    let nextZ = stepZ ? ((stepZ > 0 ? z + 1 : z) - az) / (bz - az) : Infinity;
+    while (x !== tx || z !== tz) {
+      if (Math.abs(nextX - nextZ) < 1e-8) {
+        if (!this.open(x + stepX, z) && !this.open(x, z + stepZ)) return false;
+        x += stepX;
+        z += stepZ;
+        nextX += strideX;
+        nextZ += strideZ;
+      } else if (nextX < nextZ) {
+        x += stepX;
+        nextX = x === tx ? Infinity : nextX + strideX;
+      } else {
+        z += stepZ;
+        nextZ = z === tz ? Infinity : nextZ + strideZ;
+      }
+      if (!this.open(x, z)) return false;
+    }
+    return true;
+  }
+
+  private deposit(k: number, add: number, expires: number) {
+    if (!this.expiry[k]) this.active[this.count++] = k;
+    const existing = this.ink[k] * Math.min(1, Math.max(0, (this.expiry[k] - this.clock) / FADE));
+    this.ink[k] = Math.min(255, Math.round(existing) + add);
+    this.expiry[k] = Math.max(this.expiry[k], expires);
+  }
+
+  private densityAt(x: number, z: number) {
+    const k = Math.round(rasterZ(z)) * W + Math.round(rasterX(x));
+    return this.ink[k] * Math.min(1, Math.max(0, (this.expiry[k] - this.clock) / FADE));
+  }
+
+  private join(at: Point, nearby: Spill, span: number, serial: number) {
+    const ux = (at.x - nearby.x) / span,
+      uz = (at.z - nearby.z) / span;
+    const bound = 0.56;
+    const x0 = Math.max(0, Math.ceil(rasterX(Math.min(at.x, nearby.x) - bound)));
+    const x1 = Math.min(W - 1, Math.floor(rasterX(Math.max(at.x, nearby.x) + bound)));
+    const z0 = Math.max(0, Math.ceil(rasterZ(Math.min(at.z, nearby.z) - bound)));
+    const z1 = Math.min(H - 1, Math.floor(rasterZ(Math.max(at.z, nearby.z) + bound)));
+    const wave = serial % 7;
+    // A crooked, feathered sheet, not a row of secondary circles. The bright core is shared,
+    // with broad shoulders keeping the link legible above the paving at normal zoom.
+    for (let z = z0; z <= z1; z++) {
+      const pz = worldZ(z),
+        dz = pz - nearby.z;
+      for (let x = x0; x <= x1; x++) {
+        const px = worldX(x),
+          dx = px - nearby.x;
+        const t = (dx * ux + dz * uz) / span;
+        if (t <= 0 || t >= 1) continue;
+        const curl = Math.sin(t * Math.PI) * (0.055 + 0.037 * Math.sin(t * 11 + wave));
+        const half = 0.28 + 0.18 * Math.sin(t * Math.PI) + 0.04 * Math.sin(t * 19 + wave);
+        const edge = 1 - Math.abs(dx * uz - dz * ux - curl) / half;
+        if (edge < 0.09) continue;
+        const source = t < 0.5 ? nearby : at;
+        if (!this.openSegment(source.x, source.z, px, pz) || shoreDistance({ x: px, z: pz }) <= 0.035)
+          continue;
+        const add = Math.round(edge * edge * (3 - 2 * edge) * (128 + 16 * Math.sin(t * 27 + wave)));
+        this.deposit(z * W + x, add, nearby.expires);
+      }
+    }
+  }
+
+  private linkNearby(at: Point, serial: number, expires: number) {
+    const candidates: { at: Spill; distance: number }[] = [];
+    for (const other of this.spills) {
+      if (other.expires - this.clock <= FADE) continue;
+      const distance = Math.hypot(at.x - other.x, at.z - other.z);
+      if (distance < LINK_MIN || distance > LINK_RANGE || this.densityAt(other.x, other.z) < 66)
+        continue;
+      const mx = (at.x + other.x) * 0.5,
+        mz = (at.z + other.z) * 0.5;
+      if (
+        this.densityAt(mx, mz) > 89 ||
+        shoreDistance({ x: mx, z: mz }) <= 0.045 ||
+        !this.openSegment(other.x, other.z, at.x, at.z)
+      )
+        continue;
+      candidates.push({ at: other, distance });
+    }
+    candidates.sort((a, b) => a.distance - b.distance);
+    let direction: Point | undefined;
+    for (const candidate of candidates) {
+      const x = (candidate.at.x - at.x) / candidate.distance,
+        z = (candidate.at.z - at.z) / candidate.distance;
+      if (direction && x * direction.x + z * direction.z > 0.6) continue;
+      this.join(at, candidate.at, candidate.distance, serial);
+      if (direction) break;
+      direction = { x, z };
+    }
+    this.spills[this.spillSlot] = { x: at.x, z: at.z, expires };
+    this.spillSlot = (this.spillSlot + 1) % LINK_SITES;
   }
 
   private leave(at: Point) {
@@ -191,13 +289,10 @@ export class RustStains {
           (verifyShore && shoreDistance({ x: px, z: pz }) <= 0.035)
         )
           continue;
-        const k = z * W + x;
-        if (!this.expiry[k]) this.active[this.count++] = k;
-        const existing = this.ink[k] * Math.min(1, Math.max(0, (this.expiry[k] - this.clock) / FADE));
-        this.ink[k] = Math.min(255, Math.round(existing) + add);
-        this.expiry[k] = expires;
+        this.deposit(z * W + x, add, expires);
       }
     }
+    this.linkNearby(at, i, expires);
   }
 
   private rinse(event: GameEvent, width: number) {
@@ -308,6 +403,7 @@ export class RustStains {
     this.atlas.needsUpdate = true;
     this.previous = undefined;
     this.previousScenery = undefined;
+    this.spills.length = this.spillSlot = 0;
     this.count = this.serial = this.clock = this.untilUpload = 0;
     this.mesh.visible = false;
   }

@@ -64,6 +64,61 @@ test('nearby shutdowns produce one continuous film instead of layered decals', (
   for (let x = -0.3; x <= 0.64; x += 0.125) expect(ink(rust, { x, z: 0.5 })).toBeGreaterThan(42);
 });
 
+test('a sparse horde pack joins at normal combat spacing and the join still rinses locally', () => {
+  const { game, rust } = street();
+  const a = { x: -0.78, z: 0.5 };
+  const b = { x: 0.83, z: 0.5 };
+  const bridge = { x: 0.02, z: 0.5 };
+  for (const p of [a, b]) {
+    game.signal('shutdown', p);
+    draw(game, rust);
+  }
+  expect(ink(rust, bridge)).toBeGreaterThan(94);
+  for (let x = a.x; x <= b.x; x += 0.125) expect(ink(rust, { x, z: bridge.z })).toBeGreaterThan(72);
+  expect(ink(rust, { x: bridge.x, z: bridge.z + 0.24 })).toBeGreaterThan(20);
+  draw(game, rust, 0.61);
+  for (let i = 0; i < 6; i++) {
+    game.events.push({
+      kind: 'spray',
+      from: { x: bridge.x, z: -1 },
+      at: { x: bridge.x, z: 1.5 },
+      strength: 1,
+      nozzle: 'narrow',
+    });
+    draw(game, rust);
+  }
+  draw(game, rust, 1);
+  expect(ink(rust, bridge)).toBe(0);
+  expect(ink(rust, a)).toBeGreaterThan(180);
+  expect(ink(rust, b)).toBeGreaterThan(180);
+});
+
+test('older or widely separated kills do not draw ribbons, and links cannot cross a closed cell', () => {
+  const { game, rust } = street();
+  const a = { x: -0.31, z: 0.5 };
+  const b = { x: 1.33, z: 0.5 };
+  const bridge = { x: 0.5, z: 0.5 };
+  cell(game, bridge).solid = true;
+  game.signal('shutdown', a);
+  draw(game, rust);
+  game.signal('shutdown', b);
+  draw(game, rust);
+  expect(ink(rust, bridge)).toBe(0);
+  cell(game, bridge).solid = false;
+  rust.clear();
+  game.signal('shutdown', a);
+  draw(game, rust);
+  draw(game, rust, 37);
+  game.signal('shutdown', b);
+  draw(game, rust);
+  expect(ink(rust, bridge)).toBeLessThan(40);
+  rust.clear();
+  game.signal('shutdown', a);
+  game.signal('shutdown', { x: 2.0, z: 0.5 });
+  draw(game, rust);
+  expect(ink(rust, { x: 0.85, z: 0.5 })).toBe(0);
+});
+
 test('a live spray event gradually cuts a channel without erasing the surrounding film', () => {
   const { game, rust } = street();
   const side = { x: at.x, z: at.z + 0.47 };

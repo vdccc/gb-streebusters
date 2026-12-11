@@ -20,6 +20,8 @@ import './title-screen.css';
 import './depot.css';
 import './placement.css';
 import './hose-loadout.css';
+import './hud-left.css';
+import './dash-instruments.css';
 import { TouchRig, touchLayout } from './touch';
 
 const DEFAULT_SETTINGS: Settings = {

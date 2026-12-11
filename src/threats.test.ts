@@ -25,21 +25,30 @@ function advance(fight: Fight, seconds: number) {
   for (let i = 0; i < Math.round(seconds / STEP); i++) fight.step(STEP, idle);
 }
 
-test('the first dozer locks a visible three-lane attack; stepping off the lanes dodges it', () => {
+test('a charging dozer turns slowly, then locks its three visible lanes in time to dodge', () => {
   const { game, fight, unit } = encounter();
   fight.step(STEP, idle);
   const mark = unit.threat!;
   expect(mark.rays).toHaveLength(3);
-  expect(mark.rays[1].dx).toBeCloseTo(1);
-  expect(mark.rays[1].dz).toBeCloseTo(0);
+  expect(mark.heading).toBeCloseTo(0);
   expect(mark.from).toEqual(idle.aim);
   game.player.z = -2.85;
-  advance(fight, 0.6);
+  advance(fight, 0.2);
   expect(unit.threat).toBe(mark);
+  expect(mark.heading).toBeCloseTo(-0.174);
+  expect(unit.facing).toBeCloseTo(Math.PI / 2 - mark.heading);
   expect(fight.threats.bolts).toHaveLength(0);
-  advance(fight, 0.3);
+  advance(fight, 0.46);
+  const locked = mark.heading;
+  expect(locked).toBeLessThan(-0.45);
+  game.player.z = -0.5;
+  advance(fight, 0.1);
+  expect(mark.heading).toBe(locked);
+  advance(fight, 0.15);
   expect(unit.threat).toBeUndefined();
   expect(fight.threats.bolts).toHaveLength(3);
+  expect(fight.threats.bolts[1].dx).toBeCloseTo(mark.rays[1].dx);
+  expect(fight.threats.bolts[1].dz).toBeCloseTo(mark.rays[1].dz);
   advance(fight, 1.2);
   expect(game.player.hp).toBe(100);
   expect(fight.threats.bolts).toHaveLength(0);
@@ -56,16 +65,40 @@ test('standing in a pressure lane takes a single player hit, not damage to a pro
   expect(game.events.filter((event) => event.kind === 'volley')).toHaveLength(1);
 });
 
-test('a water burst cancels the telegraph instead of letting the unit fire on schedule', () => {
+test('a nonlethal burst and hard shove move the shooter and its rails without stopping the volley', () => {
+  const { game, fight, unit } = encounter();
+  game.player.x = -0.1; // Inside the pulse radius, outside melee.
+  fight.step(STEP, idle);
+  const mark = unit.threat!;
+  expect(mark).toBeDefined();
+  const originalX = mark.from.x;
+  fight.step(STEP, { ...idle, burst: true, pulse: true });
+  expect(unit.hp).toBeGreaterThan(0);
+  expect(unit.hp).toBeLessThan(unit.capacity - 14);
+  expect(unit.threat).toBe(mark);
+  advance(fight, 0.65);
+  expect(unit.threat).toBe(mark);
+  expect(mark.from.x).toBeCloseTo(unit.x);
+  expect(mark.from.x).toBeLessThan(originalX - 0.6);
+  for (let n = 0; n < 20 && unit.threat; n++) fight.step(STEP, idle);
+  expect(unit.threat).toBeUndefined();
+  expect(game.events.find((event) => event.kind === 'volley')?.at).toEqual(mark.from);
+  expect(fight.threats.bolts).toHaveLength(3);
+  expect(fight.threats.bolts.every((bolt) => bolt.x === mark.from.x && bolt.z === mark.from.z)).toBe(
+    true,
+  );
+});
+
+test('destroying a shooter during the charge cancels and frees the volley slot', () => {
   const { game, fight, unit } = encounter();
   fight.step(STEP, idle);
   expect(unit.threat).toBeDefined();
-  fight.step(STEP, { ...idle, burst: true });
-  expect(unit.hp).toBeLessThan(unit.capacity);
-  expect(unit.threat).toBeUndefined();
-  advance(fight, 1);
-  expect(game.events.find((event) => event.kind === 'volley')).toBeUndefined();
+  fight.sideHit(unit, 1000);
+  advance(fight, 1.2);
+  expect(fight.enemies).toHaveLength(0);
   expect(fight.threats.bolts).toHaveLength(0);
+  expect(game.events.some((event) => event.kind === 'volley')).toBe(false);
+  expect(fight.threats.ready(3)).toBe(true);
 });
 
 test('a full-size wave-one hauler spits one short, low-damage lane; escort haulers never do', () => {
@@ -115,6 +148,26 @@ test('each ray stops at terrain, including walls added after the warning', () =>
   expect(hits).toBe(0);
   expect(fire.bolts).toHaveLength(0);
   expect(fire.ready(MAX_THREAT_BOLTS + 1)).toBe(false);
+});
+
+test('knockback still updates wall clipping in the final committed window', () => {
+  const old = { x: -3.5, z: -0.5 };
+  const shoved = { x: -3.5, z: 0.5 };
+  const player = { x: 1.5, z: 0.5 };
+  const wall = cellAt(-0.5, 0.5);
+  const blocked = (cell: number) => cell === wall;
+  const fire = new ThreatRack();
+  const pattern = threatPattern('dozer', 2)!;
+  const fan = fire.arm(1, old, { ...player, z: old.z }, pattern, blocked)!;
+  expect(fan.rays[1].length).toBeGreaterThan(6);
+  fire.track(fan, shoved, { ...player, z: 2 }, pattern, 0.16, STEP, blocked);
+  expect(fan.heading).toBe(0);
+  expect(fan.from).toEqual(shoved);
+  expect(fan.rays[1].length).toBeLessThan(2.5);
+  fire.fire(1, fan, pattern);
+  let hits = 0;
+  fire.step(3, player, blocked, () => hits++);
+  expect(hits).toBe(0);
 });
 
 test('fight reset clears both active bolts and any reserved windup', () => {

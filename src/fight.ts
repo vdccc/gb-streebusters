@@ -618,9 +618,9 @@ export class Fight {
     const applied = unit.kind === 'market' && !unit.open ? damage * 0.45 : damage;
     unit.hp -= applied;
     unit.wet = 1;
-    if ((unit.threat || (unit.kind === 'permit' && unit.target)) && unit.hp > 0) {
+    if (unit.kind === 'permit' && unit.target && unit.hp > 0) {
       unit.windupDamage += applied;
-      if (unit.windupDamage >= (unit.threat ? 14 : PERMIT_INTERRUPT)) {
+      if (unit.windupDamage >= PERMIT_INTERRUPT) {
         this.endWindup(unit);
         unit.cooldown = 1.4;
         this.game.signal('splash', unit, 1.7);
@@ -823,6 +823,13 @@ export class Fight {
     }
     if (unit.target) {
       this.brakeUnit(unit, dt, r, flying);
+      if (unit.threat) {
+        const pattern = threatPattern(unit.kind, game.wave);
+        if (pattern) {
+          this.threats.track(unit.threat, unit, game.player, pattern, unit.windup, dt, game.blocked);
+          unit.facing = Math.PI / 2 - unit.threat.heading;
+        }
+      }
       unit.windup = Math.max(0, unit.windup - dt);
       if (unit.windup === 0) this.attack(unit, unit.target);
       return;
@@ -1179,7 +1186,7 @@ export class Fight {
     if (target.type === 'volley') {
       const fan = unit.threat;
       const pattern = threatPattern(unit.kind, this.game.wave);
-      if (fan && pattern && distance(unit, fan.from) < 0.6) {
+      if (fan && pattern) {
         this.threats.fire(unit.id, fan, pattern);
         this.game.signal('volley', fan.from);
       }

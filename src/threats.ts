@@ -3,6 +3,7 @@ import { cellAt } from './world';
 
 export const MAX_THREAT_BOLTS = 36;
 export const MAX_THREAT_LANES = 7;
+export const THREAT_COMMIT = 0.23;
 
 const SPREAD = [-0.31, 0, 0.31];
 const CROSSFIRE = [-0.52, -0.26, 0, 0.26, 0.52];
@@ -18,6 +19,7 @@ const HAULER = {
   damage: 6,
   speed: 4.5,
   recharge: 2.4,
+  turnRate: 1.04,
 };
 const DOZER = {
   offsets: SPREAD,
@@ -27,6 +29,7 @@ const DOZER = {
   damage: 11,
   speed: 5.4,
   recharge: 1.28,
+  turnRate: 0.87,
 };
 const LATE_DOZER = { ...DOZER, offsets: CROSSFIRE, damage: 12, recharge: 0.7 };
 const REPLICATOR = {
@@ -37,6 +40,7 @@ const REPLICATOR = {
   damage: 13,
   speed: 4.45,
   recharge: 0.7,
+  turnRate: 0.73,
 };
 
 export function threatPattern(kind: EnemyKind, wave: number) {
@@ -52,6 +56,7 @@ const HIT_RADIUS = 0.45;
 
 // Cap terrain probes to small slices, including long headless-test ticks.
 function openDistance(blocked: Blocked, x: number, z: number, dx: number, dz: number, limit: number) {
+  if (blocked(cellAt(x, z))) return 0;
   const count = Math.ceil(limit * 7);
   for (let n = 1; n <= count; n++) {
     const d = (limit * n) / count;
@@ -73,14 +78,50 @@ export class ThreatRack {
 
   arm(owner: number, from: Point, at: Point, pattern: Pattern, blocked: Blocked): ThreatFan | undefined {
     if (!this.ready(pattern.offsets.length)) return;
-    const heading = Math.atan2(at.z - from.z, at.x - from.x);
-    const rays = pattern.offsets.map((angle) => {
-      const dx = Math.cos(heading + angle);
-      const dz = Math.sin(heading + angle);
-      return { dx, dz, length: openDistance(blocked, from.x, from.z, dx, dz, pattern.travel) };
-    });
+    const fan: ThreatFan = {
+      from: { x: from.x, z: from.z },
+      heading: Math.atan2(at.z - from.z, at.x - from.x),
+      duration: pattern.windup,
+      rays: pattern.offsets.map(() => ({ dx: 0, dz: 0, length: 0 })),
+    };
+    this.track(fan, from, at, pattern, 0, 0, blocked);
     this.owner = owner;
-    return { from: { x: from.x, z: from.z }, duration: pattern.windup, rays };
+    return fan;
+  }
+
+  track(
+    fan: ThreatFan,
+    from: Point,
+    at: Point,
+    pattern: Pattern,
+    remaining: number,
+    dt: number,
+    blocked: Blocked,
+  ) {
+    const turnTime = Math.min(dt, remaining - THREAT_COMMIT);
+    const aimX = at.x - from.x;
+    const aimZ = at.z - from.z;
+    if (turnTime > 0 && aimX * aimX + aimZ * aimZ > 0.01) {
+      // Always take the short arc across the atan2 seam.
+      let turn = Math.atan2(aimZ, aimX) - fan.heading;
+      const full = 2 * Math.PI;
+      if (turn > Math.PI) turn -= full;
+      else if (turn < -Math.PI) turn += full;
+      const limit = pattern.turnRate * turnTime;
+      fan.heading += Math.max(-limit, Math.min(limit, turn));
+      if (fan.heading > Math.PI) fan.heading -= full;
+      else if (fan.heading < -Math.PI) fan.heading += full;
+    }
+    // A hit can drag the machine along the street even after its yaw has locked.
+    // Reclip the same rails the shot will use from its actual position.
+    fan.from.x = from.x;
+    fan.from.z = from.z;
+    for (const [i, ray] of fan.rays.entries()) {
+      const angle = fan.heading + pattern.offsets[i];
+      ray.dx = Math.cos(angle);
+      ray.dz = Math.sin(angle);
+      ray.length = openDistance(blocked, from.x, from.z, ray.dx, ray.dz, pattern.travel);
+    }
   }
 
   fire(owner: number, fan: ThreatFan, pattern: Pattern) {

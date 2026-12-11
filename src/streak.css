@@ -3,8 +3,11 @@
   --chain-paint: #fed369;
   position: absolute;
   z-index: 4;
-  inset-inline-end: max(10px, env(safe-area-inset-right));
-  inset-block-start: clamp(110px, 30%, 185px);
+  inset-inline: 0;
+  inset-block-start: calc(var(--hud-header-end, 108px) + 8px);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  margin-inline: auto;
   display: grid;
   grid-template-columns: auto auto;
   align-items: center;
@@ -42,11 +45,11 @@
 }
 .scrap-chain span {
   font:
-    850 clamp(8px, 1.35vw, 12px) / 0.96 system-ui,
+    850 clamp(10px, 1.35vw, 14px) / 1 system-ui,
     sans-serif;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  max-width: 9ch;
+  max-width: 18ch;
 }
 .scrap-chain i {
   grid-column: 1 / -1;
@@ -61,19 +64,22 @@
 .scrap-chain[hidden] {
   display: none;
 }
+.hud-left-stacked .scrap-chain {
+  inset-block-start: 4px;
+}
 @keyframes chain-stamp {
   from {
-    transform: translateX(14px) rotate(4deg) scale(0.83);
+    transform: translateY(-8px) rotate(4deg) scale(0.83);
   }
 }
 @keyframes chain-stamp-high {
   from {
-    transform: translateX(17px) rotate(6deg) scale(0.81);
+    transform: translateY(-10px) rotate(6deg) scale(0.81);
   }
 }
 @keyframes chain-stamp-peak {
   from {
-    transform: translateX(19px) rotate(8deg) scale(0.79);
+    transform: translateY(-12px) rotate(8deg) scale(0.79);
   }
 }
 @media (prefers-reduced-motion: reduce) {

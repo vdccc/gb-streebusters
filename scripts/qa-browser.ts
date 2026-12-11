@@ -257,7 +257,8 @@ async function checkTouchPlay(browser: Browser, url: string) {
     assert(
       await activeGauge.evaluate((node) => {
         const splash = node.querySelector('.pump-spatter');
-        return splash && splash.getBoundingClientRect().width > node.clientWidth * 0.4;
+        // Check the fan's designed reach, not a random frame while it pulses.
+        return splash && parseFloat(getComputedStyle(splash).width) > node.clientWidth * 0.44;
       }),
       'the inked spray should extend well beyond the gauge housing',
     );
@@ -414,6 +415,57 @@ async function checkEarlyDefeat(page: Page) {
   console.log('PASS browser: early defeat and clean restart');
 }
 
+async function checkDockedHud(page: Page) {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const rail = page.locator('#hud.hud-left-stacked .hud-overview');
+  await rail.locator('#policy-notice').waitFor();
+  const box = async (selector: string) => {
+    const rect = await page.locator(selector).boundingBox();
+    assert(rect, `Missing HUD element: ${selector}`);
+    return rect;
+  };
+  try {
+    const [build, policy, tank, pulse, crew, pause, map, nozzle] = await Promise.all(
+      [
+        '#build-tools',
+        '#policy-notice',
+        '#hud .pump-dial',
+        '#hud .pulse',
+        '#field-cluster',
+        '#pause-game',
+        '#map-view',
+        '.field-loadout',
+      ].map(box),
+    );
+    assert(await rail.locator('.objectives').isVisible());
+    assert(await rail.locator('.build-button svg').first().isVisible());
+    assert(await rail.locator('.build-button .tool-name').first().isHidden());
+    assert(build.y + build.height <= policy.y, 'policy follows the compact tools');
+    assert(policy.y + policy.height <= tank.y + 1, 'long policy cannot cover the tank');
+    assert(tank.y + tank.height < pulse.y, 'pulse sits below the tank');
+    assert(Math.abs(tank.x + tank.width / 2 - (pulse.x + pulse.width / 2)) < 3);
+    assert(crew.x > viewport.width / 2 && crew.height > 125, 'larger right-hand crew gauge');
+    assert(
+      Math.abs(tank.y + tank.height / 2 - (crew.y + crew.height / 2)) < 3,
+      'tank and crew dials share a centerline',
+    );
+    assert([pause, map, nozzle].every((control) => control.y + control.height < crew.y));
+    const streak = await page.locator('#scrap-chain').evaluate((node: HTMLElement) => {
+      // Sample the layout without changing this campaign's real streak score.
+      node.hidden = false;
+      const { x, y, width } = node.getBoundingClientRect();
+      node.hidden = true;
+      return { x, y, width };
+    });
+    assert(Math.abs(streak.x + streak.width / 2 - 1366 / 2) < 3, 'streak at the horizontal center');
+    assert(streak.y < 60, 'streak uses the free top-center slot');
+  } finally {
+    await page.setViewportSize(viewport);
+  }
+  await page.locator('#hud:not(.hud-left-stacked) .hud-bottom #build-tools').waitFor();
+  console.log('PASS browser: annotated wide HUD positions and compact fallback');
+}
+
 async function checkCompletion(page: Page, url: string) {
   const commendation = 'Neighbors’ Commendation · 6 residents helped';
   await page.locator('#start-short').click();
@@ -422,6 +474,7 @@ async function checkCompletion(page: Page, url: string) {
   await pickUpgrade(page, 1, 'click');
   await setDrive(page, 'defend');
   await pickUpgrade(page, 2, 'keyboard');
+  await checkDockedHud(page);
   await setDrive(page, 'defend');
   for (let wave = 3; wave < 10; wave++) await pickUpgrade(page, wave);
 

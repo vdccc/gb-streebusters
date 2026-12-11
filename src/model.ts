@@ -94,6 +94,7 @@ export interface AirDrop extends Point {
 
 export interface ThreatFan {
   from: Point;
+  heading: number;
   duration: number;
   rays: readonly { dx: number; dz: number; length: number }[];
 }

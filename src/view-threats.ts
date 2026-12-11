@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type { Enemy, ThreatBolt } from './model';
-import { MAX_THREAT_BOLTS, MAX_THREAT_LANES } from './threats';
+import { MAX_THREAT_BOLTS, MAX_THREAT_LANES, THREAT_COMMIT } from './threats';
 
 const DASHES = 4;
 
@@ -9,6 +9,8 @@ export class ThreatView {
   readonly group = new T.Group();
   private readonly matrix = new T.Object3D();
   private readonly box = new T.BoxGeometry(1, 1, 1);
+  private readonly warming = new T.Color(0xffae63);
+  private readonly ready = new T.Color(0xffe6a8);
   private readonly rail = this.batch(this.box, 0x632625, MAX_THREAT_LANES * DASHES);
   private readonly charge = this.batch(this.box, 0xffae63, MAX_THREAT_LANES * DASHES);
   private readonly trail = this.batch(this.box, 0xff653b, MAX_THREAT_BOLTS);
@@ -37,6 +39,9 @@ export class ThreatView {
     this.core.count = this.trail.count = live;
     if (fan) {
       const loaded = reduced ? 0.85 : 1 - unit.windup / fan.duration;
+      (this.charge.material as T.MeshBasicMaterial).color.copy(
+        unit.windup <= THREAT_COMMIT ? this.ready : this.warming,
+      );
       for (const { dx, dz, length } of fan.rays) {
         const usable = length - 0.42;
         if (usable < 0.16) continue;

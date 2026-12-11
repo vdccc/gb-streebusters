@@ -222,6 +222,59 @@ class FieldHud {
     button('placement-cancel', actions.cancelPlacement);
     button('skip-prep', actions.skip);
     button('pause-game', actions.pause);
+    this.measureHudHeader();
+    this.mountLeftRail();
+  }
+
+  private measureHudHeader() {
+    const header = this.root.querySelector<HTMLElement>('.hud-top');
+    if (!header) return;
+    new ResizeObserver(() => {
+      if (this.root.hidden) return;
+      const end = header.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top;
+      this.root.style.setProperty('--hud-header-end', `${Math.ceil(end)}px`);
+    }).observe(header);
+  }
+
+  private mountLeftRail() {
+    if (expandedDistrict) return;
+    const rail = this.root.querySelector<HTMLElement>('.hud-overview');
+    const objectives = this.objectives.closest<HTMLElement>('.objectives');
+    if (!rail || !objectives) return;
+    const roomy = matchMedia('(min-width: 1100px) and (min-height: 720px)');
+    const sections = [objectives, this.build, this.policy].map((node) => {
+      const home = document.createComment('Compact HUD position');
+      node.before(home);
+      return { node, home };
+    });
+    let stacked = false;
+    const measure = () => {
+      if (stacked && !this.root.hidden) {
+        const end = rail.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top;
+        this.root.style.setProperty('--hud-rail-end', `${Math.ceil(end)}px`);
+      } else this.root.style.removeProperty('--hud-rail-end');
+    };
+    new ResizeObserver(measure).observe(rail);
+    const arrange = () => {
+      const swap = roomy.matches && !touchMode();
+      if (swap === stacked) return;
+      stacked = swap;
+      const focus = document.activeElement;
+      for (const { node, home } of sections) {
+        if (stacked) rail.append(node);
+        else home.after(node);
+      }
+      this.root.classList.toggle('hud-left-stacked', stacked);
+      measure();
+      if (focus instanceof HTMLElement && document.activeElement !== focus && this.root.contains(focus))
+        focus.focus({ preventScroll: true });
+    };
+    roomy.addEventListener('change', arrange);
+    new MutationObserver(arrange).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+    arrange();
   }
 
   draw(game: GameView, subtitles: boolean, placement: BuildFeedback): void {
