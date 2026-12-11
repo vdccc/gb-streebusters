@@ -11,6 +11,7 @@ import { ISLAND_RADIUS } from './island';
 import { DEPOT_FRAME } from './depot';
 import { makeDepotScenery } from './view-depot';
 import { Waterworks } from './view-water';
+import { RustStains } from './view-rust';
 import { StreetImpact } from './view-impact';
 import { DestructionView } from './view-destruction';
 import { FieldKitView } from './view-survivors';
@@ -37,6 +38,7 @@ export class Streets {
   private readonly up = new T.Vector3();
   private readonly actors: Actors;
   private readonly water = new Waterworks();
+  private readonly rust = new RustStains();
   private readonly airdrop = new AirDropView();
   private readonly impact = new StreetImpact();
   private readonly motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -87,6 +89,7 @@ export class Streets {
       bounce,
       this.actors.group,
       this.water.group,
+      this.rust.mesh,
       this.airdrop.group,
       this.debris.group,
       this.fieldKit.group,
@@ -238,6 +241,7 @@ export class Streets {
       this.backdrop.setHex(palettes[game.map.district].backdrop);
       this.aerialHaze.color.copy(this.backdrop);
       this.water.clear();
+      this.rust.clear();
     }
 
     this.time += dt;
@@ -247,6 +251,7 @@ export class Streets {
     if (game.phase === 'combat' && !title && !isDepot)
       this.airdrop.draw(game.airdrops, game.events, dt, reduced, detail);
     else if (this.airdrop.group.visible) this.airdrop.clear();
+    if (!title && !isDepot) this.rust.draw(game, dt);
     this.water.draw(game, dt, reduced, detail);
     this.debris.draw(game.scenery, dt, reduced, detail);
     this.fieldKit.draw(title || isDepot ? undefined : game.survivors, game.player, reduced);

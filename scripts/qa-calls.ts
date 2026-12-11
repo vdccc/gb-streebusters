@@ -40,8 +40,8 @@ for (let wave = 1; wave <= 3; wave++) {
   }
   assert.equal(forced.phase, 'upgrade');
   assert(forced.buyUpgrade(forced.choices[0]));
-  forced.skip();
   assert.equal(forced.phase, 'prep');
+  assert.equal(forced.wave, wave + 1);
   assert(forced.map.objectives.every((o) => o.hp === o.capacity));
 }
 console.log('PASS call rules: untimed prep, one vulnerable address, regroup, third miss ends shift.');
@@ -123,8 +123,8 @@ function shift(short: boolean, seed: number) {
     }
     end.push([game.wave, game.completed, Math.round(host.hp), Math.round(game.player.hp), game.phase]);
     if (phase() === 'upgrade') {
-      game.buyUpgrade(hoseUpgrades.find((id) => game.choices.includes(id)) ?? game.choices[0]);
-      game.skip();
+      assert(game.buyUpgrade(hoseUpgrades.find((id) => game.choices.includes(id)) ?? game.choices[0]));
+      assert.equal(phase(), 'prep');
     }
   }
   return end;

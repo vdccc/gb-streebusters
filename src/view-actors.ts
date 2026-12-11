@@ -711,7 +711,7 @@ export class Actors {
 
     const dx = player.aim.x - player.x;
     const dz = player.aim.z - player.z;
-    const moving = player.moving && phase !== 'resolution';
+    const moving = player.moving;
     let stride = moving ? Math.sin(time * 21) : 0;
     if (leaving && !reduced && !ride.aboard) stride = Math.sin(ride.travel * 8.5);
     const lift = reduced ? 0 : Math.abs(stride) * 0.065;

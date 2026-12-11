@@ -2,7 +2,7 @@ import type { HoseLane, NozzleId } from './nozzles';
 
 export type Point = { x: number; z: number };
 export type District = 'croatia' | 'europe' | 'canada';
-export type Phase = 'prep' | 'combat' | 'resolution' | 'upgrade' | 'eviction' | 'defeat' | 'summary';
+export type Phase = 'prep' | 'combat' | 'upgrade' | 'eviction' | 'defeat' | 'summary';
 export type Ground = 'road' | 'paving' | 'garden' | 'rail' | 'construction';
 export type EnemyKind =
   | 'clerk'

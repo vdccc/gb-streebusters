@@ -4,7 +4,7 @@ import { DEPOT_GATE, PRACTICE_TAP, PracticeDepot } from './depot';
 import { BuildGuide } from './build-guide';
 import { expandedDistrict } from './district-preview';
 import { DistrictIndicators } from './district-indicators';
-import type { BuildKind, Input, Phase, Point } from './model';
+import type { BuildKind, Input, Phase, Point, UpgradeId } from './model';
 import { Sound } from './sound';
 import { Streets } from './view';
 import { graphicsMode } from './graphics';
@@ -50,7 +50,6 @@ const MOVEMENT: Readonly<Record<string, true | undefined>> = {
 const LIVE: Readonly<Partial<Record<Phase, true>>> = {
   prep: true,
   combat: true,
-  resolution: true,
   upgrade: true,
 };
 
@@ -356,6 +355,13 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     focusStreet();
   }
 
+  function chooseUpgrade(id: UpgradeId) {
+    if (paused || !game?.buyUpgrade(id)) return;
+    clearInput();
+    buildGuide.reset();
+    focusStreet();
+  }
+
   function pickTool(kind: BuildKind) {
     if (!paused && !helper) {
       game?.select(kind);
@@ -397,9 +403,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       select: pickTool,
       confirmPlacement,
       cancelPlacement,
-      upgrade: (id) => {
-        if (!paused && game?.buyUpgrade(id)) focusStreet();
-      },
+      upgrade: chooseUpgrade,
       settings: (patch) => {
         Object.assign(settings, patch);
         if (patch.graphics) streets.setGraphics(patch.graphics);
@@ -541,6 +545,14 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       event.metaKey
     )
       return;
+    if (game?.phase === 'upgrade' && /^(Digit|Numpad)[123]$/.test(event.code)) {
+      event.preventDefault();
+      if (!event.repeat) {
+        const choice = game.choices[Number(event.code.at(-1)) - 1];
+        if (choice) chooseUpgrade(choice);
+      }
+      return;
+    }
     if (
       event.target instanceof HTMLElement &&
       event.target.closest('button, input, select, textarea, a[href]')
@@ -571,16 +583,11 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       return;
     }
     if (!game) return;
-    if (game.phase === 'upgrade' && /^Digit[123]$/.test(code)) {
-      const choice = game.choices[Number(code.at(-1)) - 1];
-      if (choice && game.buyUpgrade(choice)) focusStreet();
-      return;
-    }
     if (code === 'KeyE') useField();
     if (code === 'Space' && game.phase === 'combat') input.pulse = true;
     const kind = BINDINGS[code];
     if (kind) pickTool(kind);
-    if (code === 'Enter' && (game.phase === 'prep' || game.phase === 'resolution')) skip();
+    if (code === 'Enter' && game.phase === 'prep') skip();
   });
   window.addEventListener('keyup', (event) => keys.delete(event.code));
   document.addEventListener('visibilitychange', () => {
@@ -607,7 +614,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       !helper &&
       !drafting() &&
       !(expandedDistrict && overview) &&
-      (game.phase === 'prep' || game.phase === 'combat' || game.phase === 'resolution');
+      (game.phase === 'prep' || game.phase === 'combat');
     rig.active(playing);
     depotRig?.active(inDepot && openingSince === null && isTouch());
 

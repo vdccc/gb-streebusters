@@ -38,7 +38,7 @@ function nextShift(game: Game, choice?: UpgradeId) {
   game.random = random;
 
   expect(game.buyUpgrade(choice ?? game.choices[0])).toBe(true);
-  game.skip();
+  expect(game.phase).toBe('prep');
 }
 
 function checkReachable(game: Game, ...sites: Point[]) {

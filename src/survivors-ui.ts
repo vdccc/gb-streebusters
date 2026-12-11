@@ -67,7 +67,7 @@ export class FieldKitHUD {
   draw(game: Game | null) {
     this.game = game;
     const field = game?.survivors;
-    this.meter.hidden = !game || !['prep', 'combat', 'resolution'].includes(game.phase);
+    this.meter.hidden = game?.phase !== 'prep' && game?.phase !== 'combat';
     if (field && !this.meter.hidden) {
       const meter = 'KIT ' + field.level + '  ·  ' + field.xp + '/' + field.goal + ' XP';
       if (this.label.textContent !== meter) {

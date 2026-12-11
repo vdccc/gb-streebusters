@@ -56,7 +56,7 @@ Choose a fitting in the HUD or in the practice depot, or press **Q** to cycle:
 - **Twin Rotor**: two jets that sweep on their own.
 - **Water Hammer**: a pulsing heavy nozzle that knocks packs back.
 
-The spray bends as you turn, takes time to reach its target and leaves windblown mist. Buildings still block the stream.
+The spray bends as you turn, takes time to reach its target and leaves windblown mist. Buildings still block the stream. Defeated bots leave rust on the street after their parts disappear. Spray the stain to rinse it off.
 
 ### Field kit
 
@@ -74,7 +74,7 @@ On a touchscreen, use the left pad to move. The camera follows you, and Map swit
 - **Hold Shift / Glide:** Launch quickly in your movement direction (or along your aim from rest). The thrusters use 19 L per second, carry momentum through turns, and let you ram robots at speed. Releasing Shift or running dry cuts thrust, but you keep coasting until your momentum runs out. The tank dial cranks and spits droplets under hose or thruster pressure; the droplets don't cost water.
 - 🤝 **Press E near an interactable:** Ask the Clanker 🤖, collect a pickup 📦, pay for a repair during prep 🔧, or help a neighbor 🏡. For a neighbor request, follow the prompt to the tap or terminal, then report back.
 - 🪴 **1–4, then click a tile during prep:** Place a planter, barricade 🚧, sprinkler ⛲, or field tap 🚰. During the upgrade report, **1–3** choose an upgrade ⬆️.
-- ⏩ **Enter:** Skip prep or advance from the wave report. ⏸️ **Esc:** Pause or close the Clanker terminal. (￣o￣) zzZ
+- ⏩ **Enter:** Start the wave during prep. Choosing equipment after a wave takes you straight to the next prep. ⏸️ **Esc:** Pause or close the Clanker terminal. (￣o￣) zzZ
 
 ⛲ A sprinkler buys time to refill, but bots can dismantle it if you leave it exposed. Spread sprinklers across approaches: nearby heads share water pressure, and overlapping spray doesn't deal extra damage. Bots pour through the gates in packs, speed up on straightaways, and carry momentum into turns. Catch the group with a wide nozzle or ram through it once your glide gets up to speed.
 

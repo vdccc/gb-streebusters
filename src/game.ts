@@ -61,8 +61,8 @@ const NEIGHBOR_REWARD = 8;
 const ECONOMY_BONUS = 2;
 const PLAYER_RADIUS = 0.25;
 const GENERAL_THREAT = 'Protect the marked properties. Keep an open lane to a tap.';
-const TIMINGS = { normal: [20, 90, 10], short: [9, 11, 2] } as const;
-const CALL_TIMINGS = { normal: [20, 46, 2], short: [9, 24, 2] } as const;
+const TIMINGS = { normal: [20, 90], short: [9, 11] } as const;
+const CALL_TIMINGS = { normal: [20, 46], short: [9, 24] } as const;
 const UPGRADE_LIST = Object.keys(UPGRADES) as UpgradeId[];
 const EMPTY_LEVELS: Record<UpgradeId, number> = {
   width: 0,
@@ -110,7 +110,7 @@ export class Game implements GameView {
   private placementKey = NO_CELL;
   private placementValid = false;
 
-  private readonly durations: readonly [number, number, number];
+  private readonly durations: readonly [number, number];
   readonly survivors: FieldKit;
   private fight = new Fight(this);
   private occupied = new Map<number, Deployable>();
@@ -221,7 +221,7 @@ export class Game implements GameView {
     }
 
     this.clock(dt);
-    if (this.phase !== 'resolution') this.movePlayer(dt, input);
+    this.movePlayer(dt, input);
     if (this.phase === 'combat') {
       this.fight.step(dt, input);
       if (this.player.water <= 0) this.player.thrusting = false;
@@ -260,7 +260,7 @@ export class Game implements GameView {
   }
 
   skip() {
-    if (this.phase === 'prep' || this.phase === 'resolution') this.advance();
+    if (this.phase === 'prep') this.advance();
   }
 
   select(kind: BuildKind) {
@@ -332,7 +332,7 @@ export class Game implements GameView {
     if (this.phase !== 'upgrade' || !this.choices.includes(id)) return false;
     this.applyUpgrade(id);
     this.choices = [];
-    this.phase = 'resolution';
+    this.nextWave();
     return true;
   }
 
@@ -533,8 +533,6 @@ export class Game implements GameView {
       this.say('Neon', ARRIVAL[this.wave] ?? GENERAL_THREAT);
     } else if (this.phase === 'combat') {
       this.resolve();
-    } else if (this.phase === 'resolution') {
-      this.nextWave();
     }
   }
 
@@ -546,6 +544,7 @@ export class Game implements GameView {
     }
     this.survivors.endWave();
     this.fight.clear();
+    this.player.moving = false;
     this.player.spraying = false;
     this.player.refilling = false;
     this.stopGlide();
@@ -575,7 +574,7 @@ export class Game implements GameView {
       return;
     }
 
-    this.timer = this.durations[2];
+    this.timer = 0;
     this.phase = 'upgrade';
     const pool = UPGRADE_LIST.filter((id) => this.levels[id] < 3);
     this.choices = Array.from(

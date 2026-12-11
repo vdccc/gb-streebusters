@@ -341,7 +341,7 @@ async function setDrive(page: Page, mode: CampaignDrive) {
   }, mode);
 }
 
-async function pickUpgrade(page: Page, wave: number) {
+async function pickUpgrade(page: Page, wave: number, checkImmediate?: 'click' | 'keyboard') {
   await page
     .locator('#upgrade-caption')
     .filter({ hasText: `Wave ${wave} cleared.` })
@@ -349,7 +349,24 @@ async function pickUpgrade(page: Page, wave: number) {
   const choices = page.locator('#upgrade-choices button');
   const names = await choices.locator('strong').allTextContents();
   const preferred = upgradePriority.map((id) => UPGRADES[id].name).find((name) => names.includes(name));
-  await choices.nth(preferred ? names.indexOf(preferred) : 0).click();
+  const index = preferred ? names.indexOf(preferred) : 0;
+  if (checkImmediate) await setDrive(page, null);
+  if (checkImmediate === 'keyboard') {
+    await choices.nth(index).focus();
+    await page.keyboard.press(String(index + 1));
+  } else {
+    await choices.nth(index).click();
+  }
+  if (checkImmediate) {
+    await page.locator('#upgrade').waitFor({ state: 'hidden' });
+    // Sample the first visible field, not a later state reached after a timed intermission.
+    assert.equal(await page.locator('#phase-name').textContent(), 'Preparation');
+    assert.equal(await page.locator('#wave-number').textContent(), `Wave ${wave + 1}`);
+    assert.equal(
+      await page.locator('#street').evaluate((node) => node === document.activeElement),
+      true,
+    );
+  }
 }
 
 async function checkEarlyDefeat(page: Page) {
@@ -382,7 +399,11 @@ async function checkCompletion(page: Page, url: string) {
   await page.locator('#start-short').click();
   await checkFreshShift(page);
   await setDrive(page, 'defend');
-  for (let wave = 1; wave < 10; wave++) await pickUpgrade(page, wave);
+  await pickUpgrade(page, 1, 'click');
+  await setDrive(page, 'defend');
+  await pickUpgrade(page, 2, 'keyboard');
+  await setDrive(page, 'defend');
+  for (let wave = 3; wave < 10; wave++) await pickUpgrade(page, wave);
 
   await checkText(page, '#summary-title', 'YOU HAVE BEEN EVICTED');
   await checkText(page, '#record-waves', '10');
@@ -399,7 +420,7 @@ async function checkCompletion(page: Page, url: string) {
   await checkBorough(page, url);
   await page.locator('#start-bonglandia:enabled').waitFor();
   await checkText(page, '#menu-distinction', commendation);
-  console.log('PASS browser: completed shift, restart, persisted distinction and secret menu entry');
+  console.log('PASS browser: equipment click/key advances immediately, full shift and clean restart');
 }
 
 async function checkPage(browser: Browser, check: (page: Page) => Promise<void>) {

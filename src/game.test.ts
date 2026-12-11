@@ -44,7 +44,7 @@ function expectFresh(game: Game) {
 }
 
 describe('street shift', () => {
-  test('runs competitive timings and separates prep, combat, and the upgrade clock', () => {
+  test('a wave-end equipment choice immediately enters prep and retains progress', () => {
     const standard = new Game();
     expect(standard.timer).toBe(20);
     standard.skip();
@@ -56,15 +56,22 @@ describe('street shift', () => {
     tick(game, 11);
     expect(game.phase).toBe('upgrade');
     expect(new Set(game.choices).size).toBe(3);
-    const timer = game.timer;
+    const points = game.points;
+    const choice = game.choices[0];
     tick(game, 7);
-    expect(game.timer).toBe(timer);
+    expect(game.phase).toBe('upgrade');
+    expect(game.timer).toBe(0);
     expect(game.completed).toBe(1);
-    expect(game.buyUpgrade(game.choices[0])).toBe(true);
-    expect(game.phase).toBe('resolution');
-    tick(game, 2);
+    game.player.nozzle = 'triple';
+    expect(game.buyUpgrade(choice)).toBe(true);
     expect(game.phase).toBe('prep');
+    expect(game.timer).toBe(9);
     expect(game.wave).toBe(2);
+    expect(game.levels[choice]).toBe(1);
+    expect(game.completed).toBe(1);
+    expect(game.points).toBe(points);
+    expect(game.player.nozzle).toBe('triple');
+    expect(game.buyUpgrade(choice)).toBe(false);
   });
 
   test.each([
@@ -176,7 +183,8 @@ describe('street shift', () => {
       if (wave < 10) {
         const choice = upgradePriority.find((id) => game.choices.includes(id)) ?? game.choices[0];
         expect(game.buyUpgrade(choice)).toBe(true);
-        game.skip();
+        expect(game.phase).toBe('prep');
+        expect(game.wave).toBe(wave + 1);
       }
     }
     expect(districts).toEqual(['croatia', 'europe', 'canada']);

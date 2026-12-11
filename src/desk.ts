@@ -33,7 +33,6 @@ type Surface = Overlay | 'dispatch' | 'field';
 const PHASE: Record<Phase, string> = {
   prep: 'Preparation',
   combat: 'Defense',
-  resolution: 'Inspection',
   upgrade: 'Equipment',
   eviction: 'Rezoned',
   defeat: 'Evacuation',
@@ -598,7 +597,7 @@ export class Desk {
       el('upgrade-caption'),
       lost
         ? 'Call lost. Pick an upgrade and regroup at the next address.'
-        : `Wave ${game.wave} cleared. Pick one before the next wave.`,
+        : `Wave ${game.wave} cleared. Pick one to continue.`,
     );
     const list = el('upgrade-choices');
     list.replaceChildren();
