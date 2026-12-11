@@ -47,7 +47,7 @@ A successful run should feel like a sequence of real local victories, not ten mi
 
 Water is the primary resource. Start with about 100 units; spraying costs 8–12 units/sec, with taps allowing quick refills. Treat those numbers as tuning defaults. No ammunition pickups required. Keep at least one refill option accessible until the final scripted sequence; an emergency low-flow trickle prevents a hard softlock.
 
-Hose gameplay uses a swept line or cone, applying saturation, cleaning and knockback to valid targets. Saturated robots short-circuit; sludge blobs dissolve. Heavy units resist displacement. Enemies telegraph their actions. Contact or hazards can damage the player; human NPCs are not combat targets.
+Hose gameplay uses a swept line or cone, applying saturation, cleaning and knockback to valid targets. Saturated robots short-circuit and scatter into scrap. Heavy units resist displacement. Enemies telegraph their actions. Contact or hazards can damage the player; human NPCs are not combat targets.
 
 Make the hose feel good: visible pressure changes, spray particles, wet tiles, splashes, satisfying robot shutdown sounds, mild screen shake and readable hit feedback. Keep camera movement restrained and offer a reduced-effects option.
 
@@ -62,14 +62,14 @@ The enemy director uses a per-wave spawn budget and weighted unit costs. Avoid s
 | Unit | Behavior | Model |
 |---|---|---|
 | Clerkbot | Moves toward objectives and files permits to claim them | Box body/head, paper plate |
-| Sludge Blob | Leaves dirty tiles; attracted to unclean areas | Squashed spheres |
+| Sludge Hauler | Leaves dirty tiles; attracted to unclean areas | Compact tracked chassis with a grime tank |
 | Inspector | Disables barricades or sprinklers after a visible windup | Tall capsule + clipboard |
 | Bulldozer | Slowly pushes through light barriers | Cuboids + tracks |
 | Delivery Drone | Flies over obstacles and drops sludge packets | Sphere + cylinders |
 | Replicator | Periodically spawns cheap Clerk bots | Large glowing cube |
 | Developer | Converts damaged buildings into construction sites | Large box robot + crane arm |
 
-Only Clerkbot, Sludge Blob and Bulldozer are required in the first playable build. Walking is a procedural bob/sway; no skeletal animation necessary.
+Only Clerkbot, Sludge Hauler and Bulldozer are required in the first playable build. Robot movement is procedural; no skeletal animation is necessary.
 
 ## 6. Economy and inevitable defeat
 

@@ -46,7 +46,7 @@ const plane = new T.PlaneGeometry(1, 1);
 const METERS = {
   clerk: 1.28,
   courier: 1.19,
-  sludge: 0.87,
+  sludge: 1.06,
   dozer: 1.25,
   inspector: 1.54,
   drone: 1.93,
@@ -739,23 +739,22 @@ export class Actors {
     const step = elapsed * 8 + enemy.id * 2.39;
     const { mass } = UNITS[enemy.kind];
     let y = mass > 3 ? 0.017 : 0.036;
-    let scale = 1;
+    const tracked = enemy.kind === 'sludge';
     if (enemy.kind === 'drone') y = enemy.windup > 0 ? 1 : 0.96 + Math.sin(step * 0.71) * 0.13;
-    else if (enemy.kind === 'sludge') scale = 1 + Math.cos(step) * 0.12;
+    else if (tracked) y = reduced ? 0.018 : 0.018 + Math.sin(step * 1.47) * 0.008;
     else y *= 1 + Math.sin(step);
-    const sludge = enemy.kind === 'sludge' ? 1 + (1 - scale) * 0.67 : 1;
     this.brush.position.set(enemy.x, y, enemy.z);
     const heading = enemy.impact
       ? Math.atan2(enemy.impact.x - enemy.x, enemy.impact.z - enemy.z)
       : enemy.facing;
-    const lean = reduced || mass >= 7 ? 0 : (Math.sin(step) * 0.038) / mass;
+    const lean = reduced || mass >= 7 ? 0 : Math.sin(step) * (tracked ? 0.015 : 0.038 / mass);
     this.brush.rotation.set(0, heading, lean);
     const livery = enemy.livery;
     // Keep boss attachments registered to their chassis.
     const mini = enemy.airdropped ? 0.76 : 1;
     const width = mass > 3 ? 1 : 0.91 + ((livery >> 3) & 7) * 0.025;
     const height = mass > 3 ? 1 : 0.93 + ((livery >> 6) & 7) * 0.022;
-    this.brush.scale.set(sludge * width * mini, scale * height * mini, sludge * mini);
+    this.brush.scale.set(width * mini, height * mini, mini);
     this.brush.updateMatrix();
     body.setMatrixAt(n, this.brush.matrix);
     this.shade.setHex(ENAMELS[livery & 7]).lerp(this.damp, enemy.wet * 0.46);
@@ -767,7 +766,7 @@ export class Actors {
       const fitting = mount === 0 ? this.mast : this.fins;
       const roof = enemy.kind === 'clerk' ? 0.98 : enemy.kind === 'courier' ? 0.62 : 1.32;
       // Child-space transform follows the same bob and lean as the baked body.
-      this.brush.translateY(roof * height * scale * mini);
+      this.brush.translateY(roof * height * mini);
       this.brush.translateZ(-0.1 * mini);
       this.brush.updateMatrix();
       fitting.setMatrixAt(fitting.count++, this.brush.matrix);

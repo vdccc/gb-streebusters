@@ -73,14 +73,42 @@ export const machines: Record<EnemyKind, (paint: Sculpt) => void> = {
       paint.box(-0.027, 0.48 + i * 0.061, 0.392 - i * 0.023, 0.235, 0.018, 0.014, copper);
   },
   sludge(paint) {
-    paint.part('rock', 0, 0.2, 0, 0.97, 0.35, 0.91, 0x553749, 0.25, 0);
-    paint.part('rock', 0, 0.38, 0, 0.8, 0.53, 0.84, 0x906078, 0.22, 0.35);
+    // A compact tracked utility hauler. The banded reservoir and rear spray bar read from above.
     for (const side of [-1, 1]) {
-      paint.part('rock', side * 0.28, 0.126, 0.24, 0.38, 0.26, 0.37, plum, -0.23, side);
-      paint.part('ball', side * 0.154, 0.46, 0.29, 0.164, 0.164, 0.13, gold);
-      paint.box(side * 0.155, 0.463, 0.356, 0.042, 0.065, 0.022, 0x3e2d38);
+      const x = side * 0.37;
+      paint.part('bevel', x, 0.16, -0.02, 0.26, 0.3, 0.97, slate);
+      for (let i = -3; i <= 3; i++) {
+        paint.box(x, 0.32, i * 0.124 - 0.035, 0.244, 0.048, 0.072, steel);
+      }
+      for (const z of [-0.32, 0.27])
+        paint.part('tube', x + side * 0.117, 0.156, z, 0.19, 0.043, 0.19, gunmetal, 0, 0, AXLE);
+      paint.box(x, 0.386, -0.04, 0.28, 0.084, 0.95, plum);
     }
-    paint.part('rock', -0.14, 0.64, -0.14, 0.16, 0.21, 0.16, 0xae8093, 0.4);
+
+    paint.part('bevel', 0, 0.343, 0, 0.68, 0.31, 0.95, gunmetal);
+    paint.part('box', 0, 0.497, 0.313, 0.61, 0.31, 0.36, plum, -0.11);
+    paint.box(0, 0.405, 0.516, 0.74, 0.094, 0.07, slate);
+    visor(paint, 0, 0.527, 0.493, 0.43, 0xffe890);
+    for (const x of [-0.279, 0.279]) paint.box(x, 0.52, 0.504, 0.071, 0.065, 0.055, 0xc3eeec);
+
+    const tank = 0xab6980;
+    paint.box(0, 0.47, -0.211, 0.59, 0.07, 0.54, ink);
+    paint.part('tube', 0, 0.688, -0.206, 0.464, 0.66, 0.467, tank, 0, 0, AXLE);
+    for (const side of [-1, 1]) {
+      paint.part('tube', side * 0.215, 0.688, -0.206, 0.481, 0.071, 0.486, steel, 0, 0, AXLE);
+      paint.part('tube', side * 0.333, 0.688, -0.206, 0.288, 0.048, 0.284, slate, 0, 0, AXLE);
+      paint.box(side * 0.34, 0.47, -0.46, 0.124, 0.11, 0.16, gold);
+    }
+    paint.part('tube', -0.11, 0.916, -0.202, 0.142, 0.082, 0.142, ink);
+    paint.box(0.083, 0.904, -0.2, 0.165, 0.03, 0.164, gold);
+    for (const x of [0.031, 0.104])
+      paint.part('box', x, 0.923, -0.2, 0.028, 0.01, 0.157, gunmetal, 0, -0.46);
+
+    paint.box(0, 0.29, -0.49, 0.49, 0.12, 0.145, slate);
+    for (const x of [-0.163, 0.163]) {
+      paint.part('tube', x, 0.275, -0.579, 0.121, 0.154, 0.126, copper, AXLE);
+      paint.part('tube', x, 0.275, -0.662, 0.086, 0.021, 0.086, ink, AXLE);
+    }
   },
   dozer(paint) {
     tracks(paint, 1.08, 1.19, copper);

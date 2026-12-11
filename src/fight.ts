@@ -1000,7 +1000,7 @@ export class Fight {
     let next = route.next(index);
     if (next === index) return;
     if (unit.kind === 'sludge') {
-      // Only favor grime on downhill steps; a dirty tile must never attract the blob back.
+      // Only favor grime on downhill steps; a dirty tile must never draw the hauler backwards.
       const tiles = this.game.map.tiles;
       for (const offset of ADJACENT) {
         const candidate = index + offset;
