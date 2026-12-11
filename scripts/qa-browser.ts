@@ -408,6 +408,11 @@ async function checkCompletion(page: Page, url: string) {
   await checkText(page, '#summary-title', 'YOU HAVE BEEN EVICTED');
   await checkText(page, '#record-waves', '10');
   await checkText(page, '#record-helped', '6');
+  assert(
+    Number(await page.locator('#record-chain').textContent()) >= 3,
+    'hose play should earn a streak',
+  );
+  assert.match((await page.locator('#score-chain').textContent()) ?? '', /[1-9]/);
   await checkText(page, '#summary-distinction', commendation);
   await page.locator('#summary-bonglandia').waitFor();
   await setDrive(page, null);

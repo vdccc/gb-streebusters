@@ -46,6 +46,10 @@ The old town is now surrounded by a walkable island with a coastal promenade, be
 
 Waves dispatch about four times as many machines, not four times the health. Enemies break into loose panels, wheels and motors. The actual hose jets can push those pieces around before they fade. Starting in wave two, a drone sweeps overhead before dropping five small bots at your last position. Move or glide out of the landing zone; the impact leaves cracks, dust and bouncing chunks.
 
+Watch the amber lanes: a heavy bot locks its aim before releasing a spread. Step or glide between the lanes, duck behind cover, or interrupt the charge with a strong blast of water. Bots will break crates, drums and other light obstacles in their way; a reinforced barricade buys you more time.
+
+String together three or more hose, pulse, or glide takedowns to start a **Scrap Streak**. Keep the chain alive for score bonuses. Unattended sprinkler and side-gear takedowns don't extend it.
+
 ### Hose fittings
 
 Choose a fitting in the HUD or in the practice depot, or press **Q** to cycle:

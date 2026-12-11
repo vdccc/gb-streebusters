@@ -15,9 +15,14 @@ describe('street fixtures', () => {
     game.step(STEP, fire);
     expect(prop.hp).toBeLessThan(prop.capacity);
     expect(game.blocked(prop.cell)).toBe(true);
-    for (let i = 0; i < 29; i++) game.step(STEP, fire);
+    let fired = 1;
+    while (fired < 20 && prop.stage === 0) {
+      game.step(STEP, fire);
+      fired++;
+    }
     expect(prop.stage).toBe(1);
-    for (let i = 0; i < 30; i++) game.step(STEP, fire);
+    // A standard hose can now clear the whole sawhorse in at most half a second.
+    for (; fired < 30; fired++) game.step(STEP, fire);
     expect(prop.stage).toBe(2);
     expect(game.blocked(prop.cell)).toBe(false);
     game.refreshRoutes();
@@ -26,6 +31,27 @@ describe('street fixtures', () => {
     game.select('sprinkler');
     expect(game.place(prop, false)).toBe(true);
     expect(game.map.objectives.every((o) => o.hp === o.capacity)).toBe(true);
+  });
+
+  test('clankers break a crate in the opening wave without any player fire', () => {
+    const game = new Game(false, 17, false);
+    const crate = game.scenery.propAt(cellAt(-11.5, -2.5))!;
+    const building = game.map.buildings[0];
+    const foundation = cellAt(building.x, building.z);
+    const aim = { x: 2.5, z: 10.1 };
+    Object.assign(game.player, aim);
+    game.skip();
+    expect(crate.kind).toBe('crate');
+    expect(game.blocked(crate.cell)).toBe(true);
+    for (let i = 0; i < 300 && crate.stage !== 2; i++) {
+      game.step(STEP, { x: 0, z: 0, aim, spray: false, burst: false, pulse: false });
+    }
+    expect(game.wave).toBe(1);
+    expect(crate.stage).toBe(2);
+    expect(game.blocked(crate.cell)).toBe(false);
+    expect(game.blocked(foundation)).toBe(true);
+    game.refreshRoutes();
+    expect(game.navigation.distance[crate.cell]).toBeGreaterThanOrEqual(0);
   });
 
   test('fixtures stay clear of all required sites, support area impacts and reset on a new run', () => {

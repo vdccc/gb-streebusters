@@ -4,6 +4,7 @@ import type { Enemy, GameEvent, GameView, Point } from './model';
 import { BURST_LANE, THRUSTER_LANE, WaterStreamBank } from './view-water-jets';
 import { MistBank } from './view-water-mist';
 import { PavementFilm } from './view-water-film';
+import { WreckEffects } from './view-wreck';
 import { nozzle } from './view-actors';
 import { gold, groundRing, paper, rust, water } from './view-craft';
 
@@ -292,6 +293,7 @@ export class Waterworks {
   private readonly ripples = new Ripples();
   private readonly packets = new SludgePackets();
   private readonly film = new PavementFilm();
+  private readonly wreck = new WreckEffects();
   private detail = 1;
   private readonly jets = new WaterStreamBank();
   private readonly mist = new MistBank();
@@ -315,6 +317,7 @@ export class Waterworks {
       this.droplets.mesh,
       this.ripples.mesh,
       this.film.mesh,
+      this.wreck.mesh,
     );
     this.group.add(this.packets.mesh);
   }
@@ -443,7 +446,6 @@ export class Waterworks {
         break;
       }
       case 'ram': {
-        this.scatter(at, Math.ceil(16 * fewer), 5.3, SPARK, 0.47);
         if (!reduced) this.scatter(at, 10, 4.8, SPRAY, 0.19);
         this.ripples.add(at, 1.46, 0.31, PALE, 0.9);
         this.film.wet(at.x, at.z, 0.74, 0.6);
@@ -487,10 +489,6 @@ export class Waterworks {
       case 'sludge':
         this.scatter(at, reduced ? 5 : 17, 3.3, SLUDGE, 0.17);
         this.ripples.add(at, strength ?? SLUDGE_IMPACT.radius, 0.49, SLUDGE[1], 0.92, 0.083);
-        break;
-      case 'shutdown':
-        this.scatter(at, Math.ceil(19 * fewer), 4.0, SPARK, 0.49);
-        this.ripples.add(at, 0.95, 0.38, gold, 0.84);
         break;
       case 'hit':
         this.scatter(at, Math.ceil(9 * fewer), 2.7, CHIPS, 0.56);
@@ -608,6 +606,7 @@ export class Waterworks {
     this.detail = T.MathUtils.clamp(detail * (1 - 0.46 * crowd), 0, 1);
     nozzle(game.player, this.origin);
     for (const event of game.events) this.showSignal(event, reduced);
+    this.wreck.draw(game.events, dt, reduced, this.detail);
     this.thrusterWake(game, dt, reduced, mistLimit);
     this.stream(game, dt, reduced, mistLimit);
     this.jets.draw(dt, reduced);
@@ -624,6 +623,7 @@ export class Waterworks {
     this.droplets.clear();
     this.ripples.clear();
     this.film.clear();
+    this.wreck.clear();
     this.packets.clear();
     this.exhaustX = 0;
     this.exhaustZ = -1;

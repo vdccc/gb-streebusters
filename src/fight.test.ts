@@ -156,17 +156,45 @@ test('an inspector suspends a sprinkler after warning but leaves the public wate
   expect(game.map.taps.every((tap) => tap.active)).toBe(true);
 });
 
-test('a dozer breaks a light barricade and resumes its advance', () => {
-  const { game, fight, unit } = encounter('dozer', { x: 5.5, z: 0.5 });
-  Object.assign(game.player, farShore);
+test('a dozer knocks down a planter but its first strikes leave a reinforced barrier standing', () => {
   const site = { x: 6.5, z: 0.5 };
-  place(game, 'barrier', site);
-  advanceUntil(fight, () => !game.obstacle(cellAt(site.x, site.z)), 8);
-  expect(game.blocked(cellAt(site.x, site.z))).toBe(false);
+  const cell = cellAt(site.x, site.z);
+  const approach = { x: 5.5, z: 0.5 };
+  const soft = encounter('dozer', approach);
+  const steel = encounter('dozer', approach);
+  const bait = { x: 8.5, z: 0.5 };
+  for (const { game } of [soft, steel]) Object.assign(game.player, bait);
+  place(soft.game, 'planter', site);
+  place(steel.game, 'barrier', site);
+  const barrier = steel.game.obstacle(cell)!;
+  tick(soft.fight, 2);
+  tick(steel.fight, 2);
+  expect(soft.game.blocked(cell)).toBe(false);
+  expect(steel.game.blocked(cell)).toBe(true);
+  expect(barrier.hp).toBeLessThan(barrier.capacity);
+  expect(barrier.hp).toBeGreaterThan(barrier.capacity * 0.7);
+  const stoppedAt = { x: soft.unit.x, z: soft.unit.z };
+  tick(soft.fight, 1);
+  expect(distance(soft.unit, stoppedAt)).toBeGreaterThan(0.5);
+  tick(steel.fight, 3);
+  expect(steel.game.blocked(cell)).toBe(true);
+});
 
-  const stoppedAt = { x: unit.x, z: unit.z };
-  tick(fight, 1);
-  expect(distance(unit, stoppedAt)).toBeGreaterThan(0.5);
+test('a breach windup cannot strike through a solid corner', () => {
+  const { game, fight, unit } = encounter('clerk', { x: 10.5, z: -0.5 });
+  const prop = game.scenery.propAt(cellAt(11.5, -1.5))!;
+  Object.assign(game.player, { x: 12.5, z: -2.5 });
+  advanceUntil(fight, () => unit.target?.type === 'prop');
+  // Block the attack after it commits and hold the clerk in place.
+  for (const at of [
+    [10.5, -1.5],
+    [11.5, -0.5],
+    [9.5, -0.5],
+    [10.5, 0.5],
+  ])
+    game.map.tiles[cellAt(at[0], at[1])].solid = true;
+  tick(fight, 2);
+  expect(prop.hp).toBe(prop.capacity);
 });
 
 test('replication waits until the player has room and cannot replenish forever', () => {

@@ -1,6 +1,9 @@
 /* Painted enamel, signed calibration marks and a glass tank that doubles as a sight gauge. */
 .pump-dial {
-  --dial-color: #80e9da;
+  --dial-color: #68ffe3;
+  --ghost-color: #ffc96e;
+  --liquid-color: #228b91;
+  --seal-color: #7e9f9e;
   --dial-size: clamp(110px, 12.5vw, 174px);
   --needle: 140deg;
   --arc-gap: 0;
@@ -13,7 +16,7 @@
   aspect-ratio: 1;
   pointer-events: none;
   user-select: none;
-  font-family: ui-monospace, 'Courier New', monospace;
+  font-family: system-ui, sans-serif;
   color: #fff7dd;
   font-variant-numeric: tabular-nums;
   container-type: inline-size;
@@ -27,28 +30,54 @@
   overflow: hidden;
   border-radius: 50%;
   box-shadow:
-    0 3px 1px #0e222bea,
-    0 6px 12px #0b1c224a;
+    3px 4px 0 #100f17,
+    7px 8px 0 #10101e67;
 }
 .pump-dial svg {
   display: block;
   width: 100%;
   height: 100%;
 }
-.pump-arc {
+.pump-arc,
+.pump-ghost {
   stroke-dashoffset: var(--arc-gap);
-  transition:
-    stroke-dashoffset 140ms linear,
-    stroke 140ms;
 }
-.pump-needle {
+.pump-arc {
+  stroke: var(--dial-color);
+  transition:
+    stroke-dashoffset 82ms linear,
+    stroke 150ms;
+}
+/* The slower painted trail makes the distance the moving needle already traveled legible. */
+.pump-ghost {
+  stroke: var(--ghost-color);
+  transition: stroke-dashoffset 870ms ease-out;
+}
+.pump-needle,
+.pump-trail-needle {
   transform-origin: 80px 80px;
   transform: rotate(var(--needle));
-  transition: transform 230ms cubic-bezier(0.22, 1.24, 0.41, 1);
+}
+.pump-needle {
+  transition: transform 110ms cubic-bezier(0.23, 1.25, 0.39, 1);
+}
+.pump-trail-needle {
+  transition: transform 700ms ease-out;
 }
 .pump-level {
   transform: translateY(var(--level));
-  transition: transform 230ms ease-out;
+  transition: transform 275ms cubic-bezier(0.22, 0.76, 0.28, 1.18);
+}
+.pump-liquid {
+  fill: var(--liquid-color);
+}
+.pump-sheen {
+  stroke: #b6ffef;
+  stroke-width: 3;
+  stroke-linejoin: bevel;
+}
+.pump-indicator {
+  fill: var(--seal-color);
 }
 .pump-type,
 .pump-thruster {
@@ -59,7 +88,7 @@
   align-items: center;
   justify-content: center;
   white-space: nowrap;
-  text-shadow: 0 1px 3px #081923;
+  text-shadow: 0 1px 2px #081923;
 }
 .pump-type {
   top: 30%;
@@ -67,45 +96,60 @@
   text-transform: uppercase;
 }
 .pump-kicker {
-  color: #d3efde;
-  font-size: 7.2cqw;
-  font-weight: 800;
-  letter-spacing: 0.13em;
+  color: #191923;
+  background: #ffe4a8;
+  border: 1px solid #151322;
+  padding: 0.34cqw 2.4cqw 0.6cqw;
+  font-size: 6.5cqw;
+  font-weight: 950;
+  letter-spacing: 0.14em;
   line-height: 1;
+  text-shadow: none;
+  transform: skewX(-8deg);
 }
 .pump-amount {
   display: flex;
   align-items: baseline;
   gap: 0.04em;
   margin-block: 0.02em;
-  font-size: 21.8cqw;
-  font-weight: 850;
-  line-height: 1.15;
-  letter-spacing: -0.07em;
+  font-size: 24cqw;
+  font-weight: 950;
+  font-style: italic;
+  line-height: 1.02;
+  letter-spacing: -0.085em;
+  color: #fff1b7;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 1.55cqw #101621;
+  text-shadow: 0.8cqw 1.25cqw #101621;
 }
 .pump-amount small {
   font-size: 0.42em;
-  color: #b7d4ca;
-  font-weight: 700;
+  color: #fff1b7;
+  font-weight: 900;
+  -webkit-text-stroke: 0.85cqw #101621;
 }
 .pump-state,
 .pump-thruster {
-  font-size: 5.7cqw;
-  line-height: 1.1;
-  font-weight: 750;
-  letter-spacing: 0.04em;
+  font-size: 6cqw;
+  line-height: 1.05;
+  font-weight: 850;
+  letter-spacing: 0.045em;
 }
 .pump-state {
-  color: #f0f3db;
+  color: #fff2d6;
+  padding: 0.45cqw 2.1cqw;
+  background: #17212b;
+  border: 1px solid #14111a;
 }
 .pump-thruster {
   top: 81%;
   color: #e6ecda;
   gap: 3px;
   padding: 2px 4px;
-  border: 1px solid #42595a;
-  border-radius: 3px;
-  background: #101e26;
+  border: 1px solid #100f18;
+  border-left: 2px solid #a8d7ce;
+  border-radius: 1px;
+  background: #16222e;
 }
 .pump-thruster i {
   flex: none;
@@ -136,25 +180,34 @@
   height: 0.25em;
 }
 .pump-dial:is([data-state='empty'], [data-state='low']) {
-  --dial-color: #ff9a6f;
+  --dial-color: #ff704d;
+  --ghost-color: #ffdf97;
+  --liquid-color: #ac4d48;
 }
 .pump-dial:is([data-state='empty'], [data-state='low']) .pump-state {
-  color: #ffba97;
+  color: #ffdbc4;
+  border-color: #ff704d;
+  background: #4a211e;
 }
 .pump-dial[data-state='refill'] .pump-state {
-  color: #a4ffdf;
+  color: #caffb1;
+  border-color: #82e4aa;
 }
-.pump-dial:is(
-    [data-pressure='hose'],
-    [data-pressure='jet'],
-    [data-pressure='dual'],
-    [data-state='refill']
-  )
-  .pump-ripple {
-  animation: pump-surge 0.85s linear infinite alternate;
+.pump-dial:is([data-pressure='hose'], [data-pressure='jet'], [data-pressure='dual']) .pump-ripple {
+  animation: pump-surge 0.62s cubic-bezier(0.33, 0.1, 0.4, 1) infinite alternate;
 }
-.pump-dial:is([data-pressure='jet'], [data-pressure='dual']) .pump-ripple {
-  animation-duration: 0.52s;
+.pump-dial[data-pressure='jet'] .pump-ripple {
+  animation-duration: 0.43s;
+}
+.pump-dial[data-pressure='dual'] .pump-ripple {
+  animation-duration: 0.33s;
+}
+.pump-dial[data-state='refill'] {
+  --liquid-color: #38a795;
+  --seal-color: #baff98;
+}
+.pump-dial[data-state='refill'] .pump-ripple {
+  animation: pump-rise 0.74s ease-out infinite;
 }
 .pump-dial[data-jet='coast'][data-pressure='idle']:not([data-state='refill']) .pump-ripple {
   animation: pump-coast 1.15s ease-out;
@@ -162,24 +215,24 @@
 
 .pump-dial {
   --pump-load-angle: 0deg;
-  --pump-resistance: 10deg;
+  --pump-resistance: 16deg;
   --pump-tempo: 0.66s;
   --leak-reach: 1;
-  --seal-color: #6b8f91;
 }
 .pump-dial[data-pressure='hose'] {
-  --pump-load-angle: -31deg;
+  --pump-load-angle: -41deg;
   --seal-color: #9fffea;
 }
 .pump-dial[data-pressure='jet'] {
-  --pump-load-angle: -42deg;
+  --pump-load-angle: -55deg;
+  --pump-resistance: 25deg;
   --pump-tempo: 0.46s;
   --leak-reach: 1.13;
   --seal-color: #9fffea;
 }
 .pump-dial[data-pressure='dual'] {
-  --pump-load-angle: -53deg;
-  --pump-resistance: 19deg;
+  --pump-load-angle: -65deg;
+  --pump-resistance: 36deg;
   --pump-tempo: 0.32s;
   --leak-reach: 1.35;
   --seal-color: #ffd78c;
@@ -201,7 +254,7 @@
 .pump-leaks {
   position: absolute;
   top: 50%;
-  left: 98%;
+  left: 96%;
   width: 0;
   height: 0;
   pointer-events: none;
@@ -212,39 +265,42 @@
   opacity: 1;
 }
 .pump-leaks i {
-  --dx: 16cqw;
-  --drop: 10cqw;
-  --bend: -5cqw;
+  --dx: 20cqw;
+  --drop: 11cqw;
+  --bend: -7cqw;
   --delay: -0.5s;
   position: absolute;
   top: 0;
   left: 0;
-  width: 3.2cqw;
-  height: 1.7cqw;
-  border-radius: 40% 90% 90% 40%;
-  background: #adfcfb;
-  box-shadow: 0 0 2px #113f56;
+  width: 6.3cqw;
+  height: 3.9cqw;
+  border-radius: 34% 86% 54% 26%;
+  border: 1px solid #102333;
+  background: linear-gradient(168deg, #ddfffa 34%, #39d6cd 48% 77%, #162a3d 78%);
+  box-shadow: 0.6px 0.7px #091826;
   animation: pump-leak 0.64s linear var(--delay) infinite paused;
 }
-.pump-leaks i:nth-child(2) {
-  --dx: 11cqw;
-  --drop: 12cqw;
+.pump-leaks i:nth-of-type(2) {
+  --dx: 16cqw;
+  --drop: 16cqw;
+  width: 5cqw;
   --bend: -1cqw;
   --delay: -0.36s;
 }
-.pump-leaks i:nth-child(3) {
-  --dx: 19cqw;
-  --drop: 6cqw;
-  --bend: -8cqw;
+.pump-leaks i:nth-of-type(3) {
+  --dx: 22cqw;
+  --drop: 5cqw;
+  --bend: -9cqw;
+  width: 7.6cqw;
   --delay: -0.18s;
 }
-.pump-leaks i:nth-child(4) {
+.pump-leaks i:nth-of-type(4) {
   --dx: 13cqw;
   --drop: 17cqw;
   --bend: 0cqw;
   --delay: -0.25s;
 }
-.pump-leaks i:nth-child(5) {
+.pump-leaks i:nth-of-type(5) {
   --dx: 20cqw;
   --drop: 0cqw;
   --bend: -10cqw;
@@ -252,12 +308,60 @@
 }
 .pump-dial:is([data-pressure='hose'], [data-pressure='jet'], [data-pressure='dual'])
   .pump-leaks
-  i:nth-child(-n + 3),
+  i:nth-of-type(-n + 3),
 .pump-dial[data-pressure='dual'] .pump-leaks i {
   animation-play-state: running;
 }
-.pump-dial:not([data-pressure='dual']) .pump-leaks i:nth-child(n + 4) {
+.pump-dial:not([data-pressure='dual']) .pump-leaks i:nth-of-type(n + 4) {
   visibility: hidden;
+}
+.pump-leaks .pump-spatter {
+  position: absolute;
+  top: -9cqw;
+  left: -1cqw;
+  width: 20cqw;
+  height: auto;
+  overflow: visible;
+  transform-origin: 7% 50%;
+  fill: #44ddd9;
+  stroke: #122335;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+.pump-spatter-sheen {
+  fill: none;
+  stroke: #e0fffa;
+  stroke-width: 2.3;
+}
+.pump-dial:is([data-pressure='hose'], [data-pressure='jet'], [data-pressure='dual']) .pump-spatter {
+  animation: pump-spit var(--pump-tempo) linear infinite;
+}
+.pump-dial[data-pressure='jet'] .pump-spatter {
+  --spit-angle: -15deg;
+}
+.pump-dial[data-pressure='dual'] .pump-spatter {
+  width: 26cqw;
+  --spit-angle: 6deg;
+}
+@keyframes pump-spit {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  20% {
+    opacity: 0.97;
+    transform: rotate(var(--spit-angle, 0deg)) scale(1.02);
+  }
+  57% {
+    opacity: 0.5;
+    transform: translateX(3cqw) rotate(var(--spit-angle, 0deg)) scale(0.84);
+  }
+  72% {
+    opacity: 0;
+    transform: translateX(6cqw) scale(0.6);
+  }
 }
 @keyframes pump-crank {
   0%,
@@ -303,10 +407,21 @@
 }
 @keyframes pump-surge {
   from {
-    transform: translate(-10px, -1.5px);
+    transform: translate(-13px, -2.5px) skewY(-2deg);
   }
   to {
-    transform: translate(10px, 1.5px);
+    transform: translate(13px, 2.5px) skewY(2deg);
+  }
+}
+@keyframes pump-rise {
+  0% {
+    transform: translate(-12px, 2px);
+  }
+  45% {
+    transform: translate(0, -4px);
+  }
+  100% {
+    transform: translate(12px, 2px);
   }
 }
 /* Keep a genuine native progress control in the accessibility tree and the existing QA hooks. */

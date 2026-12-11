@@ -3,6 +3,7 @@ import type { GameEvent } from './model';
 
 const NOTES = {
   airdrop: [142, 31, 0.48, 0.38, 'triangle'],
+  volley: [311, 99, 0.28, 0.16, 'sawtooth'],
   glide: [92, 178, 0.19, 0.19, 'triangle'],
   ram: [156, 58, 0.16, 0.25, 'square'],
   burst: [170, 55, 0.28, 0.31, 'triangle'],

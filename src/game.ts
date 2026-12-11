@@ -50,6 +50,7 @@ import {
   makeMap,
   NO_CELL,
 } from './world';
+import { ScrapStreak } from './streak';
 
 export const STEP = 1 / 60;
 const LAPS = 10;
@@ -81,6 +82,7 @@ const EMPTY_LEVELS: Record<UpgradeId, number> = {
 export class Game implements GameView {
   map = makeMap('croatia');
   readonly scrap = new EnemyScrap();
+  readonly streak = new ScrapStreak();
   private scrapBlocked = (x: number, z: number) => this.blocked(cellAt(x, z));
   scenery = this.newScenery();
   player: Player = this.newPlayer();
@@ -158,6 +160,10 @@ export class Game implements GameView {
     }
   }
 
+  get threats() {
+    return this.fight.threats.bolts;
+  }
+
   get airdrops() {
     return this.fight.airdrops;
   }
@@ -172,13 +178,15 @@ export class Game implements GameView {
     const defense = this.defenseScore;
     const helped = this.helped * 80;
     const efficiency = Math.max(0, Math.floor(this.efficiencyCredit - this.liters * 0.75));
+    const chain = this.streak.bonus;
     return {
-      total: waves + clean + defense + helped + efficiency,
+      total: waves + clean + defense + helped + efficiency + chain,
       waves,
       clean,
       defense,
       helped,
       efficiency,
+      chain,
     };
   }
 
@@ -223,6 +231,7 @@ export class Game implements GameView {
     this.clock(dt);
     this.movePlayer(dt, input);
     if (this.phase === 'combat') {
+      this.streak.step(dt);
       this.fight.step(dt, input);
       if (this.player.water <= 0) this.player.thrusting = false;
     }
@@ -470,7 +479,8 @@ export class Game implements GameView {
     this.signal('claim', item);
   }
 
-  wreck(at: Point, reward: number) {
+  wreck(at: Point, reward: number, direct = false) {
+    if (direct && this.phase === 'combat') this.streak.add();
     this.survivors.drop(at, reward);
     this.disabled++;
     this.points += reward;
@@ -543,6 +553,7 @@ export class Game implements GameView {
       this.completed++;
     }
     this.survivors.endWave();
+    this.streak.end();
     this.fight.clear();
     this.player.moving = false;
     this.player.spraying = false;
@@ -637,7 +648,9 @@ export class Game implements GameView {
 
   private finish(evicted: boolean) {
     this.fight.cancelAirdrops();
+    this.fight.threats.clear();
     this.survivors.endWave();
+    this.streak.end();
     this.evicted = evicted;
     this.player.spraying = false;
     this.player.refilling = false;

@@ -1,4 +1,5 @@
 import { WaterGauge } from './water-gauge';
+import './streak.css';
 import { graphicsMode, type GraphicsMode } from './graphics';
 import type { BuildFeedback } from './build-guide';
 import { expandedDistrict } from './district-preview';
@@ -192,6 +193,10 @@ class FieldHud {
   private districtCode = label('district-code');
   private districtName = label('district-name');
   private readonly water = new WaterGauge(el<HTMLProgressElement>('water-meter'));
+  private readonly chain = el('scrap-chain');
+  private readonly chainCount = label<number>('scrap-chain-count', (count) => `${count}×`);
+  private readonly chainLabel = label('scrap-chain-label');
+  private chainProgress = -1;
   private health = label<number>('health-value', (value) => `${value} HP`);
   private healthBar = el<HTMLProgressElement>('health-meter');
   private objectives = el('objective-list');
@@ -256,6 +261,7 @@ class FieldHud {
 
     const health = Math.max(0, Math.ceil(player.hp));
     this.water.draw(player);
+    this.drawChain(game);
     this.health(health);
     this.pulse(Math.max(0, Math.ceil(player.pulseCooldown)));
     meter(this.healthBar, health, 100);
@@ -263,6 +269,25 @@ class FieldHud {
     this.drawObjectives(game.map.objectives, game.call?.target);
     this.drawTools(game, placement);
     this.drawBulletins(game, subtitles);
+  }
+
+  private drawChain(game: GameView): void {
+    const streak = game.streak;
+    const badge = streak?.badge;
+    if (game.phase !== 'combat' || !streak || !badge) {
+      hide(this.chain, true);
+      return;
+    }
+    this.chainCount(streak.count);
+    this.chainLabel(badge);
+    const tier = streak.count >= 16 ? '3' : streak.count >= 6 ? '2' : '1';
+    if (this.chain.dataset.tier !== tier) this.chain.dataset.tier = tier;
+    const progress = Math.round(streak.progress * 100);
+    if (this.chainProgress !== progress) {
+      this.chainProgress = progress;
+      this.chain.style.setProperty('--chain', String(progress / 100));
+    }
+    hide(this.chain, false);
   }
 
   private drawObjectives(objectives: GameView['map']['objectives'], active?: number): void {
@@ -416,9 +441,11 @@ class RunReport {
   private defense = label('score-defense', formatNumber);
   private assistance = label('score-helped', formatNumber);
   private efficiency = label('score-efficiency', formatNumber);
+  private chain = label('score-chain', formatNumber);
   private waves = label('record-waves', formatNumber);
   private helped = label('record-helped', formatNumber);
   private disabled = label('record-disabled', formatNumber);
+  private longest = label('record-chain', formatNumber);
   private water = label<number>('record-liters', (value) => `${formatNumber(value)} L`);
   private title = label('summary-title');
   private caption = label('summary-caption');
@@ -451,9 +478,11 @@ class RunReport {
     this.defense(score.defense);
     this.assistance(score.helped);
     this.efficiency(score.efficiency);
+    this.chain(score.chain);
     this.waves(game.completed);
     this.helped(game.helped);
     this.disabled(game.disabled);
+    this.longest(game.streak?.best ?? 0);
     this.water(game.liters);
     this.commendation(
       game.evicted && game.helped >= commendationTarget

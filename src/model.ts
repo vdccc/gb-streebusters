@@ -92,6 +92,17 @@ export interface AirDrop extends Point {
   sites: readonly Point[];
 }
 
+export interface ThreatFan {
+  from: Point;
+  duration: number;
+  rays: readonly { dx: number; dz: number; length: number }[];
+}
+
+export interface ThreatBolt extends Point {
+  dx: number;
+  dz: number;
+}
+
 export interface Enemy extends Point {
   airdropped?: boolean;
   id: number;
@@ -104,6 +115,7 @@ export interface Enemy extends Point {
   wet: number;
   windup: number;
   impact?: Point;
+  threat?: ThreatFan;
   open?: boolean;
 }
 
@@ -116,6 +128,7 @@ export interface Deployable extends Point {
 export type Signal =
   | 'flyover'
   | 'airdrop'
+  | 'volley'
   | 'spray'
   | 'glide'
   | 'ram'
@@ -153,6 +166,7 @@ export interface Score {
   defense: number;
   helped: number;
   efficiency: number;
+  chain: number;
 }
 
 export interface CallStatus {
@@ -162,6 +176,7 @@ export interface CallStatus {
 }
 
 export interface GameView {
+  readonly streak?: import('./streak').ScrapStreak;
   readonly survivors?: import('./survivors').FieldKit;
   readonly scrap?: import('./enemy-scrap').EnemyScrap;
   readonly scenery?: import('./destruction').StreetScenery;
@@ -176,6 +191,7 @@ export interface GameView {
   points: number;
   enemies: readonly Enemy[];
   readonly airdrops?: readonly AirDrop[];
+  readonly threats?: readonly ThreatBolt[];
   deployables: readonly Deployable[];
   residents: readonly (Point & { name: string; helped: boolean })[];
   forecast: string;

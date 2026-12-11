@@ -1,0 +1,260 @@
+import * as T from 'three';
+import type { GameEvent } from './model';
+
+const SPARKS = 144;
+const CORES = 12;
+const PUFFS = 29;
+const CAP = SPARKS + CORES + PUFFS;
+const TAU = Math.PI * 2;
+const X = new T.Vector3(1, 0, 0);
+const quad = new T.PlaneGeometry(1, 1);
+const material = new T.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  vertexShader: `
+    attribute vec4 wreckFx;
+    varying vec2 vLocal;
+    varying vec4 vFx;
+    void main() {
+      vec4 center = modelViewMatrix * instanceMatrix[3];
+      vec3 velocity = (modelViewMatrix * vec4(instanceMatrix[0].xyz, 0.)).xyz;
+      vec2 right = wreckFx.x < .5 ? normalize(velocity.xy + vec2(.0001,0.)) : vec2(1.,0.);
+      vec2 up = vec2(-right.y, right.x);
+      center.xy += position.x * right * length(instanceMatrix[0].xyz)
+                + position.y * up * length(instanceMatrix[1].xyz);
+      vLocal = uv * 2. - 1.;
+      vFx = wreckFx;
+      gl_Position = projectionMatrix * center;
+    }`,
+  fragmentShader: `
+    varying vec2 vLocal;
+    varying vec4 vFx;
+    void main() {
+      vec2 p = vLocal;
+      float r = length(p);
+      vec3 tint;
+      float alpha;
+      if(vFx.x < .5) {
+        float head = smoothstep(-.75,.6,p.x);
+        float taper = .20 + .75 * head;
+        float body = 1. - smoothstep(.16,1.,abs(p.y) / taper);
+        alpha = body * smoothstep(-1.,-.51,p.x) * (1.-smoothstep(.72,1.,p.x));
+        tint = mix(vec3(1.,.165,.017),vec3(1.,.84,.32),head * head);
+      } else if(vFx.x < 1.5) {
+        float flare = min(abs(p.x),abs(p.y))*2.2 + max(abs(p.x),abs(p.y))*.92;
+        float star = 1.-smoothstep(.11,.9,flare);
+        float glow = (1.-smoothstep(.09,.92,r))*.62;
+        alpha = max(star,glow);
+        tint = mix(vec3(1.,.26,.035),vec3(1.,.91,.56),1.-smoothstep(.08,.72,r));
+      } else {
+        float lobes = .055 * sin(p.x*11.+p.y*9.+vFx.w*6.28) + .043 * sin(p.y*18.-p.x*7.);
+        float edge = r + lobes;
+        alpha = 1. - smoothstep(.09,.98,edge);
+        tint = mix(vec3(.20,.17,.16), vec3(.50,.40,.31),smoothstep(.06,.9,edge));
+      }
+      gl_FragColor = vec4(tint, alpha * vFx.y);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+
+function particle(type: number) {
+  return { type, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 1, life: 0, size: 0, seed: 0 };
+}
+type Piece = ReturnType<typeof particle>;
+
+/** Short-lived robot-only feedback; keeps sparks, hot cores and smoke in one reusable draw. */
+export class WreckEffects {
+  private readonly brush = new T.Object3D();
+  private readonly axis = new T.Vector3();
+  private readonly geometry = quad.clone();
+  private readonly params = new T.InstancedBufferAttribute(new Float32Array(CAP * 4), 4).setUsage(
+    T.DynamicDrawUsage,
+  );
+  readonly mesh = new T.InstancedMesh(this.geometry, material, CAP);
+  private readonly sparks = Array.from({ length: SPARKS }, () => particle(0));
+  private readonly cores = Array.from({ length: CORES }, () => particle(1));
+  private readonly smoke = Array.from({ length: PUFFS }, () => particle(2));
+  private spark = 0;
+  private core = 0;
+  private puff = 0;
+  private rng = 45021;
+  private active = false;
+  private wasReduced = false;
+
+  constructor() {
+    this.geometry.setAttribute('wreckFx', this.params);
+    this.mesh.name = 'robot-impact-effects';
+    this.mesh.count = 0;
+    this.mesh.visible = false;
+    this.mesh.frustumCulled = false;
+    this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    this.mesh.renderOrder = 5; // Smoke and metal stay visibly separate from water and puddles.
+  }
+
+  private roll() {
+    this.rng = (Math.imul(this.rng, 1664525) + 1013904223) >>> 0;
+    return this.rng / 4294967296;
+  }
+
+  private fill(
+    m: Piece,
+    x: number,
+    y: number,
+    z: number,
+    life: number,
+    size: number,
+    vx = 0,
+    vy = 0,
+    vz = 0,
+  ) {
+    m.x = x;
+    m.y = y;
+    m.z = z;
+    m.age = 0;
+    m.life = life;
+    m.size = size;
+    m.vx = vx;
+    m.vy = vy;
+    m.vz = vz;
+    m.seed = this.roll();
+  }
+
+  private burst(event: GameEvent, detail: number, reduced: boolean) {
+    const { at, kind, from, strength } = event;
+    const slam = kind === 'stamp';
+    const ram = kind === 'ram';
+    const force = slam ? 1.32 : ram ? 0.88 + (strength ?? 1) * 0.32 : 1;
+    const y = slam ? 0.19 : ram ? 0.46 : 0.55;
+    const course = from ? Math.atan2(at.z - from.z, at.x - from.x) : 0;
+    if (!reduced) {
+      this.fill(this.cores[this.core++ % Math.round(6 + 6 * detail)], at.x, y, at.z, 0.14, 0.95 * force);
+      const n = Math.round((ram || slam ? 8 : 5) + (ram || slam ? 10 : 9) * detail);
+      const offset = this.roll() * TAU;
+      for (let i = 0; i < n; i++) {
+        const a =
+          ram && from
+            ? course + (this.roll() - 0.5) * 1.95
+            : offset + (TAU * (i + this.roll() * 0.63)) / n;
+        const speed = force * (2.5 + this.roll() * 5.6);
+        const vx = Math.cos(a) * speed,
+          vz = Math.sin(a) * speed;
+        this.fill(
+          this.sparks[this.spark++ % Math.round(52 + (SPARKS - 52) * detail)],
+          at.x + 0.028 * vx,
+          y + this.roll() * 0.17,
+          at.z + 0.028 * vz,
+          0.17 + this.roll() * 0.31,
+          0.076 + this.roll() * 0.078,
+          vx,
+          1.3 + this.roll() * 4.1,
+          vz,
+        );
+      }
+    }
+    const puffs = reduced ? 1 : Math.round(1.5 + detail * (slam ? 3.2 : 1.6));
+    for (let i = 0; i < puffs; i++) {
+      const a = (i * TAU) / puffs + this.roll() * 0.92;
+      const vx = Math.cos(a) * force,
+        vz = Math.sin(a) * force;
+      this.fill(
+        this.smoke[this.puff++ % Math.round(12 + (PUFFS - 12) * detail)],
+        at.x + vx * 0.24,
+        y * 0.76,
+        at.z + vz * 0.24,
+        reduced ? 0.31 : 0.41 + this.roll() * 0.23,
+        0.66 * force,
+        reduced ? 0 : vx * 0.92,
+        reduced ? 0 : 0.65 + this.roll() * 0.34,
+        reduced ? 0 : vz * 0.92,
+      );
+    }
+    this.active = true;
+  }
+
+  draw(events: readonly GameEvent[], dt: number, reduced: boolean, detail: number) {
+    if (reduced && !this.wasReduced) this.clear();
+    this.wasReduced = reduced;
+    if (events.length) {
+      let heavy = 0,
+        kills = 0;
+      // Preserve direct contact feedback before eating the frame budget on a mass shutdown.
+      for (const event of events) {
+        if (heavy >= 3) break;
+        if (event.kind !== 'ram' && !(event.kind === 'stamp' && event.strength !== undefined)) continue;
+        this.burst(event, detail, reduced);
+        heavy++;
+      }
+      const limit = Math.round(3 + detail * 4);
+      for (const event of events) {
+        if (kills >= limit) break;
+        if (event.kind !== 'shutdown') continue;
+        this.burst(event, detail, reduced);
+        kills++;
+      }
+    }
+    if (!this.active) return;
+    this.mesh.count = 0;
+    const step = Math.min(dt, 0.07);
+    this.advance(this.smoke, dt, step, reduced);
+    if (!reduced) {
+      this.advance(this.cores, dt, step, false);
+      this.advance(this.sparks, dt, step, false);
+    }
+    this.active = this.mesh.visible = this.mesh.count > 0;
+    if (this.active) this.mesh.instanceMatrix.needsUpdate = this.params.needsUpdate = true;
+  }
+
+  private advance(pool: Piece[], dt: number, step: number, reduced: boolean) {
+    for (const p of pool) {
+      if (p.age >= p.life) continue;
+      if ((p.age += dt) >= p.life) continue;
+      const t = p.age / p.life;
+      if (p.type === 0) p.vy -= step * 12.2;
+      p.x += p.vx * step;
+      p.y += p.vy * step;
+      p.z += p.vz * step;
+      if (p.type === 0 && p.y < 0.055) {
+        p.y = 0.055;
+        p.vy = Math.abs(p.vy) * 0.38;
+        p.vx *= 0.8;
+        p.vz *= 0.8;
+      }
+      let w = p.size,
+        h = p.size,
+        opacity = 1;
+      this.brush.rotation.set(0, 0, 0);
+      if (p.type === 0) {
+        this.axis.set(p.vx, p.vy, p.vz);
+        const speed = this.axis.length();
+        this.brush.quaternion.setFromUnitVectors(X, this.axis.normalize());
+        w *= 1.8 + speed * 0.32;
+        h *= 1 - 0.63 * t;
+        opacity = 0.95 * (1 - t * t);
+      } else if (p.type === 1) {
+        w *= 0.89 + 0.42 * t;
+        h = w;
+        opacity = 0.76 * (1 - t) ** 1.28;
+      } else {
+        w *= reduced ? 1.1 : 0.86 + 1.35 * t;
+        h = w * 0.8;
+        opacity = (reduced ? 0.22 : 0.54) * (1 - t) ** 1.25;
+      }
+      this.brush.position.set(p.x, p.y, p.z);
+      this.brush.scale.set(w, h, 1);
+      this.brush.updateMatrix();
+      const n = this.mesh.count++;
+      this.mesh.setMatrixAt(n, this.brush.matrix);
+      this.params.setXYZW(n, p.type, opacity, t, p.seed);
+    }
+  }
+
+  clear() {
+    for (const p of this.sparks) p.life = 0;
+    for (const p of this.cores) p.life = 0;
+    for (const p of this.smoke) p.life = 0;
+    this.spark = this.core = this.puff = 0;
+    this.active = this.mesh.visible = false;
+    this.mesh.count = 0;
+  }
+}

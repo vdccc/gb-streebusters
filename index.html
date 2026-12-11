@@ -277,6 +277,9 @@
 
       <section id="hud" class="hud screen" aria-label="Shift status" hidden>
         <progress id="water-meter" aria-label="Water tank" max="100" value="100"></progress>
+        <div id="scrap-chain" class="scrap-chain" hidden>
+          <b id="scrap-chain-count"></b><span id="scrap-chain-label"></span><i aria-hidden="true"></i>
+        </div>
         <div class="hud-top">
           <div class="hud-overview">
             <div class="district-tag">
@@ -533,6 +536,10 @@
                   <dt>Water efficiency</dt>
                   <dd id="score-efficiency"></dd>
                 </div>
+                <div>
+                  <dt>Scrap streaks</dt>
+                  <dd id="score-chain"></dd>
+                </div>
               </dl>
             </div>
             <div>
@@ -549,6 +556,10 @@
                 <div>
                   <dt>Robots disabled</dt>
                   <dd id="record-disabled"></dd>
+                </div>
+                <div>
+                  <dt>Longest streak</dt>
+                  <dd id="record-chain"></dd>
                 </div>
                 <div>
                   <dt>Water used</dt>

@@ -4,9 +4,10 @@ import './water-gauge.css';
 // A 280° sweep leaves room for the instrument's status window below the tank.
 const START = -140;
 const SWEEP = 280;
+const RAIL = 'M40.15 127.5a62 62 0 1 1 79.7 0';
 const ticks = Array.from({ length: 41 }, (_, i) => {
   const major = i % 5 === 0;
-  return `<path d="M80 10v${major ? 7 : 3.4}" transform="rotate(${START + i * 7} 80 80)" stroke="${major ? '#cee6de' : '#66888a'}" stroke-width="${major ? 1.7 : 1}"/>`;
+  return `<path d="M80 10v${major ? 7 : 3.4}" transform="rotate(${START + i * 7} 80 80)" stroke="${major ? '#ffe4aa' : '#9b8764'}" stroke-width="${major ? 2.2 : 1.2}"/>`;
 }).join('');
 
 export class WaterGauge {
@@ -25,23 +26,32 @@ export class WaterGauge {
       <div class="pump-glass" aria-hidden="true">
         <svg viewBox="0 0 160 160" fill="none" focusable="false">
           <defs>
-            <linearGradient id="${uid}-glass" x2=".28" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#23424a"/><stop offset=".58" stop-color="#10252e"/><stop offset="1" stop-color="#091a22"/></linearGradient>
-            <linearGradient id="${uid}-brine" x2=".15" y2="1"><stop stop-color="#347f80"/><stop offset="1" stop-color="#123844"/></linearGradient>
+            <pattern id="${uid}-ink" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r="0.85" fill="#06151d" opacity=".48"/></pattern>
             <clipPath id="${uid}-well"><circle cx="80" cy="80" r="52"/></clipPath>
           </defs>
-          <circle cx="80" cy="80" r="78" fill="#12242d" stroke="#90a6a4" stroke-width="1.5"/>
-          <circle cx="80" cy="80" r="74.5" stroke="#4b666b"/>
-          <circle cx="80" cy="80" r="56" fill="url(#${uid}-glass)" stroke="#48686b"/>
+          <circle class="pump-housing" cx="80" cy="80" r="77.5" fill="#d1a96b" stroke="#100f18" stroke-width="4.5"/>
+          <path d="M25 29 47 13 70 7M94 7l12 4 9 5M8 81l1 14 12 22M50 145l18 6" stroke="#fff0b0" stroke-width="2.2" stroke-linecap="square"/>
+          <circle cx="80" cy="80" r="71" fill="#263741" stroke="#181522" stroke-width="3"/>
+          <circle cx="80" cy="80" r="55" fill="#142833" stroke="#10131d" stroke-width="4"/>
           <g clip-path="url(#${uid}-well)">
+            <path d="M21 21h118v117H21z" fill="#22364a"/>
+            <path d="M26 27h109l-109 54zm0 69 110-46v89H26z" fill="#142733"/>
+            <path d="M24 24h112v113H24z" fill="url(#${uid}-ink)"/>
             <g class="pump-level"><g class="pump-ripple">
-              <path d="M-16 0q12 -5 24 0t24 0t24 0t24 0t24 0t24 0t24 0t24 0v117h-192z" fill="url(#${uid}-brine)"/>
-              <path d="M-16 0q12 -5 24 0t24 0t24 0t24 0t24 0t24 0t24 0t24 0" stroke="#9cf9e5" stroke-width="1.6"/>
+              <path class="pump-liquid" d="M-25 0q12 -10 26 0t26 0t26 0t26 0t26 0t26 0t26 0t26 0v118H-25z"/>
+              <path class="pump-sheen" d="M-24 0q13 -6 26 0t26 0t26 0t26 0t26 0t26 0t26 0t26 0"/>
+              <path d="M-24 12q14 -9 28 -3t26 1t30 -4t23 3t21 2t27 -2t26 2t31 3" stroke="#91ffe9" stroke-width="1.25" opacity=".65"/>
+              <path d="M-24 18q18 -8 34 0t28 6l27 10 29 -6 25 4 29 -8 35 13v81H-24z" fill="#113846" opacity=".43"/>
+              <path d="M-25 25h208v93H-25z" fill="url(#${uid}-ink)"/>
             </g></g>
           </g>
           ${ticks}
-          <path class="pump-rail" d="M40.15 127.5a62 62 0 1 1 79.7 0" pathLength="100" stroke="#2e484f" stroke-width="4.7"/>
-          <path class="pump-arc" d="M40.15 127.5a62 62 0 1 1 79.7 0" pathLength="100" stroke="var(--dial-color)" stroke-width="4.7" stroke-dasharray="100 100"/>
-          <g class="pump-needle"><path d="M80 17l-3.8 12H84z" fill="#ffc16f" stroke="#182a31" stroke-width="1.2"/></g>
+          <path class="pump-rail" d="${RAIL}" pathLength="100" stroke="#121019" stroke-width="10"/>
+          <path d="${RAIL}" stroke="#3b4650" stroke-width="6.5"/>
+          <path class="pump-ghost" d="${RAIL}" pathLength="100" stroke-width="6.5" stroke-dasharray="100 100"/>
+          <path class="pump-arc" d="${RAIL}" pathLength="100" stroke-width="6.5" stroke-dasharray="100 100"/>
+          <g class="pump-trail-needle"><path d="M80 14l-2.6 9h5.2z" fill="#f3c278" opacity=".65"/></g>
+          <g class="pump-needle"><path d="M80 12l-5.8 12H86z" fill="#ffefb0" stroke="#121019" stroke-width="2.2"/></g>
           <g class="pump-seal">
             <path d="M145 73h11l3 4v6l-3 4h-11" fill="#192c33" stroke="#88a5a1" stroke-width="1.25"/>
             <path class="pump-seal-light" d="M152 76v8m4-6v4" stroke-width="1.4"/>
@@ -54,13 +64,19 @@ export class WaterGauge {
               <circle cx="142" cy="80" r="2" fill="#eacb8b"/>
             </g>
           </g>
-          <path d="M67 119h26" stroke="#699494"/>
+          <path d="M61 122h38l-4 4H65z" class="pump-indicator" stroke="#100f18" stroke-width="1.5"/>
           <g stroke="#7d9997" stroke-width="1.2"><path d="m18.7 35.6 3.4 -2m115.8 0 3.4 2M77.5 152h5"/></g>
         </svg>
-        <div class="pump-type"><span class="pump-kicker">WATER</span><strong class="pump-amount"><b></b> <small>L</small></strong><span class="pump-state"></span></div>
+        <div class="pump-type"><span class="pump-kicker">TANK</span><strong class="pump-amount"><b></b> <small>L</small></strong><span class="pump-state"></span></div>
         <div class="pump-thruster"><i></i><span></span></div>
       </div>
-      <div class="pump-leaks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>`;
+      <div class="pump-leaks" aria-hidden="true">
+        <svg class="pump-spatter" viewBox="0 0 40 28" focusable="false">
+          <path d="M2 14q8 0 14-8t11-5l-1 6 8 3-10 4 14 6-10 1-4 6-5-8-7 1-7-2Z"/>
+          <path d="m9 15 13-7m0 8 8 3m-12-5 3-3" class="pump-spatter-sheen"/>
+        </svg>
+        <i></i><i></i><i></i><i></i><i></i>
+      </div>`;
     this.root.append(meter);
     this.readout = this.root.querySelector('.pump-amount')!;
     if (uid === 'water-meter') this.readout.id = 'water-value';
@@ -99,17 +115,16 @@ export class WaterGauge {
             : raw >= capacity
               ? 'full'
               : 'idle';
-    if (this.root.dataset.state !== state) {
-      this.root.dataset.state = state;
-      this.label.textContent = {
-        refill: 'Filling',
-        empty: 'Empty',
-        low: 'Reserve',
-        flow: 'In use',
-        full: 'Tank full',
-        idle: 'Standby',
-      }[state];
-    }
+    if (this.root.dataset.state !== state) this.root.dataset.state = state;
+    const label = {
+      refill: 'Filling',
+      empty: 'Empty',
+      low: 'Reserve',
+      flow: pressure === 'dual' ? 'Max load' : pressure === 'hose' ? 'Hose on' : 'Jet feed',
+      full: 'Tank full',
+      idle: 'Standby',
+    }[state];
+    if (this.label.textContent !== label) this.label.textContent = label;
     const jet = thrust ? 'thrust' : player.gliding ? 'coast' : raw > 0 ? 'ready' : 'dry';
     if (this.root.dataset.jet !== jet) {
       this.root.dataset.jet = jet;

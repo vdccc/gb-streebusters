@@ -637,12 +637,16 @@ export class Actors {
       p.part('tube', 0, 0.28, 0, 0.43, 0.13, 0.43, 0xf0f0eb);
     }, SCRAP_LIMIT),
     instancedSculpt((p) => {
-      p.part('bevel', 0, 0, 0, 1.15, 0.18, 0.83, 0xffffff);
-      p.box(0, 0.13, 0.26, 0.71, 0.09, 0.11, 0x4c6069);
+      p.part('bevel', 0, 0, 0, 1.19, 0.13, 0.88, 0xffffff);
+      p.part('box', 0.02, 0.135, 0.32, 0.91, 0.19, 0.15, 0xa2adb3, -0.26, 0, -0.14);
+      p.box(-0.31, 0.098, -0.14, 0.14, 0.09, 0.14, 0xe7d9bb);
+      p.box(0.29, 0.098, -0.14, 0.14, 0.09, 0.14, 0xe7d9bb);
     }, SCRAP_LIMIT),
     instancedSculpt((p) => {
-      p.part('bevel', 0, 0, 0, 0.68, 0.54, 0.72, 0x6a7280);
-      for (const z of [-0.24, 0, 0.24]) p.box(0, 0.17, z, 0.84, 0.36, 0.09, 0xe7d9bb);
+      p.part('bevel', 0, 0, 0, 0.78, 0.43, 0.82, 0x6a7280);
+      for (const x of [-0.25, 0, 0.25])
+        p.part('box', x, 0.21, 0.24, 0.16, 0.31, 0.46, 0xe7d9bb, 0.47, 0, x * 0.9);
+      p.box(0, 0.045, -0.41, 0.64, 0.12, 0.12, 0x434955);
     }, SCRAP_LIMIT),
   ];
   private readonly enemies = fleet(machines, MAX_UNITS);
@@ -928,12 +932,18 @@ export class Actors {
     this.drawFleet(game, time, reduced);
     for (const mesh of this.scrap) mesh.count = 0;
     for (const p of game.scrap?.parts ?? []) {
+      if (reduced && p.shape !== 1) continue;
       const mesh = this.scrap[p.shape];
       const n = mesh.count++;
       const shrink = Math.min(1, (p.life - p.age) * 2.8);
       this.brush.scale.setScalar(p.size * shrink);
-      this.brush.position.set(p.x, p.y, p.z);
-      this.brush.rotation.set(p.angle, p.angle * 0.6, p.angle * 0.33);
+      if (reduced) {
+        this.brush.position.set(p.originX, 0.08, p.originZ);
+        this.brush.rotation.set(0, p.originX * 3, 0);
+      } else {
+        this.brush.position.set(p.x, p.y, p.z);
+        this.brush.rotation.set(p.angle, p.angle * 0.6, p.angle * 0.33);
+      }
       this.brush.updateMatrix();
       mesh.setMatrixAt(n, this.brush.matrix);
       mesh.setColorAt(n, this.shade.setHex(p.color));
