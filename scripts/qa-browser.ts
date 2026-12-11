@@ -1,3 +1,4 @@
+import { ISLAND_RADIUS } from '../src/island';
 import assert from 'node:assert/strict';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { createServer, preview } from 'vite';
@@ -32,15 +33,38 @@ async function walkToTap(page: Page) {
   await page.keyboard.press('e');
   await page.locator('#helper').waitFor();
   await page.getByRole('button', { name: 'Why is my water gone?' }).click();
-  await page.locator('#answer').filter({ hasText: 'Hold E beside an active blue tap' }).waitFor();
+  await page.locator('#answer').filter({ hasText: 'Stop spraying beside an active blue tap' }).waitFor();
   await page.getByRole('button', { name: 'Back to the street' }).click();
   await page.locator('#helper').waitFor({ state: 'hidden' });
 
-  await page.keyboard.down('a');
-  await page.keyboard.down('w');
-  await checkText(page, '#interaction-label', 'Tank full');
-  await page.keyboard.up('a');
-  await page.keyboard.up('w');
+  // Stop on the first rendered in-range frame. Sending key-up after a separate
+  // Playwright wait can let inertia-free walking overshoot under software WebGL.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const panel = document.getElementById('interaction')!;
+        const label = document.getElementById('interaction-label')!;
+        const codes = ['KeyA', 'KeyW'];
+        const stop = () => {
+          observer.disconnect();
+          clearTimeout(timer);
+          for (const code of codes) window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+        };
+        const observer = new MutationObserver(() => {
+          if (!panel.hidden && label.textContent === 'Tank full') {
+            stop();
+            resolve();
+          }
+        });
+        const timer = setTimeout(() => {
+          stop();
+          reject(new Error('Could not reach the west tap'));
+        }, 7_000);
+        observer.observe(panel, { attributes: true, childList: true, subtree: true });
+        for (const code of codes)
+          document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+      }),
+  );
 }
 
 async function checkHose(page: Page) {
@@ -49,17 +73,25 @@ async function checkHose(page: Page) {
   await page.locator('#build-tools').waitFor({ state: 'hidden' });
   await page.mouse.move(405, 190);
   await page.mouse.down();
+  const pressure = page.locator('#hud .pump-dial[data-pressure="hose"]');
+  await pressure.waitFor();
+  assert.equal(
+    await pressure
+      .locator('.pump-crank-handle')
+      .evaluate((node) => getComputedStyle(node).animationName),
+    'none',
+    'reduced motion should show pressure without cranking',
+  );
   await page.waitForFunction(
     () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 95,
   );
   await page.mouse.up();
+  await page.locator('#hud .pump-dial[data-pressure="idle"]').waitFor();
 
-  await checkText(page, '#interaction-label', 'Hold E to refill');
-  await page.keyboard.down('e');
+  // No key or button is pressed; stopping the spray within range refills the tank.
   await page.waitForFunction(
     () => document.querySelector<HTMLProgressElement>('#water-meter')!.value === 100,
   );
-  await page.keyboard.up('e');
 }
 
 async function checkFreshShift(page: Page) {
@@ -84,9 +116,9 @@ async function smoke(page: Page, url: string) {
   const controlToggle = page.getByText('Field controls', { exact: true });
   await controlToggle.focus();
   await page.keyboard.press('Enter');
-  await controls.getByText('Refill / interact', { exact: true }).waitFor();
+  await controls.getByText('Interact', { exact: true }).waitFor();
   await page.keyboard.press('Enter');
-  await controls.getByText('Refill / interact', { exact: true }).waitFor({ state: 'hidden' });
+  await controls.getByText('Interact', { exact: true }).waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Back to dispatch' }).click();
@@ -105,7 +137,17 @@ async function smoke(page: Page, url: string) {
   await page.getByRole('heading', { name: 'Shift paused' }).waitFor();
   await page.getByRole('button', { name: 'Restart', exact: true }).click();
   await checkFreshShift(page);
-  console.log('PASS browser: pause and restart');
+  await page.keyboard.down('Shift');
+  try {
+    await page.locator('#hud .pump-dial[data-jet="thrust"][data-pressure="jet"]').waitFor();
+    await page.waitForFunction(
+      () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 87,
+    );
+  } finally {
+    await page.keyboard.up('Shift');
+  }
+  await page.locator('#hud .pump-dial[data-jet="coast"][data-pressure="idle"]').waitFor();
+  console.log('PASS browser: pause, restart, Shift thrust drains water and release coasts');
 }
 
 async function checkTouchPlay(browser: Browser, url: string) {
@@ -158,7 +200,10 @@ async function checkTouchPlay(browser: Browser, url: string) {
     await street.and(page.locator('[data-camera=district]')).waitFor();
     await page.locator('.build-button[data-kind="sprinkler"]').tap();
     const map = await box('#street');
-    const horizontal = Math.max(17.5, 11.9 * (map.width / map.height));
+    const horizontal = Math.max(
+      ISLAND_RADIUS + 3,
+      (ISLAND_RADIUS * (25 / Math.hypot(25, 24)) + 2.2) * (map.width / map.height),
+    );
     const scale = map.width / (2 * horizontal);
     const referenceScale = 800 / (2 * 11.9 * 1.6);
     const floor = [
@@ -181,7 +226,7 @@ async function checkTouchPlay(browser: Browser, url: string) {
     await down(1, pad.x + 3, pad.y + pad.height / 2);
     await checkText(page, '#interaction-label', 'Ask a Clanker');
     await up(1);
-    await page.locator('[data-action="refill"]').tap();
+    await page.locator('[data-action="use"]').tap();
     await page.locator('#helper').waitFor();
     await page.locator('#close-helper').tap();
     await rig.waitFor();
@@ -194,23 +239,30 @@ async function checkTouchPlay(browser: Browser, url: string) {
 
     await down(1, pad.x + pad.width / 2 - 7, pad.y + pad.height / 2);
     await down(2, map.x + map.width * 0.6, map.y + map.height * 0.4);
+    const activeGauge = page.locator('#hud .pump-dial[data-pressure="hose"]');
+    await activeGauge.waitFor();
+    const firstDrop = activeGauge.locator('.pump-leaks i').first();
+    assert.equal(
+      await firstDrop.evaluate((node) => getComputedStyle(node).animationPlayState),
+      'running',
+    );
+    assert.equal(await firstDrop.evaluate((node) => getComputedStyle(node).pointerEvents), 'none');
     await page.waitForFunction(
       () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 95,
     );
     // Cancel both contacts as a mobile browser would on interruption.
     contacts.clear();
     await send('touchCancel');
+    await page.locator('#hud .pump-dial[data-pressure="idle"]').waitFor();
     assert.equal(
       await page
         .locator('#hud .touch-pad span')
         .evaluate((node) => (node as HTMLElement).style.transform),
       '',
     );
-    await hold('[data-action="refill"]', 1);
     await page.waitForFunction(
       () => document.querySelector<HTMLProgressElement>('#water-meter')!.value === 100,
     );
-    await up(1);
     if (process.env.QA_TOUCH_SCREENSHOTS) await page.screenshot({ path: '/tmp/sb-arcade-portrait.png' });
 
     await page.locator('#pause-game').tap();
@@ -230,7 +282,8 @@ async function checkTouchPlay(browser: Browser, url: string) {
     await page.setViewportSize({ width: 740, height: 360 });
     await rig.waitFor();
     assert((await box('#street')).height >= 180);
-    assert(await page.locator('[data-action="refill"]').isVisible());
+    assert(await page.locator('[data-action="use"]').isVisible());
+    assert(await page.locator('[data-action="glide"]').isVisible());
     if (process.env.QA_TOUCH_SCREENSHOTS)
       await page.screenshot({ path: '/tmp/sb-arcade-landscape.png' });
 
@@ -288,7 +341,7 @@ async function setDrive(page: Page, mode: CampaignDrive) {
   }, mode);
 }
 
-async function pickUpgrade(page: Page, wave: number) {
+async function pickUpgrade(page: Page, wave: number, checkImmediate?: 'click' | 'keyboard') {
   await page
     .locator('#upgrade-caption')
     .filter({ hasText: `Wave ${wave} cleared.` })
@@ -296,7 +349,24 @@ async function pickUpgrade(page: Page, wave: number) {
   const choices = page.locator('#upgrade-choices button');
   const names = await choices.locator('strong').allTextContents();
   const preferred = upgradePriority.map((id) => UPGRADES[id].name).find((name) => names.includes(name));
-  await choices.nth(preferred ? names.indexOf(preferred) : 0).click();
+  const index = preferred ? names.indexOf(preferred) : 0;
+  if (checkImmediate) await setDrive(page, null);
+  if (checkImmediate === 'keyboard') {
+    await choices.nth(index).focus();
+    await page.keyboard.press(String(index + 1));
+  } else {
+    await choices.nth(index).click();
+  }
+  if (checkImmediate) {
+    await page.locator('#upgrade').waitFor({ state: 'hidden' });
+    // Sample the first visible field, not a later state reached after a timed intermission.
+    assert.equal(await page.locator('#phase-name').textContent(), 'Preparation');
+    assert.equal(await page.locator('#wave-number').textContent(), `Wave ${wave + 1}`);
+    assert.equal(
+      await page.locator('#street').evaluate((node) => node === document.activeElement),
+      true,
+    );
+  }
 }
 
 async function checkEarlyDefeat(page: Page) {
@@ -329,7 +399,11 @@ async function checkCompletion(page: Page, url: string) {
   await page.locator('#start-short').click();
   await checkFreshShift(page);
   await setDrive(page, 'defend');
-  for (let wave = 1; wave < 10; wave++) await pickUpgrade(page, wave);
+  await pickUpgrade(page, 1, 'click');
+  await setDrive(page, 'defend');
+  await pickUpgrade(page, 2, 'keyboard');
+  await setDrive(page, 'defend');
+  for (let wave = 3; wave < 10; wave++) await pickUpgrade(page, wave);
 
   await checkText(page, '#summary-title', 'YOU HAVE BEEN EVICTED');
   await checkText(page, '#record-waves', '10');
@@ -346,7 +420,7 @@ async function checkCompletion(page: Page, url: string) {
   await checkBorough(page, url);
   await page.locator('#start-bonglandia:enabled').waitFor();
   await checkText(page, '#menu-distinction', commendation);
-  console.log('PASS browser: completed shift, restart, persisted distinction and secret menu entry');
+  console.log('PASS browser: equipment click/key advances immediately, full shift and clean restart');
 }
 
 async function checkPage(browser: Browser, check: (page: Page) => Promise<void>) {

@@ -1,6 +1,8 @@
+import type { HoseLane, NozzleId } from './nozzles';
+
 export type Point = { x: number; z: number };
 export type District = 'croatia' | 'europe' | 'canada';
-export type Phase = 'prep' | 'combat' | 'resolution' | 'upgrade' | 'eviction' | 'defeat' | 'summary';
+export type Phase = 'prep' | 'combat' | 'upgrade' | 'eviction' | 'defeat' | 'summary';
 export type Ground = 'road' | 'paving' | 'garden' | 'rail' | 'construction';
 export type EnemyKind =
   | 'clerk'
@@ -69,14 +71,29 @@ export interface Player extends Point {
   water: number;
   tank: number;
   pulseCooldown: number;
+  glideVelocity: Point;
+  thrusting: boolean;
+  gliding: boolean;
+  refilling: boolean;
   hurt: number;
   aim: Point;
   moving: boolean;
   spraying: boolean;
   streamEnd: Point;
+  nozzle: NozzleId;
+  streamLanes: HoseLane[];
+}
+
+/** A locked ground target and the five projected bot landing sites. */
+export interface AirDrop extends Point {
+  id: number;
+  remaining: number;
+  duration: number;
+  sites: readonly Point[];
 }
 
 export interface Enemy extends Point {
+  airdropped?: boolean;
   id: number;
   kind: EnemyKind;
   hp: number;
@@ -97,7 +114,11 @@ export interface Deployable extends Point {
 }
 
 export type Signal =
+  | 'flyover'
+  | 'airdrop'
   | 'spray'
+  | 'glide'
+  | 'ram'
   | 'burst'
   | 'pulse'
   | 'splash'
@@ -111,7 +132,14 @@ export type Signal =
   | 'upgrade'
   | 'stamp'
   | 'defeat';
-export type GameEvent = { kind: Signal; at: Point; strength?: number };
+export type GameEvent = {
+  kind: Signal;
+  at: Point;
+  strength?: number;
+  from?: Point;
+  lane?: number;
+  nozzle?: NozzleId;
+};
 export type Notice = { speaker: string; text: string; subtitle?: boolean; grant?: true };
 export type ContextAction = {
   kind: 'refill' | 'repair' | 'helper' | 'pickup' | 'neighbor';
@@ -134,6 +162,8 @@ export interface CallStatus {
 }
 
 export interface GameView {
+  readonly survivors?: import('./survivors').FieldKit;
+  readonly scrap?: import('./enemy-scrap').EnemyScrap;
   readonly scenery?: import('./destruction').StreetScenery;
   call: CallStatus | null;
   map: DistrictMap;
@@ -145,6 +175,7 @@ export interface GameView {
   pressure: number;
   points: number;
   enemies: readonly Enemy[];
+  readonly airdrops?: readonly AirDrop[];
   deployables: readonly Deployable[];
   residents: readonly (Point & { name: string; helped: boolean })[];
   forecast: string;
@@ -170,7 +201,9 @@ export type Input = {
   z: number;
   aim: Point;
   spray: boolean;
-  refill: boolean;
+  /** Legacy input; taps refill automatically. */
+  refill?: boolean;
+  glide?: boolean;
   burst: boolean;
   pulse: boolean;
 };

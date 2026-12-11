@@ -65,6 +65,23 @@ try {
           () => document.querySelector<HTMLProgressElement>('#depot-water')!.value < 98,
         );
         await cs.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        const beforeGlide = await depotWater.evaluate((p: HTMLProgressElement) => p.value);
+        const glide = await page.locator('#depot [data-action="glide"]').boundingBox();
+        assert(glide);
+        await cs.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [
+            { x: Math.round(glide.x + glide.width / 2), y: Math.round(glide.y + glide.height / 2) },
+          ],
+        });
+        try {
+          await page.waitForFunction(
+            (before) => document.querySelector<HTMLProgressElement>('#depot-water')!.value <= before - 7,
+            beforeGlide,
+          );
+        } finally {
+          await cs.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        }
       } else {
         await page.mouse.move(testX, testY);
         await page.mouse.down();
@@ -75,14 +92,14 @@ try {
         const low = await depotWater.evaluate((p: HTMLProgressElement) => p.value);
         // Screen-relative right is also mostly east with the depot's angled camera.
         await page.keyboard.down('d');
-        await page.getByText('Hold E at the blue tap').waitFor();
-        await page.keyboard.up('d');
-        await page.keyboard.down('e');
-        await page.waitForFunction(
-          (min) => document.querySelector<HTMLProgressElement>('#depot-water')!.value > min,
-          low,
-        );
-        await page.keyboard.up('e');
+        try {
+          await page.waitForFunction(
+            (min) => document.querySelector<HTMLProgressElement>('#depot-water')!.value > min,
+            low,
+          );
+        } finally {
+          await page.keyboard.up('d');
+        }
       }
       if (touch) await menu.tap();
       else await menu.click();

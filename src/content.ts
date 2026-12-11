@@ -19,8 +19,18 @@ export const BUILD = {
     hp: 120,
     description: 'Low-cost barricade; expires when the shift ends.',
   },
-  sprinkler: { name: 'Sprinkler', cost: 18, hp: 75, description: 'Cleans and soaks enemies in range.' },
-  tap: { name: 'Field tap', cost: 22, hp: 90, description: 'A backup refill point. Tap E to use.' },
+  sprinkler: {
+    name: 'Sprinkler',
+    cost: 18,
+    hp: 42,
+    description: 'Softens bots and cleans pavement. Clustered heads share one line and lose pressure.',
+  },
+  tap: {
+    name: 'Field tap',
+    cost: 22,
+    hp: 90,
+    description: 'A backup tap that refills an idle hose automatically.',
+  },
 } satisfies Record<BuildKind, { name: string; cost: number; hp: number; description: string }>;
 
 export const UPGRADES = {
@@ -32,7 +42,7 @@ export const UPGRADES = {
   recycle: { name: 'Prompt Caching', description: 'Use 12% less water per second of spraying.' },
   sprinkler: {
     name: 'Prompt Injection',
-    description: 'Each level adds one sprinkler pulse per six seconds.',
+    description: 'Adds a light sprinkler pulse every 9, 7, or 5 seconds at ranks 1–3.',
   },
   barrier: {
     name: 'Debt Restructuring',
@@ -47,7 +57,7 @@ export const UPGRADES = {
 } satisfies Record<UpgradeId, { name: string; description: string }>;
 
 // Simulation and instance batches must agree on the live crowd limit.
-export const MAX_ENEMIES = 48;
+export const MAX_ENEMIES = 192;
 
 export const UNITS = {
   courier: { cost: 1, hp: 18, speed: 3.05, radius: 0.34, mass: 0.77, reward: 2, hit: 8 },
@@ -100,7 +110,7 @@ export const CLANKER = [
   {
     question: 'Why is my water gone?',
     answer:
-      "Hold E beside an active blue tap to refill. An empty tank still gives you a weak trickle. You're absolutely right. Water should not have a token limit.",
+      "Stop spraying beside an active blue tap to refill automatically. An empty tank still gives you a weak trickle. You're absolutely right. Water should not have a token limit.",
   },
   {
     question: 'Why are there more bots?',

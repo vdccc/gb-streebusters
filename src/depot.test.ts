@@ -40,7 +40,7 @@ test('practice area has a route to the refill tap and keeps the closed gate soli
     z: 0,
     aim: { x: 0.5, z: 8 },
     spray: false,
-    refill: true,
+    refill: false,
     burst: false,
     pulse: false,
   };

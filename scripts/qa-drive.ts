@@ -78,6 +78,9 @@ export function prepareShortWave(game: Game, step: StepInput) {
 }
 
 export function defenseInput(game: Game): Input {
+  // The headless campaign driver makes the same field choice as a player.
+  const card = game.survivors.choices[0];
+  if (card) game.chooseFieldCard(card);
   const { player } = game;
   let target: Point = idle.aim;
   let range = Infinity;
@@ -87,9 +90,12 @@ export function defenseInput(game: Game): Input {
     target = enemy;
     range = meters;
   }
-  const danger = game.enemies.find(
-    (enemy) => enemy.impact && distance(player, enemy.impact) < (IMPACTS[enemy.kind]?.radius ?? 0) + 0.6,
-  )?.impact;
+  const danger =
+    game.airdrops.find((drop) => distance(player, drop) < 1.8) ??
+    game.enemies.find(
+      (enemy) =>
+        enemy.impact && distance(player, enemy.impact) < (IMPACTS[enemy.kind]?.radius ?? 0) + 0.6,
+    )?.impact;
   const tap = game.map.taps[0];
   const x = danger ? (player.x < danger.x ? -1 : 1) : (tap.x - player.x) * 4;
   const z = danger ? 0 : (tap.z - player.z) * 4;
@@ -99,7 +105,6 @@ export function defenseInput(game: Game): Input {
     x,
     z,
     aim: target,
-    refill: true,
     spray: range < 7.5 + game.levels.reach * 1.5,
     burst: range < 3,
     pulse: range < 2.5,

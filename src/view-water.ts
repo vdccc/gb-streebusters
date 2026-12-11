@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { IMPACTS } from './content';
 import type { Enemy, GameEvent, GameView, Point } from './model';
+import { BURST_LANE, THRUSTER_LANE, WaterStreamBank } from './view-water-jets';
+import { MistBank } from './view-water-mist';
 import { PavementFilm } from './view-water-film';
 import { nozzle } from './view-actors';
 import { gold, groundRing, paper, rust, water } from './view-craft';
@@ -284,120 +286,6 @@ class Ripples {
   }
 }
 
-// A fixed tube parameterized by (distance along the jet, angle around it).
-// The GPU bends the cross sections; firing only changes a handful of uniforms.
-const tube = new T.PlaneGeometry(1, 1, 32, 8);
-class WaterJet {
-  readonly group = new T.Group();
-  readonly start = new T.Vector3();
-  readonly end = new T.Vector3();
-  private readonly lag = new T.Vector2();
-  private readonly last = new T.Vector2();
-  private readonly uniforms = {
-    from: { value: this.start },
-    to: { value: this.end },
-    lag: { value: this.lag },
-    flow: { value: 0 },
-    breadth: { value: 1 },
-    opacity: { value: 1 },
-  };
-  private age = 0;
-  private duration = 0;
-
-  constructor() {
-    const material = new T.ShaderMaterial({
-      uniforms: this.uniforms,
-      transparent: true,
-      depthWrite: false,
-      side: T.DoubleSide,
-      forceSinglePass: true,
-      vertexShader: `
-        uniform vec3 from, to;
-        uniform vec2 lag;
-        uniform float flow, breadth;
-        varying vec3 vNormal, vWorld;
-        varying vec2 vJet;
-        void main(){
-          float t=uv.x, theta=uv.y*6.2831853;
-          vec3 delta = to-from;
-          vec3 axis=normalize(vec3(delta.x,2.*delta.y*t + .37*(1.-2.*t),delta.z));
-          vec3 side=normalize(vec3(-axis.z,0.,axis.x));
-          vec3 crown=normalize(cross(side,axis));
-          float arch=t*(1.-t);
-          float spiral=t*26.-flow*19.;
-          vec3 center=mix(from,to,t);
-          center.y=from.y+delta.y*t*t+.48*arch;
-          center.xz+=lag * arch;
-          center+=arch * (.085*sin(spiral)*side+.047*cos(spiral)*crown);
-          vNormal=cos(theta)*side+sin(theta)*crown;
-          float width=breadth*(.059+.067*t+.04*t*t);
-          width*=1.+.12*sin(spiral+theta*2.)+.07*sin(spiral*1.6-theta*3.);
-          vWorld=center+vNormal*width;
-          vJet=uv;
-          gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);
-        }`,
-      fragmentShader: `
-        uniform float flow,opacity;
-        varying vec3 vNormal,vWorld;
-        varying vec2 vJet;
-        void main(){
-          vec3 eye=normalize(cameraPosition-vWorld);
-          vec3 n=normalize(vNormal);
-          float rim=pow(1.-abs(dot(eye,n)),2.);
-          float veins=sin(vJet.x*49.-flow*32.+vJet.y*12.56637);
-          float flash=pow(max(0.,dot(n,normalize(vec3(-.25,.84,.48)+eye))),12.);
-          float foam=smoothstep(.86,1.,veins)*smoothstep(.15,.95,vJet.x);
-          vec3 color=mix(vec3(.015,.39,.62),vec3(.62,.95,1.),clamp(.24+rim*.59+flash*.73+foam*.36,0.,1.));
-          gl_FragColor=vec4(color,opacity*(.69+.24*rim));
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
-    });
-    const jet = new T.Mesh(tube, material);
-    jet.renderOrder = 6;
-    jet.frustumCulled = false;
-    this.group.add(jet);
-    this.group.visible = false;
-  }
-
-  linger(duration: number) {
-    this.duration = duration;
-    this.age = 0;
-    this.group.visible = false;
-  }
-
-  update(dt: number, reduced: boolean) {
-    if (!this.duration) return;
-    this.age += dt;
-    if (this.age >= this.duration) {
-      this.clear();
-      return;
-    }
-    this.paint(1.75, 0.88 * (1 - this.age / this.duration) ** 0.42, dt, reduced);
-  }
-
-  paint(width: number, opacity: number, dt: number, reduced: boolean) {
-    if (Math.hypot(this.end.x - this.start.x, this.end.z - this.start.z) < 0.09) {
-      this.group.visible = false;
-      return;
-    }
-    if (!this.group.visible || reduced) this.last.set(this.end.x, this.end.z);
-    const relax = 1 - Math.exp(-dt * 12);
-    this.last.x += (this.end.x - this.last.x) * relax;
-    this.last.y += (this.end.z - this.last.y) * relax;
-    this.lag.set(this.last.x - this.end.x, this.last.y - this.end.z).clampLength(0, 1.8);
-    this.group.visible = true;
-    this.uniforms.flow.value = (this.uniforms.flow.value + (reduced ? 0 : dt)) % 1024;
-    this.uniforms.breadth.value = width;
-    this.uniforms.opacity.value = opacity;
-  }
-
-  clear() {
-    this.group.visible = false;
-    this.duration = 0;
-  }
-}
-
 export class Waterworks {
   readonly group = new T.Group();
   private readonly droplets = new Droplets();
@@ -405,16 +293,25 @@ export class Waterworks {
   private readonly packets = new SludgePackets();
   private readonly film = new PavementFilm();
   private detail = 1;
-  private readonly hose = new WaterJet();
-  private readonly burst = new WaterJet();
+  private readonly jets = new WaterStreamBank();
+  private readonly mist = new MistBank();
+  private readonly muzzle = new T.Vector3();
+  private mistDebt = 0;
+  private laneCursor = 0;
   private readonly origin = new T.Vector3();
   private sprayDebt = 0;
-  jolt = 0;
+  private readonly exhaustMouth = new T.Vector3();
+  private readonly exhaustTip = { x: 0, z: 0 };
+  private exhaustMistDebt = 0;
+  private exhaustWakeDebt = 0;
+  private exhaustSide = 0;
+  private exhaustX = 0;
+  private exhaustZ = -1;
 
   constructor() {
     this.group.add(
-      this.hose.group,
-      this.burst.group,
+      this.jets.mesh,
+      this.mist.mesh,
       this.droplets.mesh,
       this.ripples.mesh,
       this.film.mesh,
@@ -444,44 +341,73 @@ export class Waterworks {
     }
   }
 
-  private stream(game: GameView, dt: number, reduced: boolean) {
+  private stream(game: GameView, dt: number, reduced: boolean, mistLimit: number) {
     const { player } = game;
-    if (!player.spraying || (game.phase !== 'combat' && game.phase !== 'prep')) {
-      this.hose.group.visible = false;
-      this.sprayDebt = 0;
+    const lanes = player.streamLanes;
+    if (!player.spraying || !lanes.length || (game.phase !== 'combat' && game.phase !== 'prep')) {
+      this.sprayDebt = this.mistDebt = 0;
       return;
     }
-    const jet = this.hose;
     const strength = player.water > 0 ? 1 : 0.44;
-    jet.start.copy(this.origin);
-    jet.end.set(player.streamEnd.x, 0.093, player.streamEnd.z);
-    jet.paint(strength * (1 + game.levels.width * 0.15), strength * 0.96, dt, reduced);
-    if (!jet.group.visible || reduced) return;
-
-    this.sprayDebt += dt * (48 + strength * 88) * (0.28 + 0.72 * this.detail);
-    const dx = jet.end.x - jet.start.x;
-    const dz = jet.end.z - jet.start.z;
-    while (this.sprayDebt >= 1) {
-      this.sprayDebt--;
-      const portion = Math.random() * 0.96;
-      const shift = (Math.random() - 0.5) * portion * strength * 0.095;
-      const x = jet.start.x + dx * portion + dz * shift;
-      const z = jet.start.z + dz * portion - dx * shift;
-      const y = jet.start.y - 0.77 * portion * portion + Math.random() * 0.1;
-      const travel = 1.65 + Math.random() * 1.45;
-      const life = Math.min(0.25, 0.02 + (1 - portion) / travel);
-      const size = (0.05 + Math.random() * 0.066) * strength;
-      this.droplets.add(
-        x,
-        y,
-        z,
-        dx * travel,
-        -0.27 - portion * 1.91,
-        dz * travel,
-        size,
-        life,
-        SPRAY[Math.floor(Math.random() * 3)],
+    for (let i = 0; i < lanes.length && i < BURST_LANE; i++) {
+      const { from, at } = lanes[i];
+      const length = Math.hypot(at.x - from.x, at.z - from.z);
+      // Pull the painted muzzle inside the clipped segment for point-blank impacts.
+      const barrel = Math.min(1, length * 0.73);
+      this.muzzle.set(
+        from.x + (this.origin.x - player.x) * barrel,
+        this.origin.y,
+        from.z + (this.origin.z - player.z) * barrel,
       );
+      this.jets.feed(
+        i,
+        this.muzzle,
+        at,
+        player.nozzle,
+        strength * (1 + game.levels.width * 0.13),
+        strength * 0.96,
+        dt,
+        reduced,
+      );
+    }
+    if (reduced) return;
+    // Share fallout across the lanes rather than multiplying the work by five for the fan.
+    this.sprayDebt += dt * (48 + strength * 86) * (0.2 + 0.8 * this.detail);
+    this.mistDebt += dt * mistLimit * (0.53 + strength * 0.34);
+    while (this.sprayDebt >= 1 || this.mistDebt >= 1) {
+      const plume = this.mistDebt >= 1;
+      if (plume) this.mistDebt--;
+      else this.sprayDebt--;
+      const { at, width, from } = lanes[this.laneCursor++ % lanes.length];
+      const dx = at.x - from.x,
+        dz = at.z - from.z,
+        len = Math.hypot(dx, dz);
+      if (len < 0.15) continue;
+      const impact = plume && Math.random() < 0.67;
+      const t = impact ? 0.98 : plume ? 0.35 + Math.random() * 0.61 : 0.09 + Math.random() * 0.87;
+      const barrel = (1 - t) * Math.min(1, len * 0.73);
+      const shift = (Math.random() - 0.5) * t * Math.min(width * 0.37, 0.34);
+      const x = from.x + dx * t + (this.origin.x - player.x) * barrel + (dz / len) * shift;
+      const z = from.z + dz * t + (this.origin.z - player.z) * barrel - (dx / len) * shift;
+      const y = this.origin.y + (0.095 - this.origin.y) * t * t + 0.48 * t * (1 - t);
+      if (plume) {
+        // Rebound curls back from the struck surface; the breeze subsequently takes over.
+        const kick = impact ? -0.48 : 1.8;
+        this.mist.add(x, y + 0.08, z, (kick * dx) / len, (kick * dz) / len, impact);
+      } else {
+        const travel = 1.65 + Math.random() * 1.45;
+        this.droplets.add(
+          x,
+          y,
+          z,
+          dx * travel,
+          -0.27 - t * 1.91,
+          dz * travel,
+          (0.049 + Math.random() * 0.064) * strength,
+          Math.min(0.25, 0.02 + (1 - t) / travel),
+          SPRAY[Math.floor(Math.random() * 3)],
+        );
+      }
     }
   }
 
@@ -496,7 +422,6 @@ export class Waterworks {
     this.ripples.add(at, 3.68, 0.47, water, 1, 0.105);
     if (!reduced) {
       this.ripples.add(at, 2.85, 0.42, water, 0.77, 0.119);
-      this.jolt = Math.max(this.jolt, 0.21);
     }
   }
 
@@ -504,15 +429,36 @@ export class Waterworks {
     const { at, kind, strength } = event;
     const fewer = reduced ? 0.28 : 1;
     switch (kind) {
+      case 'glide': {
+        if (event.from) {
+          const dx = at.x - event.from.x;
+          const dz = at.z - event.from.z;
+          const length = Math.hypot(dx, dz) || 1;
+          this.exhaustX = dx / length;
+          this.exhaustZ = dz / length;
+        }
+        this.exhaustWakeDebt = 1;
+        this.film.wet(at.x, at.z, 1.03, 0.93);
+        this.ripples.add(at, 1.16, 0.28, PALE, 0.92);
+        break;
+      }
+      case 'ram': {
+        this.scatter(at, Math.ceil(16 * fewer), 5.3, SPARK, 0.47);
+        if (!reduced) this.scatter(at, 10, 4.8, SPRAY, 0.19);
+        this.ripples.add(at, 1.46, 0.31, PALE, 0.9);
+        this.film.wet(at.x, at.z, 0.74, 0.6);
+        break;
+      }
       case 'spray': {
         const pressure = strength ?? 1;
+        const from = event.from ?? this.origin;
         this.film.wet(at.x, at.z, 0.96, 0.65 * pressure);
         // Fallout increases towards the impact point instead of wetting a straight flat stripe.
         for (let i = 1; i <= 5; i++) {
           const t = 0.42 + i * 0.092;
           this.film.wet(
-            T.MathUtils.lerp(this.origin.x, at.x, t),
-            T.MathUtils.lerp(this.origin.z, at.z, t),
+            T.MathUtils.lerp(from.x, at.x, t),
+            T.MathUtils.lerp(from.z, at.z, t),
             0.34 + t * 0.18,
             t * t * 0.19 * pressure,
           );
@@ -523,13 +469,11 @@ export class Waterworks {
       }
       case 'burst':
         this.film.wet(at.x, at.z, 1.65, 0.94);
-        this.burst.start.copy(this.origin);
-        this.burst.end.set(at.x, 0.12, at.z);
-        this.burst.linger(0.23);
+        this.jets.feed(BURST_LANE, this.origin, at, 'burst', 1, 0.94, 0, reduced);
+        if (!reduced) this.mist.add(at.x, 0.32, at.z, 0, 0, true);
         this.scatter(at, Math.ceil(33 * fewer), 4.25, SPRAY, 0.25);
         this.ripples.add(at, 1.93, 0.41, water);
         this.ripples.add(at, 1.49, 0.3, PALE, 1, 0.081);
-        if (!reduced) this.jolt = Math.max(this.jolt, 0.16);
         break;
       case 'pulse':
         this.film.wet(at.x, at.z, strength ?? 3.8, 0.82);
@@ -551,7 +495,6 @@ export class Waterworks {
       case 'hit':
         this.scatter(at, Math.ceil(9 * fewer), 2.7, CHIPS, 0.56);
         this.ripples.add(at, 1.43, 0.39, rust, 0.89, 0.087);
-        if (!reduced && strength === 1) this.jolt = Math.max(this.jolt, 0.24);
         break;
       case 'claim':
         this.scatter(at, Math.ceil(17 * fewer), 3.64, CHIPS, 0.46);
@@ -577,7 +520,6 @@ export class Waterworks {
           this.ripples.add(at, strength, 0.45, 0xff957e, 0.95, 0.091);
           if (!reduced) this.scatter(at, 21, 5.2, CHIPS, 0.33);
         }
-        if (!reduced) this.jolt = Math.max(this.jolt, strength === undefined ? 0.36 : 0.14);
         break;
       case 'defeat':
         this.scatter(at, Math.ceil(23 * fewer), 3.9, CHIPS, 0.44);
@@ -586,13 +528,90 @@ export class Waterworks {
     }
   }
 
+  /** Twin jets propel the player opposite their exhaust; existing spray pools absorb the fallout. */
+  private thrusterWake(game: GameView, dt: number, reduced: boolean, mistLimit: number) {
+    const { player } = game;
+    if (!player.thrusting) {
+      this.exhaustWakeDebt = this.exhaustMistDebt = 0;
+      return; // Detached jet tails, droplets and windblown mist live out their own lifetimes.
+    }
+    const { x, z, glideVelocity } = player;
+    const speed = Math.hypot(glideVelocity.x, glideVelocity.z);
+    if (speed > 0.16) {
+      this.exhaustX = glideVelocity.x / speed;
+      this.exhaustZ = glideVelocity.z / speed;
+    }
+    const ux = this.exhaustX;
+    const uz = this.exhaustZ;
+    const momentum = Math.min(1, speed / 13);
+    const length = 1.16 + 1.24 * momentum;
+    for (let side = -1; side <= 1; side += 2) {
+      this.exhaustMouth.set(x - ux * 0.31 + uz * 0.26 * side, 0.62, z - uz * 0.31 - ux * 0.26 * side);
+      this.exhaustTip.x = x - ux * length + uz * 0.63 * side;
+      this.exhaustTip.z = z - uz * length - ux * 0.63 * side;
+      this.jets.feed(
+        THRUSTER_LANE + Number(side === 1),
+        this.exhaustMouth,
+        this.exhaustTip,
+        'thruster',
+        0.74 + momentum * 0.18,
+        0.9,
+        dt,
+        reduced,
+      );
+    }
+    this.exhaustWakeDebt = Math.min(
+      3,
+      this.exhaustWakeDebt + dt * (reduced ? 12 : 22 + 24 * this.detail),
+    );
+    while (this.exhaustWakeDebt >= 1) {
+      this.exhaustWakeDebt--;
+      const bx = x - ux * (length - 0.14);
+      const bz = z - uz * (length - 0.14);
+      this.film.wet(bx, bz, 0.87, 0.7);
+      if (reduced) continue;
+      for (let side = -1; side <= 1; side += 2) {
+        const spread = side * (0.95 + 1.6 * Math.random());
+        const wash = 3.5 + 2.7 * Math.random();
+        this.droplets.add(
+          bx + uz * side * 0.54,
+          0.15,
+          bz - ux * side * 0.54,
+          -ux * wash + uz * spread,
+          1.3 + Math.random() * 1.55,
+          -uz * wash - ux * spread,
+          0.13,
+          0.29,
+          side > 0 ? PALE : SPRAY[1],
+        );
+      }
+    }
+    if (reduced) return;
+    this.exhaustMistDebt += dt * mistLimit * 0.31;
+    while (this.exhaustMistDebt >= 1) {
+      this.exhaustMistDebt--;
+      const side = this.exhaustSide++ % 2 ? 1 : -1;
+      this.mist.add(
+        x - ux * length + uz * 0.45 * side,
+        0.16,
+        z - uz * length - ux * 0.45 * side,
+        -ux * 2.35,
+        -uz * 2.35,
+        true,
+      );
+    }
+  }
+
   draw(game: GameView, dt: number, reduced: boolean, detail = 1) {
-    this.detail = T.MathUtils.clamp(detail, 0, 1);
-    this.jolt = reduced ? 0 : this.jolt * Math.exp(-dt * 13);
+    const mistLimit = this.mist.configure(dt, detail, game.enemies.length, reduced);
+    const crowd = Math.min(1, Math.max(0, (game.enemies.length - 24) / 80));
+    this.detail = T.MathUtils.clamp(detail * (1 - 0.46 * crowd), 0, 1);
     nozzle(game.player, this.origin);
     for (const event of game.events) this.showSignal(event, reduced);
-    this.stream(game, dt, reduced);
-    this.burst.update(dt, reduced);
+    this.thrusterWake(game, dt, reduced, mistLimit);
+    this.stream(game, dt, reduced, mistLimit);
+    this.jets.draw(dt, reduced);
+    this.mist.draw(dt);
     this.packets.show(game, reduced);
     this.droplets.show(dt);
     this.ripples.show(dt);
@@ -600,12 +619,20 @@ export class Waterworks {
   }
 
   clear() {
-    this.hose.clear();
-    this.burst.clear();
+    this.jets.clear();
+    this.mist.clear();
     this.droplets.clear();
     this.ripples.clear();
     this.film.clear();
     this.packets.clear();
-    this.jolt = this.sprayDebt = 0;
+    this.exhaustX = 0;
+    this.exhaustZ = -1;
+    this.exhaustSide =
+      this.exhaustWakeDebt =
+      this.exhaustMistDebt =
+      this.sprayDebt =
+      this.mistDebt =
+      this.laneCursor =
+        0;
   }
 }

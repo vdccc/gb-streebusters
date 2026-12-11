@@ -40,27 +40,53 @@ Append `?district=expanded` to the game URL. The expanded district starts at a p
 
 The camera follows you through the 64 × 48 district. Open **Map** to pause and see the whole district. Landscape is recommended on phones. During prep, select a deployable, tap a tile to preview it, then tap **Place** to build.
 
+## Island shifts
+
+The old town is now surrounded by a walkable island with a coastal promenade, beach approaches and extra spawn gates. The original property addresses, taps and routes are still where you know them. Use **Map** to see the entire island. The original campaign's field camera follows along when you leave the town center.
+
+Waves dispatch about four times as many machines, not four times the health. Enemies break into loose panels, wheels and motors. The actual hose jets can push those pieces around before they fade. Starting in wave two, a drone sweeps overhead before dropping five small bots at your last position. Move or glide out of the landing zone; the impact leaves cracks, dust and bouncing chunks.
+
+### Hose fittings
+
+Choose a fitting in the HUD or in the practice depot, or press **Q** to cycle:
+
+- **Needle**: a long, precise jet for targets lined up down a street.
+- **Trident**: three diverging jets to cover an approach.
+- **Street Fan**: a short, wide sheet for packs on your doorstep.
+- **Twin Rotor**: two jets that sweep on their own.
+- **Water Hammer**: a pulsing heavy nozzle that knocks packs back.
+
+The spray bends as you turn, takes time to reach its target and leaves windblown mist. Buildings still block the stream. Defeated bots leave rust on the street after their parts disappear. Spray the stain to rinse it off.
+
+### Field kit
+
+Pick up salvage from defeated machines to earn three-choice upgrades during combat. The shift pauses while you choose. Equip a **Meter Wasp** drone or a **Drain Bell** for automatic support. From wave 4, a rank-III tool paired with its matching part can evolve into **Wasp Fleet** or **Gutter Surge**. Magnet drops pull in loose salvage; bosses drop richer caches. Each wave gives you one reroll.
+
 ## Controls
 
-On a touchscreen, use the left pad to move. The camera follows you, and Map switches to the whole district. During prep, select a deployable to see nearby valid tiles, then tap a tile to preview. In the original campaign, tap the same tile again to build. In a fight, hold and drag on the map to aim and spray; Burst and Pulse are on the right. Hold Refill / use beside a working tap, or tap the same button to interact. In Bonglandia, hold the service button by a numbered drain.
+On a touchscreen, use the left pad to move. The camera follows you, and Map switches to the whole district. During prep, select a deployable to see nearby valid tiles, then tap a tile to preview. In the original campaign, tap the same tile again to build. In a fight, hold and drag on the map to aim and spray; Burst, Pulse and Glide are on the right. Hold Glide to use the thrusters. Tap Use to interact. Stop spraying and coasting beside a working tap to auto-refill. In Bonglandia, hold the service button by a numbered drain.
 
+- **Q:** Cycle the five hose fittings. The HUD selector does the same on touch.
 - 👟 **WASD / arrows:** Move. 🎯 **Mouse:** Aim. ᕕ( ᐛ )ᕗ
 - 🚿 **Hold LMB:** Spray, clean, and soak machines. 💥 **RMB:** High-pressure burst (19 L). ( •̀\_•́)ง💦
 - 🌀 **Space:** Radial pulse (8 L, 5-second cooldown). ヽ(•̀ω•́ )ゝ
-- 🚰 **Hold E at an active blue tap:** Refill. A weak trickle is still available when empty. 💧 (；´д｀)
+- 🚰 **Active blue taps:** Stand in range with the hose and thrusters idle to refill automatically. A weak trickle is still available when empty.
+- **Hold Shift / Glide:** Launch quickly in your movement direction (or along your aim from rest). The thrusters use 19 L per second, carry momentum through turns, and let you ram robots at speed. Releasing Shift or running dry cuts thrust, but you keep coasting until your momentum runs out. The tank dial cranks and spits droplets under hose or thruster pressure; the droplets don't cost water.
 - 🤝 **Press E near an interactable:** Ask the Clanker 🤖, collect a pickup 📦, pay for a repair during prep 🔧, or help a neighbor 🏡. For a neighbor request, follow the prompt to the tap or terminal, then report back.
 - 🪴 **1–4, then click a tile during prep:** Place a planter, barricade 🚧, sprinkler ⛲, or field tap 🚰. During the upgrade report, **1–3** choose an upgrade ⬆️.
-- ⏩ **Enter:** Skip prep or advance from the wave report. ⏸️ **Esc:** Pause or close the Clanker terminal. (￣o￣) zzZ
+- ⏩ **Enter:** Start the wave during prep. Choosing equipment after a wave takes you straight to the next prep. ⏸️ **Esc:** Pause or close the Clanker terminal. (￣o￣) zzZ
 
-⛲ A sprinkler near the square buys time to refill. 🚚 District moves leave local buildings and deployables behind but carry your equipment 🧰, civic points 🏅, and structural pressure forward. ⚙️ Settings let you adjust volume 🔊 and aim sensitivity 🎯, reduce shake and flashes, and turn dialogue subtitles off without hiding policy warnings ⚠️.
+⛲ A sprinkler buys time to refill, but bots can dismantle it if you leave it exposed. Spread sprinklers across approaches: nearby heads share water pressure, and overlapping spray doesn't deal extra damage. Bots pour through the gates in packs, speed up on straightaways, and carry momentum into turns. Catch the group with a wide nozzle or ram through it once your glide gets up to speed.
+
+🚚 District moves leave local buildings and deployables behind but carry your equipment 🧰, civic points 🏅, and structural pressure forward. ⚙️ Settings let you adjust volume 🔊 and aim sensitivity 🎯, reduce shake and flashes, and turn dialogue subtitles off without hiding policy warnings ⚠️.
 
 ### Graphics quality
 
 Open **Settings → Graphics quality**. **Auto** starts with full effects and lowers the render resolution and secondary effects if frame times drop; it gradually tries higher detail again once frames are steady. **Ultra** locks the sharpest image and the most spray and debris, **Balanced** caps pixel density, and **Performance** lowers the 3D resolution and effects budget further. HUD resolution, aiming, water coverage and enemy behavior are the same in every mode.
 
-Only some street props can break. Spray them until they give way or catch several in a pulse to clear room. Watch for red-pennant Couriers: they wind up before charging you rather than the property.
+Only some street props can break. Spray them until they give way or catch several in a pulse to clear room. Nearby machines leave the buildings to chase you; they return to the properties once you get well clear. Red-pennant Couriers chase farther than the rest.
 
-Run `bun run build` then `CHROMIUM_PATH=/path/to/chromium bun scripts/qa-graphics.ts` to smoke-test the presets, their persistence, and water spray and to sample frame times. Set `QA_SCREENSHOTS` to an output directory to capture the spray and wet street. Headless results vary by renderer and are not a hardware FPS guarantee.
+Run `bun run build` then `CHROMIUM_PATH=/path/to/chromium bun scripts/qa-graphics.ts` to smoke-test the presets, their persistence, and water spray and to sample frame times. Set `QA_SCREENSHOTS` to an output directory to capture the spray and wet street. Run `bun scripts/qa-island-horde.ts` against the production build to check the island overview, nozzle controls, and firing all five fittings in Chromium. Headless results vary by renderer and are not a hardware FPS guarantee.
 
 ## Bonglandia
 
@@ -68,4 +94,4 @@ Run `bun run build` then `CHROMIUM_PATH=/path/to/chromium bun scripts/qa-graphic
 
 🕹️ Move with **WASD / arrows**, stop beside a numbered drain 🔢, and **hold E** until the ticket clears ✅. Dodge the sprinklers ⛲ and the rival machine 🤖 when they telegraph an attack. 💦 ヽ(°〇°)ﾉ **Esc** opens the pause menu, where you can retry the shift 🔁 or return to dispatch 📋.
 
-🎨 The game uses procedural art and synthesized audio 🔉. An original music loop 🎶 plays during shifts; the volume slider controls both music and effects. ♪(┌・。・)┌
+🎨 The game uses procedural art and synthesized audio 🔉. An original metal score 🎶 layers in heavier percussion and lead guitar as hordes grow; the volume slider controls both music and effects. ♪(┌・。・)┌

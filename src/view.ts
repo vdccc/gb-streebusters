@@ -1,22 +1,27 @@
 import type { BuildFeedback } from './build-guide';
 import * as T from 'three';
 import type { GameView, Point } from './model';
+import { AirDropView } from './view-airdrop';
 import { Actors } from './view-actors';
 import { palettes } from './view-architecture';
 import { DistrictScene } from './view-streets';
 import { expandedDistrict } from './district-preview';
 import { DEPTH, WIDTH } from './world';
+import { ISLAND_RADIUS } from './island';
 import { DEPOT_FRAME } from './depot';
 import { makeDepotScenery } from './view-depot';
 import { Waterworks } from './view-water';
+import { RustStains } from './view-rust';
+import { StreetImpact } from './view-impact';
 import { DestructionView } from './view-destruction';
+import { FieldKitView } from './view-survivors';
 import { GraphicsQuality, graphicsProfiles, pixelDensity, type GraphicsMode } from './graphics';
 
 const CAMERA_Y = 25;
 const CAMERA_Z = 24;
 const HALF_HEIGHT = 11.9;
 const HALF_WIDTH = 17.5;
-export type CameraMode = 'district' | 'follow' | 'attract' | 'depot';
+export type CameraMode = 'district' | 'field' | 'follow' | 'attract' | 'depot';
 
 export class Streets {
   private readonly renderer: T.WebGLRenderer;
@@ -33,7 +38,12 @@ export class Streets {
   private readonly up = new T.Vector3();
   private readonly actors: Actors;
   private readonly water = new Waterworks();
+  private readonly rust = new RustStains();
+  private readonly airdrop = new AirDropView();
+  private readonly impact = new StreetImpact();
+  private readonly motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly debris = new DestructionView();
+  private readonly fieldKit = new FieldKitView();
   private readonly quality = new GraphicsQuality();
   private needsResize = true;
   private dpr = 0;
@@ -73,7 +83,17 @@ export class Streets {
     bounce.position.set(16, 8, -14);
     this.scene.background = this.backdrop;
     this.scene.fog = this.aerialHaze;
-    this.scene.add(sky, sun, bounce, this.actors.group, this.water.group, this.debris.group);
+    this.scene.add(
+      sky,
+      sun,
+      bounce,
+      this.actors.group,
+      this.water.group,
+      this.rust.mesh,
+      this.airdrop.group,
+      this.debris.group,
+      this.fieldKit.group,
+    );
     if (this.depotScenery) this.scene.add(this.depotScenery.group);
     new ResizeObserver(() => (this.needsResize = true)).observe(canvas);
     this.resize();
@@ -83,13 +103,12 @@ export class Streets {
     const aspect = this.width / this.height;
     const horizontal =
       this.mode === 'district'
-        ? Math.max(
-            expandedDistrict ? WIDTH / 2 + 3 : HALF_WIDTH,
-            (expandedDistrict ? DEPTH * 0.41 : HALF_HEIGHT) * aspect,
-          )
-        : this.mode === 'depot'
-          ? Math.max(6.7, 4.7 * aspect)
-          : Math.max(this.mode === 'attract' ? 8.5 : 6.4, 7.4 * aspect);
+        ? Math.max(ISLAND_RADIUS + 3, (ISLAND_RADIUS * Math.abs(this.up.z) + 2.2) * aspect)
+        : this.mode === 'field'
+          ? Math.max(HALF_WIDTH, HALF_HEIGHT * aspect)
+          : this.mode === 'depot'
+            ? Math.max(6.7, 4.7 * aspect)
+            : Math.max(this.mode === 'attract' ? 8.5 : 6.4, 7.4 * aspect);
     const vertical = horizontal / aspect;
     this.camera.left = -horizontal;
     this.camera.right = horizontal;
@@ -163,6 +182,11 @@ export class Streets {
     mode: CameraMode = 'district',
     placement?: BuildFeedback,
   ) {
+    reduced ||= this.motionPreference.matches;
+    if (this.tracked !== game.player) {
+      this.impact.reset();
+      this.airdrop.clear();
+    }
     const switched = this.mode !== mode;
     this.mode = mode;
     this.resize();
@@ -174,6 +198,10 @@ export class Streets {
     const xLimit = Math.max(0, WIDTH / 2 - this.camera.right + 3);
     const zLimit = Math.max(0, DEPTH / 2 - this.camera.top / Math.abs(this.up.z) + 3.5);
     const isDepot = mode === 'depot';
+    const field = mode === 'field';
+    // Match the original street camera in town; drift only when walking out to the shore.
+    const edgePan = (p: number, deadZone: number, max: number) =>
+      Math.sign(p) * Math.min(max, Math.max(0, Math.abs(p) - deadZone));
     if (this.depotScenery) this.depotScenery.group.visible = isDepot;
     const title = mode === 'attract';
     const wideTitle = title && this.width / this.height >= 1.22;
@@ -185,7 +213,9 @@ export class Streets {
           ? expandedDistrict
             ? T.MathUtils.clamp(game.player.x, -xLimit, xLimit)
             : game.player.x
-          : 0;
+          : field
+            ? edgePan(game.player.x, this.camera.right * 0.66, xLimit)
+            : 0;
     const targetZ = isDepot
       ? DEPOT_FRAME.z
       : title
@@ -194,7 +224,9 @@ export class Streets {
           ? expandedDistrict
             ? T.MathUtils.clamp(game.player.z, -zLimit, zLimit)
             : game.player.z
-          : 0;
+          : field
+            ? edgePan(game.player.z, (this.camera.top / Math.abs(this.up.z)) * 0.64, zLimit)
+            : 0;
     const ease = switched || this.tracked !== game.player || reduced ? 1 : 1 - Math.exp(-18 * dt);
     this.focus.x += (targetX - this.focus.x) * ease;
     this.focus.z += (targetZ - this.focus.z) * ease;
@@ -209,18 +241,21 @@ export class Streets {
       this.backdrop.setHex(palettes[game.map.district].backdrop);
       this.aerialHaze.color.copy(this.backdrop);
       this.water.clear();
+      this.rust.clear();
     }
 
     this.time += dt;
     this.district.update(game, this.time, reduced, title || isDepot);
     this.actors.draw(game, this.time, reduced, placement, title || isDepot);
     const detail = graphicsProfiles[this.quality.tier].effects;
+    if (game.phase === 'combat' && !title && !isDepot)
+      this.airdrop.draw(game.airdrops, game.events, dt, reduced, detail);
+    else if (this.airdrop.group.visible) this.airdrop.clear();
+    if (!title && !isDepot) this.rust.draw(game, dt);
     this.water.draw(game, dt, reduced, detail);
     this.debris.draw(game.scenery, dt, reduced, detail);
+    this.fieldKit.draw(title || isDepot ? undefined : game.survivors, game.player, reduced);
 
-    const amplitude = follow ? 0 : this.water.jolt;
-    const bumpX = Math.cos(this.time * 59) * amplitude * 0.75;
-    const bumpY = Math.sin(this.time * 53) * amplitude;
     if (isDepot) {
       this.camera.position.set(this.focus.x + 8.6, 22.5, this.focus.z + 24);
       this.camera.lookAt(this.focus.x, 0, this.focus.z);
@@ -231,13 +266,26 @@ export class Streets {
       this.camera.lookAt(this.focus.x, 0, this.focus.z);
     } else {
       this.camera.quaternion.copy(this.streetAngle);
-      this.camera.position.set(
-        this.focus.x + bumpX,
-        CAMERA_Y + this.up.y * bumpY,
-        CAMERA_Z + this.focus.z + this.up.z * bumpY,
-      );
+      this.camera.position.set(this.focus.x, CAMERA_Y, CAMERA_Z + this.focus.z);
+    }
+    this.impact.step(dt, game.events, game.player, reduced || title || isDepot);
+    const { x, y } = this.impact;
+    // Keep input picking, aim and touch placement on the unshaken projection between renders.
+    const pos = this.camera.position;
+    const baseX = pos.x,
+      baseY = pos.y,
+      baseZ = pos.z;
+    const worldPerPixel = (2 * this.camera.top) / Math.max(1, this.height);
+    if (x || y) {
+      pos.x += x * worldPerPixel;
+      pos.y += y * this.up.y * worldPerPixel;
+      pos.z += y * this.up.z * worldPerPixel;
     }
     this.camera.updateMatrixWorld();
     this.renderer.render(this.scene, this.camera);
+    if (x || y) {
+      pos.set(baseX, baseY, baseZ);
+      this.camera.updateMatrixWorld();
+    }
   }
 }

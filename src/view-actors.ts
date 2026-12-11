@@ -1,3 +1,4 @@
+import { SCRAP_LIMIT } from './enemy-scrap';
 import { expandedDistrict } from './district-preview';
 import { BUILD_MARK_LIMIT, type BuildFeedback } from './build-guide';
 import * as T from 'three';
@@ -45,7 +46,7 @@ const plane = new T.PlaneGeometry(1, 1);
 const METERS = {
   clerk: 1.28,
   courier: 1.19,
-  sludge: 0.87,
+  sludge: 1.06,
   dozer: 1.25,
   inspector: 1.54,
   drone: 1.93,
@@ -629,6 +630,21 @@ export class Actors {
     paint.part('tube', 0, 0.55, 0, 0.155, 0.13, 0.155, gold);
     paint.box(0, 0.64, 0, 0.16, 0.13, 0.155, ink);
   });
+  // Hub + rusted faceplate, folded sheet metal and finned motor blocks: three draws for every wreck.
+  private readonly scrap = [
+    instancedSculpt((p) => {
+      p.part('tube', 0, 0, 0, 0.85, 0.53, 0.85, 0x72787e);
+      p.part('tube', 0, 0.28, 0, 0.43, 0.13, 0.43, 0xf0f0eb);
+    }, SCRAP_LIMIT),
+    instancedSculpt((p) => {
+      p.part('bevel', 0, 0, 0, 1.15, 0.18, 0.83, 0xffffff);
+      p.box(0, 0.13, 0.26, 0.71, 0.09, 0.11, 0x4c6069);
+    }, SCRAP_LIMIT),
+    instancedSculpt((p) => {
+      p.part('bevel', 0, 0, 0, 0.68, 0.54, 0.72, 0x6a7280);
+      for (const z of [-0.24, 0, 0.24]) p.box(0, 0.17, z, 0.84, 0.36, 0.09, 0xe7d9bb);
+    }, SCRAP_LIMIT),
+  ];
   private readonly enemies = fleet(machines, MAX_UNITS);
   // Bolt-on salvage fittings share geometry across the entire crowd (at most two extra draws).
   private readonly mast = instancedSculpt((p) => {
@@ -684,7 +700,7 @@ export class Actors {
     this.group.add(this.cursor.mesh, this.symbols.mesh, this.shadows.mesh, this.buildMarks.mesh);
     this.group.add(this.danger.rings.mesh, this.danger.marks.mesh);
     this.group.add(this.neighbors.labels.mesh, ...this.neighbors.models);
-    this.group.add(...this.instances, ...this.tools.meshes);
+    this.group.add(...this.instances, ...this.tools.meshes, ...this.scrap);
   }
 
   private animateWorker(game: GameView, time: number, reduced: boolean) {
@@ -695,7 +711,7 @@ export class Actors {
 
     const dx = player.aim.x - player.x;
     const dz = player.aim.z - player.z;
-    const moving = player.moving && phase !== 'resolution';
+    const moving = player.moving;
     let stride = moving ? Math.sin(time * 21) : 0;
     if (leaving && !reduced && !ride.aboard) stride = Math.sin(ride.travel * 8.5);
     const lift = reduced ? 0 : Math.abs(stride) * 0.065;
@@ -723,22 +739,22 @@ export class Actors {
     const step = elapsed * 8 + enemy.id * 2.39;
     const { mass } = UNITS[enemy.kind];
     let y = mass > 3 ? 0.017 : 0.036;
-    let scale = 1;
+    const tracked = enemy.kind === 'sludge';
     if (enemy.kind === 'drone') y = enemy.windup > 0 ? 1 : 0.96 + Math.sin(step * 0.71) * 0.13;
-    else if (enemy.kind === 'sludge') scale = 1 + Math.cos(step) * 0.12;
+    else if (tracked) y = reduced ? 0.018 : 0.018 + Math.sin(step * 1.47) * 0.008;
     else y *= 1 + Math.sin(step);
-    const sludge = enemy.kind === 'sludge' ? 1 + (1 - scale) * 0.67 : 1;
     this.brush.position.set(enemy.x, y, enemy.z);
     const heading = enemy.impact
       ? Math.atan2(enemy.impact.x - enemy.x, enemy.impact.z - enemy.z)
       : enemy.facing;
-    const lean = reduced || mass >= 7 ? 0 : (Math.sin(step) * 0.038) / mass;
+    const lean = reduced || mass >= 7 ? 0 : Math.sin(step) * (tracked ? 0.015 : 0.038 / mass);
     this.brush.rotation.set(0, heading, lean);
     const livery = enemy.livery;
     // Keep boss attachments registered to their chassis.
+    const mini = enemy.airdropped ? 0.76 : 1;
     const width = mass > 3 ? 1 : 0.91 + ((livery >> 3) & 7) * 0.025;
     const height = mass > 3 ? 1 : 0.93 + ((livery >> 6) & 7) * 0.022;
-    this.brush.scale.set(sludge * width, scale * height, sludge);
+    this.brush.scale.set(width * mini, height * mini, mini);
     this.brush.updateMatrix();
     body.setMatrixAt(n, this.brush.matrix);
     this.shade.setHex(ENAMELS[livery & 7]).lerp(this.damp, enemy.wet * 0.46);
@@ -750,8 +766,8 @@ export class Actors {
       const fitting = mount === 0 ? this.mast : this.fins;
       const roof = enemy.kind === 'clerk' ? 0.98 : enemy.kind === 'courier' ? 0.62 : 1.32;
       // Child-space transform follows the same bob and lean as the baked body.
-      this.brush.translateY(roof * height * scale);
-      this.brush.translateZ(-0.1);
+      this.brush.translateY(roof * height * mini);
+      this.brush.translateZ(-0.1 * mini);
       this.brush.updateMatrix();
       fitting.setMatrixAt(fitting.count++, this.brush.matrix);
     }
@@ -781,10 +797,19 @@ export class Actors {
     for (const enemy of game.enemies) {
       this.shapeEnemy(enemy, time, reduced || !combat);
       const { radius, mass } = UNITS[enemy.kind];
-      this.shadows.at(shadow++, enemy.x + 0.08, 0.045, enemy.z + 0.12, radius * 2.37, radius * 1.8, ink);
+      const mini = enemy.airdropped ? 0.76 : 1;
+      this.shadows.at(
+        shadow++,
+        enemy.x + 0.08,
+        0.045,
+        enemy.z + 0.12,
+        radius * 2.37 * mini,
+        radius * 1.8 * mini,
+        ink,
+      );
       if (combat) this.danger.put(enemy, reduced);
       if (enemy.hp === enemy.capacity && mass < 7) continue;
-      const y = METERS[enemy.kind];
+      const y = METERS[enemy.kind] * mini;
       this.bars.put(
         enemy.x,
         y,
@@ -901,6 +926,19 @@ export class Actors {
   draw(game: GameView, time: number, reduced: boolean, guide?: BuildFeedback, title = false) {
     this.animateWorker(game, time, reduced);
     this.drawFleet(game, time, reduced);
+    for (const mesh of this.scrap) mesh.count = 0;
+    for (const p of game.scrap?.parts ?? []) {
+      const mesh = this.scrap[p.shape];
+      const n = mesh.count++;
+      const shrink = Math.min(1, (p.life - p.age) * 2.8);
+      this.brush.scale.setScalar(p.size * shrink);
+      this.brush.position.set(p.x, p.y, p.z);
+      this.brush.rotation.set(p.angle, p.angle * 0.6, p.angle * 0.33);
+      this.brush.updateMatrix();
+      mesh.setMatrixAt(n, this.brush.matrix);
+      mesh.setColorAt(n, this.shade.setHex(p.color));
+    }
+    this.uploadFleet(this.scrap);
     this.neighbors.labels.mesh.visible = !title;
     this.feedback(game, time, reduced, guide);
   }

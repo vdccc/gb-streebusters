@@ -1,8 +1,12 @@
+import { DROP_COUNT, DROP_WARNING, landingSites } from './airdrop';
+import { CrowdGrid } from './crowd-grid';
 import { callBudget } from './calls';
 import { BOSS_TACTICS, IMPACTS, MAX_ENEMIES, UNITS } from './content';
 import type { Game } from './game';
-import type { Deployable, Enemy, EnemyKind, Input, Objective, Point } from './model';
-import { cellAt, distance, Flow, frontage, NO_CELL, WIDTH } from './world';
+import type { AirDrop, Deployable, Enemy, EnemyKind, Input, Objective, Point } from './model';
+import { cellAt, DEPTH, distance, Flow, frontage, NO_CELL, WIDTH } from './world';
+import { HoseMotion, NOZZLES, rotaryOffset, valveOpen } from './nozzles';
+import { GLIDE_RAM_SPEED } from './movement';
 
 type Target =
   | { type: 'property'; index: number }
@@ -13,23 +17,46 @@ type Aim = { at: Point; target?: Target };
 type Unit = Enemy & {
   vx: number;
   vz: number;
+  travelX?: number;
+  travelZ?: number;
   cooldown: number;
   waypoint: number;
   windupDamage: number;
   spawnClock: number;
   offspring: number;
   replica: boolean;
+  escort: boolean;
+  pursuingPlayer: boolean;
+  ramCooldown?: number;
   target: Target | null;
 };
 
 const MAX_REPLICAS = 8;
 const MAX_OFFSPRING = 3;
 const SPAWN_CLEARANCE = 4.3;
+const HUNT_RANGE = 9.5;
+const LOSE_RANGE = 12.5;
+const COURIER_BONUS_RANGE = 1.5;
 const PERMIT_INTERRUPT = 23;
 const MARKET_RECOVERY = 2.35;
 const CONDEMNATION_THRESHOLD = 0.55;
 const UTILITY_REACH = 1.45;
+const SPRINKLER_RADIUS = 2.45;
+const SPRINKLER_PULSES = [Infinity, 9, 7, 5] as const;
+// Neighboring heads on the same lateral supply reduce one another's pressure.
+const SUPPLY_OFFSETS = Array.from({ length: 25 }, (_, i) => ({
+  x: (i % 5) - 2,
+  z: Math.floor(i / 5) - 2,
+})).filter(({ x, z }) => x * x + z * z > 0 && x * x + z * z <= 5);
 const ADJACENT = [-1, 1, -WIDTH, WIDTH];
+const CARDINALS = [
+  [0, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+] as const;
+const APRON_RADIUS = 3;
+const MIN_PACK_INTERVAL = 0.65;
 const REPLICA_OFFSETS = [...ADJACENT, -WIDTH - 1, -WIDTH + 1, WIDTH - 1, WIDTH + 1];
 const BURST = 19;
 const PULSE = 8;
@@ -50,14 +77,23 @@ const ROSTER: readonly { kind: EnemyKind; from: number; weight: number }[] = [
 
 export class Fight {
   enemies: Unit[] = [];
+  readonly airdrops: AirDrop[] = [];
+  private airdropClock = Infinity;
+  private dropSerial = 0;
   private queue: EnemyKind[] = [];
+  private readonly light = new Set<number>();
+  private readonly crowd = new CrowdGrid();
+  private crowdClock = 0;
   private nextUnit = 0;
   private nextGate = 0;
   private nextId = 0;
   private spawnClock = 0;
-  private spawnInterval = 0;
+  private packInterval = 0;
+  private packSize = 0;
   private callGates: Point[] = [];
   private sprinklerClock = 0;
+  private readonly sprinklerSoaked = new Map<Unit, number>();
+  private readonly exposedSprinklers: Deployable[] = [];
   private injectionClock = 0;
   private priorityClock = 0;
   private replicas = 0;
@@ -66,6 +102,11 @@ export class Fight {
   private readonly condemnation = new Flow();
   private readonly utilities = new Flow();
   private hoseClock = 0;
+  private pump = 0;
+  private rotorTime = 0;
+  private readonly nozzleMotion = new HoseMotion();
+  private readonly washedUnits = new Set<number>();
+  private readonly washedProps = new Set<number>();
   private burstClock = 0;
 
   constructor(private readonly game: Game) {}
@@ -73,6 +114,7 @@ export class Fight {
   begin(duration: number, boss?: EnemyKind) {
     this.clear();
     const { short, wave, pressure } = this.game;
+    if (wave >= 2) this.airdropClock = short ? 3.5 : 7;
     const openingBudget = 28 + (wave - 1) * 2;
     const baseBudget = Math.max(openingBudget, 12 * 1.31 ** (wave - 1));
     const scale = (1 + pressure * 0.045) * (short ? 0.27 : 1);
@@ -89,20 +131,50 @@ export class Fight {
       if (dispatched % 4 === 2) this.queue.push(dispatched % 8 === 2 ? 'courier' : 'clerk');
       budget -= UNITS[drawn.kind].cost;
     }
-    if (boss) this.queue.splice(short ? 0 : Math.floor(this.queue.length * 0.4), 0, boss);
-    this.spawnInterval = (duration * (short ? 0.57 : 0.72)) / this.queue.length;
+    // Keep the old mixed roster as leaders; three light escorts make each dispatch a four-pack.
+    // Bosses remain unique, and escorts are easy pressure-wash targets rather than HP sponges.
+    const roster = this.queue.splice(0);
+    for (let i = 0; i < roster.length; i++) {
+      if (boss && i === (short ? 0 : Math.floor(roster.length * 0.4))) this.queue.push(boss);
+      this.queue.push(roster[i]);
+      for (const kind of [
+        i % 3 === 0 ? 'courier' : 'clerk',
+        'sludge',
+        i % 2 ? 'courier' : 'clerk',
+      ] as const) {
+        this.light.add(this.queue.length);
+        this.queue.push(kind);
+      }
+    }
+    this.packSize = wave <= 2 ? 8 : wave <= 5 ? 10 : 12;
+    this.packInterval = Math.max(
+      MIN_PACK_INTERVAL,
+      (duration * (short ? 0.57 : 0.72)) / Math.ceil(this.queue.length / this.packSize),
+    );
     this.spawnClock = this.game.call ? 1.8 : short ? 0.12 : 0.9;
     if (this.game.call) this.nextGate = 0;
     this.callGates = this.game.call ? this.game.gatesForCall() : [];
   }
 
+  cancelAirdrops() {
+    this.airdrops.length = 0;
+    this.airdropClock = Infinity;
+  }
+
   clear() {
+    this.cancelAirdrops();
     this.enemies.length = 0;
     this.queue.length = 0;
+    this.light.clear();
+    this.crowdClock = 0;
     this.nextUnit = 0;
     this.burstClock = 0;
     this.hoseClock = 0;
+    this.pump = this.rotorTime = 0;
+    this.nozzleMotion.reset();
+    this.game.player.streamLanes.length = 0;
     this.sprinklerClock = 0;
+    this.exposedSprinklers.length = 0;
     this.injectionClock = 0;
     this.priorityClock = 0;
     this.replicas = 0;
@@ -113,6 +185,7 @@ export class Fight {
 
   step(dt: number, input: Input) {
     this.game.refreshRoutes();
+    this.serviceAirdrops(dt);
     this.deploy(dt);
     this.tools(dt, input);
     this.sprinklerClock += dt;
@@ -121,36 +194,142 @@ export class Fight {
       this.sprinklerClock = 0;
     }
 
+    this.crowdClock -= dt;
+    if (this.crowdClock <= 0) {
+      this.crowd.separate(this.enemies);
+      this.crowdClock = 0.075;
+    }
     this.refreshPriorityRoutes(dt);
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const unit = this.enemies[i];
       if (unit.hp > 0) this.moveUnit(unit, dt);
       else {
-        this.game.wreck(unit, UNITS[unit.kind].reward);
+        this.game.scrap.shatter(unit);
+        this.game.wreck(unit, unit.escort ? 1 : UNITS[unit.kind].reward);
         if (unit.replica) this.replicas--;
         this.enemies.splice(i, 1);
       }
     }
   }
 
-  private deploy(dt: number) {
-    if (this.nextUnit >= this.queue.length || this.enemies.length >= MAX_ENEMIES) return;
-    this.spawnClock -= dt;
-    if (this.spawnClock > 0) return;
-    const gates = this.callGates.length ? this.callGates : this.game.map.gates;
-    const kind = this.queue[this.nextUnit];
-    for (let i = 0; i < gates.length; i++) {
-      const front = Math.min(this.game.wave <= 3 ? 1 : 2, gates.length);
-      const gate = this.game.call
-        ? gates[((this.nextUnit % front) + i) % gates.length]
-        : gates[this.nextGate++ % gates.length];
-      if (!this.safeSpawn(kind, gate)) continue;
-      this.spawn(kind, gate);
-      this.nextUnit++;
-      this.spawnClock = this.spawnInterval;
+  // Ground gates and replicators share this cap so a promised pack never loses its seats.
+  private get groundCap() {
+    return MAX_ENEMIES - (this.airdrops.length ? DROP_COUNT : 0);
+  }
+
+  private serviceAirdrops(dt: number) {
+    const game = this.game;
+    const drop = this.airdrops[0];
+    if (drop) {
+      drop.remaining = Math.max(0, drop.remaining - dt);
+      if (drop.remaining > 1e-8) return;
+      this.airdrops.length = 0;
+      const sites = landingSites(game, this.enemies, drop, drop.sites);
+      // If the whole zone was overrun during descent, abort rather than stacking bots.
+      if (sites) {
+        for (const at of sites) this.spawn('courier', at, false, true, true);
+        game.signal('airdrop', drop, 1);
+        this.hitPlayer(drop, 1.35, 7);
+      }
+      this.airdropClock = game.short ? 10 : 18;
       return;
     }
-    this.spawnClock = 0.15;
+    this.airdropClock -= dt;
+    if (this.airdropClock > 0) return;
+    this.airdropClock = 0.6;
+    if (this.enemies.length > MAX_ENEMIES - DROP_COUNT) return;
+    if (game.phase === 'combat' && game.timer <= DROP_WARNING + dt) return;
+    const { x, z } = game.player;
+    const sites = landingSites(game, this.enemies, { x, z });
+    if (sites) {
+      this.airdrops.push({
+        id: ++this.dropSerial,
+        x,
+        z,
+        sites,
+        remaining: DROP_WARNING,
+        duration: DROP_WARNING,
+      });
+      game.signal('flyover', { x, z }, DROP_WARNING);
+    }
+  }
+
+  private deploy(dt: number) {
+    if (this.nextUnit >= this.queue.length || this.enemies.length >= this.groundCap) return;
+    this.spawnClock -= dt;
+    if (this.spawnClock > 0) return;
+    const game = this.game;
+    const gates = this.callGates.length ? this.callGates : game.map.gates;
+    const front = Math.min(game.wave <= 3 ? 1 : 2, gates.length);
+    const head = this.nextGate % (game.call ? front : gates.length);
+    const quota = Math.min(
+      this.packSize,
+      this.queue.length - this.nextUnit,
+      this.groundCap - this.enemies.length,
+    );
+    let best: Point[] = [];
+    let dispatchGate = head;
+    for (let i = 0; i < gates.length; i++) {
+      const gateIndex = (head + i) % gates.length;
+      const gate = gates[gateIndex];
+      if (distance(gate, game.player) < SPAWN_CLEARANCE) continue;
+      const apron = this.gateApron(gate);
+      const pack: Point[] = [];
+      for (let n = 0; n < quota; n++) {
+        const kind = this.queue[this.nextUnit + n];
+        const radius = UNITS[kind].radius;
+        const at = apron.find(
+          (point) =>
+            pack.every((spot, j) => {
+              const gap = radius + UNITS[this.queue[this.nextUnit + j]].radius + 0.1;
+              return (point.x - spot.x) ** 2 + (point.z - spot.z) ** 2 >= gap ** 2;
+            }) && this.safeSpawn(kind, point),
+        );
+        if (!at) break;
+        pack.push(at);
+      }
+      if (pack.length > best.length) {
+        best = pack;
+        dispatchGate = gateIndex;
+      }
+      if (pack.length === quota) break;
+    }
+    if (!best.length) {
+      this.spawnClock = 0.25;
+      return;
+    }
+    // One gate per burst. If crowded, keep the rest queued instead of teleporting
+    // the back of a pack to the opposite beach or catching up several packs at once.
+    for (const at of best) {
+      this.spawn(this.queue[this.nextUnit], at, false, this.light.has(this.nextUnit));
+      this.nextUnit++;
+    }
+    this.nextGate = game.call ? this.nextGate + 1 : dispatchGate + 1;
+    this.spawnClock = this.packInterval;
+  }
+
+  private gateApron(gate: Point): Point[] {
+    const { blocked, map } = this.game;
+    const start = cellAt(gate.x, gate.z);
+    if (blocked(start)) return [];
+    const cells = [start];
+    const seen = new Set(cells);
+    const sites: Point[] = [];
+    // A small breadth-first apron grows along real walkable roads, not through
+    // adjacent walls. Center-first order still works when only one gate is open.
+    for (let i = 0; i < cells.length; i++) {
+      const at = i === 0 ? gate : map.tiles[cells[i]];
+      sites.push(at);
+      for (const [dx, dz] of CARDINALS) {
+        const cell = cellAt(at.x + dx, at.z + dz);
+        if (seen.has(cell) || blocked(cell)) continue;
+        seen.add(cell);
+        const tile = map.tiles[cell];
+        if (Math.abs(tile.x - gate.x) + Math.abs(tile.z - gate.z) <= APRON_RADIUS + 0.01)
+          cells.push(cell);
+      }
+    }
+    return sites;
   }
 
   private safeSpawn(kind: EnemyKind, at: Point) {
@@ -159,15 +338,21 @@ export class Fight {
     if (game.blocked(index) || distance(at, game.player) < SPAWN_CLEARANCE) return false;
     if (kind !== 'drone' && game.navigation.distance[index] < 0) return false;
     const radius = UNITS[kind].radius;
-    return !this.enemies.some(
-      (unit) => unit.hp > 0 && distance(unit, at) < radius + UNITS[unit.kind].radius + 0.1,
-    );
+    for (const unit of this.enemies) {
+      if (unit.hp <= 0) continue;
+      const dx = unit.x - at.x,
+        dz = unit.z - at.z;
+      const separation = radius + UNITS[unit.kind].radius + 0.1;
+      if (dx * dx + dz * dz < separation * separation) return false;
+    }
+    return true;
   }
 
-  private spawn(kind: EnemyKind, at: Point, replica = false) {
-    const hp = UNITS[kind].hp * (1 + this.game.pressure * 0.038);
+  private spawn(kind: EnemyKind, at: Point, replica = false, escort = false, airdropped = false) {
+    const hp = UNITS[kind].hp * (escort ? 0.56 : 1) * (1 + this.game.pressure * 0.038);
     this.enemies.push({
       id: ++this.nextId,
+      airdropped,
       kind,
       x: at.x,
       z: at.z,
@@ -179,12 +364,16 @@ export class Fight {
       windup: 0,
       vx: 0,
       vz: 0,
+      travelX: 0,
+      travelZ: 0,
       cooldown: 0.35,
       waypoint: NO_CELL,
       windupDamage: 0,
       spawnClock: 5,
       offspring: 0,
       replica,
+      escort,
+      pursuingPlayer: false,
       target: null,
     });
     if (replica) this.replicas++;
@@ -194,7 +383,7 @@ export class Fight {
       this.courierAnnounced = true;
       this.game.say(
         'Neon',
-        'Red pennant! Those couriers chase you, not the buildings. Sidestep the ring.',
+        'Red pennant! Couriers follow you farther than the other machines. Sidestep the windup.',
         4,
         {
           subtitle: true,
@@ -212,6 +401,17 @@ export class Fight {
     const p = game.player;
     const levels = game.levels;
     p.spraying = input.spray;
+    const lanes = p.streamLanes;
+    if (!input.spray) {
+      this.nozzleMotion.reset();
+      lanes.length = 0;
+      this.hoseClock = 0;
+    }
+    const time = this.pump;
+    if (input.spray) this.rotorTime += dt;
+    // Keep an incomplete pump beat on release; fluttering the trigger cannot skip its cooldown.
+    if (input.spray || this.pump > 0) this.pump = (this.pump + dt) % 0.48;
+    if (!input.spray && this.pump < time) this.pump = 0;
     this.burstClock = Math.max(0, this.burstClock - dt);
     if (!input.spray && !input.pulse && !input.burst) return;
     const dx = p.aim.x - p.x;
@@ -242,6 +442,8 @@ export class Fight {
     if (input.burst && p.water >= BURST && this.burstClock === 0) {
       this.spend(BURST);
       this.burstClock = 0.65;
+      this.washedUnits.clear();
+      this.washedProps.clear();
       const limit = this.sweep(
         ux,
         uz,
@@ -258,24 +460,63 @@ export class Fight {
     if (!input.spray) return;
     const trickle = p.water === 0;
     const strength = trickle ? 0.24 : 1;
+    const fitting = NOZZLES[p.nozzle];
+    const motion = this.nozzleMotion;
+    motion.advance(dt, dx, dz, reach * fitting.reach * (trickle ? 0.57 : 1));
+    if (!valveOpen(p.nozzle, time)) {
+      lanes.length = 0;
+      p.spraying = false;
+      this.hoseClock = 0;
+      return;
+    }
     if (!trickle)
-      this.spend(dt * (game.call ? 5 : 9) * (1 - 0.12 * levels.recycle) * (game.wave >= 3 ? 1.15 : 1));
-    const limit = this.sweep(
-      ux,
-      uz,
-      reach * (trickle ? 0.57 : 1),
-      0.49,
-      0.075 * (1 + levels.width * 0.25),
-      33 * dt * strength * force,
-      11 * dt * strength * force,
-      dt * 1.45 * strength,
-    );
-    p.streamEnd.x = p.x + ux * limit;
-    p.streamEnd.z = p.z + uz * limit;
+      this.spend(
+        dt *
+          (game.call ? 5 : 9) *
+          (1 - 0.12 * levels.recycle) *
+          (game.wave >= 3 ? 1.15 : 1) *
+          fitting.consumption,
+      );
+    const heading = motion.heading + rotaryOffset(p.nozzle, this.rotorTime);
+    const width = fitting.width * (1 + 0.2 * levels.width);
+    const spread = fitting.flare * (1 + 0.25 * levels.width);
+    this.washedUnits.clear();
+    this.washedProps.clear();
     this.hoseClock -= dt;
-    if (this.hoseClock > 0) return;
-    this.hoseClock = 0.075;
-    game.signal('spray', p.streamEnd, strength);
+    const emit = this.hoseClock <= 0;
+    if (emit) this.hoseClock = 0.075;
+    lanes.length = Math.min(lanes.length, fitting.angles.length);
+    for (let i = 0; i < fitting.angles.length; i++) {
+      const angle = heading + fitting.angles[i];
+      const lx = Math.cos(angle),
+        lz = Math.sin(angle);
+      const limit = this.sweep(
+        lx,
+        lz,
+        motion.front,
+        width,
+        spread,
+        33 * dt * strength * force * fitting.damage,
+        11 * dt * strength * force * fitting.push,
+        dt * 1.45 * strength,
+      );
+      const lane = lanes[i] ?? (lanes[i] = { from: { x: 0, z: 0 }, at: { x: 0, z: 0 }, width: 0 });
+      lane.from.x = p.x;
+      lane.from.z = p.z;
+      lane.at.x = p.x + lx * limit;
+      lane.at.z = p.z + lz * limit;
+      lane.width = width + limit * spread;
+      if (i === 0) Object.assign(p.streamEnd, lane.at);
+      if (emit)
+        game.events.push({
+          kind: 'spray',
+          at: { ...lane.at },
+          from: { ...lane.from },
+          nozzle: p.nozzle,
+          lane: i,
+          strength: strength / fitting.angles.length,
+        });
+    }
   }
 
   private spend(amount: number) {
@@ -297,33 +538,66 @@ export class Fight {
   ) {
     const game = this.game;
     const p = game.player;
-    let last = NO_CELL;
-    let limit = reach;
-    for (let t = 0; t <= reach; t += 0.24) {
-      const i = cellAt(p.x + ux * t, p.z + uz * t);
-      if (i === last) continue;
-      if (game.blocked(i)) {
-        limit = t;
-        break;
-      }
-      game.clean(i, wash);
-      if (width + t * spread >= 0.95) {
-        game.clean(cellAt(p.x + ux * t - uz * 0.75, p.z + uz * t + ux * 0.75), wash * 0.45);
-        game.clean(cellAt(p.x + ux * t + uz * 0.75, p.z + uz * t - ux * 0.75), wash * 0.45);
-      }
-      last = i;
-    }
-    game.scenery.hoseHit(cellAt(p.x + ux * limit, p.z + uz * limit), damage);
+    const limit = this.trace(ux, uz, reach, wash, damage);
+    game.scrap.jet(p, ux, uz, limit, width, push, spread);
     for (const unit of this.enemies) {
       const dx = unit.x - p.x;
       const dz = unit.z - p.z;
       const forward = dx * ux + dz * uz;
-      if (forward < -0.3 || forward > limit + 0.35) continue;
-      if (Math.abs(dx * uz - dz * ux) > width + forward * spread + UNITS[unit.kind].radius * 0.45)
-        continue;
+      if (forward < 0 || forward > limit || this.washedUnits.has(unit.id)) continue;
+      const side = Math.abs(dx * uz - dz * ux);
+      if (side > width + forward * spread + UNITS[unit.kind].radius * 0.45) continue;
+      // Along the edge of a spread, don't soak a unit around a wall corner.
+      if (side > 0.05) {
+        const d = Math.hypot(dx, dz);
+        if (this.trace(dx / d, dz / d, d) < d - 0.00001) continue;
+      }
+      this.washedUnits.add(unit.id);
       this.soak(unit, damage, push);
     }
     return limit;
+  }
+
+  /** Grid-boundary traversal; cleaning, prop damage and visible endpoints use the same clipping. */
+  private trace(ux: number, uz: number, reach: number, wash = 0, damage = 0) {
+    const { game } = this;
+    const p = game.player;
+    const x = p.x + WIDTH / 2,
+      z = p.z + DEPTH / 2;
+    let col = Math.floor(x),
+      row = Math.floor(z);
+    const stepX = Math.sign(ux),
+      stepZ = Math.sign(uz);
+    const strideX = Math.abs(ux) > 1e-8 ? 1 / Math.abs(ux) : Infinity;
+    const strideZ = Math.abs(uz) > 1e-8 ? 1 / Math.abs(uz) : Infinity;
+    let nextX = Number.isFinite(strideX) ? (stepX > 0 ? col + 1 - x : x - col) * strideX : Infinity;
+    let nextZ = Number.isFinite(strideZ) ? (stepZ > 0 ? row + 1 - z : z - row) * strideZ : Infinity;
+    let t = 0;
+    while (t <= reach) {
+      const i = col < 0 || row < 0 || col >= WIDTH || row >= DEPTH ? NO_CELL : row * WIDTH + col;
+      if (game.blocked(i)) {
+        if (damage && !this.washedProps.has(i)) {
+          this.washedProps.add(i);
+          game.scenery.hoseHit(i, damage);
+        }
+        return t;
+      }
+      if (wash) game.clean(i, wash);
+      if (nextX < nextZ) {
+        t = nextX;
+        col += stepX;
+        nextX += strideX;
+      } else {
+        t = nextZ;
+        row += stepZ;
+        nextZ += strideZ;
+      }
+    }
+    return reach;
+  }
+
+  sideHit(unit: Unit, damage: number) {
+    this.soak(unit, damage, 0);
   }
 
   private soak(unit: Unit, damage: number, push: number) {
@@ -350,10 +624,12 @@ export class Fight {
 
   private serviceDefenses(dt: number) {
     const game = this.game;
-    const interval = 6 / game.levels.sprinkler;
+    const interval = SPRINKLER_PULSES[game.levels.sprinkler] ?? SPRINKLER_PULSES[3];
     this.injectionClock += dt;
     const injection = this.injectionClock >= interval;
     if (injection) this.injectionClock -= interval;
+    this.exposedSprinklers.length = 0;
+    this.sprinklerSoaked.clear();
     for (let i = game.deployables.length - 1; i >= 0; i--) {
       const item = game.deployables[i];
       if (game.wave >= 9 && item.kind === 'barrier')
@@ -361,8 +637,9 @@ export class Fight {
       if (item.kind !== 'planter' && item.kind !== 'sprinkler') continue;
       const sprinkler = item.kind === 'sprinkler';
       const extra = sprinkler && injection;
-      const radius = sprinkler ? 2.8 : 1.3;
-      const cleaning = dt * (sprinkler ? 0.7 : 0.36) + (extra ? 0.42 : 0);
+      const radius = sprinkler ? SPRINKLER_RADIUS : 1.3;
+      const pressure = sprinkler ? this.sprinklerPressure(item) : 1;
+      const cleaning = (dt * (sprinkler ? 0.55 : 0.36) + (extra ? 0.38 : 0)) * pressure;
       const r = Math.floor(radius);
       for (let z = -r; z <= r; z++) {
         for (let x = -r; x <= r; x++) {
@@ -370,19 +647,42 @@ export class Fight {
         }
       }
       if (!sprinkler) continue;
-      game.signal(extra ? 'pulse' : 'splash', item, radius);
+      this.exposedSprinklers.push(item);
+      game.signal(extra ? 'pulse' : 'splash', item, radius * (0.65 + pressure * 0.35));
+      const damage = (dt * 6.5 + (extra ? 5 : 0)) * pressure;
       for (const unit of this.enemies) {
-        if (distance(item, unit) < radius) this.soak(unit, dt * 13 + (extra ? 9 : 0), 0);
+        if (unit.hp <= 0 || (this.sprinklerSoaked.get(unit) ?? 0) >= damage) continue;
+        const gap = distance(item, unit);
+        if (gap >= radius || !this.clearLane(item, unit, gap)) continue;
+        this.sprinklerSoaked.set(unit, damage);
       }
     }
+    // At an overlap, only the strongest spray counts. Build order has no effect.
+    for (const [unit, damage] of this.sprinklerSoaked) this.soak(unit, damage, 0);
+    this.sprinklerSoaked.clear();
+  }
+
+  private sprinklerPressure(item: Deployable) {
+    let neighbors = 0;
+    for (const { x, z } of SUPPLY_OFFSETS) {
+      const other = this.game.obstacle(cellAt(item.x + x, item.z + z));
+      if (other?.kind === 'sprinkler' && ++neighbors === 3) break;
+    }
+    return 1 / (1 + neighbors / 3);
   }
 
   private refreshPriorityRoutes(dt: number) {
     this.priorityClock -= dt;
     if (this.priorityClock > 0) return;
-    const needsCondemnation = this.enemies.some((unit) => unit.kind === 'developer' && unit.hp > 0);
-    const needsUtilities = this.enemies.some((unit) => unit.kind === 'inspector' && unit.hp > 0);
-    const needsPursuit = this.enemies.some((unit) => unit.kind === 'courier' && unit.hp > 0);
+    const needsCondemnation = this.enemies.some(
+      (unit) => unit.kind === 'developer' && unit.hp > 0 && !this.inHuntRange(unit),
+    );
+    const needsUtilities = this.enemies.some(
+      (unit) => unit.kind === 'inspector' && unit.hp > 0 && !this.inHuntRange(unit),
+    );
+    const needsPursuit = this.enemies.some(
+      (unit) => unit.kind !== 'drone' && unit.hp > 0 && this.inHuntRange(unit),
+    );
     this.priorityClock = 0.2;
     if (needsPursuit) {
       // One shared field for all pursuers, not an A* search per actor per frame.
@@ -393,9 +693,16 @@ export class Fight {
         this.pursuit.seed(cell);
         this.pursuit.fill(blocked);
       }
-    }
+    } else this.pursuit.clear();
     if (needsCondemnation) this.routeToDamagedProperty();
     if (needsUtilities) this.routeToUtilities();
+  }
+
+  private inHuntRange(unit: Unit) {
+    const { player } = this.game;
+    const bonus = unit.kind === 'courier' ? COURIER_BONUS_RANGE : 0;
+    const range = (unit.pursuingPlayer ? LOSE_RANGE : HUNT_RANGE) + bonus;
+    return (unit.x - player.x) ** 2 + (unit.z - player.z) ** 2 <= range ** 2;
   }
 
   private routeToDamagedProperty() {
@@ -429,6 +736,52 @@ export class Fight {
     route.fill(blocked);
   }
 
+  /** Sweep the actual collision-resolved glide path, not the desired motion through a wall. */
+  ramGlide(from: Point, to: Point, speed: number) {
+    if (speed < GLIDE_RAM_SPEED) return;
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const lengthSq = dx * dx + dz * dz;
+    if (lengthSq < 1e-8) return;
+    const length = Math.sqrt(lengthSq);
+    const ux = dx / length;
+    const uz = dz / length;
+    const left = Math.min(from.x, to.x),
+      right = Math.max(from.x, to.x);
+    const near = Math.min(from.z, to.z),
+      far = Math.max(from.z, to.z);
+    for (const unit of this.enemies) {
+      if (unit.hp <= 0 || unit.kind === 'drone' || (unit.ramCooldown ?? 0) > 0) continue;
+      const config = UNITS[unit.kind];
+      const reach = 0.29 + config.radius;
+      if (
+        unit.x < left - reach ||
+        unit.x > right + reach ||
+        unit.z < near - reach ||
+        unit.z > far + reach
+      )
+        continue;
+      const along = Math.max(
+        0,
+        Math.min(1, ((unit.x - from.x) * dx + (unit.z - from.z) * dz) / lengthSq),
+      );
+      const at = { x: from.x + dx * along, z: from.z + dz * along };
+      const separationSq = (unit.x - at.x) ** 2 + (unit.z - at.z) ** 2;
+      if (separationSq > reach ** 2 || !this.clearLane(at, unit, Math.sqrt(separationSq))) continue;
+      unit.ramCooldown = 0.5;
+      this.soak(unit, 3 + speed * 1.8, 0);
+      const shove = (speed * 0.77) / config.mass;
+      unit.vx += ux * shove;
+      unit.vz += uz * shove;
+      this.game.events.push({
+        kind: 'ram',
+        at: { x: unit.x, z: unit.z },
+        from: { x: unit.x - ux, z: unit.z - uz },
+        strength: Math.min(1, speed / 13),
+      });
+    }
+  }
+
   private moveUnit(unit: Unit, dt: number) {
     const game = this.game;
     const config = UNITS[unit.kind];
@@ -436,20 +789,36 @@ export class Fight {
     const r = Math.min(config.radius, 0.41);
     unit.wet = Math.max(0, unit.wet - dt * 2.5);
     unit.cooldown = Math.max(0, unit.cooldown - dt);
+    if (unit.ramCooldown) unit.ramCooldown = Math.max(0, unit.ramCooldown - dt);
     game.slide(unit, unit.vx * dt, unit.vz * dt, r, flying);
     unit.vx *= 1 - dt * 6;
     unit.vz *= 1 - dt * 6;
     const index = cellAt(unit.x, unit.z);
-    if (!flying && index !== NO_CELL) this.dirty(index, dt * (unit.kind === 'sludge' ? 0.55 : 0.048));
+    if (!flying && index !== NO_CELL)
+      this.dirty(index, dt * (unit.escort ? 0.32 : 1) * (unit.kind === 'sludge' ? 0.55 : 0.048));
     this.spawnClerk(unit, dt);
 
+    const hunt = this.inHuntRange(unit);
+    if (hunt !== unit.pursuingPlayer) {
+      unit.pursuingPlayer = hunt;
+      unit.waypoint = NO_CELL;
+      // A player who re-enters range can intercept even an in-progress siege windup.
+      // Player attacks remain committed to their marked spot and can still be dodged.
+      if (hunt && (unit.target?.type === 'property' || unit.target?.type === 'build')) {
+        this.endWindup(unit);
+      }
+    }
     if (unit.target) {
+      this.brakeUnit(unit, dt, r, flying);
       unit.windup = Math.max(0, unit.windup - dt);
       if (unit.windup === 0) this.attack(unit, unit.target);
       return;
     }
     if (unit.open) {
-      if (unit.cooldown > 0) return;
+      if (unit.cooldown > 0) {
+        this.brakeUnit(unit, dt, r, flying);
+        return;
+      }
       unit.open = false;
     }
 
@@ -457,43 +826,71 @@ export class Fight {
     const dx = move.at.x - unit.x;
     const dz = move.at.z - unit.z;
     const length = Math.hypot(dx, dz);
-    if (length > 0.04) unit.facing = Math.atan2(dx, dz);
-    if (move.target) {
-      if (unit.cooldown === 0) this.startWindup(unit, move.at, move.target);
+    if (move.target || length <= 0.04) {
+      if (length > 0.04) unit.facing = Math.atan2(dx, dz);
+      this.brakeUnit(unit, dt, r, flying);
+      if (move.target && unit.cooldown === 0) this.startWindup(unit, move.at, move.target);
       return;
     }
-    if (length <= 0.04) return;
-    const speed = config.speed * (game.short ? 1.3 : 1) * (1 - unit.wet * 0.19);
-    const step = Math.min(dt * speed, length) / length;
-    game.slide(unit, dx * step, dz * step, r, flying);
+    // Intentional drive is independent of the impulse velocity (water, ramming,
+    // crowd separation) above. Light bots get up to speed sooner than heavy ones.
+    const tempo = config.mass < 2 ? (hunt ? 1.4 : 1.32) : 1.2;
+    const topSpeed = config.speed * tempo * (game.short ? 1.3 : 1);
+    const speed = topSpeed * (1 - unit.wet * 0.19);
+    const acceleration = (topSpeed * dt) / Math.min(0.49, 0.28 + 0.04 * config.mass);
+    const ux = dx / length;
+    const uz = dz / length;
+    const vx = unit.travelX ?? 0;
+    const vz = unit.travelZ ?? 0;
+    const forward = vx * ux + vz * uz;
+    const lateral = vz * ux - vx * uz;
+    let along =
+      forward < speed
+        ? Math.min(speed, forward + acceleration * (forward < 0 ? 1.65 : 1))
+        : Math.max(speed, forward - acceleration * 1.65);
+    // Keep some lateral momentum but brake harder when centering in a tight lane.
+    let side =
+      Math.sign(lateral) * Math.max(0, Math.abs(lateral) - acceleration * (length < 0.42 ? 2.8 : 1.55));
+    const actualSpeed = Math.hypot(along, side);
+    const limit = actualSpeed > speed ? speed / actualSpeed : 1;
+    along *= limit;
+    side *= limit;
+    const nextX = ux * along - uz * side;
+    const nextZ = uz * along + ux * side;
+    // The production step is fixed; this also keeps long manual ticks from crossing a wall.
+    const step = Math.min(dt, Math.min(0.28, length) / Math.max(0.01, actualSpeed * limit));
+    // A solid corner sheds the blocked component instead of storing drive into it.
+    const x = unit.x;
+    const z = unit.z;
+    game.slide(unit, nextX * step, nextZ * step, r, flying);
+    unit.travelX = unit.x !== x ? nextX : 0;
+    unit.travelZ = unit.z !== z ? nextZ : 0;
+    if (Math.abs(unit.travelX) + Math.abs(unit.travelZ) > 0.04)
+      unit.facing = Math.atan2(unit.travelX, unit.travelZ);
+  }
+
+  private brakeUnit(unit: Unit, dt: number, radius: number, flying: boolean) {
+    const damping = Math.max(0, 1 - dt * 30);
+    const vx = (unit.travelX ?? 0) * damping;
+    const vz = (unit.travelZ ?? 0) * damping;
+    unit.travelX = Math.abs(vx) > 0.04 ? vx : 0;
+    unit.travelZ = Math.abs(vz) > 0.04 ? vz : 0;
+    if (unit.travelX || unit.travelZ)
+      this.game.slide(unit, unit.travelX * dt, unit.travelZ * dt, radius, flying);
   }
 
   private aimUnit(unit: Unit, index: number): Aim {
     const game = this.game;
-    const player = game.player;
-    if (unit.kind === 'drone') return this.aimDrone(unit);
-    if (unit.kind === 'courier') {
-      if (distance(unit, player) < UNITS.courier.radius + 0.63)
-        return { at: player, target: { type: 'player' } };
-      if (unit.waypoint !== NO_CELL) {
-        const tile = game.map.tiles[unit.waypoint];
-        if (!game.blocked(unit.waypoint) && distance(tile, unit) > 0.08) return { at: tile };
-        unit.waypoint = NO_CELL;
-      }
-      if (this.pursuit.distance[index] === 0) return { at: player };
-      const path = this.followRoute(unit, index, this.pursuit);
-      if (path) return path;
-      // A sealed-off player does not make the encounter unwinnable: use normal siege behavior.
-    }
-    if (unit.kind === 'fund' && distance(player, unit) < 4.6)
-      return { at: player, target: { type: 'area' } };
+    if (unit.pursuingPlayer) return this.aimPlayer(unit, index);
+    if (unit.kind === 'drone') return this.aimDroneProperty(unit);
     if (unit.kind === 'dozer') {
-      const item = game.deployables.find(
-        (d) => (d.kind === 'planter' || d.kind === 'barrier') && distance(unit, d) < 1.4,
-      );
-      if (item) return { at: item, target: { type: 'build', item } };
+      const wall = this.nearWall(unit, 1.4);
+      if (wall) return wall;
     }
-
+    // Outside the player's aggro radius, ground packs rip out exposed sprinkler
+    // heads in their path. This is a local detour, not a second map-wide search.
+    const sprinkler = this.aimSprinkler(unit);
+    if (sprinkler) return sprinkler;
     const waypoint = unit.waypoint;
     if (waypoint !== NO_CELL) {
       const tile = game.map.tiles[waypoint];
@@ -510,25 +907,85 @@ export class Fight {
       unit.kind === 'developer' && priority.distance[index] >= 0 ? priority : game.navigation;
     const targetIndex = route.target[index];
     const objective = game.map.objectives[targetIndex];
-    const propertyReady = route.distance[index] === 0 && objective?.hp > 0;
-    if (propertyReady && (unit.kind === 'developer' || unit.kind === 'market' || unit.kind === 'permit'))
+    if (route.distance[index] === 0 && objective?.hp > 0)
       return { at: objective, target: { type: 'property', index: targetIndex } };
-    if (unit.kind === 'market' && distance(player, unit) < 4.8)
-      return { at: player, target: { type: 'area' } };
-
-    const threat = UNITS[unit.kind].radius + 0.63;
-    if (unit.kind !== 'permit' && unit.kind !== 'fund' && distance(player, unit) < threat)
-      return { at: player, target: { type: 'player' } };
-    if (propertyReady) return { at: objective, target: { type: 'property', index: targetIndex } };
-
-    const path = this.followRoute(unit, index, route);
-    if (path) return path;
-    // A disconnected unit can open a route instead of pushing at a blocked cell.
-    const item = game.deployables.find(
-      (d) => (d.kind === 'planter' || d.kind === 'barrier') && distance(unit, d) < 1.45,
+    return (
+      this.followRoute(unit, index, route) ??
+      this.nearWall(unit, 1.45) ?? { at: this.nearestObjective(unit) ?? game.player }
     );
-    if (item) return { at: item, target: { type: 'build', item } };
-    return { at: this.nearestObjective(unit) ?? player };
+  }
+
+  private aimSprinkler(unit: Unit): Aim | undefined {
+    let reach = SPRINKLER_RADIUS + 0.35;
+    let nearest: Deployable | undefined;
+    for (const item of this.exposedSprinklers) {
+      if (item.hp <= 0) continue;
+      const gap = distance(unit, item);
+      if (gap >= reach || !this.clearLane(unit, item, gap)) continue;
+      nearest = item;
+      reach = gap;
+    }
+    if (!nearest) return;
+    unit.waypoint = NO_CELL;
+    return reach <= UTILITY_REACH
+      ? { at: nearest, target: { type: 'build', item: nearest } }
+      : { at: nearest };
+  }
+
+  private aimPlayer(unit: Unit, index: number): Aim {
+    const { player, map, blocked } = this.game;
+    const gap = distance(unit, player);
+    const ranged =
+      unit.kind === 'drone'
+        ? 5.2
+        : unit.kind === 'fund'
+          ? 4.6
+          : unit.kind === 'market'
+            ? 4.8
+            : unit.kind === 'permit'
+              ? 3.2
+              : 0;
+    if (unit.kind === 'drone')
+      return gap < ranged ? { at: player, target: { type: 'area' } } : { at: player };
+    if (gap < (ranged || UNITS[unit.kind].radius + 0.63) && this.clearLane(unit, player, gap)) {
+      unit.waypoint = NO_CELL;
+      return { at: player, target: { type: ranged ? 'area' : 'player' } };
+    }
+
+    const route = this.pursuit;
+    const next = unit.waypoint;
+    if (
+      next !== NO_CELL &&
+      (next === index || route.distance[next] === route.distance[index] - 1) &&
+      !blocked(next) &&
+      distance(map.tiles[next], unit) > 0.08
+    )
+      return { at: map.tiles[next] };
+    unit.waypoint = NO_CELL;
+    // A unit cut off by a deployable can clear that obstacle, but won't file
+    // against a property just because it temporarily can't reach the player.
+    return this.followRoute(unit, index, route) ?? this.nearWall(unit, 1.45) ?? { at: player };
+  }
+
+  private clearLane(from: Point, to: Point, gap: number) {
+    const samples = Math.ceil(gap * 3);
+    for (let i = 1; i < samples; i++) {
+      const fraction = i / samples;
+      if (
+        this.game.blocked(
+          cellAt(from.x + (to.x - from.x) * fraction, from.z + (to.z - from.z) * fraction),
+        )
+      )
+        return false;
+    }
+    return true;
+  }
+
+  private nearWall(unit: Unit, reach: number): Aim | undefined {
+    const item = this.game.deployables.find(
+      (d) => (d.kind === 'planter' || d.kind === 'barrier') && distance(unit, d) < reach,
+    );
+    return item && { at: item, target: { type: 'build', item } };
   }
 
   private aimInspector(unit: Unit, index: number): Aim | undefined {
@@ -545,7 +1002,7 @@ export class Fight {
     let next = route.next(index);
     if (next === index) return;
     if (unit.kind === 'sludge') {
-      // Only favor grime on downhill steps; a dirty tile must never attract the blob back.
+      // Only favor grime on downhill steps; a dirty tile must never draw the hauler backwards.
       const tiles = this.game.map.tiles;
       for (const offset of ADJACENT) {
         const candidate = index + offset;
@@ -558,14 +1015,14 @@ export class Fight {
     return { at: this.game.map.tiles[next] };
   }
 
-  private aimDrone(unit: Unit): Aim {
-    const player = this.game.player;
-    if (unit.cooldown === 0 && distance(unit, player) < 5.2)
-      return { at: player, target: { type: 'area' } };
+  private aimDroneProperty(unit: Unit): Aim {
     const objective = this.nearestObjective(unit);
-    if (unit.cooldown === 0 && objective && distance(unit, objective) < 2.7)
-      return { at: objective, target: { type: 'area' } };
-    return { at: objective ?? player };
+    if (objective && distance(unit, objective) < 2.7 && unit.cooldown === 0)
+      return {
+        at: objective,
+        target: { type: 'property', index: this.game.map.objectives.indexOf(objective) },
+      };
+    return { at: objective ?? this.game.player };
   }
 
   private nearestObjective(at: Point) {
@@ -609,17 +1066,28 @@ export class Fight {
     const impact = unit.impact;
     this.endWindup(unit);
     const config = UNITS[unit.kind];
-    const damage = config.hit * (1 + this.game.pressure * 0.07);
+    const damage = config.hit * (unit.escort ? 0.34 : 1) * (1 + this.game.pressure * 0.07);
     unit.cooldown = config.mass >= 4 ? 1.35 : unit.kind === 'courier' ? 0.78 : 0.92;
 
-    if (impact && (unit.kind === 'drone' || unit.kind === 'fund' || unit.kind === 'market')) {
-      this.landArea(unit, impact, damage);
+    if (impact && target.type === 'area') {
+      this.landArea(unit, impact, unit.kind === 'permit' ? damage * 0.65 : damage, false);
+      return;
+    }
+    if (
+      impact &&
+      target.type === 'property' &&
+      (unit.kind === 'drone' || unit.kind === 'fund' || unit.kind === 'market')
+    ) {
+      this.landArea(unit, impact, damage, true);
       return;
     }
     switch (target.type) {
-      case 'player':
-        this.hitPlayer(unit, config.radius + 0.76, damage);
+      case 'player': {
+        const gap = distance(unit, this.game.player);
+        if (gap <= config.radius + 0.76 && this.clearLane(unit, this.game.player, gap))
+          this.hitPlayer(unit, config.radius + 0.76, damage);
         break;
+      }
       case 'build':
         this.hitBuild(unit, target.item, damage);
         break;
@@ -641,6 +1109,7 @@ export class Fight {
     if (item.hp <= 0 || distance(unit, item) > 1.7) return;
     if (unit.kind === 'inspector' && item.kind !== 'barrier') damage = item.hp;
     if (unit.kind === 'dozer') damage *= 2.25;
+    if (item.kind === 'sprinkler') damage *= 1.35;
     this.game.damageBuild(item, damage);
   }
 
@@ -666,15 +1135,21 @@ export class Fight {
     if (isCondemnable(objective)) game.say('Neon', `${objective.name} is vulnerable to redevelopment.`);
   }
 
-  private landArea(unit: Unit, impact: Point, damage: number) {
+  private landArea(unit: Unit, impact: Point, damage: number, siege: boolean) {
     const game = this.game;
     const radius = IMPACTS[unit.kind]!.radius;
     game.scenery.impact(impact, radius, damage);
     this.hitPlayer(impact, radius, damage * (game.call && unit.kind === 'market' ? 0.58 : 1));
-    for (let i = 0; i < game.map.objectives.length; i++) {
-      const objective = game.map.objectives[i];
-      if (objective.hp <= 0 || distance(objective, impact) > radius) continue;
-      game.damageObjective(i, damage * (unit.kind === 'drone' ? 0.45 : 1) * (game.call ? 0.72 : 1));
+    if (siege) {
+      for (let i = 0; i < game.map.objectives.length; i++) {
+        const objective = game.map.objectives[i];
+        if (!game.attackable(i) || distance(objective, impact) > radius) continue;
+        game.damageObjective(i, damage * (unit.kind === 'drone' ? 0.45 : 1) * (game.call ? 0.72 : 1));
+      }
+    }
+    if (unit.kind === 'permit') {
+      game.signal('claim', impact, radius);
+      return;
     }
     if (unit.kind === 'market') {
       unit.open = true;
@@ -706,7 +1181,7 @@ export class Fight {
     unit.spawnClock -= dt;
     if (unit.spawnClock > 0) return;
     unit.spawnClock = 0.5;
-    if (this.replicas >= MAX_REPLICAS || this.enemies.length >= MAX_ENEMIES - 4) return;
+    if (this.replicas >= MAX_REPLICAS || this.enemies.length >= this.groundCap - 4) return;
     const index = cellAt(unit.x, unit.z);
     for (const offset of REPLICA_OFFSETS) {
       const at = this.game.map.tiles[index + offset];

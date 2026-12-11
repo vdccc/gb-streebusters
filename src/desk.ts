@@ -1,3 +1,4 @@
+import { WaterGauge } from './water-gauge';
 import { graphicsMode, type GraphicsMode } from './graphics';
 import type { BuildFeedback } from './build-guide';
 import { expandedDistrict } from './district-preview';
@@ -32,7 +33,6 @@ type Surface = Overlay | 'dispatch' | 'field';
 const PHASE: Record<Phase, string> = {
   prep: 'Preparation',
   combat: 'Defense',
-  resolution: 'Inspection',
   upgrade: 'Equipment',
   eviction: 'Rezoned',
   defeat: 'Evacuation',
@@ -43,10 +43,7 @@ const numbers = new Intl.NumberFormat();
 const formatNumber = (value: number) => numbers.format(Math.round(value));
 const formatPercent = (value: number) => `${Math.round(value * 100)}%`;
 const touchMode = () => document.documentElement.classList.contains('touch-play');
-const inputCopy = (value: string) =>
-  touchMode()
-    ? value.replace(/Hold E/g, 'Hold Refill / use').replace(/Tap E/g, 'Tap Refill / use')
-    : value;
+const inputCopy = (value: string) => (touchMode() ? value.replace(/Tap E/g, 'Tap Use') : value);
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
@@ -194,9 +191,8 @@ class FieldHud {
   private pulse = label<number>('pulse-status', (seconds) => (seconds ? `${seconds}s` : 'Ready'));
   private districtCode = label('district-code');
   private districtName = label('district-name');
-  private water = label<number>('water-value', (value) => `${value} L`);
+  private readonly water = new WaterGauge(el<HTMLProgressElement>('water-meter'));
   private health = label<number>('health-value', (value) => `${value} HP`);
-  private tank = el<HTMLProgressElement>('water-meter');
   private healthBar = el<HTMLProgressElement>('health-meter');
   private objectives = el('objective-list');
   private trackedObjectives: GameView['map']['objectives'] | null = null;
@@ -258,12 +254,10 @@ class FieldHud {
     this.pressure(Math.round(game.pressure * 10));
     hide(this.skip, phase !== 'prep');
 
-    const water = Math.max(0, Math.ceil(player.water));
     const health = Math.max(0, Math.ceil(player.hp));
-    this.water(water);
+    this.water.draw(player);
     this.health(health);
     this.pulse(Math.max(0, Math.ceil(player.pulseCooldown)));
-    meter(this.tank, water, player.tank);
     meter(this.healthBar, health, 100);
 
     this.drawObjectives(game.map.objectives, game.call?.target);
@@ -318,11 +312,7 @@ class FieldHud {
     const { interaction, notice } = game;
     if (interaction) {
       const touch = touchMode();
-      this.interactionLabel(
-        touch && interaction.label === 'Hold E to refill'
-          ? 'Blue tap in range'
-          : inputCopy(interaction.label),
-      );
+      this.interactionLabel(inputCopy(interaction.label));
       hide(this.interactionKey, touch || interaction.kind === 'refill');
     }
     hide(this.interaction, !interaction);
@@ -607,7 +597,7 @@ export class Desk {
       el('upgrade-caption'),
       lost
         ? 'Call lost. Pick an upgrade and regroup at the next address.'
-        : `Wave ${game.wave} cleared. Pick one before the next wave.`,
+        : `Wave ${game.wave} cleared. Pick one to continue.`,
     );
     const list = el('upgrade-choices');
     list.replaceChildren();

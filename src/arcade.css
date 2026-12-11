@@ -410,7 +410,7 @@
   font-size: 0.93rem;
 }
 
-.touch-play .touch-action[data-action='refill'],
+.touch-play .touch-action[data-action='use'],
 .touch-play .touch-action[data-action='service'] {
   background: #1c4552;
 }

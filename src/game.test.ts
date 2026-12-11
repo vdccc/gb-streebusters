@@ -3,6 +3,7 @@ import { defenseInput, idle, prepareShortWave, upgradePriority } from '../script
 import { BUILD } from './content';
 import { Game, STEP } from './game';
 import type { Input } from './model';
+import { NOZZLES } from './nozzles';
 import { cellAt, distance, Flow } from './world';
 
 function tick(game: Game, seconds: number, input: Input = idle) {
@@ -17,7 +18,9 @@ function build(game: Game, x: number, z: number) {
 
 function runWave(game: Game) {
   game.skip();
-  for (let i = 0; i < 11 / STEP && game.phase === 'combat'; i++) {
+  // Field-kit draft frames don't advance the wave clock. Leave headroom for actual choices.
+  const budget = Math.ceil(game.timer / STEP) + 60;
+  for (let i = 0; i < budget && game.phase === 'combat'; i++) {
     game.step(STEP, defenseInput(game));
     game.events.length = 0;
   }
@@ -41,7 +44,7 @@ function expectFresh(game: Game) {
 }
 
 describe('street shift', () => {
-  test('runs competitive timings and separates prep, combat, and the upgrade clock', () => {
+  test('a wave-end equipment choice immediately enters prep and retains progress', () => {
     const standard = new Game();
     expect(standard.timer).toBe(20);
     standard.skip();
@@ -53,15 +56,22 @@ describe('street shift', () => {
     tick(game, 11);
     expect(game.phase).toBe('upgrade');
     expect(new Set(game.choices).size).toBe(3);
-    const timer = game.timer;
+    const points = game.points;
+    const choice = game.choices[0];
     tick(game, 7);
-    expect(game.timer).toBe(timer);
+    expect(game.phase).toBe('upgrade');
+    expect(game.timer).toBe(0);
     expect(game.completed).toBe(1);
-    expect(game.buyUpgrade(game.choices[0])).toBe(true);
-    expect(game.phase).toBe('resolution');
-    tick(game, 2);
+    game.player.nozzle = 'triple';
+    expect(game.buyUpgrade(choice)).toBe(true);
     expect(game.phase).toBe('prep');
+    expect(game.timer).toBe(9);
     expect(game.wave).toBe(2);
+    expect(game.levels[choice]).toBe(1);
+    expect(game.completed).toBe(1);
+    expect(game.points).toBe(points);
+    expect(game.player.nozzle).toBe('triple');
+    expect(game.buyUpgrade(choice)).toBe(false);
   });
 
   test.each([
@@ -89,13 +99,18 @@ describe('street shift', () => {
     tick(game, 1, { ...idle, aim: target, spray: true });
     expect(tile.dirt).toBeLessThan(0.1);
     expect(tile.wet).toBeGreaterThan(0);
-    expect(game.player.water).toBeCloseTo(91);
+    expect(game.player.nozzle).toBe('narrow');
+    expect(game.liters).toBeCloseTo(9 * NOZZLES.narrow.consumption);
+    expect(game.player.water).toBeCloseTo(game.player.tank - game.liters);
     tick(game, 12, { ...idle, aim: target, spray: true, pulse: true, burst: true });
     expect(game.player.water).toBeGreaterThanOrEqual(0);
     expect(game.player.water).toBeLessThan(0.18);
     expect(distance(game.player, game.player.streamEnd)).toBeGreaterThan(0);
     expect(Number.isFinite(game.liters)).toBe(true);
-    tick(game, 4, { ...idle, refill: true });
+    // An early pack can drop enough XP to pause for the first field draft.
+    const card = game.survivors.choices[0];
+    if (card) game.chooseFieldCard(card);
+    tick(game, 4, idle);
     expect(game.player.water).toBe(game.player.tank);
   });
 
@@ -168,7 +183,8 @@ describe('street shift', () => {
       if (wave < 10) {
         const choice = upgradePriority.find((id) => game.choices.includes(id)) ?? game.choices[0];
         expect(game.buyUpgrade(choice)).toBe(true);
-        game.skip();
+        expect(game.phase).toBe('prep');
+        expect(game.wave).toBe(wave + 1);
       }
     }
     expect(districts).toEqual(['croatia', 'europe', 'canada']);
