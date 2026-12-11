@@ -54,6 +54,14 @@ On a touchscreen, use the left pad to move. The camera follows you, and Map swit
 
 ⛲ A sprinkler near the square buys time to refill. 🚚 District moves leave local buildings and deployables behind but carry your equipment 🧰, civic points 🏅, and structural pressure forward. ⚙️ Settings let you adjust volume 🔊 and aim sensitivity 🎯, reduce shake and flashes, and turn dialogue subtitles off without hiding policy warnings ⚠️.
 
+### Graphics quality
+
+Open **Settings → Graphics quality**. **Auto** starts with full effects and lowers the render resolution and secondary effects if frame times drop; it gradually tries higher detail again once frames are steady. **Ultra** locks the sharpest image and the most spray and debris, **Balanced** caps pixel density, and **Performance** lowers the 3D resolution and effects budget further. HUD resolution, aiming, water coverage and enemy behavior are the same in every mode.
+
+Only some street props can break. Spray them until they give way or catch several in a pulse to clear room. Watch for red-pennant Couriers: they wind up before charging you rather than the property.
+
+Run `bun run build` then `CHROMIUM_PATH=/path/to/chromium bun scripts/qa-graphics.ts` to smoke-test the presets, their persistence, and water spray and to sample frame times. Set `QA_SCREENSHOTS` to an output directory to capture the spray and wet street. Headless results vary by renderer and are not a hardware FPS guarantee.
+
 ## Bonglandia
 
 🤖 Select **Bonglandia** from dispatch after unlocking it 🔓, or append `?bonglandia=1` to try it without unlocking the menu entry. It's a separate challenge: clock in as a defective council robot 🦾, then clear four drain tickets 🎫 before the 42-second shift expires ⏳. (⊙_◎)

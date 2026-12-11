@@ -243,3 +243,55 @@ test('Prompt Injection adds a timed sprinkler pulse instead of just improving st
   expect(game.events.find((event) => event.kind === 'pulse')?.at).toEqual(site);
   expect(tile.dirt).toBeLessThan(0.5);
 });
+
+test('courier leaves a healthy property to chase a moving player, with a dodgeable windup', () => {
+  const { game, fight, unit } = encounter('courier');
+  Object.assign(game.player, { x: 5.5, z: 5.5 });
+  const start = distance(game.player, unit);
+  tick(fight, 0.6);
+  expect(distance(game.player, unit)).toBeLessThan(start - 0.6);
+  const mark = { x: 3.5, z: 5.5 };
+  Object.assign(game.player, mark);
+  advanceUntil(fight, () => unit.target?.type === 'player', 6);
+  const hp = game.player.hp;
+  expect(unit.windup).toBeGreaterThan(0.4);
+  Object.assign(game.player, { x: -3.5, z: 4.5 });
+  tick(fight, 0.7);
+  expect(game.player.hp).toBe(hp);
+  expect(game.map.objectives.every((o) => o.hp === o.capacity)).toBe(true);
+});
+
+test('first-wave escort packs add bodies, not armor, and roll reproducible factory finishes', () => {
+  function manifest(seed: number) {
+    const game = new Game(false, seed);
+    const fight = new Fight(game);
+    fight.begin(50);
+    const arrivals: { kind: EnemyKind; hp: number; livery: number }[] = [];
+    for (let t = 0; t < 50 / STEP; t++) {
+      fight.step(STEP, idle);
+      for (const e of fight.enemies) {
+        arrivals.push({ kind: e.kind, hp: e.capacity, livery: e.livery });
+        e.hp = 0;
+      }
+    }
+    return arrivals;
+  }
+  const first = manifest(17);
+  expect(first).toHaveLength(35); // 28 one-point regular units plus seven light escorts
+  expect(first.filter((e) => e.kind === 'courier').length).toBeGreaterThan(1);
+  expect(first.filter((e) => e.kind === 'courier').every((e) => e.hp === 18)).toBe(true);
+  expect(new Set(first.map((e) => e.livery)).size).toBeGreaterThan(8);
+  expect(manifest(17)).toEqual(first);
+  expect(manifest(542)).not.toEqual(first);
+});
+
+test('courier follows open streets around an intervening solid building', () => {
+  const { game, fight, unit } = encounter('courier', { x: -9.5, z: -10.5 });
+  Object.assign(game.player, { x: -9.5, z: -5.5 });
+  expect(game.blocked(cellAt(-9.5, -8.5))).toBe(true);
+  for (let t = 0; t < 8 / STEP && unit.target?.type !== 'player'; t++) {
+    fight.step(STEP, idle);
+    expect(game.blocked(cellAt(unit.x, unit.z))).toBe(false);
+  }
+  expect(unit.target?.type).toBe('player');
+});

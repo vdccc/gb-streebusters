@@ -1,5 +1,5 @@
 import { callBudget } from './calls';
-import { BOSS_TACTICS, IMPACTS, UNITS } from './content';
+import { BOSS_TACTICS, IMPACTS, MAX_ENEMIES, UNITS } from './content';
 import type { Game } from './game';
 import type { Deployable, Enemy, EnemyKind, Input, Objective, Point } from './model';
 import { cellAt, distance, Flow, frontage, NO_CELL, WIDTH } from './world';
@@ -22,7 +22,6 @@ type Unit = Enemy & {
   target: Target | null;
 };
 
-const MAX_ENEMIES = 38;
 const MAX_REPLICAS = 8;
 const MAX_OFFSPRING = 3;
 const SPAWN_CLEARANCE = 4.3;
@@ -62,6 +61,8 @@ export class Fight {
   private injectionClock = 0;
   private priorityClock = 0;
   private replicas = 0;
+  private courierAnnounced = false;
+  private readonly pursuit = new Flow();
   private readonly condemnation = new Flow();
   private readonly utilities = new Flow();
   private hoseClock = 0;
@@ -76,15 +77,20 @@ export class Fight {
     const baseBudget = Math.max(openingBudget, 12 * 1.31 ** (wave - 1));
     const scale = (1 + pressure * 0.045) * (short ? 0.27 : 1);
     let budget = this.game.call ? callBudget(wave, short) : Math.ceil(baseBudget * scale);
+    let dispatched = 0;
     while (budget > 0) {
       const available = ROSTER.filter((r) => r.from <= wave && UNITS[r.kind].cost <= budget);
       let roll = this.game.random() * available.reduce((sum, r) => sum + r.weight, 0);
       const drawn = available.find((r) => (roll -= r.weight) < 0) ?? available[0];
       this.queue.push(drawn.kind);
+      // Dispatch a cheap escort alongside every fourth regular, starting in the opening pack.
+      // Alternate player hunters with objective pressure; don't inflate the existing units' HP.
+      dispatched++;
+      if (dispatched % 4 === 2) this.queue.push(dispatched % 8 === 2 ? 'courier' : 'clerk');
       budget -= UNITS[drawn.kind].cost;
     }
     if (boss) this.queue.splice(short ? 0 : Math.floor(this.queue.length * 0.4), 0, boss);
-    this.spawnInterval = (duration * (short ? 0.61 : 0.78)) / this.queue.length;
+    this.spawnInterval = (duration * (short ? 0.57 : 0.72)) / this.queue.length;
     this.spawnClock = this.game.call ? 1.8 : short ? 0.12 : 0.9;
     if (this.game.call) this.nextGate = 0;
     this.callGates = this.game.call ? this.game.gatesForCall() : [];
@@ -100,6 +106,7 @@ export class Fight {
     this.injectionClock = 0;
     this.priorityClock = 0;
     this.replicas = 0;
+    this.pursuit.clear();
     this.condemnation.clear();
     this.utilities.clear();
   }
@@ -166,6 +173,7 @@ export class Fight {
       z: at.z,
       hp,
       capacity: hp,
+      livery: Math.floor(this.game.random() * 65536),
       facing: 0,
       wet: 0,
       windup: 0,
@@ -182,6 +190,17 @@ export class Fight {
     if (replica) this.replicas++;
     const tactic = BOSS_TACTICS[kind];
     if (tactic) this.game.say('Neon', tactic, 8);
+    if (kind === 'courier' && !this.courierAnnounced && !this.game.notice) {
+      this.courierAnnounced = true;
+      this.game.say(
+        'Neon',
+        'Red pennant! Those couriers chase you, not the buildings. Sidestep the ring.',
+        4,
+        {
+          subtitle: true,
+        },
+      );
+    }
   }
 
   practiceHose(dt: number, input: Input) {
@@ -207,6 +226,7 @@ export class Fight {
       this.spend(PULSE);
       p.pulseCooldown = 5;
       game.signal('pulse', p);
+      game.scenery.impact(p, 3.8, 24 * force);
       for (const unit of this.enemies) {
         const offset = distance(p, unit);
         if (offset >= 3.8) continue;
@@ -293,6 +313,7 @@ export class Fight {
       }
       last = i;
     }
+    game.scenery.hoseHit(cellAt(p.x + ux * limit, p.z + uz * limit), damage);
     for (const unit of this.enemies) {
       const dx = unit.x - p.x;
       const dz = unit.z - p.z;
@@ -361,8 +382,18 @@ export class Fight {
     if (this.priorityClock > 0) return;
     const needsCondemnation = this.enemies.some((unit) => unit.kind === 'developer' && unit.hp > 0);
     const needsUtilities = this.enemies.some((unit) => unit.kind === 'inspector' && unit.hp > 0);
-    if (!needsCondemnation && !needsUtilities) return;
-    this.priorityClock = 0.25;
+    const needsPursuit = this.enemies.some((unit) => unit.kind === 'courier' && unit.hp > 0);
+    this.priorityClock = 0.2;
+    if (needsPursuit) {
+      // One shared field for all pursuers, not an A* search per actor per frame.
+      const { player, blocked } = this.game;
+      const cell = cellAt(player.x, player.z);
+      this.pursuit.clear();
+      if (!blocked(cell)) {
+        this.pursuit.seed(cell);
+        this.pursuit.fill(blocked);
+      }
+    }
     if (needsCondemnation) this.routeToDamagedProperty();
     if (needsUtilities) this.routeToUtilities();
   }
@@ -441,6 +472,19 @@ export class Fight {
     const game = this.game;
     const player = game.player;
     if (unit.kind === 'drone') return this.aimDrone(unit);
+    if (unit.kind === 'courier') {
+      if (distance(unit, player) < UNITS.courier.radius + 0.63)
+        return { at: player, target: { type: 'player' } };
+      if (unit.waypoint !== NO_CELL) {
+        const tile = game.map.tiles[unit.waypoint];
+        if (!game.blocked(unit.waypoint) && distance(tile, unit) > 0.08) return { at: tile };
+        unit.waypoint = NO_CELL;
+      }
+      if (this.pursuit.distance[index] === 0) return { at: player };
+      const path = this.followRoute(unit, index, this.pursuit);
+      if (path) return path;
+      // A sealed-off player does not make the encounter unwinnable: use normal siege behavior.
+    }
     if (unit.kind === 'fund' && distance(player, unit) < 4.6)
       return { at: player, target: { type: 'area' } };
     if (unit.kind === 'dozer') {
@@ -566,7 +610,7 @@ export class Fight {
     this.endWindup(unit);
     const config = UNITS[unit.kind];
     const damage = config.hit * (1 + this.game.pressure * 0.07);
-    unit.cooldown = config.mass >= 4 ? 1.35 : 1.03;
+    unit.cooldown = config.mass >= 4 ? 1.35 : unit.kind === 'courier' ? 0.78 : 0.92;
 
     if (impact && (unit.kind === 'drone' || unit.kind === 'fund' || unit.kind === 'market')) {
       this.landArea(unit, impact, damage);
@@ -625,6 +669,7 @@ export class Fight {
   private landArea(unit: Unit, impact: Point, damage: number) {
     const game = this.game;
     const radius = IMPACTS[unit.kind]!.radius;
+    game.scenery.impact(impact, radius, damage);
     this.hitPlayer(impact, radius, damage * (game.call && unit.kind === 'market' ? 0.58 : 1));
     for (let i = 0; i < game.map.objectives.length; i++) {
       const objective = game.map.objectives[i];

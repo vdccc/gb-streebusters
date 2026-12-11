@@ -9,12 +9,13 @@ import { DEPTH, WIDTH } from './world';
 import { DEPOT_FRAME } from './depot';
 import { makeDepotScenery } from './view-depot';
 import { Waterworks } from './view-water';
+import { DestructionView } from './view-destruction';
+import { GraphicsQuality, graphicsProfiles, pixelDensity, type GraphicsMode } from './graphics';
 
 const CAMERA_Y = 25;
 const CAMERA_Z = 24;
 const HALF_HEIGHT = 11.9;
 const HALF_WIDTH = 17.5;
-const PIXEL_BUDGET = 4_000_000;
 export type CameraMode = 'district' | 'follow' | 'attract' | 'depot';
 
 export class Streets {
@@ -22,6 +23,7 @@ export class Streets {
   private readonly scene = new T.Scene();
   private readonly camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 110);
   private readonly backdrop = new T.Color();
+  private readonly aerialHaze = new T.Fog(0xabb9b8, 39, 93);
   private readonly streetAngle = new T.Quaternion();
   private readonly ray = new T.Raycaster();
   private readonly screen = new T.Vector2();
@@ -31,6 +33,10 @@ export class Streets {
   private readonly up = new T.Vector3();
   private readonly actors: Actors;
   private readonly water = new Waterworks();
+  private readonly debris = new DestructionView();
+  private readonly quality = new GraphicsQuality();
+  private needsResize = true;
+  private dpr = 0;
   private readonly depotScenery = expandedDistrict ? makeDepotScenery() : null;
   private district: DistrictScene | null = null;
   private width = 0;
@@ -66,9 +72,11 @@ export class Streets {
     sun.position.set(-11, 24, 13);
     bounce.position.set(16, 8, -14);
     this.scene.background = this.backdrop;
-    this.scene.add(sky, sun, bounce, this.actors.group, this.water.group);
+    this.scene.fog = this.aerialHaze;
+    this.scene.add(sky, sun, bounce, this.actors.group, this.water.group, this.debris.group);
     if (this.depotScenery) this.scene.add(this.depotScenery.group);
-    this.resize(canvas.clientWidth, canvas.clientHeight);
+    new ResizeObserver(() => (this.needsResize = true)).observe(canvas);
+    this.resize();
   }
 
   private projection() {
@@ -90,21 +98,37 @@ export class Streets {
     this.camera.updateProjectionMatrix();
   }
 
-  private resize(width: number, height: number) {
+  private resize() {
+    const dpr = window.devicePixelRatio || 1;
+    if (!this.needsResize && dpr === this.dpr) return;
+    const width = this.canvas.clientWidth;
+    const height = this.canvas.clientHeight;
     if (width <= 0 || height <= 0) return;
-    const density = Math.min(
-      window.devicePixelRatio || 1,
-      expandedDistrict ? 1.4 : 1.65,
-      Math.sqrt(PIXEL_BUDGET / (width * height)),
-    );
+    this.needsResize = false;
+    this.dpr = dpr;
+    const density = pixelDensity(this.quality.tier, width, height, dpr);
     if (width === this.width && height === this.height && density === this.density) return;
+    const aspectChanged = width !== this.width || height !== this.height;
     this.width = width;
     this.height = height;
-    if (density !== this.density) this.renderer.setPixelRatio(density);
     this.density = density;
-    this.renderer.setSize(width, height, false);
+    this.renderer.setDrawingBufferSize(width, height, density);
+    if (aspectChanged) this.projection();
+  }
 
-    this.projection();
+  setGraphics(mode: GraphicsMode) {
+    this.quality.select(mode);
+    this.canvas.dataset.graphicsMode = mode;
+    this.canvas.dataset.graphicsTier = this.quality.tier;
+    this.needsResize = true;
+  }
+
+  sampleFrame(seconds: number) {
+    const prior = this.quality.tier;
+    this.quality.sample(seconds);
+    if (prior === this.quality.tier) return;
+    this.canvas.dataset.graphicsTier = this.quality.tier;
+    this.needsResize = true;
   }
 
   drawGateOpening(amount: number) {
@@ -125,7 +149,7 @@ export class Streets {
     const x = (clientX - bounds.left) / bounds.width;
     const y = (clientY - bounds.top) / bounds.height;
     if (x < 0 || x > 1 || y < 0 || y > 1) return null;
-    this.resize(this.canvas.clientWidth, this.canvas.clientHeight);
+    this.resize();
     this.screen.set(x * 2 - 1, 1 - y * 2);
     this.ray.setFromCamera(this.screen, this.camera);
     if (!this.ray.ray.intersectPlane(this.plane, this.hit)) return null;
@@ -141,7 +165,7 @@ export class Streets {
   ) {
     const switched = this.mode !== mode;
     this.mode = mode;
-    this.resize(this.canvas.clientWidth, this.canvas.clientHeight);
+    this.resize();
     if (switched) {
       this.projection();
       this.canvas.dataset.camera = mode;
@@ -183,13 +207,16 @@ export class Streets {
       this.district = new DistrictScene(game.map, this.camera.quaternion);
       this.scene.add(this.district.group);
       this.backdrop.setHex(palettes[game.map.district].backdrop);
+      this.aerialHaze.color.copy(this.backdrop);
       this.water.clear();
     }
 
     this.time += dt;
     this.district.update(game, this.time, reduced, title || isDepot);
     this.actors.draw(game, this.time, reduced, placement, title || isDepot);
-    this.water.draw(game, dt, reduced);
+    const detail = graphicsProfiles[this.quality.tier].effects;
+    this.water.draw(game, dt, reduced, detail);
+    this.debris.draw(game.scenery, dt, reduced, detail);
 
     const amplitude = follow ? 0 : this.water.jolt;
     const bumpX = Math.cos(this.time * 59) * amplitude * 0.75;

@@ -10,6 +10,7 @@ import {
 } from './civic';
 import { BOSSES, BUILD, POLICY, UPGRADES } from './content';
 import { Fight } from './fight';
+import { StreetScenery } from './destruction';
 import { CALL_ORDER, MISSED_CALL_LIMIT } from './calls';
 import { expandedDistrict } from './district-preview';
 import type {
@@ -68,6 +69,7 @@ const EMPTY_LEVELS: Record<UpgradeId, number> = {
 
 export class Game implements GameView {
   map = makeMap('croatia');
+  scenery = this.newScenery();
   player: Player = this.newPlayer();
   phase: Phase = 'prep';
   timer: number;
@@ -363,7 +365,10 @@ export class Game implements GameView {
   readonly blocked = (index: number) => {
     const item = this.occupied.get(index);
     return (
-      index === NO_CELL || this.map.tiles[index].solid || (item !== undefined && this.isWall(item.kind))
+      this.scenery.blocked(index) ||
+      index === NO_CELL ||
+      this.map.tiles[index].solid ||
+      (item !== undefined && this.isWall(item.kind))
     );
   };
 
@@ -598,7 +603,13 @@ export class Game implements GameView {
   }
 
   private canPlace(kind: BuildKind, index: number) {
-    if (index === NO_CELL || this.points < BUILD[kind].cost || this.occupied.has(index)) return false;
+    if (
+      index === NO_CELL ||
+      this.scenery.blocked(index) ||
+      this.points < BUILD[kind].cost ||
+      this.occupied.has(index)
+    )
+      return false;
     const tile = this.map.tiles[index];
     const playerOffset = Math.max(Math.abs(tile.x - this.player.x), Math.abs(tile.z - this.player.z));
     if (
@@ -711,7 +722,15 @@ export class Game implements GameView {
     return this.pickup;
   }
 
+  private newScenery() {
+    return new StreetScenery(() => {
+      this.layoutChanged = true;
+      this.placementKey = NO_CELL;
+    });
+  }
+
   private loadCivicSites() {
+    this.scenery = this.newScenery();
     const sites = this.housingCheck;
     const { start, taps, helper, district } = this.map;
     sites.clear();
@@ -726,6 +745,7 @@ export class Game implements GameView {
       return resident;
     });
     this.fragranceSite = this.nearestCivicSite(FRAGRANCE_SITE, anchors, 1.2);
+    this.scenery.populate(this.map, [...anchors, ...this.map.gates, this.fragranceSite]);
   }
 
   private nearestCivicSite(preferred: Point, anchors: readonly Point[], gap: number) {

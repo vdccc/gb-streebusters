@@ -7,6 +7,7 @@ import { DistrictIndicators } from './district-indicators';
 import type { BuildKind, Input, Phase, Point } from './model';
 import { Sound } from './sound';
 import { Streets } from './view';
+import { graphicsMode } from './graphics';
 import './style.css';
 import './bonglandia.css';
 import './touch.css';
@@ -22,6 +23,7 @@ const DEFAULT_SETTINGS: Settings = {
   sensitivity: 1,
   reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
   subtitles: true,
+  graphics: 'auto',
 };
 const STORAGE = expandedDistrict ? 'streetbusters.expanded.v1' : 'streetbusters.v1';
 const COMMENDATION_NEIGHBORS = 5;
@@ -91,6 +93,8 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   const depotTip = document.querySelector<HTMLElement>('#depot-tip')!;
   const depotWater = document.querySelector<HTMLProgressElement>('#depot-water')!;
   const settings = { ...DEFAULT_SETTINGS, ...load<Partial<Settings>>('settings', {}) };
+  settings.graphics = graphicsMode(settings.graphics);
+  streets.setGraphics(settings.graphics);
   const best = { normal: load('best', 0), short: load('shortBest', 0) };
   let challengeUnlocked = load<boolean>('bonglandiaUnlocked', false);
   let commendation = load('neighborDistinction', 0);
@@ -334,6 +338,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       },
       settings: (patch) => {
         Object.assign(settings, patch);
+        if (patch.graphics) streets.setGraphics(patch.graphics);
         save('settings', settings);
       },
       closeHelper,
@@ -512,7 +517,8 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   window.addEventListener('blur', () => clearInput());
 
   function update(now: number) {
-    const dt = Math.min(0.1, (now - previous) / 1000);
+    const frameSeconds = (now - previous) / 1000;
+    const dt = Math.min(0.1, frameSeconds);
     previous = now;
     if (openingSince !== null) {
       const t = Math.max(0, Math.min(1, (now - openingSince) / GATE_TIME));
@@ -600,6 +606,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     desk.draw(game, paused, helper, game?.short ? best.short : best.normal, placement);
     const follows = expandedDistrict || isTouch();
     const camera = training ? 'depot' : !game ? 'attract' : !follows || overview ? 'district' : 'follow';
+    if (!document.hidden && !paused && !helper) streets.sampleFrame(frameSeconds);
     streets.draw(game ?? training ?? preview, dt, settings.reduced, camera, placement);
     if (training) {
       const anchor = streets.screenPoint(DEPOT_GATE, 1.66);

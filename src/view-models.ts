@@ -44,6 +44,20 @@ function tracks(paint: Sculpt, width: number, length: number, metal: number) {
 }
 
 export const machines: Record<EnemyKind, (paint: Sculpt) => void> = {
+  courier(paint) {
+    // A low delivery bot on outboard inline wheels, with a bright swept-back pennant.
+    for (const sign of [-1, 1]) {
+      paint.box(sign * 0.26, 0.17, 0, 0.1, 0.13, 0.65, slate);
+      for (const z of [-0.24, 0.23])
+        paint.part('tube', sign * 0.28, 0.14, z, 0.24, 0.12, 0.24, ink, 0, 0, AXLE);
+      paint.part('box', sign * 0.19, 0.45, -0.15, 0.1, 0.13, 0.48, gold, -0.19);
+    }
+    paint.part('bevel', 0, 0.35, 0.07, 0.49, 0.32, 0.67, 0xfa7051, 0.11);
+    paint.part('box', 0, 0.57, -0.06, 0.37, 0.17, 0.39, paper, 0.12);
+    visor(paint, 0, 0.39, 0.378, 0.36, 0x9dffff);
+    paint.part('box', -0.16, 0.73, -0.23, 0.035, 0.65, 0.035, steel, -0.24);
+    paint.part('ridge', -0.16, 0.96, -0.36, 0.06, 0.21, 0.31, 0xff613d, 0, Math.PI);
+  },
   clerk(paint) {
     for (const x of [-0.21, 0.21]) {
       paint.box(x, 0.14, 0.06, 0.235, 0.27, 0.33, gunmetal);

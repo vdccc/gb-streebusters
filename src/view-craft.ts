@@ -71,6 +71,12 @@ export class Sculpt {
   private readonly positions: number[] = [];
   private readonly normals: number[] = [];
   private readonly colors: number[] = [];
+  private readonly indices: number[] = [];
+  private readonly uvs: number[] = [];
+  constructor(
+    private readonly material = PAINT,
+    private readonly whiteUV?: readonly [number, number],
+  ) {}
   private readonly transform = new T.Object3D();
   private readonly normalMatrix = new T.Matrix3();
   private readonly vertex = new T.Vector3();
@@ -100,18 +106,62 @@ export class Sculpt {
     transform.updateMatrix();
     this.normalMatrix.getNormalMatrix(transform.matrix);
 
-    for (let k = 0, count = index?.count ?? source.count; k < count; k++) {
-      const i = index ? index.getX(k) : k;
+    const base = this.positions.length / 3;
+    for (let i = 0; i < source.count; i++) {
       this.vertex.fromBufferAttribute(source, i).applyMatrix4(transform.matrix);
       this.positions.push(this.vertex.x, this.vertex.y, this.vertex.z);
       this.vertex.fromBufferAttribute(normals, i).applyNormalMatrix(this.normalMatrix);
       this.normals.push(this.vertex.x, this.vertex.y, this.vertex.z);
-      this.colors.push(shade.r, shade.g, shade.b);
+      // Subtle cool bounce at the foot of vertical faces gives the painted models
+      // weight without a light, depth texture or screen-space AO pass.
+      const foot = Math.max(0, -source.getY(i)) * (1 - Math.abs(this.vertex.y));
+      this.colors.push(
+        shade.r * (1 - foot * 0.28),
+        shade.g * (1 - foot * 0.22),
+        shade.b * (1 - foot * 0.14),
+      );
+      if (this.whiteUV) this.uvs.push(...this.whiteUV);
     }
+    for (let i = 0, count = index?.count ?? source.count; i < count; i++)
+      this.indices.push(base + (index ? index.getX(i) : i));
   }
 
   box(x: number, y: number, z: number, w: number, h: number, d: number, color: number) {
     this.part('box', x, y, z, w, h, d, color);
+  }
+
+  /** Horizontal inlaid terrain; one indexed quad instead of dozens of beveled brick boxes. */
+  tile(
+    x: number,
+    y: number,
+    z: number,
+    color: number,
+    uv: readonly [number, number, number, number],
+    across = false,
+  ) {
+    const base = this.positions.length / 3;
+    const c = tint(color);
+    this.positions.push(
+      x - 0.5,
+      y,
+      z - 0.5,
+      x - 0.5,
+      y,
+      z + 0.5,
+      x + 0.5,
+      y,
+      z + 0.5,
+      x + 0.5,
+      y,
+      z - 0.5,
+    );
+    for (let i = 0; i < 4; i++) {
+      this.normals.push(0, 1, 0);
+      this.colors.push(c.r, c.g, c.b);
+    }
+    const [u, v, U, V] = uv;
+    this.uvs.push(...(across ? [u, v, U, v, U, V, u, V] : [u, V, u, v, U, v, U, V]));
+    this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 
   mesh(): SculptMesh {
@@ -119,7 +169,9 @@ export class Sculpt {
     geometry.setAttribute('position', new T.Float32BufferAttribute(this.positions, 3));
     geometry.setAttribute('normal', new T.Float32BufferAttribute(this.normals, 3));
     geometry.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3));
-    return new T.Mesh(geometry, PAINT);
+    geometry.setIndex(this.indices);
+    if (this.whiteUV) geometry.setAttribute('uv', new T.Float32BufferAttribute(this.uvs, 2));
+    return new T.Mesh(geometry, this.material);
   }
 }
 

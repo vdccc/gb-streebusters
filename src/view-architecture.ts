@@ -6,9 +6,9 @@ export const palettes = {
     backdrop: 0x346d73,
     rim: 0x465854,
     stone: 0xcfbfa1,
-    road: 0x7d8074,
+    road: 0x677573,
     green: 0x91a578,
-    plaster: [0xdcca9d, 0xdba889, 0xd8c9a9, 0xdfb894],
+    plaster: [0xdcca9d, 0xdc9b7a, 0xaac7b7, 0xe9bd87],
     roofs: [0xb34f35, 0x9d4c36, 0xc36a45],
     trim: 0xead8b2,
     shutter: 0x44796f,
@@ -17,7 +17,7 @@ export const palettes = {
     backdrop: 0x525d57,
     rim: 0x594c48,
     stone: 0xb9a78d,
-    road: 0x707472,
+    road: 0x646973,
     green: 0x95a17a,
     plaster: [0xd9ae6b, 0xb97466, 0xadb59b, 0xd5b98d],
     roofs: [0x52655d, 0x555361, 0x76504c],
@@ -28,7 +28,7 @@ export const palettes = {
     backdrop: 0x546c7c,
     rim: 0x52616d,
     stone: 0xb8bec0,
-    road: 0x64747d,
+    road: 0x657785,
     green: 0xbaccc8,
     plaster: [0xb17764, 0xc0ad9a, 0x9faeb0, 0x98887b],
     roofs: [0x4c626b, 0x596573, 0x666671],
@@ -52,7 +52,11 @@ function window(
   shutter = 0,
 ) {
   paint.box(x, y, z, w + 0.09, h + 0.09, 0.044, trim);
-  paint.box(x, y, z + 0.03, w, h, 0.023, glass);
+  // Some panes catch the sky; occupied rooms glow honey-orange. Deterministic
+  // per opening so a district rebuild never re-rolls the street's character.
+  const lamp = noise(x, y, z * 101) > 0.71;
+  paint.box(x, y, z + 0.03, w, h, 0.023, lamp ? 0xe8a95c : 0x426674);
+  paint.box(x, y + h * 0.25, z + 0.043, w * 0.95, h * 0.24, 0.004, lamp ? 0xffda8c : 0x86a8aa);
   paint.box(x, y, z + 0.046, 0.025, h, 0.012, shade(trim, 0.8));
   paint.box(x, y + h * 0.11, z + 0.047, w, 0.025, 0.014, shade(trim, 0.8));
   paint.box(x, y - h / 2 - 0.032, z + 0.055, w + 0.14, 0.065, 0.097, trim);
@@ -105,6 +109,44 @@ function pitchedRoof(paint: Sculpt, lot: Building, y: number, rise: number, red:
       );
     }
   }
+}
+
+/** A leaded skylight lies on the actual right-hand roof plane, not a billboard. */
+function rooflight(paint: Sculpt, lot: Building, y: number, rise: number) {
+  const pitch = Math.atan2(rise, (lot.w + 0.22) / 2);
+  const x = lot.x + lot.w * 0.23;
+  const z = lot.z - lot.d * 0.1;
+  const level = y + rise - Math.tan(pitch) * (x - lot.x);
+  const span = Math.min(1.02, lot.w * 0.29);
+  const depth = Math.min(1.16, lot.d * 0.43);
+  const plate = (
+    dx: number,
+    dz: number,
+    lift: number,
+    w: number,
+    h: number,
+    d: number,
+    color: number,
+  ) => {
+    paint.part(
+      'box',
+      x + dx * Math.cos(pitch) + lift * Math.sin(pitch),
+      level - dx * Math.sin(pitch) + lift * Math.cos(pitch),
+      z + dz,
+      w,
+      h,
+      d,
+      color,
+      0,
+      0,
+      -pitch,
+    );
+  };
+  plate(0, 0, 0.092, span, 0.12, depth, 0x484f53);
+  plate(0, 0, 0.159, span * 0.91, 0.022, depth * 0.92, 0x447884);
+  plate(-span * 0.23, -depth * 0.23, 0.173, span * 0.4, 0.009, depth * 0.39, 0x87a9ac);
+  plate(0, 0, 0.179, 0.035, 0.021, depth, 0xb9beac);
+  plate(0, 0, 0.179, span, 0.021, 0.032, 0xb9beac);
 }
 
 function pediment(paint: Sculpt, lot: Building, y: number, rise: number, color: number, trim: number) {
@@ -160,6 +202,13 @@ export function house(paint: Sculpt, lot: Building, district: District, civic = 
     paint.box(x + side * (w / 2 - 0.05), wallH / 2, front + 0.02, 0.1, wallH, 0.08, palette.trim);
   }
 
+  // Copper downspout, collars and a casting line on the street-facing wall.
+  const drainX = x + w * 0.42;
+  paint.box(drainX, wallH * 0.47, front + 0.038, 0.07, wallH * 0.92, 0.04, shade(wall, 0.68));
+  paint.part('tube', drainX - 0.033, wallH * 0.47, front + 0.07, 0.064, wallH * 0.94, 0.064, 0x69928a);
+  for (const f of [0.19, 0.65])
+    paint.box(drainX - 0.033, wallH * f, front + 0.07, 0.083, 0.036, 0.087, ink);
+
   const columns = Math.max(2, Math.floor(w / 0.6));
   const bays = w / (columns + 0.24);
   const shutters = district === 'croatia' ? palette.shutter : 0;
@@ -187,6 +236,15 @@ export function house(paint: Sculpt, lot: Building, district: District, civic = 
     }
   }
 
+  // A small backlit enamel blade, seen edge-on from the opposite street.
+  if (!low && (civic || style % 3 === 1)) {
+    const sx = x - w * 0.38,
+      sy = Math.min(1.34, wallH - 0.18);
+    paint.box(sx, sy, front + 0.23, 0.041, 0.047, 0.47, ink);
+    paint.box(sx, sy - 0.16, front + 0.34, 0.08, 0.26, 0.27, ink);
+    paint.box(sx, sy - 0.16, front + 0.34, 0.086, 0.2, 0.21, civic ? gold : palette.shutter);
+    paint.box(sx, sy - 0.16, front + 0.34, 0.09, 0.062, 0.135, paper);
+  }
   const rise = low
     ? 0.34
     : district === 'europe'
@@ -196,6 +254,7 @@ export function house(paint: Sculpt, lot: Building, district: District, civic = 
     flatRoof(paint, lot, wallH, roof, true);
   } else {
     pitchedRoof(paint, lot, wallH, rise, roof);
+    if (!civic && style % 3 !== 2 && w >= 3 && d >= 2.5) rooflight(paint, lot, wallH, rise);
     if (district === 'europe' && style % 3 !== 2) {
       pediment(paint, lot, wallH, rise, wall, palette.trim);
     } else if (district === 'croatia' && style % 3 === 2) {

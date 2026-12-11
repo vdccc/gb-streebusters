@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { IMPACTS } from './content';
 import type { Enemy, GameEvent, GameView, Point } from './model';
+import { PavementFilm } from './view-water-film';
 import { nozzle } from './view-actors';
 import { gold, groundRing, paper, rust, water } from './view-craft';
 
@@ -171,6 +172,7 @@ class SludgePackets {
     this.brush.rotation.set(progress * 2.1, progress * 3.4, 0.3);
     this.brush.scale.set(size, size * 0.89, size * 1.15);
     this.brush.updateMatrix();
+    if (this.mesh.count >= this.mesh.instanceMatrix.count) return;
     const n = this.mesh.count++;
     this.mesh.setMatrixAt(n, this.brush.matrix);
     this.mesh.setColorAt(n, this.tint.setHex(color));
@@ -183,137 +185,211 @@ class SludgePackets {
 }
 
 interface Ripple {
-  mesh: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
+  x: number;
+  z: number;
+  lift: number;
   age: number;
   duration: number;
   end: number;
   strength: number;
+  color: number;
 }
 
+// One instanced draw even when several sprinklers, a burst and a pulse overlap.
 class Ripples {
-  readonly group = new T.Group();
-  private readonly pool: Ripple[] = [];
+  private readonly alpha = new T.InstancedBufferAttribute(new Float32Array(rippleCap), 1).setUsage(
+    T.DynamicDrawUsage,
+  );
+  private readonly brush = new T.Object3D();
+  private readonly tint = new T.Color();
+  readonly mesh = new T.InstancedMesh(
+    rippleGeo.clone(),
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+      attribute float strength;
+      varying vec4 vColor;
+      void main() {
+        vColor = vec4(instanceColor, strength);
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position,1.);
+      }`,
+      fragmentShader: `
+      varying vec4 vColor;
+      void main() {
+        gl_FragColor = vColor;
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    }),
+    rippleCap,
+  );
+  private readonly pool: Ripple[] = Array.from({ length: rippleCap }, () => ({
+    x: 0,
+    z: 0,
+    lift: 0,
+    age: 0,
+    duration: 0,
+    end: 0,
+    strength: 0,
+    color: 0,
+  }));
   private cursor = 0;
 
   constructor() {
-    for (let i = 0; i < rippleCap; i++) {
-      const material = new T.MeshBasicMaterial({ transparent: true, depthWrite: false });
-      const mesh = new T.Mesh(rippleGeo, material);
-      mesh.renderOrder = 6;
-      mesh.visible = false;
-      this.group.add(mesh);
-      this.pool.push({ mesh, duration: 0, age: 0, end: 0, strength: 0 });
-    }
+    this.mesh.geometry.setAttribute('strength', this.alpha);
+    this.mesh.setColorAt(0, this.tint);
+    this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 6;
+    this.mesh.count = 0;
   }
 
   add(at: Point, radius: number, duration: number, color: number, strength = 0.8, lift = 0.055) {
     const ring = this.pool[this.cursor++ % rippleCap];
+    ring.x = at.x;
+    ring.z = at.z;
+    ring.lift = lift;
     ring.age = 0;
     ring.duration = duration;
     ring.end = radius;
     ring.strength = strength;
-    ring.mesh.material.color.setHex(color);
-    ring.mesh.position.set(at.x, lift, at.z);
-    ring.mesh.visible = true;
+    ring.color = color;
   }
 
   show(dt: number) {
+    let count = 0;
     for (const ring of this.pool) {
-      if (!ring.mesh.visible) continue;
+      if (ring.age >= ring.duration) continue;
       ring.age += dt;
       const t = ring.age / ring.duration;
-      ring.mesh.visible = t < 1;
-      const radius = ring.end * (0.11 + Math.min(t, 1) * 0.89);
-      ring.mesh.scale.set(radius, 1, radius);
-      ring.mesh.material.opacity = ring.strength * (1 - t) ** 2;
+      if (t >= 1) continue;
+      const radius = ring.end * (0.11 + t * 0.89);
+      this.brush.scale.set(radius, 1, radius);
+      this.brush.position.set(ring.x, ring.lift, ring.z);
+      this.brush.updateMatrix();
+      this.mesh.setMatrixAt(count, this.brush.matrix);
+      this.mesh.setColorAt(count, this.tint.setHex(ring.color));
+      this.alpha.setX(count++, ring.strength * (1 - t) ** 2);
     }
+    this.mesh.count = count;
+    if (!count) return;
+    this.mesh.instanceMatrix.needsUpdate = this.alpha.needsUpdate = true;
+    this.mesh.instanceColor!.needsUpdate = true;
   }
 
   clear() {
-    for (const ring of this.pool) ring.mesh.visible = false;
-    this.cursor = 0;
+    for (const ring of this.pool) ring.duration = 0;
+    this.mesh.count = this.cursor = 0;
   }
 }
 
-const JET_NODES = 10;
-
+// A fixed tube parameterized by (distance along the jet, angle around it).
+// The GPU bends the cross sections; firing only changes a handful of uniforms.
+const tube = new T.PlaneGeometry(1, 1, 32, 8);
 class WaterJet {
   readonly group = new T.Group();
-  private readonly outer: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
-  private readonly core: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
   readonly start = new T.Vector3();
   readonly end = new T.Vector3();
+  private readonly lag = new T.Vector2();
+  private readonly last = new T.Vector2();
+  private readonly uniforms = {
+    from: { value: this.start },
+    to: { value: this.end },
+    lag: { value: this.lag },
+    flow: { value: 0 },
+    breadth: { value: 1 },
+    opacity: { value: 1 },
+  };
   private age = 0;
   private duration = 0;
 
   constructor() {
-    const triangles: number[] = [];
-    for (let i = 0; i < JET_NODES - 1; i++) {
-      const j = i * 2;
-      triangles.push(j, j + 1, j + 2, j + 2, j + 1, j + 3);
-    }
-    const strip = new T.BufferGeometry();
-    strip.setIndex(triangles);
-    strip.setAttribute(
-      'position',
-      new T.BufferAttribute(new Float32Array(JET_NODES * 6), 3).setUsage(T.DynamicDrawUsage),
-    );
-    const mix = { transparent: true, side: T.DoubleSide, depthWrite: false } as const;
-    this.outer = new T.Mesh(strip, new T.MeshBasicMaterial({ color: 0x47c5ef, ...mix }));
-    this.core = new T.Mesh(strip.clone(), new T.MeshBasicMaterial({ color: PALE, ...mix }));
-    this.outer.renderOrder = 6;
-    this.core.renderOrder = 7;
-    this.outer.frustumCulled = this.core.frustumCulled = false;
-    this.group.add(this.outer, this.core);
+    const material = new T.ShaderMaterial({
+      uniforms: this.uniforms,
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      forceSinglePass: true,
+      vertexShader: `
+        uniform vec3 from, to;
+        uniform vec2 lag;
+        uniform float flow, breadth;
+        varying vec3 vNormal, vWorld;
+        varying vec2 vJet;
+        void main(){
+          float t=uv.x, theta=uv.y*6.2831853;
+          vec3 delta = to-from;
+          vec3 axis=normalize(vec3(delta.x,2.*delta.y*t + .37*(1.-2.*t),delta.z));
+          vec3 side=normalize(vec3(-axis.z,0.,axis.x));
+          vec3 crown=normalize(cross(side,axis));
+          float arch=t*(1.-t);
+          float spiral=t*26.-flow*19.;
+          vec3 center=mix(from,to,t);
+          center.y=from.y+delta.y*t*t+.48*arch;
+          center.xz+=lag * arch;
+          center+=arch * (.085*sin(spiral)*side+.047*cos(spiral)*crown);
+          vNormal=cos(theta)*side+sin(theta)*crown;
+          float width=breadth*(.059+.067*t+.04*t*t);
+          width*=1.+.12*sin(spiral+theta*2.)+.07*sin(spiral*1.6-theta*3.);
+          vWorld=center+vNormal*width;
+          vJet=uv;
+          gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);
+        }`,
+      fragmentShader: `
+        uniform float flow,opacity;
+        varying vec3 vNormal,vWorld;
+        varying vec2 vJet;
+        void main(){
+          vec3 eye=normalize(cameraPosition-vWorld);
+          vec3 n=normalize(vNormal);
+          float rim=pow(1.-abs(dot(eye,n)),2.);
+          float veins=sin(vJet.x*49.-flow*32.+vJet.y*12.56637);
+          float flash=pow(max(0.,dot(n,normalize(vec3(-.25,.84,.48)+eye))),12.);
+          float foam=smoothstep(.86,1.,veins)*smoothstep(.15,.95,vJet.x);
+          vec3 color=mix(vec3(.015,.39,.62),vec3(.62,.95,1.),clamp(.24+rim*.59+flash*.73+foam*.36,0.,1.));
+          gl_FragColor=vec4(color,opacity*(.69+.24*rim));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+    const jet = new T.Mesh(tube, material);
+    jet.renderOrder = 6;
+    jet.frustumCulled = false;
+    this.group.add(jet);
     this.group.visible = false;
   }
 
   linger(duration: number) {
     this.duration = duration;
     this.age = 0;
+    this.group.visible = false;
   }
 
   update(dt: number, reduced: boolean) {
-    if (this.duration === 0) return;
+    if (!this.duration) return;
     this.age += dt;
-    const visible = this.age < this.duration;
-    this.group.visible = visible;
-    if (visible) this.paint(1.75, reduced ? 0.57 : 0.88 * (1 - this.age / this.duration) ** 0.42);
-  }
-
-  paint(width: number, opacity: number) {
-    const { start, end } = this;
-    const x = end.x - start.x;
-    const z = end.z - start.z;
-    const d = Math.hypot(x, z);
-    this.group.visible = d > 0.09;
-    if (!this.group.visible) return;
-    this.ribbon(this.outer.geometry, -z / d, x / d, width, 0.0);
-    this.ribbon(this.core.geometry, -z / d, x / d, width * 0.39, 0.027);
-    this.outer.material.opacity = opacity * 0.67;
-    this.core.material.opacity = opacity;
-  }
-
-  private ribbon(
-    geometry: T.BufferGeometry,
-    sideX: number,
-    sideZ: number,
-    spread: number,
-    lift: number,
-  ) {
-    const src = geometry.getAttribute('position');
-    const mix = T.MathUtils.lerp;
-    for (let i = 0; i < JET_NODES; i++) {
-      const t = i / (JET_NODES - 1);
-      const { start, end } = this;
-      const x = mix(start.x, end.x, t);
-      const z = mix(start.z, end.z, t);
-      const y = mix(start.y, end.y, t * t) + Math.sin(t * Math.PI) * 0.13 + lift;
-      const width = (0.031 + 0.19 * t) * (i % 3 ? 1 : 0.62) * spread;
-      src.setXYZ(i * 2, x - sideX * width, y, z - sideZ * width);
-      src.setXYZ(i * 2 + 1, x + sideX * width, y, z + sideZ * width);
+    if (this.age >= this.duration) {
+      this.clear();
+      return;
     }
-    src.needsUpdate = true;
+    this.paint(1.75, 0.88 * (1 - this.age / this.duration) ** 0.42, dt, reduced);
+  }
+
+  paint(width: number, opacity: number, dt: number, reduced: boolean) {
+    if (Math.hypot(this.end.x - this.start.x, this.end.z - this.start.z) < 0.09) {
+      this.group.visible = false;
+      return;
+    }
+    if (!this.group.visible || reduced) this.last.set(this.end.x, this.end.z);
+    const relax = 1 - Math.exp(-dt * 12);
+    this.last.x += (this.end.x - this.last.x) * relax;
+    this.last.y += (this.end.z - this.last.y) * relax;
+    this.lag.set(this.last.x - this.end.x, this.last.y - this.end.z).clampLength(0, 1.8);
+    this.group.visible = true;
+    this.uniforms.flow.value = (this.uniforms.flow.value + (reduced ? 0 : dt)) % 1024;
+    this.uniforms.breadth.value = width;
+    this.uniforms.opacity.value = opacity;
   }
 
   clear() {
@@ -327,6 +403,8 @@ export class Waterworks {
   private readonly droplets = new Droplets();
   private readonly ripples = new Ripples();
   private readonly packets = new SludgePackets();
+  private readonly film = new PavementFilm();
+  private detail = 1;
   private readonly hose = new WaterJet();
   private readonly burst = new WaterJet();
   private readonly origin = new T.Vector3();
@@ -334,11 +412,18 @@ export class Waterworks {
   jolt = 0;
 
   constructor() {
-    this.group.add(this.hose.group, this.burst.group, this.droplets.mesh, this.ripples.group);
+    this.group.add(
+      this.hose.group,
+      this.burst.group,
+      this.droplets.mesh,
+      this.ripples.mesh,
+      this.film.mesh,
+    );
     this.group.add(this.packets.mesh);
   }
 
   private scatter(at: Point, count: number, force: number, palette: number[], lift = 0.12) {
+    count = Math.max(1, Math.round(count * (0.32 + 0.68 * this.detail)));
     for (let i = 0; i < count; i++) {
       const angle = (i / count + (Math.random() - 0.5) * 0.13) * tau;
       const thrust = force * (0.4 + Math.random() * 0.6);
@@ -361,7 +446,7 @@ export class Waterworks {
 
   private stream(game: GameView, dt: number, reduced: boolean) {
     const { player } = game;
-    if (!player.spraying || game.phase !== 'combat') {
+    if (!player.spraying || (game.phase !== 'combat' && game.phase !== 'prep')) {
       this.hose.group.visible = false;
       this.sprayDebt = 0;
       return;
@@ -370,10 +455,10 @@ export class Waterworks {
     const strength = player.water > 0 ? 1 : 0.44;
     jet.start.copy(this.origin);
     jet.end.set(player.streamEnd.x, 0.093, player.streamEnd.z);
-    jet.paint(strength * (1 + game.levels.width * 0.15), strength * 0.96);
+    jet.paint(strength * (1 + game.levels.width * 0.15), strength * 0.96, dt, reduced);
     if (!jet.group.visible || reduced) return;
 
-    this.sprayDebt += dt * (48 + strength * 88);
+    this.sprayDebt += dt * (48 + strength * 88) * (0.28 + 0.72 * this.detail);
     const dx = jet.end.x - jet.start.x;
     const dz = jet.end.z - jet.start.z;
     while (this.sprayDebt >= 1) {
@@ -419,11 +504,25 @@ export class Waterworks {
     const { at, kind, strength } = event;
     const fewer = reduced ? 0.28 : 1;
     switch (kind) {
-      case 'spray':
+      case 'spray': {
+        const pressure = strength ?? 1;
+        this.film.wet(at.x, at.z, 0.96, 0.65 * pressure);
+        // Fallout increases towards the impact point instead of wetting a straight flat stripe.
+        for (let i = 1; i <= 5; i++) {
+          const t = 0.42 + i * 0.092;
+          this.film.wet(
+            T.MathUtils.lerp(this.origin.x, at.x, t),
+            T.MathUtils.lerp(this.origin.z, at.z, t),
+            0.34 + t * 0.18,
+            t * t * 0.19 * pressure,
+          );
+        }
         if (!reduced) this.scatter(at, (strength ?? 1) > 0.5 ? 7 : 2, 1.55, SPRAY);
         this.ripples.add(at, 0.32 + (strength ?? 1) * 0.27, 0.32, PALE, 0.55);
         break;
+      }
       case 'burst':
+        this.film.wet(at.x, at.z, 1.65, 0.94);
         this.burst.start.copy(this.origin);
         this.burst.end.set(at.x, 0.12, at.z);
         this.burst.linger(0.23);
@@ -433,9 +532,11 @@ export class Waterworks {
         if (!reduced) this.jolt = Math.max(this.jolt, 0.16);
         break;
       case 'pulse':
+        this.film.wet(at.x, at.z, strength ?? 3.8, 0.82);
         this.showPulse(at, strength, reduced);
         break;
       case 'splash':
+        this.film.wet(at.x, at.z, Math.min(2.4, (strength ?? 3) * 0.65), 0.74);
         if (!reduced) this.scatter(at, 7, Math.min(7.5, (strength ?? 3) * 2), SPRAY, 0.56);
         this.ripples.add(at, (strength ?? 3) * 0.63, 0.34, water, 0.53);
         break;
@@ -457,6 +558,7 @@ export class Waterworks {
         this.ripples.add(at, strength ?? 2.24, 0.62, strength === undefined ? rust : gold);
         break;
       case 'refill':
+        this.film.wet(at.x, at.z, 0.76, 0.35);
         this.scatter(at, Math.ceil(9 * fewer), 1.2, SPRAY, 0.74);
         this.ripples.add(at, 1.1, 0.38, water, 0.8);
         break;
@@ -484,7 +586,8 @@ export class Waterworks {
     }
   }
 
-  draw(game: GameView, dt: number, reduced: boolean) {
+  draw(game: GameView, dt: number, reduced: boolean, detail = 1) {
+    this.detail = T.MathUtils.clamp(detail, 0, 1);
     this.jolt = reduced ? 0 : this.jolt * Math.exp(-dt * 13);
     nozzle(game.player, this.origin);
     for (const event of game.events) this.showSignal(event, reduced);
@@ -493,6 +596,7 @@ export class Waterworks {
     this.packets.show(game, reduced);
     this.droplets.show(dt);
     this.ripples.show(dt);
+    this.film.draw(dt, reduced);
   }
 
   clear() {
@@ -500,6 +604,7 @@ export class Waterworks {
     this.burst.clear();
     this.droplets.clear();
     this.ripples.clear();
+    this.film.clear();
     this.packets.clear();
     this.jolt = this.sprayDebt = 0;
   }

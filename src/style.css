@@ -893,6 +893,19 @@ progress::-moz-progress-bar {
   margin: 0 0 6px;
   cursor: pointer;
 }
+.graphics-row {
+  align-items: center;
+}
+.graphics-row select {
+  max-width: 62%;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  background: #15292d;
+  color: #e5fcfa;
+  font: inherit;
+}
 .motion-row {
   display: flex;
   align-items: center;

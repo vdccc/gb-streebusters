@@ -4,6 +4,7 @@ export type Phase = 'prep' | 'combat' | 'resolution' | 'upgrade' | 'eviction' | 
 export type Ground = 'road' | 'paving' | 'garden' | 'rail' | 'construction';
 export type EnemyKind =
   | 'clerk'
+  | 'courier'
   | 'sludge'
   | 'dozer'
   | 'inspector'
@@ -80,6 +81,8 @@ export interface Enemy extends Point {
   kind: EnemyKind;
   hp: number;
   capacity: number;
+  /** Stable manufacture code: paint, chassis proportions and optional fittings. */
+  livery: number;
   facing: number;
   wet: number;
   windup: number;
@@ -131,6 +134,7 @@ export interface CallStatus {
 }
 
 export interface GameView {
+  readonly scenery?: import('./destruction').StreetScenery;
   call: CallStatus | null;
   map: DistrictMap;
   player: Player;

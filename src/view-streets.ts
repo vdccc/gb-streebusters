@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type { District, DistrictMap, GameView, Ground, Objective, Point, Tile } from './model';
 import { DEPTH, previewRoad, streetWidths, WIDTH } from './world';
+import { atlasBounds, roadChip, SurfaceAtlas, whiteChip } from './view-surface-atlas';
 import { expandedDistrict } from './district-preview';
 import { bollard, condo, house, palettes, plaza, tap, tree } from './view-architecture';
 import {
@@ -47,23 +48,23 @@ function board(paint: Sculpt, map: DistrictMap) {
 
 function paver(paint: Sculpt, tile: Tile, color: number, district: District) {
   const { x, z } = tile;
-  const tileTone = 0.92 + noise(x, z, 4) * 0.14;
-  paint.box(x, -0.041, z, 0.997, 0.075, 0.997, shade(color, 0.76));
-  const rows = district === 'europe' ? 3 : 2;
-  for (let r = 0; r < rows; r++) {
-    const shift = r % 2 !== 0;
-    for (let c = 0; c < (shift ? 3 : 2); c++) {
-      const x0 = shift ? [-0.372, 0, 0.372][c] : c * 0.495 - 0.2475;
-      const w = shift && c !== 1 ? 0.229 : 0.478;
-      const gray = shade(color, tileTone + noise(x, z, r * 3 + c + 16) * 0.12);
-      paint.box(x + x0, -0.018, z + (r - (rows - 1) / 2) / rows, w, 0.04, 1 / rows - 0.018, gray);
-    }
-  }
+  const cell = (district === 'europe' ? 27 : 19) + Math.floor(noise(x, z, 11) * 8);
+  paint.tile(x, 0.002, z, shade(color, 0.98 + noise(x, z, 4) * 0.07), atlasBounds(cell));
 }
 
 function roadTile(paint: Sculpt, tile: Tile, color: number, district: District) {
   const { x, z, ground } = tile;
-  paint.box(x, -0.042, z, 1, 0.073, 1, shade(color, 0.94 + noise(x, z, 4) * 0.12));
+  const across = expandedDistrict
+    ? previewRoad(tile).alongX
+    : Math.abs(z) < streetWidths[district].cross || ground === 'rail';
+  paint.tile(
+    x,
+    -0.005,
+    z,
+    shade(color, 0.97 + noise(x, z, 4) * 0.055),
+    atlasBounds(roadChip(x, z)),
+    across,
+  );
   if (expandedDistrict) {
     const { alongZ, alongX, streetX, streetZ } = previewRoad(tile);
     if (alongZ && !alongX && x === streetX + 0.5 && Math.floor(z) % 2 === 0)
@@ -103,7 +104,10 @@ function garden(paint: Sculpt, tile: Tile, color: number, district: District) {
   const { x, z } = tile;
   const variety = noise(x, z, 13);
   const snow = district === 'canada';
-  paint.box(x, -0.034, z, 0.998, 0.067, 0.998, shade(color, 0.86 + variety * 0.25));
+  const cell = (snow ? 43 : 35) + Math.floor(variety * 8);
+  // A soft tide of color across the verge, not a random checkerboard.
+  const wash = Math.sin(x * 0.52 + z * 0.28) * 0.04 + Math.cos(z * 0.64 - x * 0.18) * 0.025;
+  paint.tile(x, -0.001, z, shade(color, 0.98 + wash + variety * 0.04), atlasBounds(cell));
   if (tile.solid) {
     if (snow) snowPile(paint, tile);
     return;
@@ -447,6 +451,7 @@ class Terrain {
   readonly group = new T.Group();
   private readonly ground: Ground[];
   private readonly chunks: SculptMesh[];
+  private readonly atlas = new SurfaceAtlas();
 
   constructor(private readonly map: DistrictMap) {
     this.ground = map.tiles.map((tile) => tile.ground);
@@ -483,44 +488,67 @@ class Terrain {
     const { district, tiles } = this.map;
     const start = chunk * terrainChunkSize;
     const end = Math.min(tiles.length, start + terrainChunkSize);
-    return sculpt((paint) => {
-      for (let i = start; i < end; i++) {
-        const tile = tiles[i];
-        pavement[tile.ground](paint, tile, district);
-        if (tile.solid || tile.ground !== 'construction' || tiles[i - WIDTH]?.ground === 'construction')
-          continue;
-        if (i % 2 === 0) bollard(paint, tile.x, tile.z - 0.41, true);
-        paint.box(tile.x + 0.25, 0.07, tile.z - 0.41, 0.45, 0.13, 0.1, 0xcf945a);
-      }
-    });
+    const paint = new Sculpt(this.atlas.material, [
+      (whiteChip[0] + whiteChip[2]) / 2,
+      (whiteChip[1] + whiteChip[3]) / 2,
+    ]);
+    for (let i = start; i < end; i++) {
+      const tile = tiles[i];
+      pavement[tile.ground](paint, tile, district);
+      if (tile.solid || tile.ground !== 'construction' || tiles[i - WIDTH]?.ground === 'construction')
+        continue;
+      if (i % 2 === 0) bollard(paint, tile.x, tile.z - 0.41, true);
+      paint.box(tile.x + 0.25, 0.07, tile.z - 0.41, 0.45, 0.13, 0.1, 0xcf945a);
+    }
+    return paint.mesh();
   }
 
   dispose() {
     for (const chunk of this.chunks) chunk.geometry.dispose();
+    this.atlas.dispose();
   }
+}
+
+function grimeStamp() {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const c = canvas.getContext('2d')!;
+  const pixels = c.createImageData(size, size);
+  for (let j = 0; j < size; j++)
+    for (let i = 0; i < size; i++) {
+      const x = (i + 0.5 - size / 2) / (size / 2),
+        z = (j + 0.5 - size / 2) / (size / 2);
+      const edge = 0.72 + Math.sin(x * 11 + z * 2) * 0.12 + Math.cos(z * 18 - x * 4) * 0.065;
+      const grit = noise(i, j, 315);
+      const fade = T.MathUtils.clamp((edge - Math.hypot(x, z)) * 11 + (grit - 0.5) * 1.25, 0, 1);
+      const k = (j * size + i) * 4;
+      pixels.data[k] = pixels.data[k + 1] = pixels.data[k + 2] = 255;
+      pixels.data[k + 3] = 255 * fade * (0.62 + 0.38 * grit);
+    }
+  c.putImageData(pixels, 0, 0);
+  return new T.CanvasTexture(canvas);
 }
 
 class SurfaceState {
   readonly group = new T.Group();
   private readonly dirt: GroundBatch;
-  private readonly wet: GroundBatch;
   private readonly claims: GroundBatch;
   private readonly state: Uint16Array;
 
   constructor(size: number) {
     this.dirt = new GroundBatch(size * 2, 0.76, 2);
-    this.wet = new GroundBatch(size * 2, 0.62, 3);
+    this.dirt.mesh.material.map = grimeStamp();
     this.claims = new GroundBatch(size * 3, 0.78, 4);
     this.state = new Uint16Array(size);
-    this.group.add(this.dirt.mesh, this.wet.mesh, this.claims.mesh);
+    this.group.add(this.dirt.mesh, this.claims.mesh);
   }
 
   update(tiles: Tile[]) {
     let changed = false;
     for (let i = 0; i < tiles.length; i++) {
-      const { dirt, wet, claimed } = tiles[i];
-      const key =
-        Math.min(7, Math.ceil(dirt * 7)) | (Math.min(7, Math.ceil(wet * 7)) << 3) | (claimed ? 64 : 0);
+      const { dirt, claimed } = tiles[i];
+      const key = Math.min(7, Math.ceil(dirt * 7)) | (claimed ? 64 : 0);
       if (key === this.state[i]) continue;
       this.state[i] = key;
       changed = true;
@@ -528,14 +556,12 @@ class SurfaceState {
     if (!changed) return;
 
     let d = 0;
-    let w = 0;
     let c = 0;
     for (let i = 0; i < tiles.length; i++) {
       const state = this.state[i];
       if (!state) continue;
       const { x, z } = tiles[i];
       const grime = state & 7;
-      const damp = (state >> 3) & 7;
       if (grime) {
         const color = shade(0x714734, 1.21 - grime * 0.047);
         this.dirt.at(d++, x, 0.024, z + 0.043, 0.24 + grime * 0.105, 0.35 + grime * 0.073, color, 0.08);
@@ -550,11 +576,6 @@ class SurfaceState {
           -0.25,
         );
       }
-      if (damp) {
-        const hue = shade(0x5ca7be, 1.17 - damp * 0.046);
-        this.wet.at(w++, x - 0.05, 0.027, z + 0.028, 0.2 + damp * 0.1, 0.25 + damp * 0.092, hue, -0.12);
-        this.wet.at(w++, x - 0.13, 0.03, z + 0.1, 0.105 + damp * 0.051, 0.027, 0xb7e6ea, -0.27);
-      }
       if (state & 64) {
         this.claims.at(c++, x, 0.038, z, 0.108, 0.86, rust, Math.PI / 4);
         this.claims.at(c++, x + 0.263, 0.038, z - 0.263, 0.091, 0.47, rust, Math.PI / 4);
@@ -562,13 +583,12 @@ class SurfaceState {
       }
     }
     this.dirt.show(d);
-    this.wet.show(w);
     this.claims.show(c);
   }
 
   dispose() {
+    this.dirt.mesh.material.map?.dispose();
     this.dirt.dispose();
-    this.wet.dispose();
     this.claims.dispose();
   }
 }

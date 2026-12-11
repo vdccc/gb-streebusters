@@ -1,9 +1,16 @@
+import { graphicsMode, type GraphicsMode } from './graphics';
 import type { BuildFeedback } from './build-guide';
 import { expandedDistrict } from './district-preview';
 import { BUILD, CLANKER, DISTRICTS, POLICY, UPGRADES } from './content';
 import type { BuildKind, GameView, Phase, UpgradeId } from './model';
 
-export type Settings = { volume: number; sensitivity: number; reduced: boolean; subtitles: boolean };
+export type Settings = {
+  volume: number;
+  sensitivity: number;
+  reduced: boolean;
+  subtitles: boolean;
+  graphics: GraphicsMode;
+};
 export type DeskActions = {
   start: (short: boolean) => void;
   resume: () => void;
@@ -357,6 +364,9 @@ function mountSlider(
 function mountSettings(settings: Settings, update: DeskActions['settings']): void {
   mountSlider('volume', settings.volume, update);
   mountSlider('sensitivity', settings.sensitivity, update);
+  const quality = el<HTMLSelectElement>('graphics-quality');
+  quality.value = settings.graphics;
+  quality.addEventListener('change', () => update({ graphics: graphicsMode(quality.value) }));
   const reduced = el<HTMLInputElement>('reduce-effects');
   reduced.checked = settings.reduced;
   document.documentElement.dataset.reduced = String(reduced.checked);

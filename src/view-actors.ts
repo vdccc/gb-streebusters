@@ -1,7 +1,7 @@
 import { expandedDistrict } from './district-preview';
 import { BUILD_MARK_LIMIT, type BuildFeedback } from './build-guide';
 import * as T from 'three';
-import { IMPACTS, UNITS } from './content';
+import { IMPACTS, MAX_ENEMIES as MAX_UNITS, UNITS } from './content';
 import type { Enemy, GameView, Player, Point } from './model';
 import { cellAt, DEPTH, Flow, WIDTH } from './world';
 import {
@@ -35,7 +35,8 @@ import {
   workerLeg,
 } from './view-models';
 
-const MAX_UNITS = 48;
+// Enamel washes multiply the original vertex colors, preserving each machine's identity.
+const ENAMELS = [0xffe6d3, 0xafe4df, 0xffc7ba, 0xcac9ff, 0xffeba5, 0xb9d7ff, 0xffffff, 0xe7c2d7];
 const NEIGHBOR_CAPACITY = 8;
 const contact = groundRing(0, 0.5, 16);
 const wire = groundRing(0.453, 0.5, 32);
@@ -43,6 +44,7 @@ const point = groundRing(0, 0.5, 4);
 const plane = new T.PlaneGeometry(1, 1);
 const METERS = {
   clerk: 1.28,
+  courier: 1.19,
   sludge: 0.87,
   dozer: 1.25,
   inspector: 1.54,
@@ -167,7 +169,7 @@ class Telegraphs {
     const info = IMPACTS[enemy.kind];
     if (!info || !enemy.impact) {
       const { radius } = UNITS[enemy.kind];
-      this.ring(enemy.impact ?? enemy, radius + 0.76, gold);
+      this.ring(enemy.impact ?? enemy, radius + 0.76, enemy.kind === 'courier' ? 0xff8559 : gold);
       return;
     }
 
@@ -628,8 +630,22 @@ export class Actors {
     paint.box(0, 0.64, 0, 0.16, 0.13, 0.155, ink);
   });
   private readonly enemies = fleet(machines, MAX_UNITS);
+  // Bolt-on salvage fittings share geometry across the entire crowd (at most two extra draws).
+  private readonly mast = instancedSculpt((p) => {
+    p.box(0, 0.1, 0, 0.046, 0.32, 0.046, ink);
+    p.part('bevel', 0, 0.29, 0, 0.18, 0.13, 0.18, gold);
+  }, MAX_UNITS);
+  private readonly fins = instancedSculpt((p) => {
+    for (const sign of [-1, 1])
+      p.part('box', sign * 0.14, 0.055, 0, 0.075, 0.25, 0.22, 0xa2e0d6, -0.32, 0, sign * -0.22);
+  }, MAX_UNITS);
   private readonly defenses = fleet(equipment, WIDTH * DEPTH);
-  private readonly instances = [...Object.values(this.enemies), ...Object.values(this.defenses)];
+  private readonly instances = [
+    ...Object.values(this.enemies),
+    ...Object.values(this.defenses),
+    this.mast,
+    this.fins,
+  ];
   private readonly tools = new MachineTools();
   private readonly neighbors: Neighbors;
   private readonly brush = new T.Object3D();
@@ -718,12 +734,27 @@ export class Actors {
       : enemy.facing;
     const lean = reduced || mass >= 7 ? 0 : (Math.sin(step) * 0.038) / mass;
     this.brush.rotation.set(0, heading, lean);
-    this.brush.scale.set(sludge, scale, sludge);
+    const livery = enemy.livery;
+    // Keep boss attachments registered to their chassis.
+    const width = mass > 3 ? 1 : 0.91 + ((livery >> 3) & 7) * 0.025;
+    const height = mass > 3 ? 1 : 0.93 + ((livery >> 6) & 7) * 0.022;
+    this.brush.scale.set(sludge * width, scale * height, sludge);
     this.brush.updateMatrix();
     body.setMatrixAt(n, this.brush.matrix);
-    this.shade.setHex(0xffffff).lerp(this.damp, enemy.wet * 0.46);
+    this.shade.setHex(ENAMELS[livery & 7]).lerp(this.damp, enemy.wet * 0.46);
     body.setColorAt(n, this.shade);
     this.tools.put(enemy, y, heading, reduced, this.shade);
+    if (enemy.kind === 'clerk' || enemy.kind === 'courier' || enemy.kind === 'inspector') {
+      const mount = (livery >> 9) & 3;
+      if (mount > 1) return;
+      const fitting = mount === 0 ? this.mast : this.fins;
+      const roof = enemy.kind === 'clerk' ? 0.98 : enemy.kind === 'courier' ? 0.62 : 1.32;
+      // Child-space transform follows the same bob and lean as the baked body.
+      this.brush.translateY(roof * height * scale);
+      this.brush.translateZ(-0.1);
+      this.brush.updateMatrix();
+      fitting.setMatrixAt(fitting.count++, this.brush.matrix);
+    }
   }
 
   private drawFleet(game: GameView, time: number, reduced: boolean) {
