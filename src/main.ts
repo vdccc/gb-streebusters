@@ -8,6 +8,8 @@ import type { BuildKind, Input, Phase, Point } from './model';
 import { Sound } from './sound';
 import { Streets } from './view';
 import { graphicsMode } from './graphics';
+import { NOZZLES, NOZZLE_ORDER, type NozzleId } from './nozzles';
+import { FieldKitHUD } from './survivors-ui';
 import './style.css';
 import './bonglandia.css';
 import './touch.css';
@@ -16,6 +18,7 @@ import './district-preview.css';
 import './title-screen.css';
 import './depot.css';
 import './placement.css';
+import './hose-loadout.css';
 import { TouchRig, touchLayout } from './touch';
 
 const DEFAULT_SETTINGS: Settings = {
@@ -59,7 +62,7 @@ function load<T>(key: string, fallback: T): T {
   }
 }
 
-function save(key: string, value: Settings | number | boolean) {
+function save(key: string, value: Settings | string | number | boolean) {
   try {
     localStorage.setItem(`${STORAGE}.${key}`, JSON.stringify(value));
   } catch {
@@ -69,6 +72,7 @@ function save(key: string, value: Settings | number | boolean) {
 
 function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested: boolean) {
   const sound = new Sound();
+  const fieldKit = new FieldKitHUD();
   if (expandedDistrict) {
     document.documentElement.classList.add('expanded-district');
     document.getElementById('prototype-dispatch')!.hidden = false;
@@ -126,6 +130,37 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   let overview = false;
   const mapView = document.querySelector<HTMLButtonElement>('#map-view')!;
   let touchRefill = false;
+  const drafting = () => Boolean(game?.survivors.choices.length);
+  const nozzleControls = [
+    document.querySelector<HTMLSelectElement>('#hose-nozzle')!,
+    document.querySelector<HTMLSelectElement>('#depot-nozzle')!,
+  ];
+  const savedNozzle = load<string>('nozzle', 'narrow');
+  let nozzle: NozzleId = NOZZLE_ORDER.find((id) => id === savedNozzle) ?? 'narrow';
+  for (const control of nozzleControls) {
+    for (const id of NOZZLE_ORDER) {
+      const option = new Option(NOZZLES[id].label, id);
+      option.title = NOZZLES[id].description;
+      control.add(option);
+    }
+    control.value = nozzle;
+    control.title = NOZZLES[nozzle].description;
+    control.addEventListener('change', () => {
+      const next = NOZZLE_ORDER.find((id) => id === control.value);
+      if (next) setNozzle(next);
+    });
+  }
+
+  function setNozzle(next: NozzleId) {
+    nozzle = next;
+    save('nozzle', nozzle);
+    for (const control of nozzleControls) {
+      control.value = nozzle;
+      control.title = NOZZLES[nozzle].description;
+    }
+    if (game) game.player.nozzle = next;
+    if (depot) depot.game.player.nozzle = next;
+  }
 
   function clearTouchAim() {
     if (!touchAim) return;
@@ -144,13 +179,13 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     if (expandedDistrict) {
       document.documentElement.classList.toggle('district-overview', next);
       if (next) clearInput();
-      focusStreet();
     }
+    focusStreet();
   }
   mapView.addEventListener('click', () => setOverview(!overview));
 
   function useField() {
-    if (!game || paused || helper) return;
+    if (!game || paused || helper || drafting()) return;
     if (game.interact()) {
       clearInput();
       helper = true;
@@ -210,6 +245,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     depotPanel.hidden = !open;
     document.documentElement.classList.toggle('depot-open', open);
     if (open) {
+      depot.game.player.nozzle = nozzle;
       Object.assign(input.aim, depot.game.player.aim);
       focusStreet();
     } else {
@@ -263,6 +299,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     clearInput();
     setOverview(false);
     game = new Game(short);
+    game.player.nozzle = nozzle;
     aimAt = null;
     pointer = null;
     Object.assign(input.aim, game.player.aim);
@@ -275,7 +312,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   }
 
   function pause() {
-    if (!game || !LIVE[game.phase]) return;
+    if (!game || !LIVE[game.phase] || drafting()) return;
     clearInput();
     paused = true;
   }
@@ -390,6 +427,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       openingSince !== null ||
       paused ||
       helper ||
+      drafting() ||
       (expandedDistrict && overview)
     )
       return;
@@ -454,14 +492,14 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
   window.addEventListener('keydown', (event) => {
-    if (!game && !inDepot) return;
+    if ((!game && !inDepot) || drafting()) return;
     if (event.code === 'Escape' && !event.repeat) {
       event.preventDefault();
       if (inDepot) {
         document.getElementById('depot-menu')!.click();
         return;
       }
-      if (expandedDistrict && overview) setOverview(false);
+      if (overview) setOverview(false);
       else if (helper) closeHelper();
       else if (paused) resume();
       else pause();
@@ -488,6 +526,11 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       keys.add(code);
     }
     if (event.repeat) return;
+    if (code === 'KeyQ') {
+      event.preventDefault();
+      setNozzle(NOZZLE_ORDER[(NOZZLE_ORDER.indexOf(nozzle) + 1) % NOZZLE_ORDER.length]);
+      return;
+    }
     if (inDepot) {
       if (code === 'Enter') {
         event.preventDefault();
@@ -530,6 +573,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       !!game &&
       !paused &&
       !helper &&
+      !drafting() &&
       !(expandedDistrict && overview) &&
       (game.phase === 'prep' || game.phase === 'combat' || game.phase === 'resolution');
     rig.active(playing);
@@ -551,6 +595,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       openingSince === null &&
       !paused &&
       !helper &&
+      !drafting() &&
       !(expandedDistrict && overview)
     ) {
       const dx =
@@ -566,7 +611,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       input.z = training ? z * 0.94 - x * 0.34 : z;
       input.refill = keys.has('KeyE') || touchRefill;
       if (touchAim) aimAt = streets.aim(touchAim.aimX, touchAim.aimY);
-      else if (expandedDistrict && pointer) aimAt = streets.aim(pointer.x, pointer.z);
+      else if (pointer) aimAt = streets.aim(pointer.x, pointer.z);
       if (aimAt) {
         const snap = game?.phase === 'prep' ? 1 : 1 - Math.exp(-dt * 38 * settings.sensitivity);
         input.aim.x += (aimAt.x - input.aim.x) * snap;
@@ -580,6 +625,10 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
         input.burst = false;
         input.pulse = false;
         elapsed -= STEP;
+        if (drafting()) {
+          clearInput();
+          break;
+        }
         if (phase !== game?.phase) {
           clearInput(true);
           buildGuide.reset();
@@ -592,6 +641,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       game.phase === 'prep' &&
       !paused &&
       !helper &&
+      !drafting() &&
       !(expandedDistrict && overview) &&
       !isTouch() &&
       mouseOnStreet &&
@@ -604,8 +654,17 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       isTouch(),
     );
     desk.draw(game, paused, helper, game?.short ? best.short : best.normal, placement);
+    fieldKit.draw(game && !paused && !helper && !(expandedDistrict && overview) ? game : null);
     const follows = expandedDistrict || isTouch();
-    const camera = training ? 'depot' : !game ? 'attract' : !follows || overview ? 'district' : 'follow';
+    const camera = training
+      ? 'depot'
+      : !game
+        ? 'attract'
+        : overview
+          ? 'district'
+          : follows
+            ? 'follow'
+            : 'field';
     if (!document.hidden && !paused && !helper) streets.sampleFrame(frameSeconds);
     streets.draw(game ?? training ?? preview, dt, settings.reduced, camera, placement);
     if (training) {
@@ -636,10 +695,15 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     if (game) {
       sound.render(
         game.events,
-        !paused && !helper && game.player.spraying,
+        !paused && !helper && !drafting() && game.player.spraying,
         game.player.water,
         settings.volume,
-        !paused && !helper && !(expandedDistrict && overview) && Boolean(LIVE[game.phase]),
+        !paused &&
+          !helper &&
+          !drafting() &&
+          !(expandedDistrict && overview) &&
+          Boolean(LIVE[game.phase]),
+        game.enemies.length,
       );
       game.events.length = 0;
     } else if (!training) {

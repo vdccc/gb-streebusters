@@ -1,0 +1,235 @@
+import type { Point } from './model';
+
+export const KIT = {
+  rotor: ['Meter Wasp', 'An orbiting service drone tags the nearest machine. Higher ranks hit harder.'],
+  ring: [
+    'Drain Bell',
+    'Automatically sends a pressure ring through nearby machines. Higher ranks widen the ring.',
+  ],
+  gate: ['Pressure Gate', 'Adds 20% side-gear impact. Pair with Drain Bell III to evolve it.'],
+  coil: ['Return Coil', 'Shortens the side-gear cycle by 15%. Pair with Meter Wasp III to evolve it.'],
+  magnet: ['Salvage Reel', 'Pulls scrap from another 1.4 metres away per rank.'],
+  surge: ['Gutter Surge', 'Evolution: the Drain Bell releases a second, wider pressure wave.'],
+  wing: ['Wasp Fleet', 'Evolution: Meter Wasp tags up to three different machines per volley.'],
+  patch: ['Pit Stop', 'Restore 25 crew health immediately.'],
+  flush: ['Tank Flush', 'Restore 40 litres of hose water immediately.'],
+  voucher: ['Overtime Voucher', 'Bank 12 civic points for field works or repairs.'],
+} as const;
+export type FieldCard = keyof typeof KIT;
+type Rank = 'rotor' | 'ring' | 'gate' | 'coil' | 'magnet';
+type DropKind = 'xp' | 'magnet' | 'cache';
+export type Salvage = Point & { id: number; kind: DropKind; value: number; pulling: boolean };
+type Target = Point & { hp: number };
+export const SALVAGE_CAP = 128;
+const combinations: Rank[] = ['rotor', 'ring', 'gate', 'coil', 'magnet'];
+
+export class FieldKit {
+  drops: Salvage[] = [];
+  rank = { rotor: 0, ring: 0, gate: 0, coil: 0, magnet: 0 };
+  surge = false;
+  wing = false;
+  xp = 0;
+  level = 1;
+  choices: FieldCard[] = [];
+  rerolls = 1;
+  time = 0;
+  ringFlash = 0;
+  ringRadius = 0;
+  ringOrigin: Point = { x: 0, z: 0 };
+  beams: (Point & { life: number })[] = [];
+  drone: Point = { x: 0, z: 0 };
+  private serial = 0;
+  private defeats = 0;
+  private drawSeed: number;
+  private rotorClock = 0;
+  private ringClock = 0;
+  private echoClock = -1;
+  constructor(seed: number) {
+    this.drawSeed = (seed ^ 0x7265656c) >>> 0;
+  }
+  private random() {
+    this.drawSeed = (Math.imul(this.drawSeed, 1664525) + 1013904223) >>> 0;
+    return this.drawSeed / 4294967296;
+  }
+  get goal() {
+    return 5 + (this.level - 1) * 3;
+  }
+  private roll(avoid: readonly FieldCard[] = []) {
+    const pool: FieldCard[] = combinations.filter((k) => this.rank[k] < 3);
+    const recipes: FieldCard[] = [];
+    if (!this.surge && this.rank.ring === 3 && this.rank.gate) recipes.push('surge');
+    if (!this.wing && this.rank.rotor === 3 && this.rank.coil) recipes.push('wing');
+    const shuffled = pool
+      .map((card) => ({ card, order: this.random() + (avoid.includes(card) ? 2 : 0) }))
+      .sort((a, b) => a.order - b.order)
+      .map((x) => x.card);
+    // Always surface a newly assembled evolution; never bury it in a long roll.
+    const options = [...recipes, ...shuffled];
+    const spares: FieldCard[] = ['patch', 'flush', 'voucher'];
+    if (avoid.length && options.length < 6) {
+      const withheld = options.filter((k) => !recipes.includes(k) && avoid.includes(k));
+      const fresh = [
+        ...options.filter((k) => !withheld.includes(k)),
+        ...spares.filter((k) => !avoid.includes(k)),
+        ...withheld,
+        ...spares.filter((k) => avoid.includes(k)),
+      ];
+      this.choices = fresh.slice(0, 3);
+    } else this.choices = [...options, ...spares].slice(0, 3);
+    // New crews should see an actual side tool on the first requisition.
+    if (
+      !avoid.length &&
+      this.level === 2 &&
+      !this.rank.ring &&
+      !this.rank.rotor &&
+      !this.choices.some((c) => c === 'ring' || c === 'rotor')
+    ) {
+      this.choices[2] = shuffled.find((c) => c === 'ring' || c === 'rotor')!;
+    }
+  }
+  reroll() {
+    if (!this.rerolls || !this.choices.length) return false;
+    this.rerolls--;
+    this.roll(this.choices);
+    return true;
+  }
+  private nextDraft() {
+    if (!this.choices.length && this.xp >= this.goal) {
+      this.xp -= this.goal;
+      this.level++;
+      this.roll();
+    }
+  }
+  choose(card: FieldCard) {
+    if (!this.choices.includes(card)) return false;
+    if (card === 'surge') this.surge = true;
+    else if (card === 'wing') this.wing = true;
+    else if (card in this.rank) this.rank[card as Rank]++;
+    this.choices = [];
+    this.nextDraft();
+    return true;
+  }
+  drop(at: Point, reward: number) {
+    this.defeats++;
+    // Boss caches contain extra salvage and magnetize every loose pickup.
+    const kind = reward >= 16 ? 'cache' : this.defeats % 17 === 0 ? 'magnet' : 'xp';
+    const value = kind === 'cache' ? 12 : Math.max(1, Math.min(5, Math.round(reward / 2)));
+    if (this.drops.length >= SALVAGE_CAP) {
+      // Preserve accumulated XP even under dense hordes; never overwrite a rare cache.
+      let nearest = this.drops[0],
+        best = Infinity;
+      for (const coin of this.drops) {
+        const d = (coin.x - at.x) ** 2 + (coin.z - at.z) ** 2;
+        if (d < best) {
+          best = d;
+          nearest = coin;
+        }
+      }
+      nearest.value += value;
+      if (kind === 'cache' || (kind === 'magnet' && nearest.kind === 'xp')) nearest.kind = kind;
+      return;
+    }
+    this.drops.push({ x: at.x, z: at.z, id: ++this.serial, kind, value, pulling: false });
+  }
+  clearDistrict() {
+    this.drops.length = 0;
+    this.endWave();
+  }
+  endWave() {
+    this.beams.length = 0;
+    this.ringFlash = 0;
+    this.echoClock = -1;
+  }
+  startWave() {
+    this.rerolls = 1;
+    this.rotorClock = 0;
+    this.ringClock = 0;
+    this.echoClock = -1;
+  }
+  private pickup(dt: number, p: Point) {
+    const reach = 2.2 + 1.4 * this.rank.magnet;
+    for (let i = this.drops.length - 1; i >= 0; i--) {
+      const coin = this.drops[i],
+        dx = p.x - coin.x,
+        dz = p.z - coin.z,
+        d = Math.hypot(dx, dz);
+      if (d < reach) coin.pulling = true;
+      if (!coin.pulling) continue;
+      const travel = dt * (8 + Math.min(d * 2, 16));
+      if (d > travel + 0.38) {
+        coin.x += (dx * travel) / d;
+        coin.z += (dz * travel) / d;
+        continue;
+      }
+      this.xp += coin.value;
+      if (coin.kind !== 'xp') for (const other of this.drops) other.pulling = true;
+      this.drops[i] = this.drops[this.drops.length - 1];
+      this.drops.pop();
+    }
+    this.nextDraft();
+  }
+  tick<T extends Target>(
+    dt: number,
+    p: Point,
+    enemies: readonly T[],
+    hit: (target: T, strength: number) => void,
+  ) {
+    this.time += dt;
+    this.pickup(dt, p);
+    const phase = this.time * 2.35;
+    this.drone.x = p.x + Math.cos(phase) * 0.84;
+    this.drone.z = p.z + Math.sin(phase) * 0.84;
+    for (let i = this.beams.length - 1; i >= 0; i--)
+      if ((this.beams[i].life -= dt) <= 0) this.beams.splice(i, 1);
+    this.ringFlash = Math.max(0, this.ringFlash - dt);
+    const force = 1 + this.rank.gate * 0.2,
+      cycle = 1 - this.rank.coil * 0.15;
+    if (this.rank.rotor && (this.rotorClock -= dt) <= 0) {
+      let count = 0;
+      const tagged: T[] = [];
+      for (let j = 0; j < (this.wing ? 3 : 1); j++) {
+        let best: T | undefined,
+          min = 5.7 ** 2;
+        for (const target of enemies) {
+          if (target.hp <= 0 || tagged.includes(target)) continue;
+          const d = (target.x - this.drone.x) ** 2 + (target.z - this.drone.z) ** 2;
+          if (d < min) {
+            min = d;
+            best = target;
+          }
+        }
+        if (!best) break;
+        hit(best, (4 + 4 * this.rank.rotor) * force);
+        tagged.push(best);
+        count++;
+        this.beams.push({ x: best.x, z: best.z, life: 0.17 });
+      }
+      this.rotorClock = count ? 1.05 * cycle : 0.18;
+    }
+    if (!this.rank.ring) return;
+    const ring = (radius: number) => {
+      let touched = false;
+      for (const enemy of enemies)
+        if (enemy.hp > 0 && (enemy.x - p.x) ** 2 + (enemy.z - p.z) ** 2 <= radius ** 2) {
+          hit(enemy, (4 + 3 * this.rank.ring) * force);
+          touched = true;
+        }
+      if (touched) {
+        this.ringOrigin.x = p.x;
+        this.ringOrigin.z = p.z;
+        this.ringRadius = radius;
+        this.ringFlash = 0.38;
+      }
+      return touched;
+    };
+    if (this.echoClock >= 0 && (this.echoClock -= dt) <= 0) {
+      ring(3.6 + this.rank.ring * 0.5);
+      this.echoClock = -1;
+    }
+    if ((this.ringClock -= dt) <= 0) {
+      const fired = ring(1.7 + this.rank.ring * 0.5);
+      this.ringClock = fired ? 2.45 * cycle : 0.21;
+      if (fired && this.surge) this.echoClock = 0.37;
+    }
+  }
+}

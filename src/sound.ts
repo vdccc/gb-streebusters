@@ -1,4 +1,4 @@
-import { dispatchLoop } from './music';
+import { dispatchLoops } from './music';
 import type { GameEvent } from './model';
 
 const NOTES = {
@@ -22,6 +22,8 @@ export class Sound {
   private hose?: GainNode;
   private hiss?: BiquadFilterNode;
   private music?: GainNode;
+  private battle?: GainNode;
+  private lastBattle = 0;
   private playingMusic = false;
   private lastVolume = 0;
   private lastPressure = 0;
@@ -32,7 +34,14 @@ export class Sound {
     if (this.context?.state === 'suspended') void this.context.resume().catch(() => undefined);
   }
 
-  render(events: readonly GameEvent[], spraying: boolean, water: number, volume: number, play: boolean) {
+  render(
+    events: readonly GameEvent[],
+    spraying: boolean,
+    water: number,
+    volume: number,
+    play: boolean,
+    enemyCount = 0,
+  ) {
     const ac = this.context;
     if (!ac || !this.hose || !this.output || !this.hiss) return;
     const now = ac.currentTime;
@@ -41,6 +50,11 @@ export class Sound {
       this.output.gain.setTargetAtTime(volume * 0.48, now, 0.025);
     }
     this.playMusic(play && !document.hidden);
+    const intensity = Math.min(1, Math.max(0, (enemyCount - 5) / 22));
+    if (intensity !== this.lastBattle) {
+      this.lastBattle = intensity;
+      this.battle?.gain.setTargetAtTime(intensity, now, 0.4);
+    }
     const pressure = spraying ? (water > 0.18 ? 1 : 0.4) : 0;
     if (pressure !== this.lastPressure) {
       this.lastPressure = pressure;
@@ -87,11 +101,20 @@ export class Sound {
 
     const music = ac.createGain();
     music.gain.value = 0;
-    const track = ac.createBufferSource();
-    track.buffer = dispatchLoop(ac);
-    track.loop = true;
-    track.connect(music).connect(output);
-    track.start();
+    const battle = ac.createGain();
+    battle.gain.value = 0;
+    battle.connect(music);
+    music.connect(output);
+    const buffers = dispatchLoops(ac);
+    const downbeat = ac.currentTime + 0.01;
+    for (const [index, buffer] of buffers.entries()) {
+      const track = ac.createBufferSource();
+      track.buffer = buffer;
+      track.loop = true;
+      track.connect(index === 0 ? music : battle);
+      track.start(downbeat);
+    }
+    this.battle = battle;
     this.music = music;
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.playMusic(false);

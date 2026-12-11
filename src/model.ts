@@ -1,3 +1,5 @@
+import type { HoseLane, NozzleId } from './nozzles';
+
 export type Point = { x: number; z: number };
 export type District = 'croatia' | 'europe' | 'canada';
 export type Phase = 'prep' | 'combat' | 'resolution' | 'upgrade' | 'eviction' | 'defeat' | 'summary';
@@ -74,6 +76,8 @@ export interface Player extends Point {
   moving: boolean;
   spraying: boolean;
   streamEnd: Point;
+  nozzle: NozzleId;
+  streamLanes: HoseLane[];
 }
 
 export interface Enemy extends Point {
@@ -111,7 +115,14 @@ export type Signal =
   | 'upgrade'
   | 'stamp'
   | 'defeat';
-export type GameEvent = { kind: Signal; at: Point; strength?: number };
+export type GameEvent = {
+  kind: Signal;
+  at: Point;
+  strength?: number;
+  from?: Point;
+  lane?: number;
+  nozzle?: NozzleId;
+};
 export type Notice = { speaker: string; text: string; subtitle?: boolean; grant?: true };
 export type ContextAction = {
   kind: 'refill' | 'repair' | 'helper' | 'pickup' | 'neighbor';
@@ -134,6 +145,8 @@ export interface CallStatus {
 }
 
 export interface GameView {
+  readonly survivors?: import('./survivors').FieldKit;
+  readonly scrap?: import('./enemy-scrap').EnemyScrap;
   readonly scenery?: import('./destruction').StreetScenery;
   call: CallStatus | null;
   map: DistrictMap;

@@ -206,6 +206,10 @@
                 <dd>Burst</dd>
               </div>
               <div>
+                <dt><kbd>Q</kbd></dt>
+                <dd>Cycle hose nozzle</dd>
+              </div>
+              <div>
                 <dt><kbd>Space</kbd></dt>
                 <dd>Pulse</dd>
               </div>
@@ -259,6 +263,10 @@
         <button id="depot-gate" type="button" aria-keyshortcuts="Enter">
           Open gate <kbd>Enter</kbd>
         </button>
+        <label class="hose-loadout depot-loadout" for="depot-nozzle">
+          <span>Nozzle <kbd>Q</kbd></span>
+          <select id="depot-nozzle" aria-keyshortcuts="Q"></select>
+        </label>
         <p id="depot-tip"></p>
         <progress id="depot-water" aria-label="Practice tank" max="100" value="100"></progress>
       </section>
@@ -319,6 +327,10 @@
                 <progress id="health-meter" aria-label="Health" max="100" value="100"></progress>
               </div>
             </div>
+            <label class="hose-loadout field-loadout" for="hose-nozzle">
+              <span>Nozzle <kbd>Q</kbd></span>
+              <select id="hose-nozzle" aria-keyshortcuts="Q"></select>
+            </label>
           </div>
         </div>
 

@@ -1,3 +1,4 @@
+import { EnemyScrap } from './enemy-scrap';
 import {
   ARRIVAL,
   FRAGRANCE_SITE,
@@ -10,6 +11,7 @@ import {
 } from './civic';
 import { BOSSES, BUILD, POLICY, UPGRADES } from './content';
 import { Fight } from './fight';
+import { FieldKit, type FieldCard } from './survivors';
 import { StreetScenery } from './destruction';
 import { CALL_ORDER, MISSED_CALL_LIMIT } from './calls';
 import { expandedDistrict } from './district-preview';
@@ -69,6 +71,8 @@ const EMPTY_LEVELS: Record<UpgradeId, number> = {
 
 export class Game implements GameView {
   map = makeMap('croatia');
+  readonly scrap = new EnemyScrap();
+  private scrapBlocked = (x: number, z: number) => this.blocked(cellAt(x, z));
   scenery = this.newScenery();
   player: Player = this.newPlayer();
   phase: Phase = 'prep';
@@ -98,6 +102,7 @@ export class Game implements GameView {
   private placementValid = false;
 
   private readonly durations: readonly [number, number, number];
+  readonly survivors: FieldKit;
   private fight = new Fight(this);
   private occupied = new Map<number, Deployable>();
   private noticeTime = 0;
@@ -124,6 +129,7 @@ export class Game implements GameView {
     oneCall = expandedDistrict,
   ) {
     this.rng = seed || 1;
+    this.survivors = new FieldKit(seed);
     const timings = oneCall ? CALL_TIMINGS : TIMINGS;
     this.durations = short ? timings.short : timings.normal;
     this.timer = this.durations[0];
@@ -189,7 +195,7 @@ export class Game implements GameView {
   }
 
   step(dt: number, input: Input) {
-    if (this.phase === 'upgrade' || this.phase === 'summary') return;
+    if (this.phase === 'upgrade' || this.phase === 'summary' || this.survivors.choices.length) return;
     if (this.phase === 'eviction' || this.phase === 'defeat') {
       const remaining = this.timer - dt;
       this.timer = remaining <= 1e-8 ? 0 : remaining;
@@ -210,6 +216,16 @@ export class Game implements GameView {
     if (this.call && this.phase === 'combat' && this.map.objectives[this.call.target].hp <= 0) {
       this.resolve(true);
       return;
+    }
+    if (this.phase === 'combat') {
+      this.survivors.tick(dt, this.player, this.fight.enemies, (unit, damage) =>
+        this.fight.sideHit(unit, damage),
+      );
+      if (this.survivors.choices.length) {
+        this.player.spraying = false;
+        this.signal('upgrade', this.player);
+        return;
+      }
     }
     this.timer = Math.max(0, this.timer - dt);
     if (this.timer <= 1e-8) this.advance();
@@ -280,6 +296,15 @@ export class Game implements GameView {
         break;
     }
     return false;
+  }
+
+  chooseFieldCard(card: FieldCard) {
+    if (this.phase !== 'combat' || !this.survivors.choose(card)) return false;
+    if (card === 'patch') this.player.hp = Math.min(100, this.player.hp + 25);
+    if (card === 'flush') this.player.water = Math.min(this.player.tank, this.player.water + 40);
+    if (card === 'voucher') this.points += 12;
+    this.signal('stamp', this.player);
+    return true;
   }
 
   buyUpgrade(id: UpgradeId) {
@@ -425,6 +450,7 @@ export class Game implements GameView {
   }
 
   wreck(at: Point, reward: number) {
+    this.survivors.drop(at, reward);
     this.disabled++;
     this.points += reward;
     this.efficiencyCredit += reward * 3;
@@ -464,6 +490,8 @@ export class Game implements GameView {
       moving: false,
       spraying: false,
       streamEnd: { x, z },
+      nozzle: 'narrow',
+      streamLanes: [],
     };
   }
 
@@ -474,6 +502,7 @@ export class Game implements GameView {
       this.build = null;
       this.announcedWater = false;
       this.refreshRoutes();
+      this.survivors.startWave();
       this.fight.begin(this.timer, BOSSES[this.wave]);
       this.signal('wave', this.player);
       this.say('Neon', ARRIVAL[this.wave] ?? GENERAL_THREAT);
@@ -490,6 +519,7 @@ export class Game implements GameView {
     } else {
       this.completed++;
     }
+    this.survivors.endWave();
     this.fight.clear();
     this.player.spraying = false;
     for (let i = this.deployables.length - 1; i >= 0; i--) {
@@ -543,6 +573,7 @@ export class Game implements GameView {
     this.timer = this.durations[0];
     const next = districtFor(this.wave);
     if (this.map.district !== next) {
+      this.survivors.clearDistrict();
       this.map = makeMap(next);
       const { x, z } = this.map.start;
       Object.assign(this.player, { x, z, aim: { x, z: z - 1 }, streamEnd: { x, z } });
@@ -579,6 +610,7 @@ export class Game implements GameView {
   }
 
   private finish(evicted: boolean) {
+    this.survivors.endWave();
     this.evicted = evicted;
     this.player.spraying = false;
     this.player.moving = false;
@@ -730,6 +762,7 @@ export class Game implements GameView {
   }
 
   private loadCivicSites() {
+    this.scrap.clear();
     this.scenery = this.newScenery();
     const sites = this.housingCheck;
     const { start, taps, helper, district } = this.map;
@@ -895,6 +928,7 @@ export class Game implements GameView {
   }
 
   private clock(dt: number) {
+    this.scrap.step(dt, this.scrapBlocked);
     this.runningClock += dt;
     this.noticeTime -= dt;
     if (this.noticeTime <= 0) this.notice = null;

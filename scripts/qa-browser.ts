@@ -1,3 +1,4 @@
+import { ISLAND_RADIUS } from '../src/island';
 import assert from 'node:assert/strict';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { createServer, preview } from 'vite';
@@ -36,11 +37,34 @@ async function walkToTap(page: Page) {
   await page.getByRole('button', { name: 'Back to the street' }).click();
   await page.locator('#helper').waitFor({ state: 'hidden' });
 
-  await page.keyboard.down('a');
-  await page.keyboard.down('w');
-  await checkText(page, '#interaction-label', 'Tank full');
-  await page.keyboard.up('a');
-  await page.keyboard.up('w');
+  // Stop on the first rendered in-range frame. Sending key-up after a separate
+  // Playwright wait can let inertia-free walking overshoot under software WebGL.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const panel = document.getElementById('interaction')!;
+        const label = document.getElementById('interaction-label')!;
+        const codes = ['KeyA', 'KeyW'];
+        const stop = () => {
+          observer.disconnect();
+          clearTimeout(timer);
+          for (const code of codes) window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+        };
+        const observer = new MutationObserver(() => {
+          if (!panel.hidden && label.textContent === 'Tank full') {
+            stop();
+            resolve();
+          }
+        });
+        const timer = setTimeout(() => {
+          stop();
+          reject(new Error('Could not reach the west tap'));
+        }, 7_000);
+        observer.observe(panel, { attributes: true, childList: true, subtree: true });
+        for (const code of codes)
+          document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+      }),
+  );
 }
 
 async function checkHose(page: Page) {
@@ -158,7 +182,10 @@ async function checkTouchPlay(browser: Browser, url: string) {
     await street.and(page.locator('[data-camera=district]')).waitFor();
     await page.locator('.build-button[data-kind="sprinkler"]').tap();
     const map = await box('#street');
-    const horizontal = Math.max(17.5, 11.9 * (map.width / map.height));
+    const horizontal = Math.max(
+      ISLAND_RADIUS + 3,
+      (ISLAND_RADIUS * (25 / Math.hypot(25, 24)) + 2.2) * (map.width / map.height),
+    );
     const scale = map.width / (2 * horizontal);
     const referenceScale = 800 / (2 * 11.9 * 1.6);
     const floor = [

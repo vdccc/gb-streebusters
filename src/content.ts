@@ -47,7 +47,7 @@ export const UPGRADES = {
 } satisfies Record<UpgradeId, { name: string; description: string }>;
 
 // Simulation and instance batches must agree on the live crowd limit.
-export const MAX_ENEMIES = 48;
+export const MAX_ENEMIES = 192;
 
 export const UNITS = {
   courier: { cost: 1, hp: 18, speed: 3.05, radius: 0.34, mass: 0.77, reward: 2, hit: 8 },

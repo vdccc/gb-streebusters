@@ -3,6 +3,7 @@ import { defenseInput, idle, prepareShortWave, upgradePriority } from '../script
 import { BUILD } from './content';
 import { Game, STEP } from './game';
 import type { Input } from './model';
+import { NOZZLES } from './nozzles';
 import { cellAt, distance, Flow } from './world';
 
 function tick(game: Game, seconds: number, input: Input = idle) {
@@ -89,7 +90,9 @@ describe('street shift', () => {
     tick(game, 1, { ...idle, aim: target, spray: true });
     expect(tile.dirt).toBeLessThan(0.1);
     expect(tile.wet).toBeGreaterThan(0);
-    expect(game.player.water).toBeCloseTo(91);
+    expect(game.player.nozzle).toBe('narrow');
+    expect(game.liters).toBeCloseTo(9 * NOZZLES.narrow.consumption);
+    expect(game.player.water).toBeCloseTo(game.player.tank - game.liters);
     tick(game, 12, { ...idle, aim: target, spray: true, pulse: true, burst: true });
     expect(game.player.water).toBeGreaterThanOrEqual(0);
     expect(game.player.water).toBeLessThan(0.18);

@@ -1,0 +1,126 @@
+.kit-meter {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: inherit;
+  font:
+    700 0.62rem ui-monospace,
+    monospace;
+}
+.kit-meter[hidden],
+.kit-draft:not([open]) {
+  display: none;
+}
+.kit-meter span {
+  white-space: nowrap;
+}
+.kit-meter progress {
+  flex: 1;
+  min-width: 28px;
+  height: 4px;
+  --fill: #31bb9a;
+  accent-color: #31bb9a;
+}
+.expanded-district .shift-clock .kit-meter:not([hidden]) {
+  align-items: center;
+  gap: 5px;
+}
+.expanded-district .shift-clock .kit-meter span {
+  font-size: 0.62rem;
+}
+.expanded-district .shift-clock .kit-meter progress {
+  width: 32px;
+}
+.kit-draft {
+  position: fixed;
+  margin: auto;
+  inset: 0;
+  width: min(580px, 92vw);
+  max-height: 88dvh;
+  padding: clamp(16px, 3vw, 30px);
+  border: 2px solid #16383a;
+  border-top: 7px solid #248f82;
+  border-radius: 4px;
+  color: #153438;
+  background: #fff9e9;
+  box-shadow: 0 12px 50px #102e33a0;
+  box-sizing: border-box;
+}
+.kit-draft::backdrop {
+  background: #0b2538bb;
+}
+.kit-draft header > small,
+.kit-options small {
+  font:
+    700 0.7rem ui-monospace,
+    monospace;
+  letter-spacing: 0.1em;
+  color: #166d65;
+}
+.kit-draft header h2 {
+  font-size: clamp(1.5rem, 5vw, 2.1rem);
+  margin: 0.18em 0;
+  color: #153438;
+}
+.kit-draft header p {
+  margin: 0.3em 0 1.15em;
+  font-size: 0.85rem;
+}
+.kit-options {
+  display: grid;
+  gap: 7px;
+}
+.kit-options button {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  font: inherit;
+  padding: 10px 12px;
+  color: inherit;
+  background: #f4f0db;
+  border: 1px solid #99ae9d;
+  border-left: 4px solid #319485;
+}
+.kit-options button:hover,
+.kit-options button:focus-visible {
+  background: #ddf0df;
+  outline: 2px solid #17817b;
+}
+.kit-options strong {
+  font-size: 1.04rem;
+}
+.kit-options span {
+  font-size: 0.82rem;
+  line-height: 1.25;
+}
+.kit-options [data-field-card='wing'],
+.kit-options [data-field-card='surge'] {
+  border-left-color: #d39622;
+  background: #fff0c1;
+}
+.kit-reroll {
+  margin-top: 12px;
+  border: 1px solid #73877a;
+  border-radius: 3px;
+  padding: 7px 12px;
+  color: #224e47;
+  background: transparent;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.kit-reroll:disabled {
+  opacity: 0.55;
+}
+@media (max-height: 440px) and (min-width: 540px) {
+  .kit-options {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .kit-draft {
+    padding: 12px;
+  }
+  .kit-draft header p {
+    margin-bottom: 7px;
+  }
+}

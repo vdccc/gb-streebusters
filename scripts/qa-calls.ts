@@ -60,6 +60,8 @@ function shift(short: boolean, seed: number) {
     if (second) game.place(second, false);
     game.skip();
     for (let ticks = 0; phase() === 'combat' && ticks < 8000; ticks++) {
+      const card = game.survivors.choices[0];
+      if (card) game.chooseFieldCard(card);
       const me = game.player;
       const lineClear = (at: { x: number; z: number }) => {
         for (let i = 1; i <= 7; i++)

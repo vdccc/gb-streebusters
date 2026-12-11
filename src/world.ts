@@ -1,9 +1,10 @@
 import type { Building, District, DistrictMap, Ground, Objective, Point, Tile } from './model';
 
 import { expandedDistrict } from './district-preview';
+import { coastGround, ISLAND_RADIUS, outsideTown, shoreDistance } from './island';
 
-export const WIDTH = expandedDistrict ? 64 : 30;
-export const DEPTH = expandedDistrict ? 48 : 24;
+export const WIDTH = (ISLAND_RADIUS + 1) * 2;
+export const DEPTH = WIDTH;
 const SIZE = WIDTH * DEPTH;
 export const NO_CELL = -1;
 
@@ -115,13 +116,13 @@ export const streetWidths = {
 };
 
 function snowbank({ x, z }: Point) {
-  const edge = Math.abs(x) >= 13.5 && Math.abs(z) >= 5.5;
+  const edge = !outsideTown({ x, z }) && Math.abs(x) >= 13.5 && Math.abs(z) >= 5.5;
   const drift = Math.abs(x) >= 3.5 && Math.abs(x) <= 5.5 && z === -8.5;
   return edge || drift;
 }
 
 function constructionYard({ x, z }: Point) {
-  return x >= 5 && z >= 7 && (!expandedDistrict || (x < 15 && z < 13));
+  return x >= 5 && x < 15 && z >= 7 && z < (expandedDistrict ? 13 : 12);
 }
 
 function groundAt(district: District, at: Point, square: Objective): Ground {
@@ -157,6 +158,17 @@ function tileAt(
   const x = (index % WIDTH) - WIDTH / 2 + 0.5;
   const z = Math.floor(index / WIDTH) - DEPTH / 2 + 0.5;
   const tile: Tile = { x, z, ground: 'paving', solid: false, dirt: 0, wet: 0, claimed: false };
+  if (shoreDistance(tile) < 0) {
+    tile.solid = true;
+    return tile;
+  }
+  if (outsideTown(tile)) {
+    tile.ground = coastGround(tile);
+    // The European tram sits on its siding rather than in the through street.
+    if (!expandedDistrict && district === 'europe' && z === -2.5 && Math.abs(x - 16.8) < 1.35)
+      tile.solid = true;
+    return tile;
+  }
   const bank = district === 'canada' && snowbank(tile);
   tile.solid =
     bank ||
@@ -197,6 +209,9 @@ export function makeMap(district: District): DistrictMap {
       ];
   if (!expandedDistrict && district === 'europe') gates.push({ x: -14.5, z: 4.5 }, { x: 14.5, z: -4.5 });
 
+  // Keep the familiar gates close to the objectives, with a second route in from each beach.
+  const quay = ISLAND_RADIUS - 2.5;
+  gates.push({ x: -quay, z: -0.5 }, { x: quay, z: -0.5 }, { x: 0.5, z: -quay }, { x: 0.5, z: quay });
   return {
     district,
     tiles,

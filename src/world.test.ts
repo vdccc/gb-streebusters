@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { DistrictMap, Point } from './model';
-import { cellAt, claimConstructionYard, Flow, frontage, makeMap } from './world';
+import { cellAt, claimConstructionYard, DEPTH, Flow, frontage, makeMap, WIDTH } from './world';
+import { ISLAND_RADIUS, outsideTown, shoreDistance, TOWN_DEPTH, TOWN_WIDTH } from './island';
 
 function routesFrom(map: DistrictMap, from: Point) {
   const index = cellAt(from.x, from.z);
@@ -54,7 +55,11 @@ test('gives each district distinct streets and infrastructure', () => {
   expect(avenue(canada).length).toBeGreaterThan(avenue(europe).length);
   expect(europe.gates.length).toBeGreaterThan(croatia.gates.length);
   expect(europe.objectives[2].w).toBeGreaterThan(croatia.objectives[2].w);
-  expect(europe.tiles.every((tile) => (tile.ground === 'rail') === (tile.z === -0.5))).toBe(true);
+  expect(
+    europe.tiles
+      .filter((tile) => !outsideTown(tile))
+      .every((tile) => (tile.ground === 'rail') === (tile.z === -0.5)),
+  ).toBe(true);
   expect(canada.tiles.some((tile) => tile.ground === 'garden' && tile.solid)).toBe(true);
   expect(canada.taps.map((tap) => tap.active)).toEqual([true, false]);
 });
@@ -75,3 +80,36 @@ test('claims an open Canadian yard without consuming snowbanks or public service
   expectOpenRoutes(map);
   expect(makeMap('canada').tiles.some((tile) => tile.claimed)).toBe(false);
 });
+
+for (const district of ['croatia', 'europe', 'canada'] as const) {
+  test(`${district} preserves civic addresses and opens the coast on all four sides`, () => {
+    const map = makeMap(district);
+    expect(map.objectives.map(({ x, z }) => [x, z])).toEqual([
+      [-6.5, -3.5],
+      [6.5, -3.5],
+      [0.5, 1.5],
+    ]);
+    const routes = routesFrom(map, map.start);
+    let extension = 0;
+    for (const [i, tile] of map.tiles.entries()) {
+      const depth = shoreDistance(tile);
+      if (depth < 0) {
+        expect(tile.solid && routes[i] < 0).toBe(true);
+      } else if (outsideTown(tile) && !tile.solid) {
+        extension++;
+        expect(routes[i]).toBeGreaterThanOrEqual(0);
+      }
+    }
+    expect(extension).toBeGreaterThan(TOWN_WIDTH * TOWN_DEPTH * 0.5);
+    for (const [x, z] of [
+      [ISLAND_RADIUS - 1.5, 0.5],
+      [-ISLAND_RADIUS + 1.5, 0.5],
+      [0.5, ISLAND_RADIUS - 1.5],
+      [0.5, -ISLAND_RADIUS + 1.5],
+    ]) {
+      expect(routes[cellAt(x, z)]).toBeGreaterThan(0);
+    }
+    expect(WIDTH).toBe(DEPTH);
+    expect(map.tiles[cellAt(WIDTH / 2 - 1.5, DEPTH / 2 - 1.5)].solid).toBe(true);
+  });
+}

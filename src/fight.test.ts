@@ -277,9 +277,9 @@ test('first-wave escort packs add bodies, not armor, and roll reproducible facto
     return arrivals;
   }
   const first = manifest(17);
-  expect(first).toHaveLength(35); // 28 one-point regular units plus seven light escorts
+  expect(first).toHaveLength(140); // 35 legacy dispatches now arrive as four-packs
   expect(first.filter((e) => e.kind === 'courier').length).toBeGreaterThan(1);
-  expect(first.filter((e) => e.kind === 'courier').every((e) => e.hp === 18)).toBe(true);
+  expect(first.filter((e) => e.kind === 'courier').every((e) => e.hp <= 18)).toBe(true);
   expect(new Set(first.map((e) => e.livery)).size).toBeGreaterThan(8);
   expect(manifest(17)).toEqual(first);
   expect(manifest(542)).not.toEqual(first);

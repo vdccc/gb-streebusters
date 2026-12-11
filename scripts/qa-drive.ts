@@ -78,6 +78,9 @@ export function prepareShortWave(game: Game, step: StepInput) {
 }
 
 export function defenseInput(game: Game): Input {
+  // The headless campaign driver makes the same field choice as a player.
+  const card = game.survivors.choices[0];
+  if (card) game.chooseFieldCard(card);
   const { player } = game;
   let target: Point = idle.aim;
   let range = Infinity;

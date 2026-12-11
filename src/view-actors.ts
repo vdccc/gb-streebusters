@@ -1,3 +1,4 @@
+import { SCRAP_LIMIT } from './enemy-scrap';
 import { expandedDistrict } from './district-preview';
 import { BUILD_MARK_LIMIT, type BuildFeedback } from './build-guide';
 import * as T from 'three';
@@ -629,6 +630,21 @@ export class Actors {
     paint.part('tube', 0, 0.55, 0, 0.155, 0.13, 0.155, gold);
     paint.box(0, 0.64, 0, 0.16, 0.13, 0.155, ink);
   });
+  // Hub + rusted faceplate, folded sheet metal and finned motor blocks: three draws for every wreck.
+  private readonly scrap = [
+    instancedSculpt((p) => {
+      p.part('tube', 0, 0, 0, 0.85, 0.53, 0.85, 0x72787e);
+      p.part('tube', 0, 0.28, 0, 0.43, 0.13, 0.43, 0xf0f0eb);
+    }, SCRAP_LIMIT),
+    instancedSculpt((p) => {
+      p.part('bevel', 0, 0, 0, 1.15, 0.18, 0.83, 0xffffff);
+      p.box(0, 0.13, 0.26, 0.71, 0.09, 0.11, 0x4c6069);
+    }, SCRAP_LIMIT),
+    instancedSculpt((p) => {
+      p.part('bevel', 0, 0, 0, 0.68, 0.54, 0.72, 0x6a7280);
+      for (const z of [-0.24, 0, 0.24]) p.box(0, 0.17, z, 0.84, 0.36, 0.09, 0xe7d9bb);
+    }, SCRAP_LIMIT),
+  ];
   private readonly enemies = fleet(machines, MAX_UNITS);
   // Bolt-on salvage fittings share geometry across the entire crowd (at most two extra draws).
   private readonly mast = instancedSculpt((p) => {
@@ -684,7 +700,7 @@ export class Actors {
     this.group.add(this.cursor.mesh, this.symbols.mesh, this.shadows.mesh, this.buildMarks.mesh);
     this.group.add(this.danger.rings.mesh, this.danger.marks.mesh);
     this.group.add(this.neighbors.labels.mesh, ...this.neighbors.models);
-    this.group.add(...this.instances, ...this.tools.meshes);
+    this.group.add(...this.instances, ...this.tools.meshes, ...this.scrap);
   }
 
   private animateWorker(game: GameView, time: number, reduced: boolean) {
@@ -901,6 +917,19 @@ export class Actors {
   draw(game: GameView, time: number, reduced: boolean, guide?: BuildFeedback, title = false) {
     this.animateWorker(game, time, reduced);
     this.drawFleet(game, time, reduced);
+    for (const mesh of this.scrap) mesh.count = 0;
+    for (const p of game.scrap?.parts ?? []) {
+      const mesh = this.scrap[p.shape];
+      const n = mesh.count++;
+      const shrink = Math.min(1, (p.life - p.age) * 2.8);
+      this.brush.scale.setScalar(p.size * shrink);
+      this.brush.position.set(p.x, p.y, p.z);
+      this.brush.rotation.set(p.angle, p.angle * 0.6, p.angle * 0.33);
+      this.brush.updateMatrix();
+      mesh.setMatrixAt(n, this.brush.matrix);
+      mesh.setColorAt(n, this.shade.setHex(p.color));
+    }
+    this.uploadFleet(this.scrap);
     this.neighbors.labels.mesh.visible = !title;
     this.feedback(game, time, reduced, guide);
   }

@@ -40,10 +40,33 @@ Append `?district=expanded` to the game URL. The expanded district starts at a p
 
 The camera follows you through the 64 × 48 district. Open **Map** to pause and see the whole district. Landscape is recommended on phones. During prep, select a deployable, tap a tile to preview it, then tap **Place** to build.
 
+## Island shifts
+
+The old town is now surrounded by a walkable island with a coastal promenade, beach approaches and extra spawn gates. The original property addresses, taps and routes are still where you know them. Use **Map** to see the entire island. The original campaign's field camera follows along when you leave the town center.
+
+Waves dispatch about four times as many machines, not four times the health. Enemies break into loose panels, wheels and motors. The actual hose jets can push those pieces around before they fade.
+
+### Hose fittings
+
+Choose a fitting in the HUD or in the practice depot, or press **Q** to cycle:
+
+- **Needle**: a long, precise jet for targets lined up down a street.
+- **Trident**: three diverging jets to cover an approach.
+- **Street Fan**: a short, wide sheet for packs on your doorstep.
+- **Twin Rotor**: two jets that sweep on their own.
+- **Water Hammer**: a pulsing heavy nozzle that knocks packs back.
+
+The spray bends as you turn, takes time to reach its target and leaves windblown mist. Buildings still block the stream.
+
+### Field kit
+
+Pick up salvage from defeated machines to earn three-choice upgrades during combat. The shift pauses while you choose. Equip a **Meter Wasp** drone or a **Drain Bell** for automatic support, then pair a rank-III tool with its matching part to evolve it into **Wasp Fleet** or **Gutter Surge**. Magnet drops pull in loose salvage; bosses drop richer caches. Each wave gives you one reroll.
+
 ## Controls
 
 On a touchscreen, use the left pad to move. The camera follows you, and Map switches to the whole district. During prep, select a deployable to see nearby valid tiles, then tap a tile to preview. In the original campaign, tap the same tile again to build. In a fight, hold and drag on the map to aim and spray; Burst and Pulse are on the right. Hold Refill / use beside a working tap, or tap the same button to interact. In Bonglandia, hold the service button by a numbered drain.
 
+- **Q:** Cycle the five hose fittings. The HUD selector does the same on touch.
 - 👟 **WASD / arrows:** Move. 🎯 **Mouse:** Aim. ᕕ( ᐛ )ᕗ
 - 🚿 **Hold LMB:** Spray, clean, and soak machines. 💥 **RMB:** High-pressure burst (19 L). ( •̀\_•́)ง💦
 - 🌀 **Space:** Radial pulse (8 L, 5-second cooldown). ヽ(•̀ω•́ )ゝ
@@ -60,7 +83,7 @@ Open **Settings → Graphics quality**. **Auto** starts with full effects and lo
 
 Only some street props can break. Spray them until they give way or catch several in a pulse to clear room. Watch for red-pennant Couriers: they wind up before charging you rather than the property.
 
-Run `bun run build` then `CHROMIUM_PATH=/path/to/chromium bun scripts/qa-graphics.ts` to smoke-test the presets, their persistence, and water spray and to sample frame times. Set `QA_SCREENSHOTS` to an output directory to capture the spray and wet street. Headless results vary by renderer and are not a hardware FPS guarantee.
+Run `bun run build` then `CHROMIUM_PATH=/path/to/chromium bun scripts/qa-graphics.ts` to smoke-test the presets, their persistence, and water spray and to sample frame times. Set `QA_SCREENSHOTS` to an output directory to capture the spray and wet street. Run `bun scripts/qa-island-horde.ts` against the production build to check the island overview, nozzle controls, and firing all five fittings in Chromium. Headless results vary by renderer and are not a hardware FPS guarantee.
 
 ## Bonglandia
 
@@ -68,4 +91,4 @@ Run `bun run build` then `CHROMIUM_PATH=/path/to/chromium bun scripts/qa-graphic
 
 🕹️ Move with **WASD / arrows**, stop beside a numbered drain 🔢, and **hold E** until the ticket clears ✅. Dodge the sprinklers ⛲ and the rival machine 🤖 when they telegraph an attack. 💦 ヽ(°〇°)ﾉ **Esc** opens the pause menu, where you can retry the shift 🔁 or return to dispatch 📋.
 
-🎨 The game uses procedural art and synthesized audio 🔉. An original music loop 🎶 plays during shifts; the volume slider controls both music and effects. ♪(┌・。・)┌
+🎨 The game uses procedural art and synthesized audio 🔉. An original metal score 🎶 layers in heavier percussion and lead guitar as hordes grow; the volume slider controls both music and effects. ♪(┌・。・)┌
