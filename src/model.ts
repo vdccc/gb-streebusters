@@ -114,6 +114,7 @@ export interface Deployable extends Point {
 }
 
 export type Signal =
+  | 'flyover'
   | 'airdrop'
   | 'spray'
   | 'glide'

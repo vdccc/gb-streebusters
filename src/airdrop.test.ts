@@ -22,11 +22,14 @@ function advance(fight: Fight, until: () => boolean, seconds: number) {
   return until();
 }
 
-test('warning locks to the player, then five light machines land at the old marker', () => {
+test('flyover locks to the player, then five light machines land at that spot', () => {
   const { game, fight } = encounter();
   expect(advance(fight, () => fight.airdrops.length > 0, 5)).toBe(true);
   const mark = fight.airdrops[0];
   const center = { x: game.player.x, z: game.player.z };
+  expect(game.events.filter((e) => e.kind === 'flyover')).toEqual([
+    { kind: 'flyover', at: center, strength: DROP_WARNING },
+  ]);
   expect(mark).toMatchObject({ ...center, duration: DROP_WARNING });
   expect(mark.sites).toHaveLength(DROP_COUNT);
   const health = game.player.hp;

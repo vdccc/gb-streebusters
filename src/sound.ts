@@ -75,10 +75,11 @@ export class Sound {
     if (volume === 0 || !events.length) return;
     const heard = this.heard;
     heard.clear();
-    for (const { kind } of events) {
+    for (const { kind, strength } of events) {
       if (kind === 'splash' || kind === 'spray' || heard.has(kind)) continue;
       heard.add(kind);
-      this.note(ac, this.output, NOTES[kind]);
+      if (kind === 'flyover') this.flyover(ac, this.output, strength ?? 1.65);
+      else this.note(ac, this.output, NOTES[kind]);
     }
   }
 
@@ -148,6 +149,33 @@ export class Sound {
     this.hiss = hiss;
     this.hose = hose;
     this.thruster = thruster;
+  }
+
+  private flyover(ac: AudioContext, output: GainNode, seconds: number) {
+    // An approaching, then receding hum distinguishes the airborne warning from the impact.
+    const now = ac.currentTime;
+    const pass = now + seconds * 0.6;
+    const end = now + seconds;
+    const gain = ac.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.15, pass);
+    gain.gain.exponentialRampToValueAtTime(0.001, end);
+    gain.connect(output);
+    let voices = 2;
+    for (const pitch of [104, 139]) {
+      const motor = ac.createOscillator();
+      motor.type = 'triangle';
+      motor.frequency.setValueAtTime(pitch, now);
+      motor.frequency.linearRampToValueAtTime(pitch * 1.22, pass);
+      motor.frequency.exponentialRampToValueAtTime(pitch * 0.67, end);
+      motor.connect(gain);
+      motor.onended = () => {
+        motor.disconnect();
+        if (--voices === 0) gain.disconnect();
+      };
+      motor.start(now);
+      motor.stop(end + 0.02);
+    }
   }
 
   private note(

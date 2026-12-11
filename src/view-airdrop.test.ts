@@ -16,25 +16,57 @@ function height(m: InstancedMesh) {
   m.getMatrixAt(0, a);
   return a.elements[13];
 }
-test('locked landing sites carry five distinct descending couriers; marker survives motion opt-out', () => {
+function matrix(m: InstancedMesh, index = 0) {
+  const x = new Matrix4();
+  m.getMatrixAt(index, x);
+  return x.elements;
+}
+
+test('airborne carrier gives the warning, crosses the locked target at release and departs', () => {
   const v = new AirDropView();
   v.draw([drop], [], 0.016, false, 1);
+  const carrier = mesh(v, 'airdrop-carriers');
   const hull = mesh(v, 'falling-couriers');
+  expect(carrier.count).toBe(1);
+  expect(hull.count).toBe(0);
+  expect(mesh(v, 'shock-ring').count).toBe(0);
+  expect(mesh(v, 'cracks').count).toBe(0);
+  expect(matrix(carrier)[12]).toBeLessThan(at.x - 4);
+  v.draw([{ ...drop, remaining: drop.duration * 0.5 }], [], 0.016, false, 1);
+  expect(matrix(carrier)[12]).toBeCloseTo(at.x);
+  expect(matrix(carrier)[14]).toBeCloseTo(at.z);
   expect(hull.count).toBe(5);
   const start = height(hull);
-  for (let i = 0; i < 5; i++) {
-    const m = new Matrix4();
-    hull.getMatrixAt(i, m);
-    expect(m.elements[12]).toBeCloseTo(sites[i].x);
-    expect(m.elements[14]).toBeCloseTo(sites[i].z);
-  }
-  v.draw([{ ...drop, remaining: 0.1 }], [], 0.016, false, 1);
+  expect(height(carrier)).toBeGreaterThan(start);
+  v.draw([{ ...drop, remaining: 0.02 }], [], 0.016, false, 1);
+  expect(matrix(carrier)[12]).toBeGreaterThan(at.x + 5);
   expect(height(hull)).toBeLessThan(start * 0.25);
+  for (let i = 0; i < 5; i++) {
+    const m = matrix(hull, i);
+    expect(m[12]).toBeCloseTo(sites[i].x);
+    expect(m[14]).toBeCloseTo(sites[i].z);
+  }
+  v.draw([], land, 0.016, false, 1);
+  expect(carrier.count).toBe(0);
+  expect(mesh(v, 'cracks').count).toBe(1);
+  expect(mesh(v, 'shock-ring').count).toBe(1);
+});
+
+test('motion opt-out keeps the carrier fixed above the landing site and shows no ground preview', () => {
+  const v = new AirDropView();
   v.draw([drop], [], 0.016, true, 0.3);
-  expect(hull.count).toBe(0);
-  expect(mesh(v, 'warning').count).toBe(1);
+  const carrier = mesh(v, 'airdrop-carriers');
+  const fixed = matrix(carrier);
+  expect(carrier.count).toBe(1);
+  expect(fixed[12]).toBeCloseTo(at.x);
+  expect(fixed[14]).toBeCloseTo(at.z);
+  expect(fixed[13]).toBeGreaterThan(3);
+  v.draw([{ ...drop, remaining: 0.1 }], [], 0.016, true, 0.3);
+  expect(matrix(carrier)).toEqual(fixed);
+  expect(mesh(v, 'falling-couriers').count).toBe(0);
+  expect(mesh(v, 'shock-ring').count).toBe(0);
   v.draw([], land, 0.016, true, 0.3);
-  expect(mesh(v, 'warning').count).toBe(0);
+  expect(carrier.count).toBe(0);
   expect(mesh(v, 'cracks').count).toBe(1);
   expect(mesh(v, 'rubble').count).toBe(0);
   expect(mesh(v, 'shock-ring').count).toBe(0);

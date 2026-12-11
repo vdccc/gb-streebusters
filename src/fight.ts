@@ -241,7 +241,7 @@ export class Fight {
     if (game.phase === 'combat' && game.timer <= DROP_WARNING + dt) return;
     const { x, z } = game.player;
     const sites = landingSites(game, this.enemies, { x, z });
-    if (sites)
+    if (sites) {
       this.airdrops.push({
         id: ++this.dropSerial,
         x,
@@ -250,6 +250,8 @@ export class Fight {
         remaining: DROP_WARNING,
         duration: DROP_WARNING,
       });
+      game.signal('flyover', { x, z }, DROP_WARNING);
+    }
   }
 
   private deploy(dt: number) {

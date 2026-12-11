@@ -44,7 +44,7 @@ The camera follows you through the 64 × 48 district. Open **Map** to pause and 
 
 The old town is now surrounded by a walkable island with a coastal promenade, beach approaches and extra spawn gates. The original property addresses, taps and routes are still where you know them. Use **Map** to see the entire island. The original campaign's field camera follows along when you leave the town center.
 
-Waves dispatch about four times as many machines, not four times the health. Enemies break into loose panels, wheels and motors. The actual hose jets can push those pieces around before they fade. Starting in wave two, a warning ring marks an incoming five-bot airdrop. Move or glide out of the landing zone before they hit; the impact leaves cracks, dust and bouncing chunks.
+Waves dispatch about four times as many machines, not four times the health. Enemies break into loose panels, wheels and motors. The actual hose jets can push those pieces around before they fade. Starting in wave two, a drone sweeps overhead before dropping five small bots at your last position. Move or glide out of the landing zone; the impact leaves cracks, dust and bouncing chunks.
 
 ### Hose fittings
 
