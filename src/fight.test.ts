@@ -15,6 +15,7 @@ const idle: Input = {
   pulse: false,
 };
 const squareFront = { x: 0.5, z: 3.5 };
+const farShore = { x: 0.5, z: 18.5 };
 const burst = { ...idle, burst: true };
 
 function tick(fight: Fight, seconds: number, input = idle) {
@@ -63,7 +64,7 @@ test('keeps scheduled enemies queued until a legal gate away from the player ope
 test('sludge favors a dirty downhill branch and still reaches a property', () => {
   const start = { x: 3.5, z: 5.5 };
   const { game, fight, unit } = encounter('sludge', start);
-  Object.assign(game.player, { x: -7.5, z: 4.5 });
+  Object.assign(game.player, farShore);
   const startIndex = cellAt(start.x, start.z);
   const ordinaryStep = game.navigation.next(startIndex);
   const westStep = cellAt(2.5, 5.5);
@@ -78,6 +79,7 @@ test('sludge favors a dirty downhill branch and still reaches a property', () =>
 
 test('a clerk files the final claim instead of converting the lot into construction', () => {
   const { game, fight, unit } = encounter('clerk');
+  Object.assign(game.player, farShore);
   const square = game.map.objectives[2];
   square.hp = 10;
   advanceUntil(fight, () => unit.windup > 0);
@@ -124,6 +126,7 @@ test('a drone crosses solid ground without a trail and drops sludge at its origi
 
 test('a developer bypasses a healthy square and converts a damaged property permanently', () => {
   const { game, fight, unit } = encounter('developer');
+  Object.assign(game.player, farShore);
   const [west, , square] = game.map.objectives;
   west.hp = west.capacity * 0.5;
   advanceUntil(fight, () => unit.impact !== undefined, 10);
@@ -142,6 +145,7 @@ test('a developer bypasses a healthy square and converts a damaged property perm
 
 test('an inspector suspends a sprinkler after warning but leaves the public water supply alone', () => {
   const { game, fight, unit } = encounter('inspector', { x: 5.5, z: 0.5 });
+  Object.assign(game.player, farShore);
   place(game, 'sprinkler', { x: 3.5, z: 3.5 });
   place(game, 'barrier', { x: 6.5, z: 0.5 });
   advanceUntil(fight, () => unit.windup > 0);
@@ -154,6 +158,7 @@ test('an inspector suspends a sprinkler after warning but leaves the public wate
 
 test('a dozer breaks a light barricade and resumes its advance', () => {
   const { game, fight, unit } = encounter('dozer', { x: 5.5, z: 0.5 });
+  Object.assign(game.player, farShore);
   const site = { x: 6.5, z: 0.5 };
   place(game, 'barrier', site);
   advanceUntil(fight, () => !game.obstacle(cellAt(site.x, site.z)), 8);
@@ -170,7 +175,7 @@ test('replication waits until the player has room and cannot replenish forever',
   tick(fight, 6);
   expect(fight.enemies.map((enemy) => enemy.kind)).toEqual(['replicator']);
 
-  Object.assign(game.player, { x: 11.5, z: 1.5 });
+  Object.assign(game.player, farShore);
   const offspring = new Set<number>();
   for (let i = 0; i < 27 / STEP; i++) {
     fight.step(STEP, idle);
@@ -186,16 +191,17 @@ test('replication waits until the player has room and cannot replenish forever',
   expect(offspring.size).toBe(3);
 });
 
-test('a concentrated burst cancels the Permit Office filing before it hits the property', () => {
+test('a concentrated burst interrupts the Permit Office filing at the player', () => {
   const { game, fight, unit } = encounter('permit');
   Object.assign(game.player, { x: 0.5, z: 6.5, aim: squareFront });
   advanceUntil(fight, () => unit.impact !== undefined);
 
   tick(fight, STEP, burst);
   expect(unit.impact).toBeUndefined();
+  const hp = game.player.hp;
   tick(fight, IMPACTS.permit!.windup);
-  const square = game.map.objectives[2];
-  expect(square.hp).toBe(square.capacity);
+  expect(game.player.hp).toBe(hp);
+  expect(game.map.objectives[2].hp).toBe(game.map.objectives[2].capacity);
 });
 
 test('the Property Fund buyout can be baited away from objectives', () => {
@@ -294,4 +300,62 @@ test('courier follows open streets around an intervening solid building', () => 
     expect(game.blocked(cellAt(unit.x, unit.z))).toBe(false);
   }
   expect(unit.target?.type).toBe('player');
+});
+
+test.each([
+  ['clerk', 'player'],
+  ['sludge', 'player'],
+  ['courier', 'player'],
+  ['inspector', 'player'],
+  ['dozer', 'player'],
+  ['developer', 'player'],
+  ['replicator', 'player'],
+  ['drone', 'area'],
+  ['permit', 'area'],
+  ['fund', 'area'],
+  ['market', 'area'],
+] as const)('%s attacks the nearby player even beside a valid building', (kind, target) => {
+  const { game, fight, unit } = encounter(kind);
+  Object.assign(game.player, { x: 0.5, z: 4.65 });
+  advanceUntil(fight, () => unit.target !== null);
+  expect(unit.target?.type).toBe(target);
+  tick(fight, 2.6);
+  expect(game.player.hp).toBeLessThan(100);
+  expect(game.map.objectives.every((objective) => objective.hp === objective.capacity)).toBe(true);
+});
+
+test('getting close cancels a siege windup; falling far behind it restores the property target', () => {
+  const { game, fight, unit } = encounter('clerk');
+  const square = game.map.objectives[2];
+  Object.assign(game.player, farShore);
+  advanceUntil(fight, () => unit.target?.type === 'property');
+  Object.assign(game.player, { x: 0.5, z: 4.25 });
+  advanceUntil(fight, () => unit.target?.type === 'player');
+  expect(square.hp).toBe(square.capacity);
+  Object.assign(game.player, farShore);
+  advanceUntil(fight, () => square.hp < square.capacity);
+});
+
+test('player-marked area attacks still miss buildings after the player dashes away', () => {
+  const { game, fight, unit } = encounter('market', { x: 2.5, z: 4.5 });
+  const marked = { x: 0.5, z: 3.25 };
+  Object.assign(game.player, marked);
+  const square = game.map.objectives[2];
+  expect(distance(marked, square)).toBeLessThan(IMPACTS.market!.radius);
+  advanceUntil(fight, () => unit.target?.type === 'area');
+  expect(unit.impact).toEqual(marked);
+  Object.assign(game.player, farShore);
+  tick(fight, IMPACTS.market!.windup + STEP * 2);
+  expect(game.player.hp).toBe(100);
+  expect(square.hp).toBe(square.capacity);
+  expect(unit.open).toBe(true);
+});
+
+test('a pursuing clerk takes the street around a wall instead of hitting through it', () => {
+  const { game, fight, unit } = encounter('clerk', { x: -9.5, z: -10.5 });
+  Object.assign(game.player, { x: -9.5, z: -5.5 });
+  expect(game.blocked(cellAt(-9.5, -8.5))).toBe(true);
+  advanceUntil(fight, () => unit.target?.type === 'player', 10);
+  expect(game.blocked(cellAt(unit.x, unit.z))).toBe(false);
+  expect(game.map.objectives.every((objective) => objective.hp === objective.capacity)).toBe(true);
 });

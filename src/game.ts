@@ -150,6 +150,10 @@ export class Game implements GameView {
     }
   }
 
+  get airdrops() {
+    return this.fight.airdrops;
+  }
+
   get enemies() {
     return this.fight.enemies;
   }
@@ -619,6 +623,7 @@ export class Game implements GameView {
   }
 
   private finish(evicted: boolean) {
+    this.fight.cancelAirdrops();
     this.survivors.endWave();
     this.evicted = evicted;
     this.player.spraying = false;

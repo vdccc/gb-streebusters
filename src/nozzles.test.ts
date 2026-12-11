@@ -44,6 +44,7 @@ function target(g: Game, x: number, z: number) {
     offspring: 0,
     replica: false,
     escort: false,
+    pursuingPlayer: false,
     target: null,
   };
   g.enemies.push(unit);

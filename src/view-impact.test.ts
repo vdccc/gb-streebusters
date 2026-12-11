@@ -57,3 +57,16 @@ test('chains have one small kick and a quiet interval, even at sixty kills per s
   expect(strongest).toBeLessThan(4);
   expect(quiet).toBeGreaterThan(10);
 });
+
+test('drop thunder kicks hardest at its locked landing zone, loses strength at distance and promptly settles', () => {
+  const close = new StreetImpact(),
+    far = new StreetImpact();
+  const landing: GameEvent[] = [{ kind: 'airdrop', at }];
+  close.step(0.016, landing, at, false);
+  far.step(0.016, landing, { x: 14, z: 0 }, false);
+  expect(-close.y).toBeGreaterThan(12);
+  expect(-far.y).toBeLessThan(-close.y * 0.5);
+  close.step(0.34, [], at, false);
+  expect(close.x).toBe(0);
+  expect(close.y).toBe(0);
+});

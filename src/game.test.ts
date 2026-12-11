@@ -18,7 +18,9 @@ function build(game: Game, x: number, z: number) {
 
 function runWave(game: Game) {
   game.skip();
-  for (let i = 0; i < 11 / STEP && game.phase === 'combat'; i++) {
+  // Field-kit draft frames don't advance the wave clock. Leave headroom for actual choices.
+  const budget = Math.ceil(game.timer / STEP) + 60;
+  for (let i = 0; i < budget && game.phase === 'combat'; i++) {
     game.step(STEP, defenseInput(game));
     game.events.length = 0;
   }

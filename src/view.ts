@@ -1,6 +1,7 @@
 import type { BuildFeedback } from './build-guide';
 import * as T from 'three';
 import type { GameView, Point } from './model';
+import { AirDropView } from './view-airdrop';
 import { Actors } from './view-actors';
 import { palettes } from './view-architecture';
 import { DistrictScene } from './view-streets';
@@ -36,6 +37,7 @@ export class Streets {
   private readonly up = new T.Vector3();
   private readonly actors: Actors;
   private readonly water = new Waterworks();
+  private readonly airdrop = new AirDropView();
   private readonly impact = new StreetImpact();
   private readonly motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly debris = new DestructionView();
@@ -85,6 +87,7 @@ export class Streets {
       bounce,
       this.actors.group,
       this.water.group,
+      this.airdrop.group,
       this.debris.group,
       this.fieldKit.group,
     );
@@ -177,7 +180,10 @@ export class Streets {
     placement?: BuildFeedback,
   ) {
     reduced ||= this.motionPreference.matches;
-    if (this.tracked !== game.player) this.impact.reset();
+    if (this.tracked !== game.player) {
+      this.impact.reset();
+      this.airdrop.clear();
+    }
     const switched = this.mode !== mode;
     this.mode = mode;
     this.resize();
@@ -238,6 +244,9 @@ export class Streets {
     this.district.update(game, this.time, reduced, title || isDepot);
     this.actors.draw(game, this.time, reduced, placement, title || isDepot);
     const detail = graphicsProfiles[this.quality.tier].effects;
+    if (game.phase === 'combat' && !title && !isDepot)
+      this.airdrop.draw(game.airdrops, game.events, dt, reduced, detail);
+    else if (this.airdrop.group.visible) this.airdrop.clear();
     this.water.draw(game, dt, reduced, detail);
     this.debris.draw(game.scenery, dt, reduced, detail);
     this.fieldKit.draw(title || isDepot ? undefined : game.survivors, game.player, reduced);

@@ -90,9 +90,12 @@ export function defenseInput(game: Game): Input {
     target = enemy;
     range = meters;
   }
-  const danger = game.enemies.find(
-    (enemy) => enemy.impact && distance(player, enemy.impact) < (IMPACTS[enemy.kind]?.radius ?? 0) + 0.6,
-  )?.impact;
+  const danger =
+    game.airdrops.find((drop) => distance(player, drop) < 1.8) ??
+    game.enemies.find(
+      (enemy) =>
+        enemy.impact && distance(player, enemy.impact) < (IMPACTS[enemy.kind]?.radius ?? 0) + 0.6,
+    )?.impact;
   const tap = game.map.taps[0];
   const x = danger ? (player.x < danger.x ? -1 : 1) : (tap.x - player.x) * 4;
   const z = danger ? 0 : (tap.z - player.z) * 4;

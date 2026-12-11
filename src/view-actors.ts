@@ -752,9 +752,10 @@ export class Actors {
     this.brush.rotation.set(0, heading, lean);
     const livery = enemy.livery;
     // Keep boss attachments registered to their chassis.
+    const mini = enemy.airdropped ? 0.76 : 1;
     const width = mass > 3 ? 1 : 0.91 + ((livery >> 3) & 7) * 0.025;
     const height = mass > 3 ? 1 : 0.93 + ((livery >> 6) & 7) * 0.022;
-    this.brush.scale.set(sludge * width, scale * height, sludge);
+    this.brush.scale.set(sludge * width * mini, scale * height * mini, sludge * mini);
     this.brush.updateMatrix();
     body.setMatrixAt(n, this.brush.matrix);
     this.shade.setHex(ENAMELS[livery & 7]).lerp(this.damp, enemy.wet * 0.46);
@@ -766,8 +767,8 @@ export class Actors {
       const fitting = mount === 0 ? this.mast : this.fins;
       const roof = enemy.kind === 'clerk' ? 0.98 : enemy.kind === 'courier' ? 0.62 : 1.32;
       // Child-space transform follows the same bob and lean as the baked body.
-      this.brush.translateY(roof * height * scale);
-      this.brush.translateZ(-0.1);
+      this.brush.translateY(roof * height * scale * mini);
+      this.brush.translateZ(-0.1 * mini);
       this.brush.updateMatrix();
       fitting.setMatrixAt(fitting.count++, this.brush.matrix);
     }
@@ -797,10 +798,19 @@ export class Actors {
     for (const enemy of game.enemies) {
       this.shapeEnemy(enemy, time, reduced || !combat);
       const { radius, mass } = UNITS[enemy.kind];
-      this.shadows.at(shadow++, enemy.x + 0.08, 0.045, enemy.z + 0.12, radius * 2.37, radius * 1.8, ink);
+      const mini = enemy.airdropped ? 0.76 : 1;
+      this.shadows.at(
+        shadow++,
+        enemy.x + 0.08,
+        0.045,
+        enemy.z + 0.12,
+        radius * 2.37 * mini,
+        radius * 1.8 * mini,
+        ink,
+      );
       if (combat) this.danger.put(enemy, reduced);
       if (enemy.hp === enemy.capacity && mass < 7) continue;
-      const y = METERS[enemy.kind];
+      const y = METERS[enemy.kind] * mini;
       this.bars.put(
         enemy.x,
         y,

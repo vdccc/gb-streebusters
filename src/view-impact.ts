@@ -53,6 +53,9 @@ export class StreetImpact {
         case 'hit':
           if (strength === 1 || strength === undefined) this.kick(8, dx, -dz);
           break;
+        case 'airdrop':
+          this.kick(15 / (1 + Math.hypot(dx, dz) * 0.1), 0.14, -1);
+          break;
         case 'stamp':
           this.kick(strength === undefined ? 11 : 6, 0, -1);
           break;

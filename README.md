@@ -44,7 +44,7 @@ The camera follows you through the 64 × 48 district. Open **Map** to pause and 
 
 The old town is now surrounded by a walkable island with a coastal promenade, beach approaches and extra spawn gates. The original property addresses, taps and routes are still where you know them. Use **Map** to see the entire island. The original campaign's field camera follows along when you leave the town center.
 
-Waves dispatch about four times as many machines, not four times the health. Enemies break into loose panels, wheels and motors. The actual hose jets can push those pieces around before they fade.
+Waves dispatch about four times as many machines, not four times the health. Enemies break into loose panels, wheels and motors. The actual hose jets can push those pieces around before they fade. Starting in wave two, a warning ring marks an incoming five-bot airdrop. Dash out of the landing zone before they hit; the impact leaves cracks, dust and bouncing chunks.
 
 ### Hose fittings
 
@@ -82,7 +82,7 @@ On a touchscreen, use the left pad to move. The camera follows you, and Map swit
 
 Open **Settings → Graphics quality**. **Auto** starts with full effects and lowers the render resolution and secondary effects if frame times drop; it gradually tries higher detail again once frames are steady. **Ultra** locks the sharpest image and the most spray and debris, **Balanced** caps pixel density, and **Performance** lowers the 3D resolution and effects budget further. HUD resolution, aiming, water coverage and enemy behavior are the same in every mode.
 
-Only some street props can break. Spray them until they give way or catch several in a pulse to clear room. Watch for red-pennant Couriers: they wind up before charging you rather than the property.
+Only some street props can break. Spray them until they give way or catch several in a pulse to clear room. Nearby machines leave the buildings to chase you; they return to the properties once you get well clear. Red-pennant Couriers chase farther than the rest.
 
 Run `bun run build` then `CHROMIUM_PATH=/path/to/chromium bun scripts/qa-graphics.ts` to smoke-test the presets, their persistence, and water spray and to sample frame times. Set `QA_SCREENSHOTS` to an output directory to capture the spray and wet street. Run `bun scripts/qa-island-horde.ts` against the production build to check the island overview, nozzle controls, and firing all five fittings in Chromium. Headless results vary by renderer and are not a hardware FPS guarantee.
 

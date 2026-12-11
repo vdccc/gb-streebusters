@@ -83,7 +83,16 @@ export interface Player extends Point {
   streamLanes: HoseLane[];
 }
 
+/** A locked ground target and the five projected bot landing sites. */
+export interface AirDrop extends Point {
+  id: number;
+  remaining: number;
+  duration: number;
+  sites: readonly Point[];
+}
+
 export interface Enemy extends Point {
+  airdropped?: boolean;
   id: number;
   kind: EnemyKind;
   hp: number;
@@ -104,6 +113,7 @@ export interface Deployable extends Point {
 }
 
 export type Signal =
+  | 'airdrop'
   | 'spray'
   | 'dash'
   | 'burst'
@@ -162,6 +172,7 @@ export interface GameView {
   pressure: number;
   points: number;
   enemies: readonly Enemy[];
+  readonly airdrops?: readonly AirDrop[];
   deployables: readonly Deployable[];
   residents: readonly (Point & { name: string; helped: boolean })[];
   forecast: string;
