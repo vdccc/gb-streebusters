@@ -64,13 +64,14 @@ Pick up salvage from defeated machines to earn three-choice upgrades during comb
 
 ## Controls
 
-On a touchscreen, use the left pad to move. The camera follows you, and Map switches to the whole district. During prep, select a deployable to see nearby valid tiles, then tap a tile to preview. In the original campaign, tap the same tile again to build. In a fight, hold and drag on the map to aim and spray; Burst and Pulse are on the right. Hold Refill / use beside a working tap, or tap the same button to interact. In Bonglandia, hold the service button by a numbered drain.
+On a touchscreen, use the left pad to move. The camera follows you, and Map switches to the whole district. During prep, select a deployable to see nearby valid tiles, then tap a tile to preview. In the original campaign, tap the same tile again to build. In a fight, hold and drag on the map to aim and spray; Burst, Pulse and Dash are on the right. Tap Use to interact. Stop spraying beside a working tap to auto-refill. In Bonglandia, hold the service button by a numbered drain.
 
 - **Q:** Cycle the five hose fittings. The HUD selector does the same on touch.
 - 👟 **WASD / arrows:** Move. 🎯 **Mouse:** Aim. ᕕ( ᐛ )ᕗ
 - 🚿 **Hold LMB:** Spray, clean, and soak machines. 💥 **RMB:** High-pressure burst (19 L). ( •̀\_•́)ง💦
 - 🌀 **Space:** Radial pulse (8 L, 5-second cooldown). ヽ(•̀ω•́ )ゝ
-- 🚰 **Hold E at an active blue tap:** Refill. A weak trickle is still available when empty. 💧 (；´д｀)
+- 🚰 **Active blue taps:** Stand in range with the hose idle to refill automatically. A weak trickle is still available when empty.
+- **Shift / Dash:** Spend 16 L for a short dash in your movement direction, or toward your aim if still.
 - 🤝 **Press E near an interactable:** Ask the Clanker 🤖, collect a pickup 📦, pay for a repair during prep 🔧, or help a neighbor 🏡. For a neighbor request, follow the prompt to the tap or terminal, then report back.
 - 🪴 **1–4, then click a tile during prep:** Place a planter, barricade 🚧, sprinkler ⛲, or field tap 🚰. During the upgrade report, **1–3** choose an upgrade ⬆️.
 - ⏩ **Enter:** Skip prep or advance from the wave report. ⏸️ **Esc:** Pause or close the Clanker terminal. (￣o￣) zzZ

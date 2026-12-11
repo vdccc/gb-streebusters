@@ -20,7 +20,12 @@ export const BUILD = {
     description: 'Low-cost barricade; expires when the shift ends.',
   },
   sprinkler: { name: 'Sprinkler', cost: 18, hp: 75, description: 'Cleans and soaks enemies in range.' },
-  tap: { name: 'Field tap', cost: 22, hp: 90, description: 'A backup refill point. Tap E to use.' },
+  tap: {
+    name: 'Field tap',
+    cost: 22,
+    hp: 90,
+    description: 'A backup tap that refills an idle hose automatically.',
+  },
 } satisfies Record<BuildKind, { name: string; cost: number; hp: number; description: string }>;
 
 export const UPGRADES = {
@@ -100,7 +105,7 @@ export const CLANKER = [
   {
     question: 'Why is my water gone?',
     answer:
-      "Hold E beside an active blue tap to refill. An empty tank still gives you a weak trickle. You're absolutely right. Water should not have a token limit.",
+      "Stop spraying beside an active blue tap to refill automatically. An empty tank still gives you a weak trickle. You're absolutely right. Water should not have a token limit.",
   },
   {
     question: 'Why are there more bots?',

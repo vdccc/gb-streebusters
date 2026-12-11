@@ -290,11 +290,18 @@
   position: absolute;
 }
 
-.expanded-district .touch-action[data-action='refill'] {
+.expanded-district .touch-action[data-action='use'] {
   min-width: 74px;
   min-height: 43px;
   padding-inline: 5px;
   font-size: 0.78rem;
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .expanded-district.touch-play .hud[data-phase='prep'] .hud-bottom {
+    /* Keep the gear belt clear of the two prep controls at the right edge. */
+    margin-right: 188px;
+  }
 }
 
 @media (orientation: portrait) and (max-width: 520px) {

@@ -86,7 +86,6 @@ function shift(short: boolean, seed: number) {
       const needRefill = me.water < 19 && tap && distance(tap, me) < 7.25 && lineClear(tap);
       const step =
         needRefill && distance(tap, me) > 1.4 ? neutral(tap.x - me.x, tap.z - me.z) : neutral();
-      if (needRefill && tap && distance(tap, me) <= 1.85) step.refill = true;
       if (close && !needRefill) {
         step.aim = close;
         step.spray = true;

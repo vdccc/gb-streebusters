@@ -10,6 +10,8 @@ import { Streets } from './view';
 import { graphicsMode } from './graphics';
 import { NOZZLES, NOZZLE_ORDER, type NozzleId } from './nozzles';
 import { FieldKitHUD } from './survivors-ui';
+import { DASH_COST } from './movement';
+import { WaterGauge } from './water-gauge';
 import './style.css';
 import './bonglandia.css';
 import './touch.css';
@@ -84,7 +86,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     document.querySelector('#skip-prep')!.textContent = 'Start wave';
     document.querySelector('#civic-budget span')!.textContent = 'CP';
     document.querySelector('.touch-guide')!.textContent =
-      'Use the left stick to move and hold the street to spray. To build, pick gear, tap a tile to preview it, then tap Place. Hold Refill / use at a blue tap.';
+      'Use the left stick to move and hold the street to spray. To build, pick gear, tap a tile to preview it, then tap Place. Stop spraying near a blue tap to refill automatically.';
   }
   const indicators = expandedDistrict ? new DistrictIndicators(streets) : null;
   const preview = new Game();
@@ -96,6 +98,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   const gate = document.querySelector<HTMLButtonElement>('#depot-gate')!;
   const depotTip = document.querySelector<HTMLElement>('#depot-tip')!;
   const depotWater = document.querySelector<HTMLProgressElement>('#depot-water')!;
+  const depotGauge = depot && new WaterGauge(depotWater);
   const settings = { ...DEFAULT_SETTINGS, ...load<Partial<Settings>>('settings', {}) };
   settings.graphics = graphicsMode(settings.graphics);
   streets.setGraphics(settings.graphics);
@@ -121,6 +124,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     refill: false,
     burst: false,
     pulse: false,
+    dash: false,
   };
 
   const isTouch = touchLayout();
@@ -129,7 +133,6 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     null;
   let overview = false;
   const mapView = document.querySelector<HTMLButtonElement>('#map-view')!;
-  let touchRefill = false;
   const drafting = () => Boolean(game?.survivors.choices.length);
   const nozzleControls = [
     document.querySelector<HTMLSelectElement>('#hose-nozzle')!,
@@ -192,6 +195,14 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     }
   }
 
+  function requestDash() {
+    if (paused || helper || drafting() || openingSince !== null) return;
+    if (inDepot || game?.phase === 'prep' || game?.phase === 'combat') {
+      sound.unlock();
+      input.dash = true;
+    }
+  }
+
   const rig = new TouchRig(document.getElementById('hud')!, {
     burst: {
       label: 'Burst',
@@ -205,34 +216,26 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
         if (game?.phase === 'combat') input.pulse = true;
       },
     },
-    refill: {
-      label: 'Refill / use',
+    dash: { label: `Dash · ${DASH_COST} L`, press: requestDash },
+    use: {
+      label: 'Use',
       press: () => {
         sound.unlock();
-        touchRefill = true;
         useField();
-      },
-      release: () => {
-        touchRefill = false;
       },
     },
   });
   const pulseButton = rig.buttons.get('pulse')!;
+  const dashButton = rig.buttons.get('dash')!;
   const depotRig =
-    depot &&
-    new TouchRig(depotPanel, {
-      refill: {
-        label: 'Refill',
-        press: () => {
-          sound.unlock();
-          touchRefill = true;
-        },
-        release: () => {
-          touchRefill = false;
-        },
-      },
-    });
+    depot && new TouchRig(depotPanel, { dash: { label: `Dash · ${DASH_COST} L`, press: requestDash } });
+  const depotDash = depotRig?.buttons.get('dash');
   const practice = () => (inDepot ? (depot?.game ?? null) : null);
+
+  function syncDash(button: HTMLButtonElement, player: Game['player'], available = true) {
+    const ready = available && player.water >= DASH_COST && player.dashCooldown <= 0;
+    if (button.disabled === ready) button.disabled = !ready;
+  }
 
   function setDepot(open: boolean, reset = false) {
     if (!depot) return;
@@ -278,10 +281,10 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       rig.reset();
       depotRig?.reset();
     }
-    if (!switchingPhase) touchRefill = false;
     input.spray = false;
     input.burst = false;
     input.pulse = false;
+    input.dash = false;
     elapsed = 0;
     const active = game ?? practice();
     if (active) {
@@ -521,11 +524,16 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       return;
     const { code } = event;
     sound.unlock();
-    if (MOVEMENT[code] || code === 'KeyE' || code === 'Space') {
+    if (MOVEMENT[code] || code === 'Space') {
       event.preventDefault();
       keys.add(code);
     }
     if (event.repeat) return;
+    if (code === 'ShiftLeft' || code === 'ShiftRight') {
+      event.preventDefault();
+      requestDash();
+      return;
+    }
     if (code === 'KeyQ') {
       event.preventDefault();
       setNozzle(NOZZLE_ORDER[(NOZZLE_ORDER.indexOf(nozzle) + 1) % NOZZLE_ORDER.length]);
@@ -588,6 +596,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       const cooldown = Math.ceil(game.player.pulseCooldown);
       const pulseLabel = cooldown ? `Pulse ${cooldown}s` : 'Pulse';
       if (pulseButton.textContent !== pulseLabel) pulseButton.textContent = pulseLabel;
+      syncDash(dashButton, game.player, game.phase === 'prep' || combat);
     }
     const training = practice();
     if (
@@ -609,7 +618,6 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       const z = dz || stick.z;
       input.x = training ? x * 0.94 + z * 0.34 : x;
       input.z = training ? z * 0.94 - x * 0.34 : z;
-      input.refill = keys.has('KeyE') || touchRefill;
       if (touchAim) aimAt = streets.aim(touchAim.aimX, touchAim.aimY);
       else if (pointer) aimAt = streets.aim(pointer.x, pointer.z);
       if (aimAt) {
@@ -624,6 +632,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
         else game?.step(STEP, input);
         input.burst = false;
         input.pulse = false;
+        input.dash = false;
         elapsed -= STEP;
         if (drafting()) {
           clearInput();
@@ -672,16 +681,22 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       gate.style.left = `${Math.round(Math.max(72, Math.min(canvas.clientWidth - 72, anchor.x)))}px`;
       gate.style.top = `${Math.round(Math.max(106, Math.min(canvas.clientHeight - 98, anchor.y)))}px`;
       const nearTap =
-        Math.hypot(training.player.x - PRACTICE_TAP.x, training.player.z - PRACTICE_TAP.z) < 1.75;
+        Math.hypot(training.player.x - PRACTICE_TAP.x, training.player.z - PRACTICE_TAP.z) < 1.85;
+      if (depotDash) syncDash(depotDash, training.player);
       const tip = nearTap
-        ? isTouch()
-          ? 'Hold Refill at the tap'
-          : 'Hold E at the blue tap'
+        ? training.player.water >= training.player.tank
+          ? 'Tank full'
+          : training.player.spraying
+            ? 'Release spray to refill'
+            : training.player.dashTime > 0
+              ? 'Refill after dash'
+              : 'Auto-refilling'
         : isTouch()
           ? 'Hold the street to spray'
-          : 'WASD to move · Hold click to spray';
+          : 'WASD to move · Hold click to spray · Shift to dash';
       if (depotTip.textContent !== tip) depotTip.textContent = tip;
       depotWater.value = training.player.water;
+      depotGauge?.draw(training.player);
       sound.render(
         training.events,
         training.player.spraying,

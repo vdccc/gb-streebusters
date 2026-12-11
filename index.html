@@ -214,8 +214,12 @@
                 <dd>Pulse</dd>
               </div>
               <div>
+                <dt><kbd>Shift</kbd></dt>
+                <dd>Water dash · 16 L</dd>
+              </div>
+              <div>
                 <dt><kbd>E</kbd></dt>
-                <dd>Refill / interact</dd>
+                <dd>Interact</dd>
               </div>
               <div>
                 <dt><kbd>1–4</kbd></dt>
@@ -229,8 +233,8 @@
             <p class="touch-guide">
               Use the left stick to move. Hold the street to aim and spray. During prep, choose a tool
               and tap a tile to preview it. Tap the same tile again to place it. Tap Map for the whole
-              district. Hold Refill / use at a blue tap, or tap it to talk, collect, or repair when
-              prompted.
+              district. Stop spraying at a blue tap to refill automatically. Tap Use to talk, collect, or
+              repair when prompted.
             </p>
           </details>
           <p id="menu-distinction" class="commendation" hidden></p>
@@ -272,6 +276,7 @@
       </section>
 
       <section id="hud" class="hud screen" aria-label="Shift status" hidden>
+        <progress id="water-meter" aria-label="Water tank" max="100" value="100"></progress>
         <div class="hud-top">
           <div class="hud-overview">
             <div class="district-tag">
@@ -318,10 +323,6 @@
             </button>
             <button type="button" class="view-button" id="map-view" aria-pressed="false">Map</button>
             <div class="field-condition">
-              <div class="gauge water-gauge">
-                <span>Water</span><strong id="water-value"></strong>
-                <progress id="water-meter" aria-label="Water" max="100" value="100"></progress>
-              </div>
               <div class="gauge health-gauge">
                 <span>Health</span><strong id="health-value"></strong>
                 <progress id="health-meter" aria-label="Health" max="100" value="100"></progress>
@@ -375,7 +376,7 @@
         <div id="prototype-meters" hidden aria-hidden="true">
           <span><i></i></span><span><i></i></span>
         </div>
-        <div id="prototype-refill" hidden aria-hidden="true">Refill</div>
+        <div id="prototype-refill" hidden aria-hidden="true">AUTO REFILL</div>
         <div id="prototype-warning" hidden role="status"><i aria-hidden="true"></i><span></span></div>
         <div id="prototype-position" hidden aria-hidden="true"></div>
         <p id="prototype-map-caption" hidden>District map · Wave paused</p>

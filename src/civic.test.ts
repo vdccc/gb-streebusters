@@ -256,7 +256,7 @@ test('a corner placement cannot trap the worker inside the new barricade', () =>
   expect(game.place(site)).toBe(true);
 });
 
-test('allows repairing a damaged field tap once the tank is full', () => {
+test('can repair a damaged field tap while it automatically refills the tank', () => {
   const game = new Game(true);
   const site = { x: 3.5, z: 6.5 };
   game.select('tap');
@@ -265,11 +265,11 @@ test('allows repairing a damaged field tap once the tank is full', () => {
   game.damageBuild(tap, 15);
   game.player.water -= 1;
   standAt(game, tap);
-  expect(game.interaction?.kind).toBe('refill');
-  game.step(STEP * 2, { ...idle, refill: true });
   expect(game.interaction?.kind).toBe('repair');
   game.interact();
   expect(tap.hp).toBe(tap.capacity);
+  game.step(STEP * 2, idle);
+  expect(game.player.water).toBe(game.player.tank);
 });
 
 test('forecasts the incoming wave and changes local advice when water is low', () => {

@@ -69,3 +69,10 @@
   min-height: 31px;
   font-size: 0.79rem;
 }
+
+@media (max-width: 520px) and (orientation: portrait) {
+  /* In the close-up island HUD, keep the nozzle off the live call address. */
+  .expanded-district .field-loadout {
+    top: 108px;
+  }
+}

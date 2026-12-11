@@ -109,9 +109,16 @@
   white-space: nowrap;
 }
 
-.touch-action[data-action='refill'],
 .touch-action[data-action='service'] {
   grid-column: 1 / -1;
+}
+
+.touch-action[data-action='dash']:not(:disabled) {
+  border-color: #85d9d4;
+  color: #bdfcf2;
+}
+.touch-action[data-action='dash']:disabled {
+  opacity: 0.56;
 }
 
 .touch-action.is-held {

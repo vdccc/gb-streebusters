@@ -33,7 +33,7 @@ async function walkToTap(page: Page) {
   await page.keyboard.press('e');
   await page.locator('#helper').waitFor();
   await page.getByRole('button', { name: 'Why is my water gone?' }).click();
-  await page.locator('#answer').filter({ hasText: 'Hold E beside an active blue tap' }).waitFor();
+  await page.locator('#answer').filter({ hasText: 'Stop spraying beside an active blue tap' }).waitFor();
   await page.getByRole('button', { name: 'Back to the street' }).click();
   await page.locator('#helper').waitFor({ state: 'hidden' });
 
@@ -78,12 +78,10 @@ async function checkHose(page: Page) {
   );
   await page.mouse.up();
 
-  await checkText(page, '#interaction-label', 'Hold E to refill');
-  await page.keyboard.down('e');
+  // No key or button is pressed; stopping the spray within range refills the tank.
   await page.waitForFunction(
     () => document.querySelector<HTMLProgressElement>('#water-meter')!.value === 100,
   );
-  await page.keyboard.up('e');
 }
 
 async function checkFreshShift(page: Page) {
@@ -108,9 +106,9 @@ async function smoke(page: Page, url: string) {
   const controlToggle = page.getByText('Field controls', { exact: true });
   await controlToggle.focus();
   await page.keyboard.press('Enter');
-  await controls.getByText('Refill / interact', { exact: true }).waitFor();
+  await controls.getByText('Interact', { exact: true }).waitFor();
   await page.keyboard.press('Enter');
-  await controls.getByText('Refill / interact', { exact: true }).waitFor({ state: 'hidden' });
+  await controls.getByText('Interact', { exact: true }).waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Back to dispatch' }).click();
@@ -129,7 +127,11 @@ async function smoke(page: Page, url: string) {
   await page.getByRole('heading', { name: 'Shift paused' }).waitFor();
   await page.getByRole('button', { name: 'Restart', exact: true }).click();
   await checkFreshShift(page);
-  console.log('PASS browser: pause and restart');
+  await page.keyboard.press('Shift');
+  await page.waitForFunction(
+    () => document.querySelector<HTMLProgressElement>('#water-meter')!.value === 84,
+  );
+  console.log('PASS browser: pause, restart, and Shift consumes 16 L for a dash');
 }
 
 async function checkTouchPlay(browser: Browser, url: string) {
@@ -208,7 +210,7 @@ async function checkTouchPlay(browser: Browser, url: string) {
     await down(1, pad.x + 3, pad.y + pad.height / 2);
     await checkText(page, '#interaction-label', 'Ask a Clanker');
     await up(1);
-    await page.locator('[data-action="refill"]').tap();
+    await page.locator('[data-action="use"]').tap();
     await page.locator('#helper').waitFor();
     await page.locator('#close-helper').tap();
     await rig.waitFor();
@@ -233,11 +235,9 @@ async function checkTouchPlay(browser: Browser, url: string) {
         .evaluate((node) => (node as HTMLElement).style.transform),
       '',
     );
-    await hold('[data-action="refill"]', 1);
     await page.waitForFunction(
       () => document.querySelector<HTMLProgressElement>('#water-meter')!.value === 100,
     );
-    await up(1);
     if (process.env.QA_TOUCH_SCREENSHOTS) await page.screenshot({ path: '/tmp/sb-arcade-portrait.png' });
 
     await page.locator('#pause-game').tap();
@@ -257,7 +257,8 @@ async function checkTouchPlay(browser: Browser, url: string) {
     await page.setViewportSize({ width: 740, height: 360 });
     await rig.waitFor();
     assert((await box('#street')).height >= 180);
-    assert(await page.locator('[data-action="refill"]').isVisible());
+    assert(await page.locator('[data-action="use"]').isVisible());
+    assert(await page.locator('[data-action="dash"]').isVisible());
     if (process.env.QA_TOUCH_SCREENSHOTS)
       await page.screenshot({ path: '/tmp/sb-arcade-landscape.png' });
 

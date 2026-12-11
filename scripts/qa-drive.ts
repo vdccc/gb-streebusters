@@ -102,7 +102,6 @@ export function defenseInput(game: Game): Input {
     x,
     z,
     aim: target,
-    refill: true,
     spray: range < 7.5 + game.levels.reach * 1.5,
     burst: range < 3,
     pulse: range < 2.5,

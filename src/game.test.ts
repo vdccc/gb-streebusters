@@ -98,7 +98,7 @@ describe('street shift', () => {
     expect(game.player.water).toBeLessThan(0.18);
     expect(distance(game.player, game.player.streamEnd)).toBeGreaterThan(0);
     expect(Number.isFinite(game.liters)).toBe(true);
-    tick(game, 4, { ...idle, refill: true });
+    tick(game, 4, idle);
     expect(game.player.water).toBe(game.player.tank);
   });
 

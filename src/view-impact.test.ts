@@ -1,0 +1,59 @@
+import { expect, test } from 'bun:test';
+import { StreetImpact } from './view-impact';
+import type { GameEvent } from './model';
+
+const at = { x: 0, z: 0 };
+const shutdown: GameEvent = { kind: 'shutdown', at };
+
+test('dash kicks opposite the launch direction and settles without drift', () => {
+  const impact = new StreetImpact();
+  impact.step(1 / 60, [{ kind: 'dash', at, from: { x: -1, z: 0 } }], at, false);
+  expect(impact.x).toBeLessThan(-6);
+  expect(impact.y).toBe(0);
+  impact.step(0.35, [], at, false);
+  expect(Math.hypot(impact.x, impact.y)).toBe(0);
+});
+
+test('motion opt-out clears in-flight and newly triggered shakes immediately', () => {
+  const impact = new StreetImpact();
+  const stamp: GameEvent[] = [{ kind: 'stamp', at }];
+  impact.step(0.01, stamp, at, false);
+  expect(Math.abs(impact.y)).toBeGreaterThan(8);
+  impact.step(0.01, stamp, at, true);
+  expect(Math.hypot(impact.x, impact.y)).toBe(0);
+  impact.step(0.01, [], at, false);
+  expect(Math.hypot(impact.x, impact.y)).toBe(0);
+});
+
+test('automatic jets, splash damage and isolated shutdowns do not rattle the view', () => {
+  const impact = new StreetImpact();
+  impact.step(
+    0.016,
+    [
+      { kind: 'spray', at },
+      { kind: 'splash', at },
+      { kind: 'hit', at, strength: 0.4 },
+      { kind: 'pulse', at, strength: 1.6 },
+      shutdown,
+    ],
+    at,
+    false,
+  );
+  impact.step(0.3, [shutdown], at, false);
+  expect(Math.hypot(impact.x, impact.y)).toBe(0);
+});
+
+test('chains have one small kick and a quiet interval, even at sixty kills per second', () => {
+  const impact = new StreetImpact();
+  let strongest = 0,
+    quiet = 0;
+  for (let i = 0; i < 60; i++) {
+    impact.step(1 / 60, [shutdown], at, false);
+    const amplitude = Math.hypot(impact.x, impact.y);
+    strongest = Math.max(strongest, amplitude);
+    if (!amplitude) quiet++;
+  }
+  expect(strongest).toBeGreaterThan(2);
+  expect(strongest).toBeLessThan(4);
+  expect(quiet).toBeGreaterThan(10);
+});

@@ -300,7 +300,9 @@ export class Waterworks {
   private laneCursor = 0;
   private readonly origin = new T.Vector3();
   private sprayDebt = 0;
-  jolt = 0;
+  private wakeX = 0;
+  private wakeZ = 0;
+  private wakeDebt = 0;
 
   constructor() {
     this.group.add(
@@ -416,7 +418,6 @@ export class Waterworks {
     this.ripples.add(at, 3.68, 0.47, water, 1, 0.105);
     if (!reduced) {
       this.ripples.add(at, 2.85, 0.42, water, 0.77, 0.119);
-      this.jolt = Math.max(this.jolt, 0.21);
     }
   }
 
@@ -424,6 +425,18 @@ export class Waterworks {
     const { at, kind, strength } = event;
     const fewer = reduced ? 0.28 : 1;
     switch (kind) {
+      case 'dash': {
+        const dx = at.x - (event.from?.x ?? at.x),
+          dz = at.z - (event.from?.z ?? at.z);
+        const length = Math.hypot(dx, dz) || 1;
+        this.wakeX = dx / length;
+        this.wakeZ = dz / length;
+        this.wakeDebt = 1;
+        this.film.wet(at.x, at.z, 1.03, 0.93);
+        this.ripples.add(at, 1.16, 0.28, PALE, 0.92);
+        if (!reduced) this.mist.add(at.x, 0.22, at.z, -2 * this.wakeX, -2 * this.wakeZ, true);
+        break;
+      }
       case 'spray': {
         const pressure = strength ?? 1;
         const from = event.from ?? this.origin;
@@ -449,7 +462,6 @@ export class Waterworks {
         this.scatter(at, Math.ceil(33 * fewer), 4.25, SPRAY, 0.25);
         this.ripples.add(at, 1.93, 0.41, water);
         this.ripples.add(at, 1.49, 0.3, PALE, 1, 0.081);
-        if (!reduced) this.jolt = Math.max(this.jolt, 0.16);
         break;
       case 'pulse':
         this.film.wet(at.x, at.z, strength ?? 3.8, 0.82);
@@ -471,7 +483,6 @@ export class Waterworks {
       case 'hit':
         this.scatter(at, Math.ceil(9 * fewer), 2.7, CHIPS, 0.56);
         this.ripples.add(at, 1.43, 0.39, rust, 0.89, 0.087);
-        if (!reduced && strength === 1) this.jolt = Math.max(this.jolt, 0.24);
         break;
       case 'claim':
         this.scatter(at, Math.ceil(17 * fewer), 3.64, CHIPS, 0.46);
@@ -497,7 +508,6 @@ export class Waterworks {
           this.ripples.add(at, strength, 0.45, 0xff957e, 0.95, 0.091);
           if (!reduced) this.scatter(at, 21, 5.2, CHIPS, 0.33);
         }
-        if (!reduced) this.jolt = Math.max(this.jolt, strength === undefined ? 0.36 : 0.14);
         break;
       case 'defeat':
         this.scatter(at, Math.ceil(23 * fewer), 3.9, CHIPS, 0.44);
@@ -506,13 +516,48 @@ export class Waterworks {
     }
   }
 
+  /** Twin banks of foam peel away from the boots opposite the direction of travel.
+   * Reuse the hose's particle/film pools: the wake adds no draw calls. */
+  private dashWake(game: GameView, dt: number, reduced: boolean) {
+    if (!(game.player.dashTime > 0) || !(this.wakeX || this.wakeZ)) return;
+    if (reduced) return;
+    const distance = 0.32;
+    const { x, z } = game.player;
+    const ux = this.wakeX,
+      uz = this.wakeZ;
+    this.wakeDebt = Math.min(3, this.wakeDebt + dt * (24 + 44 * this.detail));
+    while (this.wakeDebt >= 1) {
+      this.wakeDebt--;
+      // Place pairs along the player's recent footprint, not just at the newest position.
+      const offset = distance + this.wakeDebt * 0.21;
+      const bx = x - ux * offset,
+        bz = z - uz * offset;
+      this.film.wet(bx, bz, 0.54, 0.52);
+      for (let side = -1; side <= 1; side += 2) {
+        const spread = side * (1.7 + 1.3 * Math.random());
+        const speed = 5 + 2.7 * Math.random();
+        this.droplets.add(
+          bx + uz * side * 0.19,
+          0.19,
+          bz - ux * side * 0.19,
+          -ux * speed + uz * spread,
+          1.3 + Math.random() * 1.55,
+          -uz * speed - ux * spread,
+          0.14,
+          0.29,
+          side > 0 ? PALE : SPRAY[1],
+        );
+      }
+    }
+  }
+
   draw(game: GameView, dt: number, reduced: boolean, detail = 1) {
     const mistLimit = this.mist.configure(dt, detail, game.enemies.length, reduced);
     const crowd = Math.min(1, Math.max(0, (game.enemies.length - 24) / 80));
     this.detail = T.MathUtils.clamp(detail * (1 - 0.46 * crowd), 0, 1);
-    this.jolt = reduced ? 0 : this.jolt * Math.exp(-dt * 13);
     nozzle(game.player, this.origin);
     for (const event of game.events) this.showSignal(event, reduced);
+    this.dashWake(game, dt, reduced);
     this.stream(game, dt, reduced, mistLimit);
     this.jets.draw(dt, reduced);
     this.mist.draw(dt);
@@ -529,6 +574,6 @@ export class Waterworks {
     this.ripples.clear();
     this.film.clear();
     this.packets.clear();
-    this.jolt = this.sprayDebt = this.mistDebt = this.laneCursor = 0;
+    this.wakeX = this.wakeZ = this.wakeDebt = this.sprayDebt = this.mistDebt = this.laneCursor = 0;
   }
 }

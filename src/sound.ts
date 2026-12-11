@@ -2,6 +2,7 @@ import { dispatchLoops } from './music';
 import type { GameEvent } from './model';
 
 const NOTES = {
+  dash: [115, 620, 0.135, 0.24, 'triangle'],
   burst: [170, 55, 0.28, 0.31, 'triangle'],
   pulse: [410, 89, 0.43, 0.29, 'sine'],
   shutdown: [260, 37, 0.29, 0.25, 'square'],

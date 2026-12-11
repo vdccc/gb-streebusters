@@ -71,6 +71,9 @@ export interface Player extends Point {
   water: number;
   tank: number;
   pulseCooldown: number;
+  dashCooldown: number;
+  dashTime: number;
+  refilling: boolean;
   hurt: number;
   aim: Point;
   moving: boolean;
@@ -102,6 +105,7 @@ export interface Deployable extends Point {
 
 export type Signal =
   | 'spray'
+  | 'dash'
   | 'burst'
   | 'pulse'
   | 'splash'
@@ -183,7 +187,9 @@ export type Input = {
   z: number;
   aim: Point;
   spray: boolean;
-  refill: boolean;
+  /** Legacy input; taps refill automatically. */
+  refill?: boolean;
+  dash?: boolean;
   burst: boolean;
   pulse: boolean;
 };

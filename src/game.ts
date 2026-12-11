@@ -11,6 +11,7 @@ import {
 } from './civic';
 import { BOSSES, BUILD, POLICY, UPGRADES } from './content';
 import { Fight } from './fight';
+import { DASH_COST, DASH_COOLDOWN, DASH_DURATION, DASH_SPEED } from './movement';
 import { FieldKit, type FieldCard } from './survivors';
 import { StreetScenery } from './destruction';
 import { CALL_ORDER, MISSED_CALL_LIMIT } from './calls';
@@ -120,6 +121,9 @@ export class Game implements GameView {
   private cleanWork = 0;
   private efficiencyCredit = 0;
   private announcedWater = false;
+  private dashHeld = false;
+  private dashDirection = { x: 0, z: -1 };
+  private hoseBusy = false;
   private layoutChanged = true;
   private rng: number;
 
@@ -485,6 +489,9 @@ export class Game implements GameView {
       water: 100,
       tank: 100,
       pulseCooldown: 0,
+      dashCooldown: 0,
+      dashTime: 0,
+      refilling: false,
       hurt: 0,
       aim: { x, z: z - 1 },
       moving: false,
@@ -522,6 +529,8 @@ export class Game implements GameView {
     this.survivors.endWave();
     this.fight.clear();
     this.player.spraying = false;
+    this.player.refilling = false;
+    this.player.dashTime = 0;
     for (let i = this.deployables.length - 1; i >= 0; i--) {
       const item = this.deployables[i];
       if (item.kind === 'barrier') this.removeBuild(item);
@@ -613,6 +622,8 @@ export class Game implements GameView {
     this.survivors.endWave();
     this.evicted = evicted;
     this.player.spraying = false;
+    this.player.refilling = false;
+    this.player.dashTime = 0;
     this.player.moving = false;
     this.build = null;
     this.notice = null;
@@ -810,10 +821,6 @@ export class Game implements GameView {
     if (this.pickup && distance(this.player, this.pickup) < 1.65) {
       return { kind: 'pickup', label: 'Collect Claude Code Fragrance' } as const;
     }
-    const tap = this.closestTap();
-    if (tap && this.player.water < this.player.tank) {
-      return { kind: 'refill', label: 'Hold E to refill' } as const;
-    }
     if (distance(this.player, this.map.helper) < 1.8) {
       return { kind: 'helper', label: 'Ask a Clanker' } as const;
     }
@@ -827,7 +834,18 @@ export class Game implements GameView {
       } as const;
     }
     const target = this.phase === 'prep' ? this.nearRepair() : null;
-    if (!target) return tap ? ({ kind: 'refill', label: 'Tank full' } as const) : null;
+    if (!target) {
+      if (!this.closestTap()) return null;
+      const label =
+        this.player.water >= this.player.tank
+          ? 'Tank full'
+          : this.hoseBusy
+            ? 'Release spray to refill'
+            : this.player.dashTime > 0
+              ? 'Refill after dash'
+              : 'Auto-refilling';
+      return { kind: 'refill', label } as const;
+    }
     const name = 'name' in target ? target.name : BUILD[target.kind].name;
     return { kind: 'repair', label: `Repair ${name} · ${this.repairCost} CP`, target } as const;
   }
@@ -873,7 +891,7 @@ export class Game implements GameView {
   private closestTap() {
     return (
       this.map.taps.find((t) => t.active && distance(t, this.player) < 1.85) ??
-      this.deployables.find((t) => t.kind === 'tap' && distance(t, this.player) < 1.85)
+      this.deployables.find((t) => t.kind === 'tap' && t.hp > 0 && distance(t, this.player) < 1.85)
     );
   }
 
@@ -905,23 +923,59 @@ export class Game implements GameView {
     const p = this.player;
     const tile = this.map.tiles[cellAt(p.x, p.z)];
     const speed = 5.4 * (tile.claimed ? 0.69 : 1 - tile.dirt * 0.22);
-    const norm = Math.max(1, Math.hypot(input.x, input.z));
+    const stick = Math.hypot(input.x, input.z);
     const { x, z } = p;
-    this.slide(p, (input.x * dt * speed) / norm, (input.z * dt * speed) / norm, PLAYER_RADIUS);
+    p.dashCooldown = Math.max(0, p.dashCooldown - dt);
+    if (input.dash && !this.dashHeld && p.dashCooldown === 0 && p.water >= DASH_COST) {
+      const dx = stick > 0.08 ? input.x : input.aim.x - x;
+      const dz = stick > 0.08 ? input.z : input.aim.z - z;
+      const length = Math.hypot(dx, dz);
+      this.dashDirection.x = length > 0.001 ? dx / length : 0;
+      this.dashDirection.z = length > 0.001 ? dz / length : -1;
+      p.dashTime = DASH_DURATION;
+      p.dashCooldown = DASH_COOLDOWN;
+      p.water -= DASH_COST;
+      this.liters += DASH_COST;
+      this.events.push({
+        kind: 'dash',
+        at: { x, z },
+        from: { x: x - this.dashDirection.x, z: z - this.dashDirection.z },
+      });
+    }
+    this.dashHeld = !!input.dash;
+    const driveTime = Math.min(dt, p.dashTime);
+    if (driveTime > 0) {
+      const travel = driveTime * DASH_SPEED;
+      // Use the ordinary four-corner slide in short strides, even for long frames.
+      const slices = Math.ceil(travel / PLAYER_RADIUS);
+      for (let i = 0; i < slices; i++)
+        this.slide(
+          p,
+          (this.dashDirection.x * travel) / slices,
+          (this.dashDirection.z * travel) / slices,
+          PLAYER_RADIUS,
+        );
+      p.dashTime = Math.max(0, p.dashTime - driveTime);
+    }
+    const walk = ((dt - driveTime) * speed) / Math.max(1, stick);
+    if (walk && stick) this.slide(p, input.x * walk, input.z * walk, PLAYER_RADIUS);
     p.moving = Math.abs(p.x - x) + Math.abs(p.z - z) > 0.001;
     p.aim.x = input.aim.x;
     p.aim.z = input.aim.z;
     p.pulseCooldown = Math.max(0, p.pulseCooldown - dt);
     p.hurt = Math.max(0, p.hurt - dt);
-    if (input.refill && this.closestTap() && p.water < p.tank) {
+    this.hoseBusy = input.spray || input.burst || input.pulse;
+    p.refilling = false;
+    if (!this.hoseBusy && !driveTime && p.water < p.tank && this.closestTap()) {
       p.water = Math.min(p.tank, p.water + dt * 48 * (1 + 0.4 * this.levels.refill));
+      p.refilling = p.water < p.tank;
       if (this.runningClock % 0.25 < dt) this.signal('refill', p);
     }
     if (this.phase === 'combat' && p.water < 15 && !this.announcedWater) {
       this.announcedWater = true;
       this.say(
         'Neon',
-        'Low water. Hold E by a blue tap. The hose still trickles at empty. Usage limits apply.',
+        'Low water. Release the hose near a blue tap to refill automatically. The hose still trickles at empty.',
       );
     }
     if (p.water > 45) this.announcedWater = false;

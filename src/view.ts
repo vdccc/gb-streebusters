@@ -10,6 +10,7 @@ import { ISLAND_RADIUS } from './island';
 import { DEPOT_FRAME } from './depot';
 import { makeDepotScenery } from './view-depot';
 import { Waterworks } from './view-water';
+import { StreetImpact } from './view-impact';
 import { DestructionView } from './view-destruction';
 import { FieldKitView } from './view-survivors';
 import { GraphicsQuality, graphicsProfiles, pixelDensity, type GraphicsMode } from './graphics';
@@ -35,6 +36,8 @@ export class Streets {
   private readonly up = new T.Vector3();
   private readonly actors: Actors;
   private readonly water = new Waterworks();
+  private readonly impact = new StreetImpact();
+  private readonly motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly debris = new DestructionView();
   private readonly fieldKit = new FieldKitView();
   private readonly quality = new GraphicsQuality();
@@ -173,6 +176,8 @@ export class Streets {
     mode: CameraMode = 'district',
     placement?: BuildFeedback,
   ) {
+    reduced ||= this.motionPreference.matches;
+    if (this.tracked !== game.player) this.impact.reset();
     const switched = this.mode !== mode;
     this.mode = mode;
     this.resize();
@@ -237,9 +242,6 @@ export class Streets {
     this.debris.draw(game.scenery, dt, reduced, detail);
     this.fieldKit.draw(title || isDepot ? undefined : game.survivors, game.player, reduced);
 
-    const amplitude = follow ? 0 : this.water.jolt;
-    const bumpX = Math.cos(this.time * 59) * amplitude * 0.75;
-    const bumpY = Math.sin(this.time * 53) * amplitude;
     if (isDepot) {
       this.camera.position.set(this.focus.x + 8.6, 22.5, this.focus.z + 24);
       this.camera.lookAt(this.focus.x, 0, this.focus.z);
@@ -250,13 +252,26 @@ export class Streets {
       this.camera.lookAt(this.focus.x, 0, this.focus.z);
     } else {
       this.camera.quaternion.copy(this.streetAngle);
-      this.camera.position.set(
-        this.focus.x + bumpX,
-        CAMERA_Y + this.up.y * bumpY,
-        CAMERA_Z + this.focus.z + this.up.z * bumpY,
-      );
+      this.camera.position.set(this.focus.x, CAMERA_Y, CAMERA_Z + this.focus.z);
+    }
+    this.impact.step(dt, game.events, game.player, reduced || title || isDepot);
+    const { x, y } = this.impact;
+    // Keep input picking, aim and touch placement on the unshaken projection between renders.
+    const pos = this.camera.position;
+    const baseX = pos.x,
+      baseY = pos.y,
+      baseZ = pos.z;
+    const worldPerPixel = (2 * this.camera.top) / Math.max(1, this.height);
+    if (x || y) {
+      pos.x += x * worldPerPixel;
+      pos.y += y * this.up.y * worldPerPixel;
+      pos.z += y * this.up.z * worldPerPixel;
     }
     this.camera.updateMatrixWorld();
     this.renderer.render(this.scene, this.camera);
+    if (x || y) {
+      pos.set(baseX, baseY, baseZ);
+      this.camera.updateMatrixWorld();
+    }
   }
 }
