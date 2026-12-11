@@ -1,0 +1,54 @@
+/* Keep the wide keyboard dashboard at the perimeter so the street stays clear. */
+@media (min-width: 1100px) and (min-height: 720px) {
+  :root:not(.touch-play):not(.expanded-district) .hud {
+    --hud-tank-size: clamp(110px, 12.5vw, 174px);
+    --hud-tank-center: max(56%, calc(var(--hud-rail-end, 0px) + 10px + var(--hud-tank-size) / 2));
+  }
+  :root:not(.touch-play):not(.expanded-district) .hud .pump-dial {
+    --dial-size: var(--hud-tank-size);
+    top: var(--hud-tank-center);
+  }
+  :root:not(.touch-play):not(.expanded-district) .hud .pulse {
+    position: absolute;
+    inset-inline-start: 0;
+    top: calc(var(--hud-tank-center) + var(--hud-tank-size) / 2 + 11px);
+    width: var(--hud-tank-size);
+    justify-content: center;
+    min-height: 26px;
+    padding: 3px 6px;
+    border: 1px solid #536a69;
+    background: #15252f;
+    color: #fff0c8;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  :root:not(.touch-play):not(.expanded-district) .hud .pulse strong {
+    color: #96f2db;
+    font-weight: 850;
+  }
+  :root:not(.touch-play):not(.expanded-district) .hud .pulse kbd {
+    padding: 2px 3px;
+    font-size: 0.6rem;
+  }
+  :root:not(.touch-play):not(.expanded-district) .hud .hud-overview #policy-notice {
+    width: 100%;
+    padding: 4px 6px 5px;
+    border-inline-start: 2px solid #f5bb60;
+    background: var(--ink);
+    color: #f1e2bb;
+  }
+  :root:not(.touch-play):not(.expanded-district) .hud #policy-notice strong {
+    color: #ffc96e;
+    font-size: 0.59rem;
+    line-height: 1.15;
+  }
+  :root:not(.touch-play):not(.expanded-district) .hud #policy-notice p {
+    margin: 1px 0 0;
+    font-size: 0.7rem;
+    line-height: 1.25;
+  }
+  :root.district-overview:not(.touch-play):not(.expanded-district) .hud .pulse {
+    display: none;
+  }
+}

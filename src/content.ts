@@ -10,25 +10,25 @@ export const BUILD = {
   planter: {
     name: 'Planter',
     cost: 8,
-    hp: 80,
-    description: 'Blocks machines and absorbs nearby sludge.',
+    hp: 34,
+    description: 'Absorbs nearby sludge and briefly blocks machines, but breaks easily.',
   },
   barrier: {
     name: 'Technical Debt',
     cost: 6,
-    hp: 120,
-    description: 'Low-cost barricade; expires when the shift ends.',
+    hp: 180,
+    description: 'Reinforced barricade that resists enemy strikes; expires when the shift ends.',
   },
   sprinkler: {
     name: 'Sprinkler',
     cost: 18,
-    hp: 42,
+    hp: 28,
     description: 'Softens bots and cleans pavement. Clustered heads share one line and lose pressure.',
   },
   tap: {
     name: 'Field tap',
     cost: 22,
-    hp: 90,
+    hp: 38,
     description: 'A backup tap that refills an idle hose automatically.',
   },
 } satisfies Record<BuildKind, { name: string; cost: number; hp: number; description: string }>;

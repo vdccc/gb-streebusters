@@ -277,6 +277,9 @@
 
       <section id="hud" class="hud screen" aria-label="Shift status" hidden>
         <progress id="water-meter" aria-label="Water tank" max="100" value="100"></progress>
+        <div id="scrap-chain" class="scrap-chain" hidden>
+          <b id="scrap-chain-count"></b><span id="scrap-chain-label"></span><i aria-hidden="true"></i>
+        </div>
         <div class="hud-top">
           <div class="hud-overview">
             <div class="district-tag">
@@ -308,10 +311,48 @@
           </section>
 
           <div class="hud-right">
-            <div class="economy" aria-label="Civic economy">
-              <div id="civic-budget"><span>Civic points</span><strong id="civic-points"></strong></div>
-              <div><span>Pressure</span><strong id="structural-pressure"></strong></div>
-            </div>
+            <section
+              id="field-cluster"
+              class="field-condition field-cluster"
+              aria-label="Field instruments"
+            >
+              <div class="status-dial">
+                <svg viewBox="0 0 96 96" aria-hidden="true">
+                  <circle cx="48" cy="48" r="44" class="status-dial-case" />
+                  <circle cx="48" cy="48" r="39" class="status-dial-rim" />
+                  <circle cx="48" cy="48" r="26" class="status-dial-glass" />
+                  <path
+                    d="M24.67 71.33 A33 33 0 1 1 71.33 71.33"
+                    fill="none"
+                    pathLength="100"
+                    class="status-dial-track"
+                  />
+                  <path
+                    d="M24.67 71.33 A33 33 0 1 1 71.33 71.33"
+                    fill="none"
+                    pathLength="100"
+                    class="status-dial-arc"
+                  />
+                  <path class="status-dial-needle" d="M45 73 l3 5 3 -5 -3 1 z" />
+                  <path class="status-dial-screws" d="M16 59 l4 -1 M76 58 l4 1 M45 9 h6" />
+                </svg>
+                <div class="status-health">
+                  <span class="status-health-label">Health</span>
+                  <strong id="health-value">100 HP</strong>
+                </div>
+                <progress id="health-meter" aria-label="Health" max="100" value="100"></progress>
+              </div>
+              <dl class="status-readouts">
+                <div id="civic-budget" class="status-pocket status-civic">
+                  <dt>Civic points</dt>
+                  <dd id="civic-points">36</dd>
+                </div>
+                <div class="status-pocket status-pressure">
+                  <dt>Pressure</dt>
+                  <dd id="structural-pressure">0.0</dd>
+                </div>
+              </dl>
+            </section>
             <button
               type="button"
               class="pause-button"
@@ -322,15 +363,9 @@
               <svg aria-hidden="true"><use href="#pause-icon" /></svg><span>Esc</span>
             </button>
             <button type="button" class="view-button" id="map-view" aria-pressed="false">Map</button>
-            <div class="field-condition">
-              <div class="gauge health-gauge">
-                <span>Health</span><strong id="health-value"></strong>
-                <progress id="health-meter" aria-label="Health" max="100" value="100"></progress>
-              </div>
-            </div>
             <label class="hose-loadout field-loadout" for="hose-nozzle">
               <span>Nozzle <kbd>Q</kbd></span>
-              <select id="hose-nozzle" aria-keyshortcuts="Q"></select>
+              <select id="hose-nozzle" aria-label="Nozzle" aria-keyshortcuts="Q"></select>
             </label>
           </div>
         </div>
@@ -374,7 +409,7 @@
 
       <div id="prototype-indicators" hidden>
         <div id="prototype-meters" hidden aria-hidden="true">
-          <span><i></i></span><span><i></i></span>
+          <span><i></i></span>
         </div>
         <div id="prototype-refill" hidden aria-hidden="true">AUTO REFILL</div>
         <div id="prototype-warning" hidden role="status"><i aria-hidden="true"></i><span></span></div>
@@ -533,6 +568,10 @@
                   <dt>Water efficiency</dt>
                   <dd id="score-efficiency"></dd>
                 </div>
+                <div>
+                  <dt>Scrap streaks</dt>
+                  <dd id="score-chain"></dd>
+                </div>
               </dl>
             </div>
             <div>
@@ -549,6 +588,10 @@
                 <div>
                   <dt>Robots disabled</dt>
                   <dd id="record-disabled"></dd>
+                </div>
+                <div>
+                  <dt>Longest streak</dt>
+                  <dd id="record-chain"></dd>
                 </div>
                 <div>
                   <dt>Water used</dt>

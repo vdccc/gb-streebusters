@@ -82,6 +82,11 @@ async function checkHose(page: Page) {
     'none',
     'reduced motion should show pressure without cranking',
   );
+  assert.equal(
+    await pressure.locator('.pump-unit').evaluate((node) => getComputedStyle(node).animationName),
+    'none',
+    'reduced motion should also suppress the whole dial kick',
+  );
   await page.waitForFunction(
     () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 95,
   );
@@ -237,10 +242,26 @@ async function checkTouchPlay(browser: Browser, url: string) {
     await page.locator('#skip-prep').tap();
     await checkText(page, '#phase-name', 'Defense');
 
-    await down(1, pad.x + pad.width / 2 - 7, pad.y + pad.height / 2);
+    // Keep an active joystick contact inside its dead zone so the spray and
+    // cancellation checks don't drift away from the tap while reading the HUD.
+    const combatPad = await box('#hud .touch-pad');
+    await down(1, combatPad.x + combatPad.width / 2, combatPad.y + combatPad.height / 2);
     await down(2, map.x + map.width * 0.6, map.y + map.height * 0.4);
     const activeGauge = page.locator('#hud .pump-dial[data-pressure="hose"]');
     await activeGauge.waitFor();
+    assert.notEqual(
+      await activeGauge.locator('.pump-unit').evaluate((node) => getComputedStyle(node).animationName),
+      'none',
+      'active hose should crank the whole dial',
+    );
+    assert(
+      await activeGauge.evaluate((node) => {
+        const splash = node.querySelector('.pump-spatter');
+        // Check the fan's designed reach, not a random frame while it pulses.
+        return splash && parseFloat(getComputedStyle(splash).width) > node.clientWidth * 0.44;
+      }),
+      'the inked spray should extend well beyond the gauge housing',
+    );
     const firstDrop = activeGauge.locator('.pump-leaks i').first();
     assert.equal(
       await firstDrop.evaluate((node) => getComputedStyle(node).animationPlayState),
@@ -394,6 +415,75 @@ async function checkEarlyDefeat(page: Page) {
   console.log('PASS browser: early defeat and clean restart');
 }
 
+async function checkDockedHud(page: Page) {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const rail = page.locator('#hud.hud-left-stacked .hud-overview');
+  await rail.locator('#policy-notice').waitFor();
+  const box = async (selector: string) => {
+    const rect = await page.locator(selector).boundingBox();
+    assert(rect, `Missing HUD element: ${selector}`);
+    return rect;
+  };
+  try {
+    const [build, policy, tank, pulse, crew, health, points, pressure, pause, map, nozzle] =
+      await Promise.all(
+        [
+          '#build-tools',
+          '#policy-notice',
+          '#hud .pump-dial',
+          '#hud .pulse',
+          '#field-cluster',
+          '#field-cluster .status-dial',
+          '#field-cluster .status-civic',
+          '#field-cluster .status-pressure',
+          '#pause-game',
+          '#map-view',
+          '.field-loadout',
+        ].map(box),
+      );
+    assert(await rail.locator('.objectives').isVisible());
+    assert(await rail.locator('.build-button svg').first().isVisible());
+    assert(await rail.locator('.build-button .tool-name').first().isHidden());
+    assert(build.y + build.height <= policy.y, 'policy follows the compact tools');
+    assert(policy.y + policy.height <= tank.y + 1, 'long policy cannot cover the tank');
+    assert(tank.y + tank.height < pulse.y, 'pulse sits below the tank');
+    assert(Math.abs(tank.x + tank.width / 2 - (pulse.x + pulse.width / 2)) < 3);
+    assert(crew.x > 900 && health.width >= 110 && health.width < 144, 'smaller right-hand health dial');
+    assert(
+      Math.abs(tank.y + tank.height / 2 - (health.y + health.height / 2)) < 3,
+      'tank and crew dials share a centerline',
+    );
+    assert(points.y >= health.y + health.height && Math.abs(points.y - pressure.y) < 3);
+    assert(points.x + points.width <= pressure.x, 'Civic Points and Pressure sit side by side');
+    assert(
+      await page.locator('#field-cluster').evaluate((node) => {
+        const style = getComputedStyle(node);
+        return (
+          style.backgroundImage === 'none' &&
+          style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+          style.boxShadow === 'none' &&
+          style.borderTopWidth === '0px'
+        );
+      }),
+      'no shared backing plate behind the crew gauges',
+    );
+    assert([pause, map, nozzle].every((control) => control.y + control.height < crew.y));
+    const streak = await page.locator('#scrap-chain').evaluate((node: HTMLElement) => {
+      // Sample the layout without changing this campaign's real streak score.
+      node.hidden = false;
+      const { x, y, width } = node.getBoundingClientRect();
+      node.hidden = true;
+      return { x, y, width };
+    });
+    assert(Math.abs(streak.x + streak.width / 2 - 1366 / 2) < 3, 'streak at the horizontal center');
+    assert(streak.y < 60, 'streak uses the free top-center slot');
+  } finally {
+    await page.setViewportSize(viewport);
+  }
+  await page.locator('#hud:not(.hud-left-stacked) .hud-bottom #build-tools').waitFor();
+  console.log('PASS browser: annotated wide HUD positions and compact fallback');
+}
+
 async function checkCompletion(page: Page, url: string) {
   const commendation = 'Neighbors’ Commendation · 6 residents helped';
   await page.locator('#start-short').click();
@@ -402,12 +492,18 @@ async function checkCompletion(page: Page, url: string) {
   await pickUpgrade(page, 1, 'click');
   await setDrive(page, 'defend');
   await pickUpgrade(page, 2, 'keyboard');
+  await checkDockedHud(page);
   await setDrive(page, 'defend');
   for (let wave = 3; wave < 10; wave++) await pickUpgrade(page, wave);
 
   await checkText(page, '#summary-title', 'YOU HAVE BEEN EVICTED');
   await checkText(page, '#record-waves', '10');
   await checkText(page, '#record-helped', '6');
+  assert(
+    Number(await page.locator('#record-chain').textContent()) >= 3,
+    'hose play should earn a streak',
+  );
+  assert.match((await page.locator('#score-chain').textContent()) ?? '', /[1-9]/);
   await checkText(page, '#summary-distinction', commendation);
   await page.locator('#summary-bonglandia').waitFor();
   await setDrive(page, null);

@@ -69,11 +69,12 @@ export class FieldKitHUD {
     const field = game?.survivors;
     this.meter.hidden = game?.phase !== 'prep' && game?.phase !== 'combat';
     if (field && !this.meter.hidden) {
-      const meter = 'KIT ' + field.level + '  ·  ' + field.xp + '/' + field.goal + ' XP';
+      const progress = Math.min(field.xp, field.goal);
+      const meter = 'KIT ' + field.level + '  ·  ' + progress + '/' + field.goal + ' XP';
       if (this.label.textContent !== meter) {
         this.label.textContent = meter;
         this.bar.max = field.goal;
-        this.bar.value = field.xp;
+        this.bar.value = progress;
       }
     }
     if (!field || !field.choices.length || game?.phase !== 'combat') {

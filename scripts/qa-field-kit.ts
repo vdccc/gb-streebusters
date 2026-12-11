@@ -25,10 +25,16 @@ try {
       const driver = `import {Game as FieldTestGame} from ${JSON.stringify(gamePath)};
         const original=FieldTestGame.prototype.step;
         let injected=false;
+        let extra=0;
+        window.addEventListener('qa:extra-salvage',(event)=>{extra=event.detail;});
         FieldTestGame.prototype.step=function(dt,input){
           if(!injected && this.phase==='combat'){
             for(let i=0;i<5;i++)this.wreck(this.player,2);
             injected=true;
+          }
+          if(extra && this.phase==='combat'){
+            for(let i=0;i<extra;i++)this.wreck(this.player,2);
+            extra=0;
           }
           return original.call(this,dt,input);
         };`;
@@ -37,6 +43,9 @@ try {
     await page.goto(new URL('?short=1', url).href);
     await page.getByRole('button', { name: 'End prep' }).click();
     const sheet = page.getByRole('dialog', { name: 'Choose your field kit' });
+    await page.locator('.kit-meter').filter({ hasText: '5/8 XP' }).waitFor();
+    assert(!(await sheet.isVisible()), 'the old five-salvage threshold must not open the first draft');
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('qa:extra-salvage', { detail: 3 })));
     await sheet.waitFor();
     assert.equal(await sheet.locator('[data-field-card]').count(), 3);
     const before = await sheet.locator('[data-field-card]').allTextContents();
@@ -51,7 +60,7 @@ try {
     assert(await page.locator('#street').evaluate((e) => e === document.activeElement));
     assert.deepEqual(errors, []);
     console.log(
-      'PASS browser: collected salvage, three choices, redraw exhausted, keyboard selection resumed the street.',
+      'PASS browser: first draft opens at eight salvage, redraw exhausted, keyboard selection resumed the street.',
     );
   } finally {
     await browser.close();

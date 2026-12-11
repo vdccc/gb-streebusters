@@ -1,4 +1,6 @@
 import { WaterGauge } from './water-gauge';
+import { FieldCluster } from './field-cluster';
+import './streak.css';
 import { graphicsMode, type GraphicsMode } from './graphics';
 import type { BuildFeedback } from './build-guide';
 import { expandedDistrict } from './district-preview';
@@ -186,14 +188,15 @@ class FieldHud {
   private callMissed = label('call-missed');
   private firstCall = el('first-call');
   private combatStartedAt: number | null = null;
-  private points = label<number>('civic-points');
-  private pressure = label<number>('structural-pressure', (tenths) => (tenths / 10).toFixed(1));
+  private readonly instruments = new FieldCluster();
   private pulse = label<number>('pulse-status', (seconds) => (seconds ? `${seconds}s` : 'Ready'));
   private districtCode = label('district-code');
   private districtName = label('district-name');
   private readonly water = new WaterGauge(el<HTMLProgressElement>('water-meter'));
-  private health = label<number>('health-value', (value) => `${value} HP`);
-  private healthBar = el<HTMLProgressElement>('health-meter');
+  private readonly chain = el('scrap-chain');
+  private readonly chainCount = label<number>('scrap-chain-count', (count) => `${count}×`);
+  private readonly chainLabel = label('scrap-chain-label');
+  private chainProgress = -1;
   private objectives = el('objective-list');
   private trackedObjectives: GameView['map']['objectives'] | null = null;
   private gauges: ObjectiveGauge[] = [];
@@ -219,6 +222,59 @@ class FieldHud {
     button('placement-cancel', actions.cancelPlacement);
     button('skip-prep', actions.skip);
     button('pause-game', actions.pause);
+    this.measureHudHeader();
+    this.mountLeftRail();
+  }
+
+  private measureHudHeader() {
+    const header = this.root.querySelector<HTMLElement>('.hud-top');
+    if (!header) return;
+    new ResizeObserver(() => {
+      if (this.root.hidden) return;
+      const end = header.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top;
+      this.root.style.setProperty('--hud-header-end', `${Math.ceil(end)}px`);
+    }).observe(header);
+  }
+
+  private mountLeftRail() {
+    if (expandedDistrict) return;
+    const rail = this.root.querySelector<HTMLElement>('.hud-overview');
+    const objectives = this.objectives.closest<HTMLElement>('.objectives');
+    if (!rail || !objectives) return;
+    const roomy = matchMedia('(min-width: 1100px) and (min-height: 720px)');
+    const sections = [objectives, this.build, this.policy].map((node) => {
+      const home = document.createComment('Compact HUD position');
+      node.before(home);
+      return { node, home };
+    });
+    let stacked = false;
+    const measure = () => {
+      if (stacked && !this.root.hidden) {
+        const end = rail.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top;
+        this.root.style.setProperty('--hud-rail-end', `${Math.ceil(end)}px`);
+      } else this.root.style.removeProperty('--hud-rail-end');
+    };
+    new ResizeObserver(measure).observe(rail);
+    const arrange = () => {
+      const swap = roomy.matches && !touchMode();
+      if (swap === stacked) return;
+      stacked = swap;
+      const focus = document.activeElement;
+      for (const { node, home } of sections) {
+        if (stacked) rail.append(node);
+        else home.after(node);
+      }
+      this.root.classList.toggle('hud-left-stacked', stacked);
+      measure();
+      if (focus instanceof HTMLElement && document.activeElement !== focus && this.root.contains(focus))
+        focus.focus({ preventScroll: true });
+    };
+    roomy.addEventListener('change', arrange);
+    new MutationObserver(arrange).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+    arrange();
   }
 
   draw(game: GameView, subtitles: boolean, placement: BuildFeedback): void {
@@ -250,19 +306,35 @@ class FieldHud {
       const state = lot.hp <= 0 ? 'lost' : lot.hp / lot.capacity < 0.3 ? 'low' : 'safe';
       if (this.callStatus.dataset.state !== state) this.callStatus.dataset.state = state;
     }
-    this.points(Math.floor(game.points));
-    this.pressure(Math.round(game.pressure * 10));
+    this.instruments.draw(game);
     hide(this.skip, phase !== 'prep');
 
-    const health = Math.max(0, Math.ceil(player.hp));
     this.water.draw(player);
-    this.health(health);
+    this.drawChain(game);
     this.pulse(Math.max(0, Math.ceil(player.pulseCooldown)));
-    meter(this.healthBar, health, 100);
 
     this.drawObjectives(game.map.objectives, game.call?.target);
     this.drawTools(game, placement);
     this.drawBulletins(game, subtitles);
+  }
+
+  private drawChain(game: GameView): void {
+    const streak = game.streak;
+    const badge = streak?.badge;
+    if (game.phase !== 'combat' || !streak || !badge) {
+      hide(this.chain, true);
+      return;
+    }
+    this.chainCount(streak.count);
+    this.chainLabel(badge);
+    const tier = streak.count >= 16 ? '3' : streak.count >= 6 ? '2' : '1';
+    if (this.chain.dataset.tier !== tier) this.chain.dataset.tier = tier;
+    const progress = Math.round(streak.progress * 100);
+    if (this.chainProgress !== progress) {
+      this.chainProgress = progress;
+      this.chain.style.setProperty('--chain', String(progress / 100));
+    }
+    hide(this.chain, false);
   }
 
   private drawObjectives(objectives: GameView['map']['objectives'], active?: number): void {
@@ -416,9 +488,11 @@ class RunReport {
   private defense = label('score-defense', formatNumber);
   private assistance = label('score-helped', formatNumber);
   private efficiency = label('score-efficiency', formatNumber);
+  private chain = label('score-chain', formatNumber);
   private waves = label('record-waves', formatNumber);
   private helped = label('record-helped', formatNumber);
   private disabled = label('record-disabled', formatNumber);
+  private longest = label('record-chain', formatNumber);
   private water = label<number>('record-liters', (value) => `${formatNumber(value)} L`);
   private title = label('summary-title');
   private caption = label('summary-caption');
@@ -451,9 +525,11 @@ class RunReport {
     this.defense(score.defense);
     this.assistance(score.helped);
     this.efficiency(score.efficiency);
+    this.chain(score.chain);
     this.waves(game.completed);
     this.helped(game.helped);
     this.disabled(game.disabled);
+    this.longest(game.streak?.best ?? 0);
     this.water(game.liters);
     this.commendation(
       game.evicted && game.helped >= commendationTarget

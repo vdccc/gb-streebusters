@@ -1,0 +1,105 @@
+/* One compact classic desktop stack. Desk restores the original DOM order for
+ * touch, smaller viewports and the expanded district's placement toolbar. */
+.hud-left-stacked .hud-overview {
+  --left-stack-width: clamp(226px, 18.6vw, 260px);
+  width: var(--left-stack-width);
+}
+.hud-left-stacked .hud-overview > :is(.objectives, .build-tools, .policy-notice) {
+  grid-area: auto;
+  width: 100%;
+  margin-top: 5px;
+}
+.hud-left-stacked .hud-overview > .district-tag {
+  padding-block: 5px;
+}
+.hud-left-stacked .hud-overview > .shift-clock {
+  padding-block: 6px;
+  margin-top: 3px;
+}
+.hud-left-stacked .hud-overview > .skip-button {
+  min-height: 28px;
+  margin-top: 4px;
+  padding-block: 4px;
+}
+.hud-left-stacked .hud-overview > .objectives {
+  padding: 5px 9px;
+}
+.hud-left-stacked .objectives h2 {
+  margin-bottom: 4px;
+}
+.hud-left-stacked .objective-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.hud-left-stacked .objective {
+  grid-template-columns: minmax(0, 1fr) 44px 3.2ch;
+  align-items: center;
+  min-width: 0;
+  gap: 0 5px;
+}
+.hud-left-stacked .objective span,
+.hud-left-stacked .objective strong {
+  font-size: 0.68rem;
+  line-height: 1.15;
+}
+.hud-left-stacked .objective strong {
+  grid-area: 1 / 3;
+  text-align: right;
+}
+.hud-left-stacked .objective progress {
+  grid-area: 1 / 2;
+}
+
+.hud-left-stacked .hud-overview > .build-tools {
+  padding: 6px 9px;
+}
+.hud-left-stacked .build-heading {
+  justify-content: space-between;
+  align-items: start;
+  gap: 4px 8px;
+  margin-bottom: 5px;
+}
+.hud-left-stacked .build-heading h2 {
+  padding-top: 1px;
+}
+.hud-left-stacked .build-heading p {
+  text-align: right;
+  font-size: 0.66rem;
+}
+.hud-left-stacked .build-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.hud-left-stacked .build-button {
+  grid-template: auto auto / minmax(20px, 1fr) auto;
+  min-width: 0;
+  min-height: 38px;
+  padding: 4px 5px;
+  gap: 1px 3px;
+}
+.hud-left-stacked .build-button svg {
+  grid-area: 1 / 1 / span 2;
+  justify-self: center;
+  width: 20px;
+  height: 20px;
+}
+.hud-left-stacked .build-button kbd {
+  grid-area: 1 / 2;
+  padding: 0 2px;
+  font-size: 0.6rem;
+}
+.hud-left-stacked .build-button .tool-cost {
+  grid-area: 2 / 2;
+  font-size: 0.62rem;
+}
+.hud-left-stacked .build-button .tool-name {
+  display: none; /* Buttons retain the complete accessible label and hover title. */
+}
+.hud-left-stacked .build-button[data-kind='tap'] {
+  margin-left: 0;
+}
+.hud-left-stacked .build-button[data-kind='tap']::before {
+  display: none;
+}

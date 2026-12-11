@@ -53,10 +53,6 @@
   display: block;
   height: 100%;
   transform-origin: left center;
-  background: #f27b6b;
-}
-
-#prototype-meters span:last-child i {
   background: #7cd7e8;
 }
 
@@ -234,20 +230,6 @@
   width: min(460px, 100%);
   margin: 0;
   padding: 6px 8px;
-}
-
-.expanded-district #civic-budget {
-  display: flex;
-  align-items: baseline;
-  flex-direction: row-reverse;
-  gap: 4px;
-  color: var(--amber);
-  font-size: 0.87rem;
-  white-space: nowrap;
-}
-
-.expanded-district #civic-budget strong {
-  font-size: 1.13rem;
 }
 
 .expanded-district .build-heading h2 {

@@ -2,6 +2,7 @@ import type { BuildFeedback } from './build-guide';
 import * as T from 'three';
 import type { GameView, Point } from './model';
 import { AirDropView } from './view-airdrop';
+import { ThreatView } from './view-threats';
 import { Actors } from './view-actors';
 import { palettes } from './view-architecture';
 import { DistrictScene } from './view-streets';
@@ -40,6 +41,7 @@ export class Streets {
   private readonly water = new Waterworks();
   private readonly rust = new RustStains();
   private readonly airdrop = new AirDropView();
+  private readonly threats = new ThreatView();
   private readonly impact = new StreetImpact();
   private readonly motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly debris = new DestructionView();
@@ -91,6 +93,7 @@ export class Streets {
       this.water.group,
       this.rust.mesh,
       this.airdrop.group,
+      this.threats.group,
       this.debris.group,
       this.fieldKit.group,
     );
@@ -251,6 +254,9 @@ export class Streets {
     if (game.phase === 'combat' && !title && !isDepot)
       this.airdrop.draw(game.airdrops, game.events, dt, reduced, detail);
     else if (this.airdrop.group.visible) this.airdrop.clear();
+    if (game.phase === 'combat' && !title && !isDepot)
+      this.threats.draw(game.enemies, game.threats, reduced);
+    else this.threats.hide();
     if (!title && !isDepot) this.rust.draw(game, dt);
     this.water.draw(game, dt, reduced, detail);
     this.debris.draw(game.scenery, dt, reduced, detail);

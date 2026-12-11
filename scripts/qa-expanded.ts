@@ -34,7 +34,8 @@ try {
     await tap('#depot-gate');
     await camera('follow');
     await page.locator('#prototype-meters').waitFor();
-    assert(await page.locator('.field-condition').isHidden());
+    assert(await page.locator('#field-cluster').isVisible());
+    assert.equal(await page.locator('#prototype-meters span').count(), 1);
     const build = page.locator('#build-tools');
     await tap('.build-button[data-kind=sprinkler]');
     await build.and(page.locator('[data-placement=ready][data-preview=valid]')).waitFor();

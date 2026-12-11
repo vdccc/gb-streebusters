@@ -35,7 +35,7 @@ const sites = [
   [3.5, -13.5],
 ];
 const kinds: readonly Kind[] = ['sawhorse', 'crate', 'drum'];
-const hp = { sawhorse: 21, crate: 32, drum: 51 };
+const hp = { sawhorse: 12, crate: 19, drum: 30 };
 
 export class StreetScenery {
   readonly props: StreetProp[] = [];
@@ -82,7 +82,11 @@ export class StreetScenery {
     return this.cells.has(cell);
   }
 
-  hoseHit(cell: number, damage: number) {
+  propAt(cell: number) {
+    return this.cells.get(cell);
+  }
+
+  strike(cell: number, damage: number) {
     const prop = this.cells.get(cell);
     if (prop) this.damage(prop, damage);
   }

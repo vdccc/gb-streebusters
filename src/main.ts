@@ -20,6 +20,8 @@ import './title-screen.css';
 import './depot.css';
 import './placement.css';
 import './hose-loadout.css';
+import './hud-left.css';
+import './dash-instruments.css';
 import { TouchRig, touchLayout } from './touch';
 
 const DEFAULT_SETTINGS: Settings = {
@@ -78,11 +80,9 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     document.getElementById('prototype-dispatch')!.hidden = false;
     document.getElementById('prototype-link')!.hidden = true;
     document.getElementById('prototype-indicators')!.hidden = false;
-    document.getElementById('build-heading')!.prepend(document.getElementById('civic-budget')!);
     document.querySelector('#start-run small')!.textContent = '10 waves · one connected district';
     document.querySelector('#start-short small')!.textContent = 'Same district, shorter waves';
     document.querySelector('#skip-prep')!.textContent = 'Start wave';
-    document.querySelector('#civic-budget span')!.textContent = 'CP';
     document.querySelector('.touch-guide')!.textContent =
       'Use the left stick to move and hold the street to spray. To build, pick gear, tap a tile to preview it, then tap Place. Stop spraying near a blue tap to refill automatically.';
   }

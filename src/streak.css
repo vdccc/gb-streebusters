@@ -1,0 +1,92 @@
+.scrap-chain {
+  --chain-ink: #171922;
+  --chain-paint: #fed369;
+  position: absolute;
+  z-index: 4;
+  inset-inline: 0;
+  inset-block-start: calc(var(--hud-header-end, 108px) + 8px);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 2px 6px;
+  padding: 5px 9px 5px 7px;
+  color: #fff4d8;
+  background: var(--chain-ink);
+  border: 2px solid var(--chain-paint);
+  border-radius: 2px;
+  box-shadow: 3px 4px 0 #11151cd9;
+  transform: skewX(-5deg);
+  pointer-events: none;
+  user-select: none;
+}
+.scrap-chain[data-tier='2'] {
+  --chain-paint: #ff9a68;
+}
+.scrap-chain[data-tier='3'] {
+  --chain-paint: #a4ffde;
+}
+.scrap-chain[data-tier]:not([hidden]) {
+  animation: chain-stamp 260ms cubic-bezier(0.18, 0.75, 0.29, 1.08) both;
+}
+.scrap-chain[data-tier='2']:not([hidden]) {
+  animation-name: chain-stamp-high;
+}
+.scrap-chain[data-tier='3']:not([hidden]) {
+  animation-name: chain-stamp-peak;
+}
+.scrap-chain b {
+  color: var(--chain-paint);
+  font: 900 clamp(19px, 3vw, 35px) / 0.9 var(--mono, monospace);
+  letter-spacing: -0.07em;
+  font-variant-numeric: tabular-nums;
+}
+.scrap-chain span {
+  font:
+    850 clamp(10px, 1.35vw, 14px) / 1 system-ui,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  max-width: 18ch;
+}
+.scrap-chain i {
+  grid-column: 1 / -1;
+  height: 3px;
+  width: 100%;
+  margin-top: 2px;
+  background: var(--chain-paint);
+  transform: scaleX(var(--chain, 1));
+  transform-origin: left center;
+}
+.district-overview .scrap-chain,
+.scrap-chain[hidden] {
+  display: none;
+}
+.hud-left-stacked .scrap-chain {
+  inset-block-start: 4px;
+}
+@keyframes chain-stamp {
+  from {
+    transform: translateY(-8px) rotate(4deg) scale(0.83);
+  }
+}
+@keyframes chain-stamp-high {
+  from {
+    transform: translateY(-10px) rotate(6deg) scale(0.81);
+  }
+}
+@keyframes chain-stamp-peak {
+  from {
+    transform: translateY(-12px) rotate(8deg) scale(0.79);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scrap-chain[data-tier]:not([hidden]) {
+    animation: none;
+  }
+}
+:root[data-reduced='true'] .scrap-chain[data-tier]:not([hidden]) {
+  animation: none;
+}
