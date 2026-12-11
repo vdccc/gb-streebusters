@@ -13,9 +13,11 @@ export class StreetImpact {
   private chain = 0;
   private chainTime = 0;
   private distantLock = 0;
+  private ramLock = 0;
 
   reset() {
     this.x = this.y = this.power = this.chain = this.chainTime = this.distantLock = this.lock = 0;
+    this.ramLock = 0;
     this.age = 1;
   }
 
@@ -35,14 +37,21 @@ export class StreetImpact {
     this.age += dt;
     this.lock -= dt;
     this.distantLock -= dt;
+    this.ramLock -= dt;
     this.chainTime -= dt;
     if (this.chainTime <= 0) this.chain = 0;
     for (const { kind, at, from, strength } of events) {
       const dx = at.x - (from?.x ?? player.x);
       const dz = at.z - (from?.z ?? player.z);
       switch (kind) {
-        case 'dash':
-          this.kick(8.5, -dx, dz);
+        case 'glide':
+          this.kick(4.5, -dx, dz);
+          break;
+        case 'ram':
+          if (this.ramLock <= 0) {
+            this.kick(6.7, -dx, dz);
+            this.ramLock = 0.26;
+          }
           break;
         case 'burst':
           this.kick(6.5, -dx, dz);

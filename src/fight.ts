@@ -6,6 +6,7 @@ import type { Game } from './game';
 import type { AirDrop, Deployable, Enemy, EnemyKind, Input, Objective, Point } from './model';
 import { cellAt, DEPTH, distance, Flow, frontage, NO_CELL, WIDTH } from './world';
 import { HoseMotion, NOZZLES, rotaryOffset, valveOpen } from './nozzles';
+import { GLIDE_RAM_SPEED } from './movement';
 
 type Target =
   | { type: 'property'; index: number }
@@ -24,6 +25,7 @@ type Unit = Enemy & {
   replica: boolean;
   escort: boolean;
   pursuingPlayer: boolean;
+  ramCooldown?: number;
   target: Target | null;
 };
 
@@ -648,6 +650,52 @@ export class Fight {
     route.fill(blocked);
   }
 
+  /** Sweep the actual collision-resolved glide path, not the desired motion through a wall. */
+  ramGlide(from: Point, to: Point, speed: number) {
+    if (speed < GLIDE_RAM_SPEED) return;
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const lengthSq = dx * dx + dz * dz;
+    if (lengthSq < 1e-8) return;
+    const length = Math.sqrt(lengthSq);
+    const ux = dx / length;
+    const uz = dz / length;
+    const left = Math.min(from.x, to.x),
+      right = Math.max(from.x, to.x);
+    const near = Math.min(from.z, to.z),
+      far = Math.max(from.z, to.z);
+    for (const unit of this.enemies) {
+      if (unit.hp <= 0 || unit.kind === 'drone' || (unit.ramCooldown ?? 0) > 0) continue;
+      const config = UNITS[unit.kind];
+      const reach = 0.29 + config.radius;
+      if (
+        unit.x < left - reach ||
+        unit.x > right + reach ||
+        unit.z < near - reach ||
+        unit.z > far + reach
+      )
+        continue;
+      const along = Math.max(
+        0,
+        Math.min(1, ((unit.x - from.x) * dx + (unit.z - from.z) * dz) / lengthSq),
+      );
+      const at = { x: from.x + dx * along, z: from.z + dz * along };
+      const separationSq = (unit.x - at.x) ** 2 + (unit.z - at.z) ** 2;
+      if (separationSq > reach ** 2 || !this.clearLane(at, unit, Math.sqrt(separationSq))) continue;
+      unit.ramCooldown = 0.5;
+      this.soak(unit, 3 + speed * 1.8, 0);
+      const shove = (speed * 0.77) / config.mass;
+      unit.vx += ux * shove;
+      unit.vz += uz * shove;
+      this.game.events.push({
+        kind: 'ram',
+        at: { x: unit.x, z: unit.z },
+        from: { x: unit.x - ux, z: unit.z - uz },
+        strength: Math.min(1, speed / 13),
+      });
+    }
+  }
+
   private moveUnit(unit: Unit, dt: number) {
     const game = this.game;
     const config = UNITS[unit.kind];
@@ -655,6 +703,7 @@ export class Fight {
     const r = Math.min(config.radius, 0.41);
     unit.wet = Math.max(0, unit.wet - dt * 2.5);
     unit.cooldown = Math.max(0, unit.cooldown - dt);
+    if (unit.ramCooldown) unit.ramCooldown = Math.max(0, unit.ramCooldown - dt);
     game.slide(unit, unit.vx * dt, unit.vz * dt, r, flying);
     unit.vx *= 1 - dt * 6;
     unit.vz *= 1 - dt * 6;

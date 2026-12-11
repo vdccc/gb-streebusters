@@ -3,7 +3,8 @@ import type { GameEvent } from './model';
 
 const NOTES = {
   airdrop: [142, 31, 0.48, 0.38, 'triangle'],
-  dash: [115, 620, 0.135, 0.24, 'triangle'],
+  glide: [92, 178, 0.19, 0.19, 'triangle'],
+  ram: [156, 58, 0.16, 0.25, 'square'],
   burst: [170, 55, 0.28, 0.31, 'triangle'],
   pulse: [410, 89, 0.43, 0.29, 'sine'],
   shutdown: [260, 37, 0.29, 0.25, 'square'],
@@ -23,6 +24,8 @@ export class Sound {
   private output?: GainNode;
   private hose?: GainNode;
   private hiss?: BiquadFilterNode;
+  private thruster?: GainNode;
+  private lastThrust = false;
   private music?: GainNode;
   private battle?: GainNode;
   private lastBattle = 0;
@@ -43,6 +46,7 @@ export class Sound {
     volume: number,
     play: boolean,
     enemyCount = 0,
+    thrusting = false,
   ) {
     const ac = this.context;
     if (!ac || !this.hose || !this.output || !this.hiss) return;
@@ -62,6 +66,11 @@ export class Sound {
       this.lastPressure = pressure;
       this.hose.gain.setTargetAtTime(pressure * 0.29, now, 0.04);
       this.hiss.frequency.setTargetAtTime(pressure === 1 ? 1700 : 680, now, 0.08);
+    }
+    const thrust = thrusting && !document.hidden;
+    if (thrust !== this.lastThrust) {
+      this.lastThrust = thrust;
+      this.thruster?.gain.setTargetAtTime(thrust ? 0.29 : 0, now, thrust ? 0.045 : 0.072);
     }
     if (volume === 0 || !events.length) return;
     const heard = this.heard;
@@ -99,6 +108,14 @@ export class Sound {
     noise.buffer = buffer;
     noise.loop = true;
     noise.connect(hiss);
+    // A lower, wider rush than the hose. Reuse its noise source and cross-fade without clicks.
+    const rumble = ac.createBiquadFilter();
+    rumble.type = 'bandpass';
+    rumble.frequency.value = 540;
+    rumble.Q.value = 0.48;
+    const thruster = ac.createGain();
+    thruster.gain.value = 0;
+    noise.connect(rumble).connect(thruster).connect(output);
     noise.start();
 
     const music = ac.createGain();
@@ -119,13 +136,18 @@ export class Sound {
     this.battle = battle;
     this.music = music;
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.playMusic(false);
+      if (document.hidden) {
+        this.playMusic(false);
+        this.lastThrust = false;
+        thruster.gain.setTargetAtTime(0, ac.currentTime, 0.045);
+      }
     });
 
     this.context = ac;
     this.output = output;
     this.hiss = hiss;
     this.hose = hose;
+    this.thruster = thruster;
   }
 
   private note(

@@ -65,13 +65,23 @@ try {
           () => document.querySelector<HTMLProgressElement>('#depot-water')!.value < 98,
         );
         await cs.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        const beforeDash = await depotWater.evaluate((p: HTMLProgressElement) => p.value);
-        await page.locator('#depot [data-action="dash"]').tap();
-        await page.waitForFunction(
-          (before) =>
-            document.querySelector<HTMLProgressElement>('#depot-water')!.value <= before - 15.5,
-          beforeDash,
-        );
+        const beforeGlide = await depotWater.evaluate((p: HTMLProgressElement) => p.value);
+        const glide = await page.locator('#depot [data-action="glide"]').boundingBox();
+        assert(glide);
+        await cs.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [
+            { x: Math.round(glide.x + glide.width / 2), y: Math.round(glide.y + glide.height / 2) },
+          ],
+        });
+        try {
+          await page.waitForFunction(
+            (before) => document.querySelector<HTMLProgressElement>('#depot-water')!.value <= before - 7,
+            beforeGlide,
+          );
+        } finally {
+          await cs.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        }
       } else {
         await page.mouse.move(testX, testY);
         await page.mouse.down();

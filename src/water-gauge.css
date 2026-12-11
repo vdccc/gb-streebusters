@@ -51,7 +51,7 @@
   transition: transform 230ms ease-out;
 }
 .pump-type,
-.pump-boost {
+.pump-thruster {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
@@ -89,7 +89,7 @@
   font-weight: 700;
 }
 .pump-state,
-.pump-boost {
+.pump-thruster {
   font-size: 5.7cqw;
   line-height: 1.1;
   font-weight: 750;
@@ -98,7 +98,7 @@
 .pump-state {
   color: #f0f3db;
 }
-.pump-boost {
+.pump-thruster {
   top: 81%;
   color: #e6ecda;
   gap: 3px;
@@ -107,14 +107,33 @@
   border-radius: 3px;
   background: #101e26;
 }
-.pump-boost i {
-  width: 0.45em;
-  height: 0.45em;
+.pump-thruster i {
+  flex: none;
+  width: 0.5em;
+  height: 0.5em;
   border-radius: 50%;
   background: #9af4c9;
 }
-.pump-dial:is([data-jet='dry'], [data-jet='wait']) .pump-boost i {
+.pump-dial[data-jet='dry'] .pump-thruster i {
   background: #f6a15c;
+}
+.pump-dial[data-jet='thrust'] .pump-thruster {
+  color: #d3ffe2;
+  background: #174937;
+  border-color: #93e8b3;
+}
+.pump-dial[data-jet='thrust'] .pump-thruster i {
+  box-shadow: 0 0 4px #aaffe0;
+}
+.pump-dial[data-jet='coast'] .pump-thruster {
+  color: #e2efff;
+  background: #223f60;
+  border-color: #a7cbef;
+}
+.pump-dial[data-jet='coast'] .pump-thruster i {
+  background: #b6dafe;
+  width: 0.65em;
+  height: 0.25em;
 }
 .pump-dial:is([data-state='empty'], [data-state='low']) {
   --dial-color: #ff9a6f;
@@ -122,14 +141,31 @@
 .pump-dial:is([data-state='empty'], [data-state='low']) .pump-state {
   color: #ffba97;
 }
-.pump-dial:is([data-state='dash'], [data-state='refill']) .pump-state {
+.pump-dial[data-state='refill'] .pump-state {
   color: #a4ffdf;
 }
-.pump-dial:is([data-state='flow'], [data-state='refill'], [data-state='dash']) .pump-ripple {
+.pump-dial:is([data-state='flow'], [data-state='refill'], [data-jet='thrust']) .pump-ripple {
   animation: pump-surge 0.85s linear infinite alternate;
 }
-.pump-dial[data-state='dash'] .pump-glass {
+.pump-dial[data-jet='thrust'] .pump-ripple {
+  animation-duration: 0.52s;
+}
+.pump-dial[data-jet='coast']:not([data-state='flow']) .pump-ripple {
+  animation: pump-coast 1.15s ease-out;
+}
+.pump-dial[data-jet='thrust'] .pump-glass {
   animation: pump-kick 0.19s ease-out;
+}
+@keyframes pump-coast {
+  0% {
+    transform: translate(-8px, -1.5px);
+  }
+  45% {
+    transform: translate(4px, 1px);
+  }
+  80% {
+    transform: translate(-1px, -0.5px);
+  }
 }
 @keyframes pump-surge {
   from {
@@ -187,6 +223,6 @@
 
 /* Give the two instrument labels slightly larger type on a handheld. */
 .touch-play .pump-state,
-.touch-play .pump-boost {
+.touch-play .pump-thruster {
   font-size: 7.3cqw;
 }

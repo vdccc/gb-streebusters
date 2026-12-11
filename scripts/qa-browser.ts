@@ -127,11 +127,17 @@ async function smoke(page: Page, url: string) {
   await page.getByRole('heading', { name: 'Shift paused' }).waitFor();
   await page.getByRole('button', { name: 'Restart', exact: true }).click();
   await checkFreshShift(page);
-  await page.keyboard.press('Shift');
-  await page.waitForFunction(
-    () => document.querySelector<HTMLProgressElement>('#water-meter')!.value === 84,
-  );
-  console.log('PASS browser: pause, restart, and Shift consumes 16 L for a dash');
+  await page.keyboard.down('Shift');
+  try {
+    await page.locator('#hud .pump-dial[data-jet="thrust"]').waitFor();
+    await page.waitForFunction(
+      () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 87,
+    );
+  } finally {
+    await page.keyboard.up('Shift');
+  }
+  await page.locator('#hud .pump-dial[data-jet="coast"]').waitFor();
+  console.log('PASS browser: pause, restart, Shift thrust drains water and release coasts');
 }
 
 async function checkTouchPlay(browser: Browser, url: string) {
@@ -258,7 +264,7 @@ async function checkTouchPlay(browser: Browser, url: string) {
     await rig.waitFor();
     assert((await box('#street')).height >= 180);
     assert(await page.locator('[data-action="use"]').isVisible());
-    assert(await page.locator('[data-action="dash"]').isVisible());
+    assert(await page.locator('[data-action="glide"]').isVisible());
     if (process.env.QA_TOUCH_SCREENSHOTS)
       await page.screenshot({ path: '/tmp/sb-arcade-landscape.png' });
 

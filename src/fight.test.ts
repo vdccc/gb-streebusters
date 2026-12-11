@@ -336,7 +336,7 @@ test('getting close cancels a siege windup; falling far behind it restores the p
   advanceUntil(fight, () => square.hp < square.capacity);
 });
 
-test('player-marked area attacks still miss buildings after the player dashes away', () => {
+test('player-marked area attacks still miss buildings after the player glides away', () => {
   const { game, fight, unit } = encounter('market', { x: 2.5, z: 4.5 });
   const marked = { x: 0.5, z: 3.25 };
   Object.assign(game.player, marked);
@@ -358,4 +358,37 @@ test('a pursuing clerk takes the street around a wall instead of hitting through
   advanceUntil(fight, () => unit.target?.type === 'player', 10);
   expect(game.blocked(cellAt(unit.x, unit.z))).toBe(false);
   expect(game.map.objectives.every((objective) => objective.hp === objective.capacity)).toBe(true);
+});
+
+test('fast glides sweep through robot hitboxes, shoving and damaging once per contact window', () => {
+  const { game, fight, unit } = encounter('clerk', { x: 4.5, z: 5.5 });
+  const from = { x: 2.5, z: 5.5 };
+  const to = { x: 6.5, z: 5.5 };
+  const hp = unit.hp;
+  fight.ramGlide(from, to, 5);
+  expect(unit.hp).toBe(hp);
+  fight.ramGlide(from, to, 11);
+  const damaged = unit.hp;
+  expect(damaged).toBeLessThan(hp);
+  expect(unit.vx).toBeGreaterThan(0);
+  expect(game.events.filter((e) => e.kind === 'ram')).toHaveLength(1);
+  fight.ramGlide(from, to, 11);
+  expect(unit.hp).toBe(damaged);
+  expect(game.events.filter((e) => e.kind === 'ram')).toHaveLength(1);
+});
+
+test('holding glide in a live shift can ram an approaching bot without spraying', () => {
+  const { unit } = encounter('clerk', { x: 0.5, z: 15.5 });
+  const game = new Game(true, 17);
+  Object.assign(game.player, { x: 0.5, z: 9.5 });
+  game.skip();
+  unit.id = 1000;
+  game.enemies.push(unit);
+  for (let i = 0; i < 80 && !game.events.some((event) => event.kind === 'ram'); i++) {
+    game.step(STEP, { ...idle, glide: true, z: 1 });
+  }
+  expect(game.events.some((event) => event.kind === 'ram')).toBe(true);
+  expect(unit.hp).toBeLessThan(unit.capacity);
+  expect(game.player.water).toBeLessThan(game.player.tank);
+  expect(game.player.spraying).toBe(false);
 });

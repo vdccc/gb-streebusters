@@ -2,18 +2,21 @@ import * as T from 'three';
 import type { NozzleId } from './nozzles';
 import type { Point } from './model';
 
-const CAP = 6; // Five live lanes and one independent reservoir burst.
+const CAP = 8; // Five hose lanes, reservoir burst, and two water thrusters.
 export const BURST_LANE = 5;
+export const THRUSTER_LANE = 6;
 const tube = new T.PlaneGeometry(1, 1, 30, 7);
 
 // x: core width, y: flattening, z: corkscrew, w: foam.
-const profiles: Record<NozzleId | 'burst', readonly [number, number, number, number]> = {
+type StreamStyle = NozzleId | 'burst' | 'thruster';
+const profiles: Record<StreamStyle, readonly [number, number, number, number]> = {
   narrow: [0.8, 1, 0.24, 0.26],
   triple: [0.88, 0.91, 0.35, 0.43],
   wide: [0.76, 0.42, 0.16, 0.63],
   rotary: [1.01, 0.9, 1.1, 0.53],
   hammer: [2.28, 1, 0.36, 1],
   burst: [2.35, 1, 0.6, 0.88],
+  thruster: [1.32, 0.68, 0.48, 1.0],
 };
 
 const material = new T.ShaderMaterial({
@@ -83,7 +86,7 @@ interface Lane {
   flow: number;
   width: number;
   alpha: number;
-  mode: NozzleId | 'burst';
+  mode: StreamStyle;
   seen: boolean;
   alive: boolean;
 }
@@ -141,7 +144,7 @@ export class WaterStreamBank {
     i: number,
     from: T.Vector3,
     to: Point,
-    mode: NozzleId | 'burst',
+    mode: StreamStyle,
     width: number,
     alpha: number,
     dt: number,

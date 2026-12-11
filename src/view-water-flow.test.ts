@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { Vector3 } from 'three';
-import { BURST_LANE, WaterStreamBank } from './view-water-jets';
+import { BURST_LANE, THRUSTER_LANE, WaterStreamBank } from './view-water-jets';
 import { coastalWind, MistBank, mistBudget } from './view-water-mist';
 
 test('five lanes use their actual collision tips in one draw; airborne tails leave the muzzle on release', () => {
@@ -26,6 +26,25 @@ test('five lanes use their actual collision tips in one draw; airborne tails lea
   expect(g.getAttribute('stream').getY(0)).toBeLessThan(1);
   jets.clear();
   expect(g.instanceCount).toBe(0);
+});
+
+test('thrusters share the hose batch without evicting any lanes and shed a tail on release', () => {
+  const jets = new WaterStreamBank();
+  const origin = new Vector3(0, 0.62, 0);
+  for (let i = 0; i < 5; i++) jets.feed(i, origin, { x: 4, z: i - 2 }, 'wide', 1, 0.9, 0.016, false);
+  jets.feed(BURST_LANE, origin, { x: 4, z: 0 }, 'burst', 1, 1, 0.016, false);
+  jets.feed(THRUSTER_LANE, origin, { x: -2, z: -0.5 }, 'thruster', 0.8, 0.9, 0.016, false);
+  jets.feed(THRUSTER_LANE + 1, origin, { x: -2, z: 0.5 }, 'thruster', 0.8, 0.9, 0.016, false);
+  jets.draw(0.016, false);
+  const g = jets.mesh.geometry;
+  expect(g.instanceCount).toBe(8);
+  expect(g.getAttribute('tip').getZ(THRUSTER_LANE)).toBe(-0.5);
+  expect(g.getAttribute('tip').getZ(THRUSTER_LANE + 1)).toBe(0.5);
+  jets.draw(0.016, false);
+  expect(g.instanceCount).toBe(8);
+  expect(g.getAttribute('stream').getX(THRUSTER_LANE)).toBeGreaterThan(0);
+  jets.draw(0.16, false);
+  expect(g.instanceCount).toBe(1); // Only the separate timed burst remains.
 });
 
 test('sweeping the hose bends the column, not its clipped tip; reduced motion removes curl lag and tails', () => {

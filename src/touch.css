@@ -113,11 +113,18 @@
   grid-column: 1 / -1;
 }
 
-.touch-action[data-action='dash']:not(:disabled) {
+.touch-action[data-action='glide']:not(:disabled) {
   border-color: #85d9d4;
   color: #bdfcf2;
 }
-.touch-action[data-action='dash']:disabled {
+.touch-action[data-action='glide'][data-glide='coast']:not(.is-held) {
+  color: #b7dbe7;
+  border-color: #83b7db;
+}
+.touch-action[data-action='glide'][data-glide='dry']:not(.is-held) {
+  color: #abacaa;
+}
+.touch-action[data-action='glide']:disabled {
   opacity: 0.56;
 }
 

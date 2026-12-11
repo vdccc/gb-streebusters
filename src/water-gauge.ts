@@ -1,5 +1,4 @@
 import type { Player } from './model';
-import { DASH_COST } from './movement';
 import './water-gauge.css';
 
 // A 280° sweep leaves room for the instrument's status window below the tank.
@@ -47,17 +46,17 @@ export class WaterGauge {
           <g stroke="#7d9997" stroke-width="1.2"><path d="m18.7 35.6 3.4 -2m115.8 0 3.4 2M77.5 152h5"/></g>
         </svg>
         <div class="pump-type"><span class="pump-kicker">WATER</span><strong class="pump-amount"><b></b> <small>L</small></strong><span class="pump-state"></span></div>
-        <div class="pump-boost"><i></i><span></span></div>
+        <div class="pump-thruster"><i></i><span></span></div>
       </div>`;
     this.root.append(meter);
     this.readout = this.root.querySelector('.pump-amount')!;
     if (uid === 'water-meter') this.readout.id = 'water-value';
     this.value = this.readout.querySelector('b')!;
     this.label = this.root.querySelector('.pump-state')!;
-    this.jet = this.root.querySelector('.pump-boost span')!;
+    this.jet = this.root.querySelector('.pump-thruster span')!;
   }
 
-  draw(player: Pick<Player, 'water' | 'tank' | 'spraying' | 'dashTime' | 'dashCooldown' | 'refilling'>) {
+  draw(player: Pick<Player, 'water' | 'tank' | 'spraying' | 'thrusting' | 'gliding' | 'refilling'>) {
     const capacity = Math.max(1, player.tank);
     const raw = Math.max(0, Math.min(capacity, player.water));
     const liters = Math.ceil(raw);
@@ -74,40 +73,32 @@ export class WaterGauge {
     if (this.value.textContent !== display) this.value.textContent = display;
     const state = player.refilling
       ? 'refill'
-      : player.dashTime > 0
-        ? 'dash'
-        : raw <= 0
-          ? 'empty'
-          : raw <= capacity * 0.2
-            ? 'low'
-            : player.spraying
-              ? 'flow'
-              : raw >= capacity
-                ? 'full'
-                : 'idle';
+      : raw <= 0
+        ? 'empty'
+        : raw <= capacity * 0.2
+          ? 'low'
+          : player.spraying || player.thrusting
+            ? 'flow'
+            : raw >= capacity
+              ? 'full'
+              : 'idle';
     if (this.root.dataset.state !== state) {
       this.root.dataset.state = state;
       this.label.textContent = {
         refill: 'Filling',
-        dash: 'Boost',
         empty: 'Empty',
         low: 'Reserve',
-        flow: 'Flowing',
+        flow: 'In use',
         full: 'Tank full',
         idle: 'Standby',
       }[state];
     }
-    const dash =
-      player.dashTime > 0
-        ? 'burst'
-        : raw < DASH_COST
-          ? 'dry'
-          : player.dashCooldown > 0
-            ? 'wait'
-            : 'ready';
-    if (this.root.dataset.jet !== dash) {
-      this.root.dataset.jet = dash;
-      this.jet.textContent = { burst: 'DASH!', dry: 'NO DASH', wait: 'CYCLING', ready: 'DASH OK' }[dash];
+    const jet = player.thrusting ? 'thrust' : player.gliding ? 'coast' : raw > 0 ? 'ready' : 'dry';
+    if (this.root.dataset.jet !== jet) {
+      this.root.dataset.jet = jet;
+      this.jet.textContent = { thrust: 'THRUST', coast: 'COASTING', dry: 'JET DRY', ready: 'JET READY' }[
+        jet
+      ];
     }
   }
 }

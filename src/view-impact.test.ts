@@ -5,10 +5,10 @@ import type { GameEvent } from './model';
 const at = { x: 0, z: 0 };
 const shutdown: GameEvent = { kind: 'shutdown', at };
 
-test('dash kicks opposite the launch direction and settles without drift', () => {
+test('thrust onset kicks opposite the glide direction and settles without sustained shake', () => {
   const impact = new StreetImpact();
-  impact.step(1 / 60, [{ kind: 'dash', at, from: { x: -1, z: 0 } }], at, false);
-  expect(impact.x).toBeLessThan(-6);
+  impact.step(1 / 60, [{ kind: 'glide', at, from: { x: -1, z: 0 } }], at, false);
+  expect(impact.x).toBeLessThan(-4);
   expect(impact.y).toBe(0);
   impact.step(0.35, [], at, false);
   expect(Math.hypot(impact.x, impact.y)).toBe(0);
@@ -69,4 +69,15 @@ test('drop thunder kicks hardest at its locked landing zone, loses strength at d
   close.step(0.34, [], at, false);
   expect(close.x).toBe(0);
   expect(close.y).toBe(0);
+});
+
+test('ram has a stronger kick, without stacking recoil between near-simultaneous hits', () => {
+  const impact = new StreetImpact();
+  const ram: GameEvent = { kind: 'ram', at, from: { x: -1, z: 0 } };
+  impact.step(1 / 60, [ram, ram, ram], at, false);
+  expect(impact.x).toBeCloseTo(-6.7);
+  impact.step(0.06, [ram], at, false);
+  expect(Math.hypot(impact.x, impact.y)).toBeLessThan(3);
+  impact.step(0.3, [], at, false);
+  expect(Math.hypot(impact.x, impact.y)).toBe(0);
 });

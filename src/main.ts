@@ -10,7 +10,6 @@ import { Streets } from './view';
 import { graphicsMode } from './graphics';
 import { NOZZLES, NOZZLE_ORDER, type NozzleId } from './nozzles';
 import { FieldKitHUD } from './survivors-ui';
-import { DASH_COST } from './movement';
 import { WaterGauge } from './water-gauge';
 import './style.css';
 import './bonglandia.css';
@@ -124,7 +123,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     refill: false,
     burst: false,
     pulse: false,
-    dash: false,
+    glide: false,
   };
 
   const isTouch = touchLayout();
@@ -132,6 +131,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   let touchAim: { id: number; x: number; y: number; aimX: number; aimY: number; place: boolean } | null =
     null;
   let overview = false;
+  let touchGlide = false;
   const mapView = document.querySelector<HTMLButtonElement>('#map-view')!;
   const drafting = () => Boolean(game?.survivors.choices.length);
   const nozzleControls = [
@@ -195,13 +195,28 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     }
   }
 
-  function requestDash() {
-    if (paused || helper || drafting() || openingSince !== null) return;
-    if (inDepot || game?.phase === 'prep' || game?.phase === 'combat') {
-      sound.unlock();
-      input.dash = true;
-    }
+  function canGlide() {
+    return (
+      !paused &&
+      !helper &&
+      !drafting() &&
+      openingSince === null &&
+      !(expandedDistrict && overview) &&
+      (inDepot || game?.phase === 'prep' || game?.phase === 'combat')
+    );
   }
+
+  const thrusterControl = {
+    label: 'Glide',
+    press: () => {
+      if (!canGlide()) return;
+      sound.unlock();
+      touchGlide = true;
+    },
+    release: () => {
+      touchGlide = false;
+    },
+  };
 
   const rig = new TouchRig(document.getElementById('hud')!, {
     burst: {
@@ -216,7 +231,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
         if (game?.phase === 'combat') input.pulse = true;
       },
     },
-    dash: { label: `Dash · ${DASH_COST} L`, press: requestDash },
+    glide: thrusterControl,
     use: {
       label: 'Use',
       press: () => {
@@ -226,15 +241,22 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     },
   });
   const pulseButton = rig.buttons.get('pulse')!;
-  const dashButton = rig.buttons.get('dash')!;
-  const depotRig =
-    depot && new TouchRig(depotPanel, { dash: { label: `Dash · ${DASH_COST} L`, press: requestDash } });
-  const depotDash = depotRig?.buttons.get('dash');
+  const glideButton = rig.buttons.get('glide')!;
+  const depotRig = depot && new TouchRig(depotPanel, { glide: thrusterControl });
+  const depotGlide = depotRig?.buttons.get('glide');
+  for (const control of [glideButton, depotGlide]) control?.setAttribute('aria-label', 'Hold to glide');
   const practice = () => (inDepot ? (depot?.game ?? null) : null);
 
-  function syncDash(button: HTMLButtonElement, player: Game['player'], available = true) {
-    const ready = available && player.water >= DASH_COST && player.dashCooldown <= 0;
-    if (button.disabled === ready) button.disabled = !ready;
+  function syncGlide(button: HTMLButtonElement, player: Game['player'], available = true) {
+    if (button.disabled === available) button.disabled = !available;
+    const state = player.thrusting
+      ? 'thrust'
+      : player.gliding
+        ? 'coast'
+        : player.water <= 0
+          ? 'dry'
+          : 'ready';
+    if (button.dataset.glide !== state) button.dataset.glide = state;
   }
 
   function setDepot(open: boolean, reset = false) {
@@ -284,11 +306,13 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     input.spray = false;
     input.burst = false;
     input.pulse = false;
-    input.dash = false;
+    input.glide = false;
+    touchGlide = false;
     elapsed = 0;
     const active = game ?? practice();
     if (active) {
       active.player.spraying = false;
+      active.player.thrusting = false;
       active.player.moving = false;
     }
   }
@@ -531,7 +555,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     if (event.repeat) return;
     if (code === 'ShiftLeft' || code === 'ShiftRight') {
       event.preventDefault();
-      requestDash();
+      if (canGlide()) keys.add(code);
       return;
     }
     if (code === 'KeyQ') {
@@ -596,7 +620,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       const cooldown = Math.ceil(game.player.pulseCooldown);
       const pulseLabel = cooldown ? `Pulse ${cooldown}s` : 'Pulse';
       if (pulseButton.textContent !== pulseLabel) pulseButton.textContent = pulseLabel;
-      syncDash(dashButton, game.player, game.phase === 'prep' || combat);
+      syncGlide(glideButton, game.player, game.phase === 'prep' || combat);
     }
     const training = practice();
     if (
@@ -618,6 +642,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       const z = dz || stick.z;
       input.x = training ? x * 0.94 + z * 0.34 : x;
       input.z = training ? z * 0.94 - x * 0.34 : z;
+      input.glide = canGlide() && (touchGlide || keys.has('ShiftLeft') || keys.has('ShiftRight'));
       if (touchAim) aimAt = streets.aim(touchAim.aimX, touchAim.aimY);
       else if (pointer) aimAt = streets.aim(pointer.x, pointer.z);
       if (aimAt) {
@@ -632,7 +657,6 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
         else game?.step(STEP, input);
         input.burst = false;
         input.pulse = false;
-        input.dash = false;
         elapsed -= STEP;
         if (drafting()) {
           clearInput();
@@ -682,18 +706,20 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       gate.style.top = `${Math.round(Math.max(106, Math.min(canvas.clientHeight - 98, anchor.y)))}px`;
       const nearTap =
         Math.hypot(training.player.x - PRACTICE_TAP.x, training.player.z - PRACTICE_TAP.z) < 1.85;
-      if (depotDash) syncDash(depotDash, training.player);
+      if (depotGlide) syncGlide(depotGlide, training.player);
       const tip = nearTap
         ? training.player.water >= training.player.tank
           ? 'Tank full'
           : training.player.spraying
             ? 'Release spray to refill'
-            : training.player.dashTime > 0
-              ? 'Refill after dash'
-              : 'Auto-refilling'
+            : training.player.gliding
+              ? 'Coasting · refill at rest'
+              : input.glide
+                ? 'Release glide to refill'
+                : 'Auto-refilling'
         : isTouch()
-          ? 'Hold the street to spray'
-          : 'WASD to move · Hold click to spray · Shift to dash';
+          ? 'Hold the street to spray · Hold Glide for thrusters'
+          : 'WASD to move · Hold click to spray · Hold Shift to glide';
       if (depotTip.textContent !== tip) depotTip.textContent = tip;
       depotWater.value = training.player.water;
       depotGauge?.draw(training.player);
@@ -703,6 +729,8 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
         training.player.water,
         settings.volume,
         false,
+        0,
+        openingSince === null && training.player.thrusting,
       );
       training.events.length = 0;
     }
@@ -719,6 +747,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
           !(expandedDistrict && overview) &&
           Boolean(LIVE[game.phase]),
         game.enemies.length,
+        !paused && !helper && !drafting() && !(expandedDistrict && overview) && game.player.thrusting,
       );
       game.events.length = 0;
     } else if (!training) {

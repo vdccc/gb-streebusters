@@ -1,61 +1,131 @@
 import { expect, test } from 'bun:test';
 import { PracticeDepot, PRACTICE_TAP } from './depot';
+import { StreetScenery } from './destruction';
 import { Game, STEP } from './game';
 import type { Input } from './model';
-import { DASH_COST, DASH_COOLDOWN, DASH_DURATION, DASH_SPEED } from './movement';
+import { GLIDE_ACCEL, GLIDE_BRAKE, GLIDE_DRAIN, GLIDE_MAX_SPEED } from './movement';
 import { cellAt } from './world';
 
 const idle: Input = { x: 0, z: 0, aim: { x: 0.5, z: 13 }, spray: false, burst: false, pulse: false };
+const east = { ...idle, x: 1, glide: true };
 
-test('dash uses movement over aim, spends water once, and cannot repeat on hold or cooldown', () => {
-  const { game } = new PracticeDepot();
+function field() {
+  const game = new Game(false, 0x53425553, true);
+  // A clear runway isolates propulsion from the street's destructible props and taps.
+  game.scenery = new StreetScenery(() => {});
+  game.map.taps = [];
+  for (const tile of game.map.tiles) tile.solid = false;
+  return game;
+}
+
+function advance(game: Game, n: number, input: Input) {
+  for (let i = 0; i < n; i++) game.step(STEP, input);
+}
+
+test('holding glide slowly accelerates, spends fuel continuously, and caps speed', () => {
+  const game = field();
   const p = game.player;
   const start = { x: p.x, z: p.z };
-  const kick = { ...idle, x: -1, dash: true };
-  for (let i = 0; i < 10; i++) game.stepPractice(STEP, i === 0 ? kick : { ...idle, dash: true });
-  expect(p.x).toBeCloseTo(start.x - DASH_DURATION * DASH_SPEED);
+  advance(game, 1, east);
+  expect(p.thrusting).toBe(true);
+  expect(p.gliding).toBe(true);
+  expect(p.glideVelocity.x).toBeCloseTo(GLIDE_ACCEL * STEP);
+  expect(p.x - start.x).toBeLessThan(0.01);
+  expect(p.water).toBeCloseTo(100 - GLIDE_DRAIN * STEP);
+  advance(game, 29, east);
+  expect(p.glideVelocity.x).toBeCloseTo(GLIDE_ACCEL * 0.5);
   expect(p.z).toBe(start.z);
-  expect(p.water).toBe(100 - DASH_COST);
-  expect(game.liters).toBe(DASH_COST);
-  expect(game.events.filter((e) => e.kind === 'dash')).toHaveLength(1);
-  game.stepPractice(STEP, idle);
-  game.stepPractice(STEP, kick);
-  expect(p.water).toBe(100 - DASH_COST);
-  for (let i = 0; i < Math.ceil(DASH_COOLDOWN / STEP) + 2; i++)
-    game.stepPractice(STEP, { ...idle, dash: true });
-  expect(game.events.filter((e) => e.kind === 'dash')).toHaveLength(1);
-  game.stepPractice(STEP, idle);
-  game.stepPractice(STEP, { ...idle, dash: true });
-  expect(game.events.filter((e) => e.kind === 'dash')).toHaveLength(2);
-  expect(game.liters).toBe(2 * DASH_COST);
+  expect(p.water).toBeCloseTo(100 - GLIDE_DRAIN * 0.5);
+  advance(game, 60, east);
+  expect(p.glideVelocity.x).toBeCloseTo(GLIDE_MAX_SPEED);
+  expect(p.water).toBeCloseTo(100 - GLIDE_DRAIN * 1.5);
+  expect(game.liters).toBeCloseTo(GLIDE_DRAIN * 1.5);
+  expect(game.events.filter((e) => e.kind === 'glide')).toHaveLength(1);
 });
 
-test('stationary dash follows aim and a single long frame cannot cross a one-tile wall', () => {
-  const game = new Game();
-  const p = game.player;
-  const start = { x: p.x, z: p.z };
-  const ahead = cellAt(start.x, start.z + 1);
-  game.map.tiles[ahead].solid = true;
-  game.step(DASH_DURATION, { ...idle, aim: { x: p.x, z: p.z + 4 }, dash: true });
-  expect(game.events.find((e) => e.kind === 'dash')?.from?.z).toBeCloseTo(start.z - 1);
-  expect(p.x).toBe(start.x);
-  expect(p.z).toBeGreaterThan(start.z);
-  expect(p.z).toBeLessThanOrEqual(start.z + 0.25);
-  expect(p.dashTime).toBe(0);
-});
-
-test('an underfunded dash never moves the player, spends water or starts a cooldown', () => {
-  const game = new Game();
-  game.skip();
+test('stationary takeoff uses the aim direction, then retains momentum without steering input', () => {
+  const game = field();
   const p = game.player;
   const { x, z } = p;
-  p.water = DASH_COST - 0.01;
-  game.step(STEP, { ...idle, dash: true });
-  expect({ x: p.x, z: p.z }).toEqual({ x, z });
-  expect(p.water).toBeCloseTo(DASH_COST - 0.01);
-  expect(p.dashCooldown).toBe(0);
-  expect(game.liters).toBe(0);
-  expect(game.events.some((e) => e.kind === 'dash')).toBe(false);
+  advance(game, 6, { ...idle, aim: { x, z: z - 3 }, glide: true });
+  const lift = game.events.find((event) => event.kind === 'glide');
+  expect(lift?.from).toEqual({ x, z: z + 1 });
+  expect(p.z).toBeLessThan(z);
+  const started = p.z;
+  advance(game, 6, { ...idle, aim: { x: x + 3, z: p.z + 3 }, glide: true });
+  expect(p.z).toBeLessThan(started);
+  expect(p.x).toBe(x);
+});
+
+test('release cuts thrust and fuel use, but carries momentum for about a second', () => {
+  const game = field();
+  const p = game.player;
+  advance(game, 66, east);
+  const { water, x, z } = p;
+  // Walking input cannot snap the coasting direction or start strafing.
+  advance(game, 30, { ...idle, z: 1 });
+  expect(p.thrusting).toBe(false);
+  expect(p.gliding).toBe(true);
+  expect(p.x).toBeGreaterThan(x + 4);
+  expect(p.z).toBe(z);
+  expect(p.glideVelocity.x).toBeCloseTo(GLIDE_MAX_SPEED - GLIDE_BRAKE * 0.5);
+  expect(p.water).toBe(water);
+  advance(game, 36, idle);
+  expect(p.gliding).toBe(false);
+  expect(p.glideVelocity).toEqual({ x: 0, z: 0 });
+  advance(game, 1, { ...idle, z: 1 });
+  expect(p.z).toBeGreaterThan(z);
+});
+
+test('depletion only spends available water and coasts even if glide remains held', () => {
+  const game = field();
+  const p = game.player;
+  const fuel = GLIDE_DRAIN * (0.75 + STEP * 0.5);
+  p.water = fuel;
+  advance(game, 45, east);
+  expect(p.thrusting).toBe(true);
+  advance(game, 1, east);
+  expect(p.thrusting).toBe(false);
+  expect(p.gliding).toBe(true);
+  expect(p.water).toBe(0);
+  expect(game.liters).toBeCloseTo(fuel);
+  const { x } = p;
+  advance(game, 12, { ...idle, glide: true });
+  expect(p.x).toBeGreaterThan(x + 1);
+  expect(p.water).toBe(0);
+  expect(game.liters).toBeCloseTo(fuel);
+  expect(game.events.filter((e) => e.kind === 'glide')).toHaveLength(1);
+});
+
+test('reversing held glide brakes first instead of turning on a dime', () => {
+  const game = field();
+  const p = game.player;
+  advance(game, 30, east);
+  const { x } = p;
+  const west = { ...east, x: -1 };
+  advance(game, 15, west);
+  expect(p.thrusting).toBe(true);
+  expect(p.x).toBeGreaterThan(x);
+  expect(p.glideVelocity.x).toBeCloseTo(GLIDE_ACCEL * 0.25);
+  advance(game, 24, west);
+  expect(p.glideVelocity.x).toBeLessThan(0);
+});
+
+test('a long step cannot tunnel through a wall and only clears the blocked velocity axis', () => {
+  const game = field();
+  const p = game.player;
+  const { x, z } = p;
+  for (let dz = -3; dz <= 10; dz++) game.map.tiles[cellAt(x + 1, z + dz)].solid = true;
+  Object.assign(p.glideVelocity, { x: 9, z: 9 });
+  game.step(0.2, idle);
+  expect(p.x).toBeGreaterThan(x);
+  expect(p.x).toBeLessThanOrEqual(x + 0.25);
+  expect(p.z).toBeGreaterThan(z + 1);
+  expect(p.glideVelocity.x).toBe(0);
+  expect(p.glideVelocity.z).toBeGreaterThan(6);
+  game.step(1, idle);
+  expect(p.x).toBeLessThanOrEqual(x + 0.25);
+  expect(p.glideVelocity).toEqual({ x: 0, z: 0 });
 });
 
 test('empty tank auto-refills on release, stops outside range, and ignores a disabled tap', () => {
@@ -80,13 +150,42 @@ test('empty tank auto-refills on release, stops outside range, and ignores a dis
   expect(p.water).toBe(filled);
 });
 
-test('auto-refill cannot subsidize a dash at a tap', () => {
+test('a tap never refills while thrusting or coasting, and a dry held engine cannot cycle fuel', () => {
   const { game } = new PracticeDepot();
   const p = game.player;
-  Object.assign(p, { x: PRACTICE_TAP.x, z: PRACTICE_TAP.z, water: DASH_COST });
-  game.stepPractice(STEP, { ...idle, x: -1, dash: true });
+  Object.assign(p, { x: PRACTICE_TAP.x, z: PRACTICE_TAP.z, water: 5 });
+  const west = { ...east, x: -1 };
+  for (let i = 0; i < 10; i++) game.stepPractice(STEP, west);
+  expect(p.thrusting).toBe(true);
+  expect(p.water).toBeCloseTo(5 - 10 * GLIDE_DRAIN * STEP);
+  expect(game.interaction?.label).toBe('Release glide to refill');
+  const fuel = p.water;
+  game.stepPractice(STEP, idle);
+  expect(p.thrusting).toBe(false);
+  expect(p.gliding).toBe(true);
+  expect(p.water).toBe(fuel);
+  expect(game.interaction?.label).toBe('Refill after coasting');
+  for (let i = 0; i < 10; i++) game.stepPractice(STEP, idle);
+  expect(p.gliding).toBe(false);
+  game.stepPractice(STEP, idle);
+  expect(p.water).toBeGreaterThan(fuel);
+
+  p.water = 0;
+  game.stepPractice(STEP, west);
   expect(p.water).toBe(0);
   expect(p.refilling).toBe(false);
   game.stepPractice(STEP, idle);
-  expect(p.water).toBe(0);
+  expect(p.water).toBeCloseTo(STEP * 48);
+});
+
+test('engaging thrusters while walking adds to current actual momentum', () => {
+  const game = field();
+  const p = game.player;
+  const start = p.x;
+  advance(game, 1, { ...idle, x: 1 });
+  const walked = p.x - start;
+  const before = p.x;
+  advance(game, 1, east);
+  expect(p.glideVelocity.x).toBeCloseTo(walked / STEP + GLIDE_ACCEL * STEP);
+  expect(p.x - before).toBeGreaterThan(walked);
 });
