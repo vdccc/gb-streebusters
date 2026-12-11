@@ -60,7 +60,7 @@ Choose a fitting in the HUD or in the practice depot, or press **Q** to cycle:
 - **Twin Rotor**: two jets that sweep on their own.
 - **Water Hammer**: a pulsing heavy nozzle that knocks packs back.
 
-The spray bends as you turn, takes time to reach its target and leaves windblown mist. Buildings still block the stream. Nearby rust marks from defeated bots blend into a continuous stain. The hose rinses the part it hits.
+The spray bends as you turn, takes time to reach its target and leaves windblown mist. Buildings still block the stream. Rust from defeated bots is the only visible ground stain. Nearby marks blend together, and the hose rinses the part it hits.
 
 ### Field kit
 

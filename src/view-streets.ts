@@ -517,87 +517,52 @@ class Terrain {
   }
 }
 
-function grimeStamp() {
-  const size = 64;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const c = canvas.getContext('2d')!;
-  const pixels = c.createImageData(size, size);
-  for (let j = 0; j < size; j++)
-    for (let i = 0; i < size; i++) {
-      const x = (i + 0.5 - size / 2) / (size / 2),
-        z = (j + 0.5 - size / 2) / (size / 2);
-      const edge = 0.72 + Math.sin(x * 11 + z * 2) * 0.12 + Math.cos(z * 18 - x * 4) * 0.065;
-      const grit = noise(i, j, 315);
-      const fade = T.MathUtils.clamp((edge - Math.hypot(x, z)) * 11 + (grit - 0.5) * 1.25, 0, 1);
-      const k = (j * size + i) * 4;
-      pixels.data[k] = pixels.data[k + 1] = pixels.data[k + 2] = 255;
-      pixels.data[k + 3] = 255 * fade * (0.62 + 0.38 * grit);
-    }
-  c.putImageData(pixels, 0, 0);
-  return new T.CanvasTexture(canvas);
-}
-
-class SurfaceState {
-  readonly group = new T.Group();
-  private readonly dirt: GroundBatch;
-  private readonly claims: GroundBatch;
-  private readonly state: Uint16Array;
+/** Survey paint shows which ground actually changed ownership. Dirt stays in
+ * the simulation; only bot shutdowns can paint a stain onto the road. */
+export class ClaimBoundaries {
+  private readonly edges: GroundBatch;
+  private readonly claimed: Uint8Array;
 
   constructor(size: number) {
-    this.dirt = new GroundBatch(size * 2, 0.76, 2);
-    this.dirt.mesh.material.map = grimeStamp();
-    this.claims = new GroundBatch(size * 3, 0.78, 4);
-    this.state = new Uint16Array(size);
-    this.group.add(this.dirt.mesh, this.claims.mesh);
+    // At most one stroke per shared grid edge, plus the outer frame.
+    this.edges = new GroundBatch(size * 2 + WIDTH + Math.ceil(size / WIDTH), 0.86, 4);
+    this.edges.mesh.name = 'claimed-ground-boundaries';
+    this.claimed = new Uint8Array(size);
   }
 
-  update(tiles: Tile[]) {
+  get mesh() {
+    return this.edges.mesh;
+  }
+
+  update(tiles: readonly Tile[]) {
     let changed = false;
     for (let i = 0; i < tiles.length; i++) {
-      const { dirt, claimed } = tiles[i];
-      const key = Math.min(7, Math.ceil(dirt * 7)) | (claimed ? 64 : 0);
-      if (key === this.state[i]) continue;
-      this.state[i] = key;
-      changed = true;
+      const tile = tiles[i];
+      const claimed = Number(tile.claimed && !tile.solid);
+      changed ||= this.claimed[i] !== claimed;
+      this.claimed[i] = claimed;
     }
     if (!changed) return;
 
-    let d = 0;
-    let c = 0;
+    const paint = 0xb597f4;
+    let count = 0;
     for (let i = 0; i < tiles.length; i++) {
-      const state = this.state[i];
-      if (!state) continue;
+      if (!this.claimed[i]) continue;
       const { x, z } = tiles[i];
-      const grime = state & 7;
-      if (grime) {
-        const color = shade(0x714734, 1.21 - grime * 0.047);
-        this.dirt.at(d++, x, 0.024, z + 0.043, 0.24 + grime * 0.105, 0.35 + grime * 0.073, color, 0.08);
-        this.dirt.at(
-          d++,
-          x + 0.21,
-          0.025,
-          z - 0.226,
-          0.18 + grime * 0.035,
-          0.16 + grime * 0.036,
-          color,
-          -0.25,
-        );
-      }
-      if (state & 64) {
-        this.claims.at(c++, x, 0.038, z, 0.108, 0.86, rust, Math.PI / 4);
-        this.claims.at(c++, x + 0.263, 0.038, z - 0.263, 0.091, 0.47, rust, Math.PI / 4);
-        this.claims.at(c++, x - 0.263, 0.038, z + 0.263, 0.091, 0.47, rust, Math.PI / 4);
-      }
+      const col = i % WIDTH;
+      // Do not fill the interior with repeated stripes: draw only the exposed
+      // outline of each connected claim and keep the original pavement visible.
+      if (!col || !this.claimed[i - 1]) this.edges.at(count++, x - 0.46, 0.036, z, 0.072, 1, paint);
+      if (col === WIDTH - 1 || !this.claimed[i + 1])
+        this.edges.at(count++, x + 0.46, 0.036, z, 0.072, 1, paint);
+      if (!this.claimed[i - WIDTH]) this.edges.at(count++, x, 0.036, z - 0.46, 1, 0.072, paint);
+      if (!this.claimed[i + WIDTH]) this.edges.at(count++, x, 0.036, z + 0.46, 1, 0.072, paint);
     }
-    this.dirt.show(d);
-    this.claims.show(c);
+    this.edges.show(count);
   }
 
   dispose() {
-    this.dirt.mesh.material.map?.dispose();
-    this.dirt.dispose();
-    this.claims.dispose();
+    this.edges.dispose();
   }
 }
 
@@ -633,7 +598,7 @@ export class DistrictScene {
   private readonly scenery: SculptMesh;
   private readonly coast: IslandCoast;
   private nextTerrainCheck = 0;
-  private nextSurfaceCheck = 0;
+  private nextClaimCheck = 0;
   private readonly terrain: Terrain;
   private readonly blocks: SculptMesh;
   private readonly newBlocks: SculptMesh;
@@ -643,7 +608,7 @@ export class DistrictScene {
   private readonly shades: GroundBatch;
   private readonly taps: SculptMesh[][];
   private readonly supplies: GroundBatch;
-  private readonly surface: SurfaceState;
+  private readonly claims: ClaimBoundaries;
 
   constructor(
     readonly map: DistrictMap,
@@ -668,7 +633,7 @@ export class DistrictScene {
       sculpt((p) => tap(p, at)),
       sculpt((p) => tap(p, at, snow ? 'frozen' : 'closed')),
     ]);
-    this.surface = new SurfaceState(map.tiles.length);
+    this.claims = new ClaimBoundaries(map.tiles.length);
     this.shades = lotShadows(map);
     if (map.district === 'croatia') {
       this.spray = new T.InstancedMesh(fountainSpray, fountainLight, 6);
@@ -683,7 +648,7 @@ export class DistrictScene {
       this.terrain.group,
       this.blocks,
       this.newBlocks,
-      this.surface.group,
+      this.claims.mesh,
       this.supplies.mesh,
       this.shades.mesh,
     );
@@ -702,15 +667,14 @@ export class DistrictScene {
     this.newBlocks.visible = progress > 0;
     this.newBlocks.scale.y = reduced ? 1 : 0.4 + progress * 0.6;
     this.coast.update(time, reduced);
-    // The full island grid is larger; dirt has seven visible levels and lot surfaces
-    // change only on demolition / construction. Neither needs a per-frame grid scan.
+    // Claims and construction change infrequently. Avoid scanning the island every frame.
     if (time >= this.nextTerrainCheck) {
       this.terrain.update();
       this.nextTerrainCheck = time + 0.2;
     }
-    if (time >= this.nextSurfaceCheck) {
-      this.surface.update(this.map.tiles);
-      this.nextSurfaceCheck = time + 1 / 15;
+    if (time >= this.nextClaimCheck) {
+      this.claims.update(this.map.tiles);
+      this.nextClaimCheck = time + 1 / 15;
     }
     for (let i = 0; i < this.properties.length; i++)
       this.properties[i].update(
@@ -770,7 +734,7 @@ export class DistrictScene {
     this.newBlocks.geometry.dispose();
     for (const property of this.properties) property.dispose();
     for (const pair of this.taps) for (const mesh of pair) mesh.geometry.dispose();
-    this.surface.dispose();
+    this.claims.dispose();
     this.supplies.dispose();
     this.shades.dispose();
     this.spray?.dispose();
