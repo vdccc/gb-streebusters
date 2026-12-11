@@ -60,7 +60,7 @@ The spray bends as you turn, takes time to reach its target and leaves windblown
 
 ### Field kit
 
-Pick up salvage from defeated machines to earn three-choice upgrades during combat. The shift pauses while you choose. Equip a **Meter Wasp** drone or a **Drain Bell** for automatic support, then pair a rank-III tool with its matching part to evolve it into **Wasp Fleet** or **Gutter Surge**. Magnet drops pull in loose salvage; bosses drop richer caches. Each wave gives you one reroll.
+Pick up salvage from defeated machines to earn three-choice upgrades during combat. The shift pauses while you choose. Equip a **Meter Wasp** drone or a **Drain Bell** for automatic support. From wave 4, a rank-III tool paired with its matching part can evolve into **Wasp Fleet** or **Gutter Surge**. Magnet drops pull in loose salvage; bosses drop richer caches. Each wave gives you one reroll.
 
 ## Controls
 
@@ -71,12 +71,14 @@ On a touchscreen, use the left pad to move. The camera follows you, and Map swit
 - 🚿 **Hold LMB:** Spray, clean, and soak machines. 💥 **RMB:** High-pressure burst (19 L). ( •̀\_•́)ง💦
 - 🌀 **Space:** Radial pulse (8 L, 5-second cooldown). ヽ(•̀ω•́ )ゝ
 - 🚰 **Active blue taps:** Stand in range with the hose and thrusters idle to refill automatically. A weak trickle is still available when empty.
-- **Hold Shift / Glide:** Power water thrusters in your movement direction (or along your aim from rest). They use 19 L per second while powered. Ram robots at speed. Releasing Shift or running dry cuts thrust, but you keep coasting until your momentum runs out.
+- **Hold Shift / Glide:** Launch quickly in your movement direction (or along your aim from rest). The thrusters use 19 L per second, carry momentum through turns, and let you ram robots at speed. Releasing Shift or running dry cuts thrust, but you keep coasting until your momentum runs out. The tank dial cranks and spits droplets under hose or thruster pressure; the droplets don't cost water.
 - 🤝 **Press E near an interactable:** Ask the Clanker 🤖, collect a pickup 📦, pay for a repair during prep 🔧, or help a neighbor 🏡. For a neighbor request, follow the prompt to the tap or terminal, then report back.
 - 🪴 **1–4, then click a tile during prep:** Place a planter, barricade 🚧, sprinkler ⛲, or field tap 🚰. During the upgrade report, **1–3** choose an upgrade ⬆️.
 - ⏩ **Enter:** Skip prep or advance from the wave report. ⏸️ **Esc:** Pause or close the Clanker terminal. (￣o￣) zzZ
 
-⛲ A sprinkler near the square buys time to refill. 🚚 District moves leave local buildings and deployables behind but carry your equipment 🧰, civic points 🏅, and structural pressure forward. ⚙️ Settings let you adjust volume 🔊 and aim sensitivity 🎯, reduce shake and flashes, and turn dialogue subtitles off without hiding policy warnings ⚠️.
+⛲ A sprinkler buys time to refill, but bots can dismantle it if you leave it exposed. Spread sprinklers across approaches: nearby heads share water pressure, and overlapping spray doesn't deal extra damage. Bots pour through the gates in packs, speed up on straightaways, and carry momentum into turns. Catch the group with a wide nozzle or ram through it once your glide gets up to speed.
+
+🚚 District moves leave local buildings and deployables behind but carry your equipment 🧰, civic points 🏅, and structural pressure forward. ⚙️ Settings let you adjust volume 🔊 and aim sensitivity 🎯, reduce shake and flashes, and turn dialogue subtitles off without hiding policy warnings ⚠️.
 
 ### Graphics quality
 

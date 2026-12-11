@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { FieldKit, SALVAGE_CAP } from './survivors';
 import { Game, STEP } from './game';
-import { idle } from '../scripts/qa-drive';
+import { defenseInput, idle } from '../scripts/qa-drive';
 const p = { x: 0, z: 0 };
 const nohit = () => {};
 function draft(kit: FieldKit) {
-  for (let i = 0; i < 5; i++) kit.drop(p, 2);
+  for (let i = kit.xp; i < kit.goal; i++) kit.drop(p, 2);
   kit.tick(1 / 60, p, [], nohit);
 }
 describe('field salvage and evolving gear', () => {
@@ -61,8 +61,12 @@ describe('field salvage and evolving gear', () => {
     expect(kit.level).toBe(2);
     expect(kit.xp).toBe(8);
     kit.choose(kit.choices[0]);
+    expect(kit.level).toBe(2);
+    expect(kit.choices.length).toBe(0);
+    expect(kit.goal).toBe(10);
+    draft(kit);
     expect(kit.level).toBe(3);
-    expect(kit.choices.length).toBe(3);
+    expect(kit.choices).toContain('patch');
   });
   test('cash value is conserved at the hard pickup cap', () => {
     const kit = new FieldKit(15);
@@ -70,39 +74,112 @@ describe('field salvage and evolving gear', () => {
     expect(kit.drops.length).toBe(SALVAGE_CAP);
     expect(kit.drops.reduce((sum, d) => sum + d.value, 0)).toBe(SALVAGE_CAP * 3);
   });
-  test('pairing a max drone with a coil unlocks a three-target evolution rather than duplicate hits', () => {
+  test('Wasp Fleet requires the parts and fourth wave, then adds a weaker secondary target', () => {
     const kit = new FieldKit(6);
     kit.rank.rotor = 3;
     kit.rank.coil = 1;
+    for (let i = 0; i < 3; i++) kit.startWave();
+    draft(kit);
+    expect(kit.level).toBe(2);
+    expect(kit.choices).not.toContain('wing');
+    kit.choose(kit.choices[0]);
+    kit.startWave();
     draft(kit);
     expect(kit.choices).toContain('wing');
     kit.choose('wing');
+    kit.rank.ring = 0; // Isolate the two Wasp hits from earlier draft choices.
     const enemies = [1, 3, 4, 8].map((x) => ({ x, z: 0, hp: 100 }));
     kit.tick(0.3, p, enemies, (e, n) => (e.hp -= n));
-    expect(enemies.map((e) => e.hp)).toEqual([84, 84, 84, 100]);
-    expect(kit.beams.length).toBe(3);
+    expect(enemies[0].hp).toBeCloseTo(100 - 8 * (1 + kit.rank.gate * 0.12));
+    expect(enemies[1].hp).toBeCloseTo(100 - 4 * (1 + kit.rank.gate * 0.12));
+    expect(enemies.slice(2).map((e) => e.hp)).toEqual([100, 100]);
+    expect(kit.beams.length).toBe(2);
   });
-  test('Gutter Surge produces a delayed outer ring, respects prerequisites and ignores downed units', () => {
+  test('even a fully equipped Wasp Fleet is short-range, throttled support', () => {
+    const kit = new FieldKit(19);
+    Object.assign(kit.rank, { rotor: 3, coil: 3, gate: 3 });
+    kit.wing = true;
+    const enemies = [1, 2, 6].map((x) => ({ x, z: 0, hp: 1000 }));
+    let damage = 0;
+    for (let i = 0; i < 60 * 15; i++) {
+      kit.tick(STEP, p, enemies, (target, hit) => {
+        target.hp -= hit;
+        damage += hit;
+      });
+    }
+    expect(enemies[2].hp).toBe(1000);
+    expect(damage / 15).toBeGreaterThan(10);
+    expect(damage / 15).toBeLessThan(15);
+  });
+  test('even a pre-equipped rank III wasp cannot clear the opening calls without the hose', () => {
+    for (const [seed, wave] of [
+      [6, 1],
+      [19, 2],
+      [29, 1],
+    ]) {
+      const prepared = () => {
+        const game = new Game(false, seed, true);
+        game.wave = wave;
+        game.skip();
+        Object.assign(game.survivors.rank, { rotor: 3, coil: 1 });
+        return game;
+      };
+      const passive = prepared();
+      let fired = false;
+      for (let i = 0; i < 60 * 60 && passive.phase === 'combat'; i++) {
+        passive.step(STEP, idle);
+        fired ||= passive.survivors.beams.length > 0;
+        const card = passive.survivors.choices[0];
+        if (card) passive.chooseFieldCard(card);
+      }
+      expect(fired).toBe(true);
+      expect(passive.disabled).toBeLessThanOrEqual(6);
+      expect(passive.enemies.some((enemy) => enemy.hp > 0) || passive.completed === 0).toBe(true);
+      const active = prepared();
+      for (let i = 0; i < 60 * 60 && active.phase === 'combat'; i++) {
+        active.step(STEP, defenseInput(active));
+      }
+      expect(active.disabled).toBeGreaterThan(passive.disabled * 4);
+    }
+  });
+  test('Gutter Surge reaches the outskirts with a delayed weaker echo rather than double-hitting', () => {
     const kit = new FieldKit(8);
     kit.rank.ring = 3;
+    for (let i = 0; i < 4; i++) kit.startWave();
     draft(kit);
     expect(kit.choices).not.toContain('surge');
     kit.choose(kit.choices[0]);
     kit.rank.gate = 1;
-    for (let i = 0; i < 8; i++) kit.drop(p, 2);
-    kit.tick(0.3, p, [], nohit);
+    draft(kit);
     expect(kit.choices).toContain('surge');
     kit.choose('surge');
+    kit.rank.rotor = 0; // Isolate the Bell from earlier draft choices.
     const enemies = [
       { x: 1, z: 0, hp: 100 },
       { x: 4, z: 0, hp: 100 },
-      { x: 1, z: 0, hp: 0 },
+      { x: 4, z: 0, hp: 0 },
     ];
     kit.tick(0.3, p, enemies, (e, n) => (e.hp -= n));
-    expect(enemies[0].hp).toBeLessThan(100);
+    const innerHp = enemies[0].hp;
+    expect(innerHp).toBeLessThan(100);
     expect(enemies[1].hp).toBe(100);
     kit.tick(0.4, p, enemies, (e, n) => (e.hp -= n));
-    expect(enemies[1].hp).toBeLessThan(100);
+    expect(enemies[0].hp).toBe(innerHp);
+    expect(100 - enemies[1].hp).toBeCloseTo((100 - innerHp) / 2);
     expect(enemies[2].hp).toBe(0);
+  });
+  test('a maxed Gutter Surge damages a crowd but cannot hold a call without the hose', () => {
+    const game = new Game(false, 19, true);
+    game.wave = 4;
+    game.skip();
+    game.survivors.surge = true;
+    Object.assign(game.survivors.rank, { ring: 3, gate: 3, coil: 3 });
+    for (let i = 0; i < 60 * 60 && game.phase === 'combat'; i++) {
+      game.step(STEP, idle);
+      const card = game.survivors.choices[0];
+      if (card) game.chooseFieldCard(card);
+    }
+    expect(game.disabled).toBeGreaterThan(10);
+    expect(game.completed).toBe(0);
   });
 });

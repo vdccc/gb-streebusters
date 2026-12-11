@@ -42,12 +42,25 @@ export class WaterGauge {
           <path class="pump-rail" d="M40.15 127.5a62 62 0 1 1 79.7 0" pathLength="100" stroke="#2e484f" stroke-width="4.7"/>
           <path class="pump-arc" d="M40.15 127.5a62 62 0 1 1 79.7 0" pathLength="100" stroke="var(--dial-color)" stroke-width="4.7" stroke-dasharray="100 100"/>
           <g class="pump-needle"><path d="M80 17l-3.8 12H84z" fill="#ffc16f" stroke="#182a31" stroke-width="1.2"/></g>
+          <g class="pump-seal">
+            <path d="M145 73h11l3 4v6l-3 4h-11" fill="#192c33" stroke="#88a5a1" stroke-width="1.25"/>
+            <path class="pump-seal-light" d="M152 76v8m4-6v4" stroke-width="1.4"/>
+          </g>
+          <g class="pump-crank-hub">
+            <circle cx="142" cy="80" r="7" fill="#12242d" stroke="#759392" stroke-width="1.3"/>
+            <g class="pump-crank-handle">
+              <path d="M142 80v8l4 4" stroke="#10252e" stroke-width="5.6" stroke-linecap="round"/>
+              <path d="M142 80v8l4 4" stroke="#e0b371" stroke-width="2.6" stroke-linecap="round"/>
+              <circle cx="142" cy="80" r="2" fill="#eacb8b"/>
+            </g>
+          </g>
           <path d="M67 119h26" stroke="#699494"/>
           <g stroke="#7d9997" stroke-width="1.2"><path d="m18.7 35.6 3.4 -2m115.8 0 3.4 2M77.5 152h5"/></g>
         </svg>
         <div class="pump-type"><span class="pump-kicker">WATER</span><strong class="pump-amount"><b></b> <small>L</small></strong><span class="pump-state"></span></div>
         <div class="pump-thruster"><i></i><span></span></div>
-      </div>`;
+      </div>
+      <div class="pump-leaks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>`;
     this.root.append(meter);
     this.readout = this.root.querySelector('.pump-amount')!;
     if (uid === 'water-meter') this.readout.id = 'water-value';
@@ -59,6 +72,10 @@ export class WaterGauge {
   draw(player: Pick<Player, 'water' | 'tank' | 'spraying' | 'thrusting' | 'gliding' | 'refilling'>) {
     const capacity = Math.max(1, player.tank);
     const raw = Math.max(0, Math.min(capacity, player.water));
+    const hose = raw > 0 && player.spraying;
+    const thrust = raw > 0 && player.thrusting;
+    const pressure = hose && thrust ? 'dual' : hose ? 'hose' : thrust ? 'jet' : 'idle';
+    if (this.root.dataset.pressure !== pressure) this.root.dataset.pressure = pressure;
     const liters = Math.ceil(raw);
     if (this.meter.max !== capacity) this.meter.max = capacity;
     if (this.meter.value !== liters) this.meter.value = liters;
@@ -77,7 +94,7 @@ export class WaterGauge {
         ? 'empty'
         : raw <= capacity * 0.2
           ? 'low'
-          : player.spraying || player.thrusting
+          : hose || thrust
             ? 'flow'
             : raw >= capacity
               ? 'full'
@@ -93,7 +110,7 @@ export class WaterGauge {
         idle: 'Standby',
       }[state];
     }
-    const jet = player.thrusting ? 'thrust' : player.gliding ? 'coast' : raw > 0 ? 'ready' : 'dry';
+    const jet = thrust ? 'thrust' : player.gliding ? 'coast' : raw > 0 ? 'ready' : 'dry';
     if (this.root.dataset.jet !== jet) {
       this.root.dataset.jet = jet;
       this.jet.textContent = { thrust: 'THRUST', coast: 'COASTING', dry: 'JET DRY', ready: 'JET READY' }[

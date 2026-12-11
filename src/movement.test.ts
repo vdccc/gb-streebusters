@@ -3,7 +3,7 @@ import { PracticeDepot, PRACTICE_TAP } from './depot';
 import { StreetScenery } from './destruction';
 import { Game, STEP } from './game';
 import type { Input } from './model';
-import { GLIDE_ACCEL, GLIDE_BRAKE, GLIDE_DRAIN, GLIDE_MAX_SPEED } from './movement';
+import { GLIDE_ACCEL, GLIDE_BRAKE, GLIDE_DRAIN, GLIDE_LAUNCH_ACCEL, GLIDE_MAX_SPEED } from './movement';
 import { cellAt } from './world';
 
 const idle: Input = { x: 0, z: 0, aim: { x: 0.5, z: 13 }, spray: false, burst: false, pulse: false };
@@ -22,21 +22,22 @@ function advance(game: Game, n: number, input: Input) {
   for (let i = 0; i < n; i++) game.step(STEP, input);
 }
 
-test('holding glide slowly accelerates, spends fuel continuously, and caps speed', () => {
+test('a forward glide launches quickly, spends fuel continuously, and caps speed', () => {
   const game = field();
   const p = game.player;
   const start = { x: p.x, z: p.z };
   advance(game, 1, east);
   expect(p.thrusting).toBe(true);
   expect(p.gliding).toBe(true);
-  expect(p.glideVelocity.x).toBeCloseTo(GLIDE_ACCEL * STEP);
+  expect(p.glideVelocity.x).toBeCloseTo(GLIDE_LAUNCH_ACCEL * STEP);
   expect(p.x - start.x).toBeLessThan(0.01);
   expect(p.water).toBeCloseTo(100 - GLIDE_DRAIN * STEP);
-  advance(game, 29, east);
-  expect(p.glideVelocity.x).toBeCloseTo(GLIDE_ACCEL * 0.5);
+  advance(game, 19, east);
+  expect(p.glideVelocity.x).toBeGreaterThan(GLIDE_MAX_SPEED * 0.8);
+  expect(p.glideVelocity.x).toBeLessThan(GLIDE_MAX_SPEED * 0.85);
   expect(p.z).toBe(start.z);
-  expect(p.water).toBeCloseTo(100 - GLIDE_DRAIN * 0.5);
-  advance(game, 60, east);
+  expect(p.water).toBeCloseTo(100 - GLIDE_DRAIN / 3);
+  advance(game, 70, east);
   expect(p.glideVelocity.x).toBeCloseTo(GLIDE_MAX_SPEED);
   expect(p.water).toBeCloseTo(100 - GLIDE_DRAIN * 1.5);
   expect(game.liters).toBeCloseTo(GLIDE_DRAIN * 1.5);
@@ -100,15 +101,27 @@ test('depletion only spends available water and coasts even if glide remains hel
 test('reversing held glide brakes first instead of turning on a dime', () => {
   const game = field();
   const p = game.player;
-  advance(game, 30, east);
+  advance(game, 16, east);
   const { x } = p;
+  const initialSpeed = p.glideVelocity.x;
   const west = { ...east, x: -1 };
   advance(game, 15, west);
   expect(p.thrusting).toBe(true);
   expect(p.x).toBeGreaterThan(x);
-  expect(p.glideVelocity.x).toBeCloseTo(GLIDE_ACCEL * 0.25);
-  advance(game, 24, west);
+  expect(p.glideVelocity.x).toBeCloseTo(initialSpeed - GLIDE_ACCEL * 0.25);
+  advance(game, 31, west);
   expect(p.glideVelocity.x).toBeLessThan(0);
+});
+
+test('a sharp turn does not get the forward launch boost', () => {
+  const game = field();
+  const p = game.player;
+  advance(game, 8, east);
+  const velocity = { ...p.glideVelocity };
+  advance(game, 1, { ...east, x: 0, z: 1 });
+  const change = Math.hypot(p.glideVelocity.x - velocity.x, p.glideVelocity.z - velocity.z);
+  expect(change).toBeCloseTo(GLIDE_ACCEL * STEP);
+  expect(p.glideVelocity.x).toBeGreaterThan(p.glideVelocity.z * 10);
 });
 
 test('a long step cannot tunnel through a wall and only clears the blocked velocity axis', () => {
@@ -165,7 +178,7 @@ test('a tap never refills while thrusting or coasting, and a dry held engine can
   expect(p.gliding).toBe(true);
   expect(p.water).toBe(fuel);
   expect(game.interaction?.label).toBe('Refill after coasting');
-  for (let i = 0; i < 10; i++) game.stepPractice(STEP, idle);
+  for (let i = 0; i < 30 && p.gliding; i++) game.stepPractice(STEP, idle);
   expect(p.gliding).toBe(false);
   game.stepPractice(STEP, idle);
   expect(p.water).toBeGreaterThan(fuel);
@@ -186,6 +199,8 @@ test('engaging thrusters while walking adds to current actual momentum', () => {
   const walked = p.x - start;
   const before = p.x;
   advance(game, 1, east);
-  expect(p.glideVelocity.x).toBeCloseTo(walked / STEP + GLIDE_ACCEL * STEP);
+  expect(p.glideVelocity.x).toBeCloseTo(walked / STEP + GLIDE_LAUNCH_ACCEL * STEP);
   expect(p.x - before).toBeGreaterThan(walked);
+  advance(game, 9, east);
+  expect(p.glideVelocity.x).toBeGreaterThan(GLIDE_MAX_SPEED * 0.8);
 });

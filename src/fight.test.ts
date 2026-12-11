@@ -240,7 +240,7 @@ test('Prompt Injection adds a timed sprinkler pulse instead of just improving st
   game.levels.sprinkler = 1;
   const site = { x: 3.5, z: 3.5 };
   place(game, 'sprinkler', site);
-  tick(fight, 5.8);
+  tick(fight, 8.8);
   expect(game.events.some((event) => event.kind === 'pulse')).toBe(false);
 
   const tile = game.map.tiles[cellAt(site.x, site.z)];
@@ -248,6 +248,40 @@ test('Prompt Injection adds a timed sprinkler pulse instead of just improving st
   tick(fight, 0.45);
   expect(game.events.find((event) => event.kind === 'pulse')?.at).toEqual(site);
   expect(tile.dirt).toBeLessThan(0.5);
+});
+
+test('clustered sprinklers split supply pressure and their damage does not stack', () => {
+  function damage(overlap: boolean) {
+    const { game, fight, unit } = encounter('clerk', { x: 4.5, z: 3.5 });
+    Object.assign(game.player, { x: 4.5, z: 4.5 });
+    place(game, 'sprinkler', { x: 3.5, z: 3.5 });
+    if (overlap) {
+      game.select('sprinkler'); // clear selection before helper selects it again
+      place(game, 'sprinkler', { x: 4.5, z: 2.5 });
+    }
+    tick(fight, 0.9);
+    expect(unit.target?.type).toBe('player');
+    expect(game.deployables.every((item) => item.hp === item.capacity)).toBe(true);
+    return unit.capacity - unit.hp;
+  }
+  const solo = damage(false);
+  expect(solo).toBeGreaterThan(4);
+  expect(solo).toBeLessThan(7);
+  expect(damage(true)).toBeCloseTo(solo * 0.75);
+});
+
+test('ordinary clankers can dismantle an unattended sprinkler and resume the siege', () => {
+  const site = { x: 3.5, z: 3.5 };
+  const { game, fight, unit } = encounter('clerk', { x: 3.5, z: 5.15 });
+  Object.assign(game.player, farShore);
+  place(game, 'sprinkler', site);
+  const [head] = game.deployables;
+  const square = game.map.objectives[2];
+  advanceUntil(fight, () => head.hp < head.capacity, 3.5);
+  expect(square.hp).toBe(square.capacity);
+  advanceUntil(fight, () => !game.deployables.includes(head), 5);
+  expect(unit.hp).toBeGreaterThan(0);
+  advanceUntil(fight, () => square.hp < square.capacity);
 });
 
 test('courier leaves a healthy property to chase a moving player, with a dodgeable windup', () => {

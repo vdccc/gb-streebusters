@@ -73,10 +73,20 @@ async function checkHose(page: Page) {
   await page.locator('#build-tools').waitFor({ state: 'hidden' });
   await page.mouse.move(405, 190);
   await page.mouse.down();
+  const pressure = page.locator('#hud .pump-dial[data-pressure="hose"]');
+  await pressure.waitFor();
+  assert.equal(
+    await pressure
+      .locator('.pump-crank-handle')
+      .evaluate((node) => getComputedStyle(node).animationName),
+    'none',
+    'reduced motion should show pressure without cranking',
+  );
   await page.waitForFunction(
     () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 95,
   );
   await page.mouse.up();
+  await page.locator('#hud .pump-dial[data-pressure="idle"]').waitFor();
 
   // No key or button is pressed; stopping the spray within range refills the tank.
   await page.waitForFunction(
@@ -129,14 +139,14 @@ async function smoke(page: Page, url: string) {
   await checkFreshShift(page);
   await page.keyboard.down('Shift');
   try {
-    await page.locator('#hud .pump-dial[data-jet="thrust"]').waitFor();
+    await page.locator('#hud .pump-dial[data-jet="thrust"][data-pressure="jet"]').waitFor();
     await page.waitForFunction(
       () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 87,
     );
   } finally {
     await page.keyboard.up('Shift');
   }
-  await page.locator('#hud .pump-dial[data-jet="coast"]').waitFor();
+  await page.locator('#hud .pump-dial[data-jet="coast"][data-pressure="idle"]').waitFor();
   console.log('PASS browser: pause, restart, Shift thrust drains water and release coasts');
 }
 
@@ -229,12 +239,21 @@ async function checkTouchPlay(browser: Browser, url: string) {
 
     await down(1, pad.x + pad.width / 2 - 7, pad.y + pad.height / 2);
     await down(2, map.x + map.width * 0.6, map.y + map.height * 0.4);
+    const activeGauge = page.locator('#hud .pump-dial[data-pressure="hose"]');
+    await activeGauge.waitFor();
+    const firstDrop = activeGauge.locator('.pump-leaks i').first();
+    assert.equal(
+      await firstDrop.evaluate((node) => getComputedStyle(node).animationPlayState),
+      'running',
+    );
+    assert.equal(await firstDrop.evaluate((node) => getComputedStyle(node).pointerEvents), 'none');
     await page.waitForFunction(
       () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 95,
     );
     // Cancel both contacts as a mobile browser would on interruption.
     contacts.clear();
     await send('touchCancel');
+    await page.locator('#hud .pump-dial[data-pressure="idle"]').waitFor();
     assert.equal(
       await page
         .locator('#hud .touch-pad span')

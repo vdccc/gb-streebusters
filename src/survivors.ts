@@ -1,16 +1,16 @@
 import type { Point } from './model';
 
 export const KIT = {
-  rotor: ['Meter Wasp', 'An orbiting service drone tags the nearest machine. Higher ranks hit harder.'],
+  rotor: ['Meter Wasp', 'An orbiting service drone chips at a nearby machine. Higher ranks hit harder.'],
   ring: [
     'Drain Bell',
     'Automatically sends a pressure ring through nearby machines. Higher ranks widen the ring.',
   ],
-  gate: ['Pressure Gate', 'Adds 20% side-gear impact. Pair with Drain Bell III to evolve it.'],
-  coil: ['Return Coil', 'Shortens the side-gear cycle by 15%. Pair with Meter Wasp III to evolve it.'],
+  gate: ['Pressure Gate', 'Adds 12% side-gear impact per rank. Pair with Drain Bell III from wave 4.'],
+  coil: ['Return Coil', 'Gear recharges 12% faster per rank. Pair with Meter Wasp III from wave 4.'],
   magnet: ['Salvage Reel', 'Pulls scrap from another 1.4 metres away per rank.'],
-  surge: ['Gutter Surge', 'Evolution: the Drain Bell releases a second, wider pressure wave.'],
-  wing: ['Wasp Fleet', 'Evolution: Meter Wasp tags up to three different machines per volley.'],
+  surge: ['Gutter Surge', 'Evolution: a lighter pressure echo reaches machines beyond the inner ring.'],
+  wing: ['Wasp Fleet', 'Evolution: Meter Wasp clips a second machine for half damage per volley.'],
   patch: ['Pit Stop', 'Restore 25 crew health immediately.'],
   flush: ['Tank Flush', 'Restore 40 litres of hose water immediately.'],
   voucher: ['Overtime Voucher', 'Bank 12 civic points for field works or repairs.'],
@@ -22,6 +22,12 @@ export type Salvage = Point & { id: number; kind: DropKind; value: number; pulli
 type Target = Point & { hp: number };
 export const SALVAGE_CAP = 128;
 const combinations: Rank[] = ['rotor', 'ring', 'gate', 'coil', 'magnet'];
+const EVOLUTION_WAVE = 4;
+const SUPPORT_PER_RANK = 0.12;
+const WASP_RANGE = 4.5;
+const WASP_INTERVAL = 1.65;
+const BELL_INTERVAL = 3.1;
+const ECHO_STRENGTH = 0.5;
 
 export class FieldKit {
   drops: Salvage[] = [];
@@ -40,6 +46,7 @@ export class FieldKit {
   drone: Point = { x: 0, z: 0 };
   private serial = 0;
   private defeats = 0;
+  private wavesStarted = 0;
   private drawSeed: number;
   private rotorClock = 0;
   private ringClock = 0;
@@ -52,13 +59,15 @@ export class FieldKit {
     return this.drawSeed / 4294967296;
   }
   get goal() {
-    return 5 + (this.level - 1) * 3;
+    return this.level * 5 + Math.max(0, this.level - 4) * 2;
   }
   private roll(avoid: readonly FieldCard[] = []) {
     const pool: FieldCard[] = combinations.filter((k) => this.rank[k] < 3);
     const recipes: FieldCard[] = [];
-    if (!this.surge && this.rank.ring === 3 && this.rank.gate) recipes.push('surge');
-    if (!this.wing && this.rank.rotor === 3 && this.rank.coil) recipes.push('wing');
+    if (this.wavesStarted >= EVOLUTION_WAVE) {
+      if (!this.surge && this.rank.ring === 3 && this.rank.gate) recipes.push('surge');
+      if (!this.wing && this.rank.rotor === 3 && this.rank.coil) recipes.push('wing');
+    }
     const shuffled = pool
       .map((card) => ({ card, order: this.random() + (avoid.includes(card) ? 2 : 0) }))
       .sort((a, b) => a.order - b.order)
@@ -66,6 +75,18 @@ export class FieldKit {
     // Always surface a newly assembled evolution; never bury it in a long roll.
     const options = [...recipes, ...shuffled];
     const spares: FieldCard[] = ['patch', 'flush', 'voucher'];
+    if (this.level >= 3 && this.level % 2 === 1) {
+      // Give crews a regular chance to trade a permanent upgrade for immediate survival.
+      const offset = ((this.level - 3) / 2) % spares.length;
+      const bonus = spares
+        .slice(offset)
+        .concat(spares.slice(0, offset))
+        .find((card) => !avoid.includes(card));
+      if (bonus) {
+        spares.splice(spares.indexOf(bonus), 1);
+        options.splice(2, 0, bonus);
+      }
+    }
     if (avoid.length && options.length < 6) {
       const withheld = options.filter((k) => !recipes.includes(k) && avoid.includes(k));
       const fresh = [
@@ -141,6 +162,7 @@ export class FieldKit {
     this.echoClock = -1;
   }
   startWave() {
+    this.wavesStarted++;
     this.rerolls = 1;
     this.rotorClock = 0;
     this.ringClock = 0;
@@ -182,16 +204,15 @@ export class FieldKit {
     for (let i = this.beams.length - 1; i >= 0; i--)
       if ((this.beams[i].life -= dt) <= 0) this.beams.splice(i, 1);
     this.ringFlash = Math.max(0, this.ringFlash - dt);
-    const force = 1 + this.rank.gate * 0.2,
-      cycle = 1 - this.rank.coil * 0.15;
+    const force = 1 + this.rank.gate * SUPPORT_PER_RANK,
+      cycle = 1 / (1 + this.rank.coil * SUPPORT_PER_RANK);
     if (this.rank.rotor && (this.rotorClock -= dt) <= 0) {
-      let count = 0;
-      const tagged: T[] = [];
-      for (let j = 0; j < (this.wing ? 3 : 1); j++) {
+      let primary: T | undefined;
+      for (let shot = 0; shot < (this.wing ? 2 : 1); shot++) {
         let best: T | undefined,
-          min = 5.7 ** 2;
+          min = WASP_RANGE ** 2;
         for (const target of enemies) {
-          if (target.hp <= 0 || tagged.includes(target)) continue;
+          if (target.hp <= 0 || target === primary) continue;
           const d = (target.x - this.drone.x) ** 2 + (target.z - this.drone.z) ** 2;
           if (d < min) {
             min = d;
@@ -199,21 +220,26 @@ export class FieldKit {
           }
         }
         if (!best) break;
-        hit(best, (4 + 4 * this.rank.rotor) * force);
-        tagged.push(best);
-        count++;
+        hit(best, (2 + 2 * this.rank.rotor) * force * (shot === 0 ? 1 : 0.5));
+        primary ??= best;
         this.beams.push({ x: best.x, z: best.z, life: 0.17 });
       }
-      this.rotorClock = count ? 1.05 * cycle : 0.18;
+      this.rotorClock = primary ? WASP_INTERVAL * cycle : 0.18;
     }
     if (!this.rank.ring) return;
-    const ring = (radius: number) => {
+    const innerRadius = 1.7 + this.rank.ring * 0.5;
+    const ring = (radius: number, strength: number, inner?: number) => {
+      const outer2 = radius ** 2;
+      const inner2 = inner === undefined ? -1 : inner ** 2;
+      const impact = (4 + this.rank.ring) * force * strength;
       let touched = false;
-      for (const enemy of enemies)
-        if (enemy.hp > 0 && (enemy.x - p.x) ** 2 + (enemy.z - p.z) ** 2 <= radius ** 2) {
-          hit(enemy, (4 + 3 * this.rank.ring) * force);
-          touched = true;
-        }
+      for (const enemy of enemies) {
+        if (enemy.hp <= 0) continue;
+        const d2 = (enemy.x - p.x) ** 2 + (enemy.z - p.z) ** 2;
+        if (d2 > outer2 || d2 <= inner2) continue;
+        hit(enemy, impact);
+        touched = true;
+      }
       if (touched) {
         this.ringOrigin.x = p.x;
         this.ringOrigin.z = p.z;
@@ -223,12 +249,12 @@ export class FieldKit {
       return touched;
     };
     if (this.echoClock >= 0 && (this.echoClock -= dt) <= 0) {
-      ring(3.6 + this.rank.ring * 0.5);
+      ring(3.6 + this.rank.ring * 0.5, ECHO_STRENGTH, innerRadius);
       this.echoClock = -1;
     }
     if ((this.ringClock -= dt) <= 0) {
-      const fired = ring(1.7 + this.rank.ring * 0.5);
-      this.ringClock = fired ? 2.45 * cycle : 0.21;
+      const fired = ring(innerRadius, 1);
+      this.ringClock = fired ? BELL_INTERVAL * cycle : 0.21;
       if (fired && this.surge) this.echoClock = 0.37;
     }
   }

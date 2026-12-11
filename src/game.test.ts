@@ -100,6 +100,9 @@ describe('street shift', () => {
     expect(game.player.water).toBeLessThan(0.18);
     expect(distance(game.player, game.player.streamEnd)).toBeGreaterThan(0);
     expect(Number.isFinite(game.liters)).toBe(true);
+    // An early pack can drop enough XP to pause for the first field draft.
+    const card = game.survivors.choices[0];
+    if (card) game.chooseFieldCard(card);
     tick(game, 4, idle);
     expect(game.player.water).toBe(game.player.tank);
   });

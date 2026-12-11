@@ -19,7 +19,12 @@ export const BUILD = {
     hp: 120,
     description: 'Low-cost barricade; expires when the shift ends.',
   },
-  sprinkler: { name: 'Sprinkler', cost: 18, hp: 75, description: 'Cleans and soaks enemies in range.' },
+  sprinkler: {
+    name: 'Sprinkler',
+    cost: 18,
+    hp: 42,
+    description: 'Softens bots and cleans pavement. Clustered heads share one line and lose pressure.',
+  },
   tap: {
     name: 'Field tap',
     cost: 22,
@@ -37,7 +42,7 @@ export const UPGRADES = {
   recycle: { name: 'Prompt Caching', description: 'Use 12% less water per second of spraying.' },
   sprinkler: {
     name: 'Prompt Injection',
-    description: 'Each level adds one sprinkler pulse per six seconds.',
+    description: 'Adds a light sprinkler pulse every 9, 7, or 5 seconds at ranks 1–3.',
   },
   barrier: {
     name: 'Debt Restructuring',
