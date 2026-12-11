@@ -425,18 +425,22 @@ async function checkDockedHud(page: Page) {
     return rect;
   };
   try {
-    const [build, policy, tank, pulse, crew, pause, map, nozzle] = await Promise.all(
-      [
-        '#build-tools',
-        '#policy-notice',
-        '#hud .pump-dial',
-        '#hud .pulse',
-        '#field-cluster',
-        '#pause-game',
-        '#map-view',
-        '.field-loadout',
-      ].map(box),
-    );
+    const [build, policy, tank, pulse, crew, health, points, pressure, pause, map, nozzle] =
+      await Promise.all(
+        [
+          '#build-tools',
+          '#policy-notice',
+          '#hud .pump-dial',
+          '#hud .pulse',
+          '#field-cluster',
+          '#field-cluster .status-dial',
+          '#field-cluster .status-civic',
+          '#field-cluster .status-pressure',
+          '#pause-game',
+          '#map-view',
+          '.field-loadout',
+        ].map(box),
+      );
     assert(await rail.locator('.objectives').isVisible());
     assert(await rail.locator('.build-button svg').first().isVisible());
     assert(await rail.locator('.build-button .tool-name').first().isHidden());
@@ -444,10 +448,24 @@ async function checkDockedHud(page: Page) {
     assert(policy.y + policy.height <= tank.y + 1, 'long policy cannot cover the tank');
     assert(tank.y + tank.height < pulse.y, 'pulse sits below the tank');
     assert(Math.abs(tank.x + tank.width / 2 - (pulse.x + pulse.width / 2)) < 3);
-    assert(crew.x > viewport.width / 2 && crew.height > 125, 'larger right-hand crew gauge');
+    assert(crew.x > 900 && health.width >= 110 && health.width < 144, 'smaller right-hand health dial');
     assert(
-      Math.abs(tank.y + tank.height / 2 - (crew.y + crew.height / 2)) < 3,
+      Math.abs(tank.y + tank.height / 2 - (health.y + health.height / 2)) < 3,
       'tank and crew dials share a centerline',
+    );
+    assert(points.y >= health.y + health.height && Math.abs(points.y - pressure.y) < 3);
+    assert(points.x + points.width <= pressure.x, 'Civic Points and Pressure sit side by side');
+    assert(
+      await page.locator('#field-cluster').evaluate((node) => {
+        const style = getComputedStyle(node);
+        return (
+          style.backgroundImage === 'none' &&
+          style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+          style.boxShadow === 'none' &&
+          style.borderTopWidth === '0px'
+        );
+      }),
+      'no shared backing plate behind the crew gauges',
     );
     assert([pause, map, nozzle].every((control) => control.y + control.height < crew.y));
     const streak = await page.locator('#scrap-chain').evaluate((node: HTMLElement) => {

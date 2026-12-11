@@ -80,7 +80,7 @@ On a touchscreen, use the left pad to move. The camera follows you, and Map swit
 - 🪴 **1–4, then click a tile during prep:** Place a planter, barricade 🚧, sprinkler ⛲, or field tap 🚰. During the upgrade report, **1–3** choose an upgrade ⬆️.
 - ⏩ **Enter:** Start the wave during prep. Choosing equipment after a wave takes you straight to the next prep. ⏸️ **Esc:** Pause or close the Clanker terminal. (￣o￣) zzZ
 
-The tank dial rocks and throws a fan of spray under pressure. The HUD splashes don't cost water. In the classic campaign on a roomy desktop, building condition, build icons, and city bulletins sit under the clock; Pulse sits under the tank, and the larger crew panel sits opposite it.
+The tank dial rocks and throws a fan of spray under pressure. The HUD splashes don't cost water. In the classic campaign on a roomy desktop, building condition, build icons, and city bulletins sit under the clock. Pulse sits under the tank, opposite the health dial with Civic Points and Pressure below it.
 
 ⛲ A sprinkler buys time to refill, but bots can dismantle it if you leave it exposed. Spread sprinklers across approaches: nearby heads share water pressure, and overlapping spray doesn't deal extra damage. Bots pour through the gates in packs, speed up on straightaways, and carry momentum into turns. Catch the group with a wide nozzle or ram through it once your glide gets up to speed.
 
