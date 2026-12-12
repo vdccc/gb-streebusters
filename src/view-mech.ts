@@ -12,6 +12,7 @@ const glass = 0x0e3545;
 const amber = 0xf98b34;
 const steel = 0x8db7bd;
 const aqua = 0x7afff1;
+const ceramic = 0xe7f5f6;
 const AXLE = Math.PI / 2;
 // The cab faces local +Z, so its pilot's right is local -X. Outlets are measured
 // from the *same* mount on every rig, not from the owner's center of collision.
@@ -56,34 +57,69 @@ export function nozzle(p: Player, at: T.Vector3, lane?: number) {
   return at.set(p.x + x * reach + z * lateral, ARM_Y, p.z + z * reach - x * lateral);
 }
 
+function helmet(p: Sculpt) {
+  // A small head above a broad chest reads as a piloted mech, not a second turret.
+  p.part('tube', 0, 1.21, 0.028, 0.249, 0.194, 0.249, frame);
+  p.part('armor', 0, 1.367, 0.062, 0.435, 0.34, 0.424, navy);
+  p.part('armor', 0, 1.438, 0.018, 0.408, 0.235, 0.362, ceramic);
+  p.part('armor', 0, 1.407, 0.182, 0.357, 0.145, 0.279, glass, 0.16);
+  p.part('armor', 0, 1.294, 0.142, 0.283, 0.161, 0.324, paper, 0.06);
+  for (const side of [-1, 1]) {
+    // Separate angled eyes are visible from the street camera, even in the middle of spray.
+    p.part('box', side * 0.067, 1.42, 0.294, 0.128, 0.048, 0.063, aqua, 0.27, side * 0.33, side * 0.22);
+    p.part(
+      'armor',
+      side * 0.148,
+      1.345,
+      0.126,
+      0.142,
+      0.17,
+      0.26,
+      ceramic,
+      -0.09,
+      side * 0.27,
+      -side * 0.24,
+    );
+    p.part('armor', side * 0.097, 1.555, 0.108, 0.095, 0.235, 0.141, gold, -0.46, 0, -side * 0.71);
+  }
+  p.part('armor', 0, 1.512, 0.208, 0.115, 0.127, 0.117, amber, 0.14);
+  p.box(0, 1.527, -0.095, 0.13, 0.028, 0.216, cobalt);
+}
+
 function cab(p: Sculpt) {
   // Gimballed upper body, separate from the skating drive frame.
   p.part('bevel', 0, 0.685, 0, 0.62, 0.31, 0.52, frame);
-  p.part('bevel', 0, 0.77, 0, 0.65, 0.11, 0.56, gold);
-  p.part('bevel', 0, 0.95, 0, 0.753, 0.39, 0.65, navy, 0.08);
-  p.part('bevel', 0, 1.07, 0.02, 0.733, 0.37, 0.698, cobalt, 0.14);
-  p.part('bevel', 0, 1.145, 0.055, 0.641, 0.31, 0.63, paper, 0.12);
-  p.part('bevel', 0, 1.23, 0.075, 0.527, 0.25, 0.584, glass, 0.18);
-  p.part('bevel', 0, 1.263, 0.084, 0.462, 0.228, 0.528, 0x147988, 0.18);
-  p.part('box', 0, 1.278, 0.31, 0.354, 0.052, 0.082, aqua, 0.3);
-  p.part('box', -0.089, 1.375, 0.077, 0.057, 0.019, 0.235, aqua, 0.18, 0.2);
-  p.part('bevel', 0, 1.303, -0.162, 0.49, 0.176, 0.245, paper, -0.19);
-  p.box(0, 1.399, -0.165, 0.113, 0.041, 0.211, amber);
-  p.box(0, 0.965, 0.343, 0.29, 0.15, 0.087, frame);
+  p.part('armor', 0, 0.788, 0.015, 0.661, 0.145, 0.597, gold);
+  p.part('armor', 0, 0.955, -0.022, 0.758, 0.404, 0.711, navy, 0.08);
+  p.part('armor', 0, 1.059, 0.057, 0.777, 0.342, 0.726, cobalt, 0.14);
+  p.part('armor', 0, 1.065, 0.284, 0.463, 0.191, 0.337, ceramic, 0.41);
+  p.part('armor', 0, 1.049, 0.392, 0.192, 0.091, 0.133, amber, 0.43);
+  helmet(p);
   for (const side of [-1, 1]) {
-    const x = side * 0.44;
-    // Sloping rescue-yellow pauldrons and dark split seams read at field-camera scale.
+    const x = side * 0.457;
+    // Slanted outer shells leave a dark seam around each pauldron.
     p.part('tube', x, 0.969, 0, 0.344, 0.263, 0.344, frame, 0, 0, AXLE);
-    p.part('bevel', x, 1.034, -0.013, 0.477, 0.232, 0.557, navy, 0.12, 0, -side * 0.12);
-    p.part('bevel', x, 1.129, -0.018, 0.468, 0.213, 0.548, amber, 0.125, 0, -side * 0.12);
-    p.part('bevel', x, 1.178, 0.003, 0.418, 0.184, 0.455, gold, 0.125, 0, -side * 0.12);
-    p.part('box', x, 1.273, -0.007, 0.105, 0.024, 0.343, paper, 0.125, 0, -side * 0.12);
-    p.box(side * 0.225, 0.988, 0.305, 0.113, 0.069, 0.082, aqua);
+    p.part('armor', x, 1.036, -0.024, 0.512, 0.227, 0.644, navy, 0.15, side * 0.24, side * 0.16);
+    p.part('armor', x, 1.131, -0.022, 0.541, 0.242, 0.627, amber, 0.14, side * 0.24, side * 0.16);
+    p.part('armor', x, 1.221, -0.035, 0.438, 0.11, 0.517, ceramic, 0.14, side * 0.24, side * 0.16);
+    p.part(
+      'box',
+      x + side * 0.051,
+      1.271,
+      -0.079,
+      0.077,
+      0.019,
+      0.281,
+      gold,
+      0.14,
+      side * 0.24,
+      side * 0.16,
+    );
+    p.part('box', side * 0.244, 1.105, 0.298, 0.141, 0.064, 0.085, aqua, 0.43, side * 0.24, 0);
     p.part('box', side * 0.185, 0.965, -0.288, 0.26, 0.42, 0.24, frame, -0.18);
-    p.part('bevel', side * 0.185, 1.03, -0.328, 0.285, 0.45, 0.261, enamel, -0.18);
-    p.part('bevel', side * 0.185, 1.188, -0.358, 0.296, 0.059, 0.284, paper, -0.18);
-    p.part('bevel', side * 0.185, 1.259, -0.367, 0.196, 0.052, 0.194, navy, -0.18);
-    p.part('box', side * 0.183, 1.039, -0.465, 0.114, 0.154, 0.029, water, -0.18);
+    p.part('armor', side * 0.204, 1.049, -0.351, 0.3, 0.452, 0.317, enamel, -0.24, Math.PI);
+    p.part('armor', side * 0.204, 1.251, -0.359, 0.238, 0.123, 0.299, paper, -0.24, Math.PI);
+    p.part('box', side * 0.204, 1.067, -0.497, 0.108, 0.186, 0.031, water, -0.22);
   }
   // Opposite the pressure arm: a short, broad pulse drum with a visible cyan aperture.
   p.part('tube', 0.412, 0.842, 0.269, 0.34, 0.47, 0.34, navy, AXLE);
@@ -111,11 +147,12 @@ function drive(p: Sculpt) {
 function boot(p: Sculpt) {
   p.part('bevel', 0, -0.082, 0, 0.239, 0.217, 0.216, frame);
   p.part('tube', 0, -0.181, 0.063, 0.214, 0.251, 0.214, navy, 0, 0, AXLE);
-  p.part('bevel', 0, -0.233, -0.008, 0.302, 0.206, 0.287, cobalt, -0.14);
-  p.part('box', 0, -0.208, 0.107, 0.195, 0.137, 0.08, gold, -0.14);
-  p.part('bevel', 0, -0.393, 0.063, 0.37, 0.102, 0.502, navy);
-  p.part('bevel', 0, -0.33, 0.098, 0.355, 0.134, 0.468, enamel, 0.066);
-  p.part('bevel', 0, -0.34, 0.227, 0.33, 0.12, 0.281, paper, 0.15);
+  p.part('armor', 0, -0.207, -0.012, 0.302, 0.248, 0.257, cobalt, -0.14);
+  p.part('armor', 0, -0.202, 0.13, 0.261, 0.116, 0.284, ceramic, AXLE + 0.18);
+  p.part('box', 0, -0.162, 0.19, 0.147, 0.047, 0.036, gold, -0.19);
+  p.part('armor', 0, -0.391, 0.066, 0.377, 0.106, 0.514, navy);
+  p.part('armor', 0, -0.343, 0.061, 0.363, 0.137, 0.48, enamel, 0.06);
+  p.part('armor', 0, -0.339, 0.225, 0.356, 0.108, 0.267, paper, 0.16);
 }
 
 function cannon(p: Sculpt) {

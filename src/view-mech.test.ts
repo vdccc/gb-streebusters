@@ -70,3 +70,26 @@ test('both jets spool along travel rather than aim, then stop on coast without a
   water.draw(g, 0.016, true, 0);
   expect(geo.instanceCount).toBe(2);
 });
+
+test('faceted armor leaves clearance below the player marker without adding draw calls', () => {
+  const { player } = new Game();
+  const rig = new RescueMech();
+  const cab = rig.group.getObjectByName('Pilot cab and pulse unit')!;
+  const bounds = new T.Box3();
+  for (const id of NOZZLE_ORDER) {
+    player.nozzle = id;
+    rig.pose(player, 1, false, false);
+    bounds.setFromObject(cab);
+    expect(bounds.max.y).toBeGreaterThan(1.6); // helmet above the shoulder armor
+    expect(bounds.max.y).toBeLessThan(1.88); // keep the tracking marker readable
+    let meshes = 0;
+    let triangles = 0;
+    rig.group.traverseVisible((part) => {
+      if (!(part instanceof T.Mesh)) return;
+      meshes++;
+      triangles += (part.geometry.index?.count ?? 0) / 3;
+    });
+    expect(meshes).toBe(6);
+    expect(triangles).toBeLessThan(3_200);
+  }
+});

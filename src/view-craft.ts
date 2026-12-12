@@ -22,6 +22,52 @@ function ridge() {
   return geometry;
 }
 
+/** A pointed armor shell: broad at the shoulders, with a forged bevel and a swept nose. */
+function armor() {
+  const outline = [
+    [-0.36, -0.5],
+    [-0.5, -0.23],
+    [-0.35, 0.21],
+    [0, 0.5],
+    [0.35, 0.21],
+    [0.5, -0.23],
+    [0.36, -0.5],
+  ];
+  const rings = [
+    { y: -0.5, xScale: 0.88, zScale: 0.9, sweep: 0 },
+    { y: -0.18, xScale: 1, zScale: 1, sweep: 0 },
+    { y: 0.5, xScale: 0.79, zScale: 0.84, sweep: -0.06 },
+  ];
+  const vertices = rings.flatMap(({ y, xScale, zScale, sweep }) =>
+    outline.map(([x, z]) => [x * xScale, y, z * zScale + sweep]),
+  );
+  const count = outline.length;
+  const faces: number[] = [];
+  for (let ring = 0; ring < rings.length - 1; ring++) {
+    for (let i = 0; i < count; i++) {
+      const lower = ring * count;
+      const next = (i + 1) % count;
+      faces.push(lower + i, lower + next, lower + count + next);
+      faces.push(lower + i, lower + count + next, lower + count + i);
+    }
+  }
+  const top = (rings.length - 1) * count;
+  for (let i = 1; i < count - 1; i++) {
+    faces.push(0, i + 1, i);
+    faces.push(top, top + i, top + i + 1);
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute(
+    'position',
+    new T.Float32BufferAttribute(
+      faces.flatMap((i) => vertices[i]),
+      3,
+    ),
+  );
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 const shapes = {
   box: new T.BoxGeometry(1, 1, 1),
   ball: new T.SphereGeometry(0.5, 10, 6),
@@ -29,6 +75,7 @@ const shapes = {
   bevel: new T.CylinderGeometry(0.42, 0.5, 1, 8, 1, false, Math.PI / 8),
   tube: new T.CylinderGeometry(0.5, 0.5, 1, 12),
   ridge: ridge(),
+  armor: armor(),
 };
 
 type Shape = keyof typeof shapes;
