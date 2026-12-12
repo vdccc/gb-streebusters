@@ -59,22 +59,23 @@
   <g id="dashboard-face" font-family="Bahnschrift, system-ui, sans-serif" font-weight="680" stroke-linecap="round" stroke-linejoin="round">
     <!-- Slender side arcs read as independent indicators rather than extensions of a plate. -->
     <g id="reserve" class="dash-wing" aria-hidden="true">
-      <path d="M401.94 328.22 A123 123 0 0 1 327.92 229.99" fill="none" stroke="#732e87" stroke-width="1.5" stroke-opacity="0.72"/>
-      <path d="M391.44 329.94 A129 129 0 0 1 324.83 246.21" fill="none" stroke="#fff5ee" stroke-width="5.3" stroke-opacity="0.91"/>
-      <path d="M391.44 329.94 A129 129 0 0 1 324.83 246.21" fill="none" stroke="#732e87" stroke-width="2.75" stroke-opacity="0.98"/>
-      <path d="M391.44 329.94 A129 129 0 0 1 324.83 246.21" fill="none" stroke="#ba65ce" stroke-width="3.3" clip-path="url(#dash-reserve-fill)"/>
-      <path d="M362 303Q353 306 344 309" fill="none" stroke="#732e87" stroke-width="1.55" stroke-opacity="0.88"/>
+      <path d="M401.94 328.22 A123 123 0 0 1 327.92 229.99" fill="none" stroke="#732e87" stroke-width="1.5" stroke-opacity="0.72" stroke-linecap="butt"/>
+      <path d="M391.44 329.94 A129 129 0 0 1 324.83 246.21" fill="none" stroke="#fff5ee" stroke-width="8" stroke-opacity="0.91" stroke-linecap="butt"/>
+      <path d="M391.44 329.94 A129 129 0 0 1 324.83 246.21" fill="none" stroke="#0c1015" stroke-width="6.15" stroke-opacity="0.98" stroke-linecap="butt"/>
+      <path d="M391.44 329.94 A129 129 0 0 1 324.83 246.21" fill="none" stroke="#732e87" stroke-width="4.125" stroke-opacity="0.98" stroke-linecap="butt"/>
+      <path d="M391.44 329.94 A129 129 0 0 1 324.83 246.21" fill="none" stroke="#ba65ce" stroke-width="4.95" clip-path="url(#dash-reserve-fill)" stroke-linecap="butt"/>
+      <path d="M362 303Q353 306 344 309" fill="none" stroke="#732e87" stroke-width="1.55" stroke-opacity="0.88" stroke-linecap="butt"/>
       <g transform="translate(323 322)" color="#732e87" class="dash-reserve-reading">
         <path d="M-28 -7H-22V-4H-20V7H-30V-4H-28Z M-28 3H-22" fill="none" stroke="currentColor" stroke-width="1.65"/>
         <text id="dash-reserve-value" x="0" y="6" font-size="19" text-anchor="middle" class="dash-ink-symbol reserve-value">0/4</text>
       </g>
     </g>
     <g id="civil-points" class="dash-wing" aria-hidden="true">
-      <path d="M1112.08 229.99 A123 123 0 0 1 1038.06 328.22" fill="none" stroke="#a95006" stroke-width="1.5" stroke-opacity="0.72"/>
-      <path d="M1115.17 246.21 A129 129 0 0 1 1048.56 329.94" fill="none" stroke="#fff5ee" stroke-width="5.3" stroke-opacity="0.91"/>
-      <path d="M1115.17 246.21 A129 129 0 0 1 1048.56 329.94" fill="none" stroke="#974603" stroke-width="2.75" stroke-opacity="0.98"/>
-      <path d="M1115.17 246.21 A129 129 0 0 1 1048.56 329.94" fill="none" stroke="#ff8201" stroke-width="1.55"/>
-      <path d="M1078 303Q1087 306 1096 309" fill="none" stroke="#b75304" stroke-width="1.55" stroke-opacity="0.88"/>
+      <path d="M1112.08 229.99 A123 123 0 0 1 1038.06 328.22" fill="none" stroke="#a95006" stroke-width="1.5" stroke-opacity="0.72" stroke-linecap="butt"/>
+      <path d="M1115.17 246.21 A129 129 0 0 1 1048.56 329.94" fill="none" stroke="#fff5ee" stroke-width="8" stroke-opacity="0.91" stroke-linecap="butt"/>
+      <path d="M1115.17 246.21 A129 129 0 0 1 1048.56 329.94" fill="none" stroke="#0c1015" stroke-width="5" stroke-opacity="0.98" stroke-linecap="butt"/>
+      <path d="M1115.17 246.21 A129 129 0 0 1 1048.56 329.94" fill="none" stroke="#ff8201" stroke-width="2.325" stroke-linecap="butt"/>
+      <path d="M1078 303Q1087 306 1096 309" fill="none" stroke="#b75304" stroke-width="1.55" stroke-opacity="0.88" stroke-linecap="butt"/>
       <g transform="translate(1117 322)" color="#ae5108" class="dash-civic-reading">
         <path d="M18 -3C18 -7 29 -7 29 -3V6C29 10 18 10 18 6ZM18 -3C18 1 29 1 29 -3M18 2C18 6 29 6 29 2" fill="none" stroke="currentColor" stroke-width="1.35"/>
         <text id="dash-points-value" x="0" y="6" font-size="19" text-anchor="middle" class="dash-ink-symbol civic-value">36</text>
@@ -86,24 +87,24 @@
         <circle cx="450" cy="215" r="86" fill="url(#water-lens)" class="dash-glass"/>
         <g id="water-fill" clip-path="url(#water-clip)">
           <path d="M351 118H549V311H351Z" fill="url(#water-tint)" class="water-liquid"/>
-          <path d="M351 118H549" stroke="#004d85" fill="none" stroke-width="1.35" stroke-opacity="0.76" class="water-liquid"/>
+          <path d="M351 118H549" stroke="#004d85" fill="none" stroke-width="2.025" stroke-opacity="0.76" class="water-liquid" stroke-linecap="butt"/>
         </g>
-        <path d="M373 268.92 A94 94 0 1 1 527 268.92" fill="none" stroke="#f0fcff" stroke-width="6.6" stroke-opacity="0.89" id="water-rim-keyline"/>
-        <path d="M373 268.92 A94 94 0 1 1 527 268.92" fill="none" stroke="#004d85" stroke-width="2.2" stroke-opacity="0.74"/>
-        <path d="M373 268.92 A94 94 0 1 1 527 268.92" fill="none" stroke="#f0fcff" stroke-width="7" stroke-opacity="0.52" id="water-sweep-bloom" pathLength="100" stroke-dasharray="100 100"/>
-        <path d="M373 268.92 A94 94 0 1 1 527 268.92" fill="none" stroke="#103a54" stroke-width="4.75" stroke-opacity="1" id="water-sweep-edge" pathLength="100" stroke-dasharray="100 100"/>
-        <path d="M373 268.92 A94 94 0 1 1 527 268.92" fill="none" stroke="url(#water-sweep-glint)" stroke-width="2.65" id="water-sweep" pathLength="100" stroke-dasharray="100 100"/>
-        <path d="M348.99 229.2 A102 102 0 0 1 363.5 160.95" fill="none" stroke="#004d85" stroke-width="1.35" stroke-opacity="0.84"/>
-        <path d="M534.56 157.96 A102 102 0 0 1 551.24 227.43" fill="none" stroke="#004d85" stroke-width="1.35" stroke-opacity="0.84"/>
-        <path d="M394.08 132.1 A100 100 0 0 1 424.12 118.41" fill="none" stroke="#57b0f2" stroke-width="1.2" stroke-opacity="0.93"/>
-        <path d="M469.08 116.84 A100 100 0 0 1 500 128.4" fill="none" stroke="#57b0f2" stroke-width="1.2" stroke-opacity="0.93"/>
-        <path d="M486.35 292.94 A86 86 0 0 1 417.78 294.74" fill="none" stroke="#004d85" stroke-width="0.85" stroke-opacity="0.43"/>
-        <path d="M442 282H458" fill="none" stroke="#004d85" stroke-width="1.25" stroke-opacity="0.7"/>
-        <path d="M368.75 269.8 L364.61 272.6" fill="none" stroke="#004d85" stroke-width="1" stroke-opacity="0.68"/>
-        <path d="M354.14 194.62 L349.25 193.59" fill="none" stroke="#004d85" stroke-width="1" stroke-opacity="0.68"/>
-        <path d="M450 117 L450 112" fill="none" stroke="#004d85" stroke-width="1" stroke-opacity="0.68"/>
-        <path d="M545.86 194.62 L550.75 193.59" fill="none" stroke="#004d85" stroke-width="1" stroke-opacity="0.68"/>
-        <path d="M531.25 269.8 L535.39 272.6" fill="none" stroke="#004d85" stroke-width="1" stroke-opacity="0.68"/>
+        <path d="M373 268.92 A94 94 0 1 1 527 268.92" fill="none" stroke="#f0fcff" stroke-width="8.5" stroke-opacity="0.89" id="water-rim-keyline" stroke-linecap="butt"/>
+        <path d="M373 268.92 A94 94 0 1 1 527 268.92" fill="none" stroke="#0c1015" stroke-width="3.15" stroke-opacity="0.85" stroke-linecap="butt"/>
+        <path d="M373 268.92 A94 94 0 1 1 527 268.92" fill="none" stroke="#f0fcff" stroke-width="8.9" stroke-opacity="0.52" id="water-sweep-bloom" pathLength="100" stroke-dasharray="100 100" stroke-linecap="butt"/>
+        <path d="M373 268.92 A94 94 0 1 1 527 268.92" fill="none" stroke="#0c1015" stroke-width="6.3" stroke-opacity="1" id="water-sweep-edge" pathLength="100" stroke-dasharray="100 100" stroke-linecap="butt"/>
+        <path d="M373 268.92 A94 94 0 1 1 527 268.92" fill="none" stroke="url(#water-sweep-glint)" stroke-width="3.975" id="water-sweep" pathLength="100" stroke-dasharray="100 100" stroke-linecap="butt"/>
+        <path d="M349.16 224.29L349.06 221.73L349.02 219.18L349.04 216.62L349.12 213.72L349.26 210.76L349.47 207.81L349.76 204.87L350.11 201.93L350.53 199.00L351.02 196.09L351.59 193.18L352.23 190.29L352.95 187.42L353.75 184.57L354.64 181.74L355.61 178.94L356.67 176.17L357.81 173.43L359.06 170.67L360.56 167.64L362.17 164.66L363.87 161.73L359.55 162.17L358.22 164.47L356.94 166.81L355.72 169.17L354.40 171.89L353.14 174.70L351.96 177.54L350.85 180.42L349.83 183.33L348.89 186.27L348.05 189.24L347.29 192.23L346.64 195.25L346.08 198.29L345.63 201.34L345.29 204.41L345.05 207.49L344.92 210.58L344.90 213.67L344.99 216.81L345.19 220.30L345.52 223.78L345.97 227.24Z" class="dash-marker-contour" fill="#0c1015" stroke="#f7fcff" stroke-width="1.3" stroke-opacity=".86" stroke-linejoin="bevel" paint-order="stroke fill"/>
+        <path d="M534.22 158.76L536.00 161.73L537.69 164.75L539.27 167.83L540.61 170.63L541.85 173.41L543.02 176.21L544.12 179.04L545.15 181.90L546.11 184.78L547.00 187.69L547.81 190.61L548.54 193.56L549.19 196.54L549.75 199.53L550.22 202.53L550.60 205.55L550.89 208.59L551.08 211.63L551.17 214.62L551.18 217.26L551.12 219.89L550.99 222.53L554.23 225.42L554.55 221.87L554.75 218.30L554.83 214.73L554.81 211.51L554.70 208.35L554.50 205.19L554.20 202.04L553.82 198.89L553.33 195.76L552.75 192.65L552.08 189.55L551.29 186.48L550.41 183.43L549.41 180.42L548.32 177.44L547.11 174.50L545.81 171.61L544.40 168.77L542.92 166.04L541.53 163.66L540.07 161.33L538.55 159.05Z" class="dash-marker-contour" fill="#0c1015" stroke="#f7fcff" stroke-width="1.3" stroke-opacity=".86" stroke-linejoin="bevel" paint-order="stroke fill"/>
+        <path d="M394.08 132.1 A100 100 0 0 1 424.12 118.41" fill="none" stroke="#57b0f2" stroke-width="1.2" stroke-opacity="0.93" stroke-linecap="butt"/>
+        <path d="M469.08 116.84 A100 100 0 0 1 500 128.4" fill="none" stroke="#57b0f2" stroke-width="1.2" stroke-opacity="0.93" stroke-linecap="butt"/>
+        <path d="M486.35 292.94 A86 86 0 0 1 417.78 294.74" fill="none" stroke="#004d85" stroke-width="0.85" stroke-opacity="0.43" stroke-linecap="butt"/>
+        <path d="M442 282H458" fill="none" stroke="#004d85" stroke-width="1.25" stroke-opacity="0.7" stroke-linecap="butt"/>
+        <path d="M368.75 269.8 L364.61 272.6" fill="none" stroke="#004d85" stroke-width="1" stroke-opacity="0.68" stroke-linecap="butt"/>
+        <path d="M354.14 194.62 L349.25 193.59" fill="none" stroke="#004d85" stroke-width="1" stroke-opacity="0.68" stroke-linecap="butt"/>
+        <path d="M450 117 L450 112" fill="none" stroke="#004d85" stroke-width="1" stroke-opacity="0.68" stroke-linecap="butt"/>
+        <path d="M545.86 194.62 L550.75 193.59" fill="none" stroke="#004d85" stroke-width="1" stroke-opacity="0.68" stroke-linecap="butt"/>
+        <path d="M531.25 269.8 L535.39 272.6" fill="none" stroke="#004d85" stroke-width="1" stroke-opacity="0.68" stroke-linecap="butt"/>
         <text id="water-value" x="450" y="235" font-size="39" text-anchor="middle" class="dash-face-value">300</text>
         <g transform="translate(450 183)" color="#004d85" class="dash-primary-mark">
           <path d="M0 -8C-1 -5 -7 0 -7 4A7 7 0 0 0 7 4C7 0 1 -5 0 -8Z" fill="none" stroke="currentColor" stroke-width="1.8"/>
@@ -126,24 +127,24 @@
         <circle cx="990" cy="215" r="86" fill="url(#health-lens)" class="dash-glass"/>
         <g id="health-fill" clip-path="url(#health-clip)">
           <path d="M891 118H1089V311H891Z" fill="url(#health-tint)" class="health-liquid"/>
-          <path d="M891 118H1089" stroke="#570011" fill="none" stroke-width="1.35" stroke-opacity="0.76" class="health-liquid"/>
+          <path d="M891 118H1089" stroke="#570011" fill="none" stroke-width="2.025" stroke-opacity="0.76" class="health-liquid" stroke-linecap="butt"/>
         </g>
-        <path d="M913 268.92 A94 94 0 1 1 1067 268.92" fill="none" stroke="#fff4f7" stroke-width="6.6" stroke-opacity="0.89" id="health-rim-keyline"/>
-        <path d="M913 268.92 A94 94 0 1 1 1067 268.92" fill="none" stroke="#570011" stroke-width="2.2" stroke-opacity="0.74"/>
-        <path d="M913 268.92 A94 94 0 1 1 1067 268.92" fill="none" stroke="#fff4f7" stroke-width="7" stroke-opacity="0.52" id="health-sweep-bloom" pathLength="100" stroke-dasharray="100 100"/>
-        <path d="M913 268.92 A94 94 0 1 1 1067 268.92" fill="none" stroke="#73071e" stroke-width="4.75" stroke-opacity="1" id="health-sweep-edge" pathLength="100" stroke-dasharray="100 100"/>
-        <path d="M913 268.92 A94 94 0 1 1 1067 268.92" fill="none" stroke="url(#health-sweep-glint)" stroke-width="2.65" id="health-sweep" pathLength="100" stroke-dasharray="100 100"/>
-        <path d="M888.99 229.2 A102 102 0 0 1 903.5 160.95" fill="none" stroke="#570011" stroke-width="1.35" stroke-opacity="0.84"/>
-        <path d="M1074.56 157.96 A102 102 0 0 1 1091.24 227.43" fill="none" stroke="#570011" stroke-width="1.35" stroke-opacity="0.84"/>
-        <path d="M934.08 132.1 A100 100 0 0 1 964.12 118.41" fill="none" stroke="#b50023" stroke-width="1.2" stroke-opacity="0.93"/>
-        <path d="M1009.08 116.84 A100 100 0 0 1 1040 128.4" fill="none" stroke="#b50023" stroke-width="1.2" stroke-opacity="0.93"/>
-        <path d="M1026.35 292.94 A86 86 0 0 1 957.78 294.74" fill="none" stroke="#570011" stroke-width="0.85" stroke-opacity="0.43"/>
-        <path d="M982 282H998" fill="none" stroke="#570011" stroke-width="1.25" stroke-opacity="0.7"/>
-        <path d="M908.75 269.8 L904.61 272.6" fill="none" stroke="#570011" stroke-width="1" stroke-opacity="0.68"/>
-        <path d="M894.14 194.62 L889.25 193.59" fill="none" stroke="#570011" stroke-width="1" stroke-opacity="0.68"/>
-        <path d="M990 117 L990 112" fill="none" stroke="#570011" stroke-width="1" stroke-opacity="0.68"/>
-        <path d="M1085.86 194.62 L1090.75 193.59" fill="none" stroke="#570011" stroke-width="1" stroke-opacity="0.68"/>
-        <path d="M1071.25 269.8 L1075.39 272.6" fill="none" stroke="#570011" stroke-width="1" stroke-opacity="0.68"/>
+        <path d="M913 268.92 A94 94 0 1 1 1067 268.92" fill="none" stroke="#fff4f7" stroke-width="8.5" stroke-opacity="0.89" id="health-rim-keyline" stroke-linecap="butt"/>
+        <path d="M913 268.92 A94 94 0 1 1 1067 268.92" fill="none" stroke="#0c1015" stroke-width="3.15" stroke-opacity="0.85" stroke-linecap="butt"/>
+        <path d="M913 268.92 A94 94 0 1 1 1067 268.92" fill="none" stroke="#fff4f7" stroke-width="8.9" stroke-opacity="0.52" id="health-sweep-bloom" pathLength="100" stroke-dasharray="100 100" stroke-linecap="butt"/>
+        <path d="M913 268.92 A94 94 0 1 1 1067 268.92" fill="none" stroke="#0c1015" stroke-width="6.3" stroke-opacity="1" id="health-sweep-edge" pathLength="100" stroke-dasharray="100 100" stroke-linecap="butt"/>
+        <path d="M913 268.92 A94 94 0 1 1 1067 268.92" fill="none" stroke="url(#health-sweep-glint)" stroke-width="3.975" id="health-sweep" pathLength="100" stroke-dasharray="100 100" stroke-linecap="butt"/>
+        <path d="M889.16 224.29L889.06 221.73L889.02 219.18L889.04 216.62L889.12 213.72L889.26 210.76L889.47 207.81L889.76 204.87L890.11 201.93L890.53 199.00L891.02 196.09L891.59 193.18L892.23 190.29L892.95 187.42L893.75 184.57L894.64 181.74L895.61 178.94L896.67 176.17L897.81 173.43L899.06 170.67L900.56 167.64L902.17 164.66L903.87 161.73L899.55 162.17L898.22 164.47L896.94 166.81L895.72 169.17L894.40 171.89L893.14 174.70L891.96 177.54L890.85 180.42L889.83 183.33L888.89 186.27L888.05 189.24L887.29 192.23L886.64 195.25L886.08 198.29L885.63 201.34L885.29 204.41L885.05 207.49L884.92 210.58L884.90 213.67L884.99 216.81L885.19 220.30L885.52 223.78L885.97 227.24Z" class="dash-marker-contour" fill="#0c1015" stroke="#f7fcff" stroke-width="1.3" stroke-opacity=".86" stroke-linejoin="bevel" paint-order="stroke fill"/>
+        <path d="M1074.22 158.76L1076.00 161.73L1077.69 164.75L1079.27 167.83L1080.61 170.63L1081.85 173.41L1083.02 176.21L1084.12 179.04L1085.15 181.90L1086.11 184.78L1087.00 187.69L1087.81 190.61L1088.54 193.56L1089.19 196.54L1089.75 199.53L1090.22 202.53L1090.60 205.55L1090.89 208.59L1091.08 211.63L1091.17 214.62L1091.18 217.26L1091.12 219.89L1090.99 222.53L1094.23 225.42L1094.55 221.87L1094.75 218.30L1094.83 214.73L1094.81 211.51L1094.70 208.35L1094.50 205.19L1094.20 202.04L1093.82 198.89L1093.33 195.76L1092.75 192.65L1092.08 189.55L1091.29 186.48L1090.41 183.43L1089.41 180.42L1088.32 177.44L1087.11 174.50L1085.81 171.61L1084.40 168.77L1082.92 166.04L1081.53 163.66L1080.07 161.33L1078.55 159.05Z" class="dash-marker-contour" fill="#0c1015" stroke="#f7fcff" stroke-width="1.3" stroke-opacity=".86" stroke-linejoin="bevel" paint-order="stroke fill"/>
+        <path d="M934.08 132.1 A100 100 0 0 1 964.12 118.41" fill="none" stroke="#b50023" stroke-width="1.2" stroke-opacity="0.93" stroke-linecap="butt"/>
+        <path d="M1009.08 116.84 A100 100 0 0 1 1040 128.4" fill="none" stroke="#b50023" stroke-width="1.2" stroke-opacity="0.93" stroke-linecap="butt"/>
+        <path d="M1026.35 292.94 A86 86 0 0 1 957.78 294.74" fill="none" stroke="#570011" stroke-width="0.85" stroke-opacity="0.43" stroke-linecap="butt"/>
+        <path d="M982 282H998" fill="none" stroke="#570011" stroke-width="1.25" stroke-opacity="0.7" stroke-linecap="butt"/>
+        <path d="M908.75 269.8 L904.61 272.6" fill="none" stroke="#570011" stroke-width="1" stroke-opacity="0.68" stroke-linecap="butt"/>
+        <path d="M894.14 194.62 L889.25 193.59" fill="none" stroke="#570011" stroke-width="1" stroke-opacity="0.68" stroke-linecap="butt"/>
+        <path d="M990 117 L990 112" fill="none" stroke="#570011" stroke-width="1" stroke-opacity="0.68" stroke-linecap="butt"/>
+        <path d="M1085.86 194.62 L1090.75 193.59" fill="none" stroke="#570011" stroke-width="1" stroke-opacity="0.68" stroke-linecap="butt"/>
+        <path d="M1071.25 269.8 L1075.39 272.6" fill="none" stroke="#570011" stroke-width="1" stroke-opacity="0.68" stroke-linecap="butt"/>
         <text id="health-value" x="990" y="235" font-size="39" text-anchor="middle" class="dash-face-value">100</text>
         <g transform="translate(990 183)" color="#570011" class="dash-primary-mark">
           <path d="M-7 0H7M0 -7V7" fill="none" stroke="currentColor" stroke-width="1.95"/>
@@ -152,14 +153,15 @@
     </g>
     <!-- A floating, curved Pulse arc. Its groove and bright sweep share one baseline. -->
     <g id="dash-pulse">
-      <path d="M566 225C609 253 668 257 720 257S831 253 874 225" fill="none" stroke="#edffff" stroke-width="6.1" stroke-opacity="0.88" id="dash-pulse-keyline"/>
-      <path d="M566 225C609 253 668 257 720 257S831 253 874 225" fill="none" stroke="#164654" stroke-width="2.5" stroke-opacity="0.8"/>
-      <path d="M580 236C622 267 691 271 720 271S818 267 860 236" fill="none" stroke="#165f68" stroke-width="0.9" stroke-opacity="0.39"/>
-      <path d="M566 225C609 253 668 257 720 257S831 253 874 225" fill="none" stroke="#e1ffff" stroke-width="6.9" stroke-opacity="0.36" clip-path="url(#dash-pulse-fill)"/>
-      <path d="M566 225C609 253 668 257 720 257S831 253 874 225" fill="none" stroke="#124c59" stroke-width="4.35" stroke-opacity="1" clip-path="url(#dash-pulse-fill)"/>
-      <path d="M566 225C609 253 668 257 720 257S831 253 874 225" fill="none" stroke="url(#pulse-light)" stroke-width="2.5" clip-path="url(#dash-pulse-fill)"/>
+      <path d="M566 225C609 253 668 257 720 257S831 253 874 225" fill="none" stroke="#edffff" stroke-width="8.15" stroke-opacity="0.88" id="dash-pulse-keyline" stroke-linecap="butt"/>
+      <path d="M566 225C609 253 668 257 720 257S831 253 874 225" fill="none" stroke="#0c1015" stroke-width="3.4" stroke-opacity="0.94" stroke-linecap="butt"/>
+      <path d="M580 236C622 267 691 271 720 271S818 267 860 236" fill="none" stroke="#165f68" stroke-width="0.9" stroke-opacity="0.39" stroke-linecap="butt"/>
+      <path d="M566 225C609 253 668 257 720 257S831 253 874 225" fill="none" stroke="#e1ffff" stroke-width="8.3" stroke-opacity="0.36" clip-path="url(#dash-pulse-fill)" stroke-linecap="butt"/>
+      <path d="M566 225C609 253 668 257 720 257S831 253 874 225" fill="none" stroke="#0c1015" stroke-width="6.1" stroke-opacity="1" clip-path="url(#dash-pulse-fill)" stroke-linecap="butt"/>
+      <path d="M566 225C609 253 668 257 720 257S831 253 874 225" fill="none" stroke="url(#pulse-light)" stroke-width="3.75" clip-path="url(#dash-pulse-fill)" stroke-linecap="butt"/>
       <g class="dash-tail">
-        <path d="M548 275Q519 314 477 323 M892 275Q921 314 963 323" fill="none" stroke="#165f68" stroke-width="1.05" stroke-opacity="0.55"/>
+        <path d="M545.67 275.01L543.20 278.02L540.70 280.91L538.18 283.69L535.38 286.65L532.50 289.54L529.59 292.32L526.63 294.99L523.65 297.54L520.62 299.99L517.55 302.33L514.43 304.55L511.27 306.67L508.06 308.67L504.79 310.55L501.47 312.31L498.09 313.95L494.65 315.47L491.16 316.86L487.55 318.15L483.51 319.41L479.41 320.52L475.24 321.48L478.76 324.52L482.18 323.72L485.55 322.82L488.88 321.83L492.53 320.61L496.19 319.25L499.79 317.77L503.35 316.16L506.86 314.43L510.32 312.57L513.72 310.57L517.07 308.45L520.35 306.19L523.58 303.79L526.73 301.25L529.82 298.57L532.84 295.76L535.79 292.81L538.67 289.73L541.52 286.46L544.54 282.78L547.47 278.95L550.33 274.99Z" class="dash-marker-contour" fill="#0c1015" stroke="#f7fcff" stroke-width="1.3" stroke-opacity=".86" stroke-linejoin="bevel" paint-order="stroke fill"/>
+        <path d="M889.67 274.99L892.53 278.95L895.46 282.78L898.48 286.46L901.33 289.73L904.21 292.81L907.16 295.76L910.18 298.57L913.27 301.25L916.42 303.79L919.65 306.19L922.93 308.45L926.28 310.57L929.68 312.57L933.14 314.43L936.65 316.16L940.21 317.77L943.81 319.25L947.47 320.61L951.12 321.83L954.45 322.82L957.82 323.72L961.24 324.52L964.76 321.48L960.59 320.52L956.49 319.41L952.45 318.15L948.84 316.86L945.35 315.47L941.91 313.95L938.53 312.31L935.21 310.55L931.94 308.67L928.73 306.67L925.57 304.55L922.45 302.33L919.38 299.99L916.35 297.54L913.37 294.99L910.41 292.32L907.50 289.54L904.62 286.65L901.82 283.69L899.30 280.91L896.80 278.02L894.33 275.01Z" class="dash-marker-contour" fill="#0c1015" stroke="#f7fcff" stroke-width="1.3" stroke-opacity=".86" stroke-linejoin="bevel" paint-order="stroke fill"/>
         <path d="M546 290Q530 311 503 320 M894 290Q910 311 937 320" fill="none" stroke="#438e9a" stroke-width="1.25" stroke-opacity="0.77"/>
       </g>
       <path d="M722 268L716 276H721L719 282L726 273H722L723 268Z" class="dash-bolt" fill="#165f68" stroke="#f8feff" stroke-width="2" paint-order="stroke fill"/>
@@ -167,11 +169,11 @@
     </g>
     <!-- Wings have hovering pairs of fine curves instead of bars, panels, or boxes. -->
     <g id="nozzle-1" class="dash-wing dash-nozzle-row" transform="translate(313 153) rotate(22) translate(-182 -32)">
-      <path d="M4 34Q82 43 181 30" fill="none" stroke="#eafcff" stroke-width="6.4" stroke-opacity="0.99" id="nozzle-1-keyline"/>
-      <path d="M4 34Q82 43 181 30" fill="none" stroke="#124a56" stroke-width="2.75" stroke-opacity="1"/>
-      <path d="M11 27Q76 34 160 25" fill="none" stroke="#438e9a" stroke-width="1.6" stroke-opacity="0.94"/>
-      <path d="M25 33Q90 38 176 30" fill="none" stroke="url(#wing-wash)" stroke-width="4.4" class="dash-nozzle-plume"/>
-      <path d="M12 34Q59 39 115 35" fill="none" stroke="#438e9a" stroke-width="1.65" class="dash-nozzle-plume"/>
+      <path d="M4 34Q82 43 181 30" fill="none" stroke="#eafcff" stroke-width="8.4" stroke-opacity="0.99" id="nozzle-1-keyline" stroke-linecap="butt"/>
+      <path d="M4 34Q82 43 181 30" fill="none" stroke="#0c1015" stroke-width="4.125" stroke-opacity="1" stroke-linecap="butt"/>
+      <path d="M11 27Q76 34 160 25" fill="none" stroke="#438e9a" stroke-width="2.4" stroke-opacity="0.94" stroke-linecap="butt"/>
+      <path d="M25 33Q90 38 176 30" fill="none" stroke="url(#wing-wash)" stroke-width="4.4" class="dash-nozzle-plume" stroke-linecap="butt"/>
+      <path d="M12 34Q59 39 115 35" fill="none" stroke="#438e9a" stroke-width="2.475" class="dash-nozzle-plume" stroke-linecap="butt"/>
       <circle cx="5" cy="34" r="2" fill="#438e9a" stroke="#e8fdff" stroke-width="0.65"/>
       <path d="M6 17H12V13H19V23H12V20H6Z" fill="#165f68" class="dash-spray-symbol" stroke="#e6fdff" stroke-width="1.4" paint-order="stroke fill"/>
       <path d="M12 12H34" id="dash-jet-0" transform="translate(7 5)" fill="none" stroke="#174857" stroke-width="2.35" class="dash-spray-symbol"/>
@@ -179,11 +181,11 @@
       <text id="dash-nozzle-badge-0" x="170" y="22" font-size="11" text-anchor="middle" class="dash-ink-symbol">●</text>
     </g>
     <g id="nozzle-2" class="dash-wing dash-nozzle-row" transform="translate(302 213) rotate(8) translate(-171 -32)">
-      <path d="M4 34Q82 43 170 30" fill="none" stroke="#eafcff" stroke-width="6.4" stroke-opacity="0.99" id="nozzle-2-keyline"/>
-      <path d="M4 34Q82 43 170 30" fill="none" stroke="#124a56" stroke-width="2.75" stroke-opacity="1"/>
-      <path d="M11 27Q76 34 149 25" fill="none" stroke="#438e9a" stroke-width="1.6" stroke-opacity="0.94"/>
-      <path d="M25 33Q90 38 165 30" fill="none" stroke="url(#wing-wash)" stroke-width="4.4" class="dash-nozzle-plume"/>
-      <path d="M12 34Q59 39 115 35" fill="none" stroke="#438e9a" stroke-width="1.65" class="dash-nozzle-plume"/>
+      <path d="M4 34Q82 43 170 30" fill="none" stroke="#eafcff" stroke-width="8.4" stroke-opacity="0.99" id="nozzle-2-keyline" stroke-linecap="butt"/>
+      <path d="M4 34Q82 43 170 30" fill="none" stroke="#0c1015" stroke-width="4.125" stroke-opacity="1" stroke-linecap="butt"/>
+      <path d="M11 27Q76 34 149 25" fill="none" stroke="#438e9a" stroke-width="2.4" stroke-opacity="0.94" stroke-linecap="butt"/>
+      <path d="M25 33Q90 38 165 30" fill="none" stroke="url(#wing-wash)" stroke-width="4.4" class="dash-nozzle-plume" stroke-linecap="butt"/>
+      <path d="M12 34Q59 39 115 35" fill="none" stroke="#438e9a" stroke-width="2.475" class="dash-nozzle-plume" stroke-linecap="butt"/>
       <circle cx="5" cy="34" r="2" fill="#438e9a" stroke="#e8fdff" stroke-width="0.65"/>
       <path d="M6 17H12V13H19V23H12V20H6Z" fill="#165f68" class="dash-spray-symbol" stroke="#e6fdff" stroke-width="1.4" paint-order="stroke fill"/>
       <path d="M12 12H34" id="dash-jet-1" transform="translate(7 5)" fill="none" stroke="#174857" stroke-width="2.35" class="dash-spray-symbol"/>
@@ -192,16 +194,16 @@
       <foreignObject id="dash-nozzle-mount" x="0" y="-2" width="171" height="44"/>
     </g>
     <g id="gadget-row-1" class="dash-wing dash-gadget-row" transform="translate(1127 153) rotate(-22) translate(0 -32)">
-      <path d="M2 30Q100 43 178 34" fill="none" stroke="#eafcff" stroke-width="6.4" stroke-opacity="0.99" id="gadget-row-1-keyline"/>
-      <path d="M2 30Q100 43 178 34" fill="none" stroke="#124a56" stroke-width="2.75" stroke-opacity="1"/>
-      <path d="M22 27Q105 34 171 28" fill="none" stroke="#438e9a" stroke-width="1.6" stroke-opacity="0.94"/>
-      <path d="M7 30Q79 39 156 33" fill="none" stroke="url(#wing-wash)" stroke-width="4.4"/>
+      <path d="M2 30Q100 43 178 34" fill="none" stroke="#eafcff" stroke-width="8.4" stroke-opacity="0.99" id="gadget-row-1-keyline" stroke-linecap="butt"/>
+      <path d="M2 30Q100 43 178 34" fill="none" stroke="#0c1015" stroke-width="4.125" stroke-opacity="1" stroke-linecap="butt"/>
+      <path d="M22 27Q105 34 171 28" fill="none" stroke="#438e9a" stroke-width="2.4" stroke-opacity="0.94" stroke-linecap="butt"/>
+      <path d="M7 30Q79 39 156 33" fill="none" stroke="url(#wing-wash)" stroke-width="4.4" stroke-linecap="butt"/>
       <circle cx="177" cy="34" r="2" fill="#438e9a" stroke="#e8fdff" stroke-width="0.65"/>
       <g id="gadget-1" class="dash-gadget" data-empty="true" transform="translate(12 0)">
         <title id="dash-gadget-title-1">Unoccupied upgrade slot</title>
         <rect x="2" y="6" width="75" height="25" rx="9" class="dash-gadget-glass" fill="#dcf7f8"/>
         <path d="M2 14Q2 6 10 6H69Q77 6 77 14 M2 23Q2 31 10 31H69Q77 31 77 23" fill="none" stroke="#eafcff" stroke-width="4.35" stroke-opacity="0.93"/>
-        <path d="M2 14Q2 6 10 6H69Q77 6 77 14 M2 23Q2 31 10 31H69Q77 31 77 23" fill="none" stroke="#155565" stroke-width="1.75" stroke-opacity="0.86" class="dash-gadget-edge"/>
+        <path d="M2 14Q2 6 10 6H69Q77 6 77 14 M2 23Q2 31 10 31H69Q77 31 77 23" fill="none" stroke="#0c1015" stroke-width="2.1" stroke-opacity="0.88" class="dash-gadget-edge" stroke-linecap="butt"/>
         <path d="M29 19H43" stroke="#194f5e" stroke-width="2" stroke-opacity="0.95" class="dash-gadget-empty"/>
         <use id="dash-gadget-icon-1" x="20" y="4" width="27" height="27" class="dash-gadget-sign"/>
         <text id="dash-gadget-rank-1" x="59" y="22" font-size="12" text-anchor="middle" class="dash-ink-symbol dash-gadget-rank"/>
@@ -210,23 +212,23 @@
         <title id="dash-gadget-title-2">Unoccupied upgrade slot</title>
         <rect x="2" y="6" width="75" height="25" rx="9" class="dash-gadget-glass" fill="#dcf7f8"/>
         <path d="M2 14Q2 6 10 6H69Q77 6 77 14 M2 23Q2 31 10 31H69Q77 31 77 23" fill="none" stroke="#eafcff" stroke-width="4.35" stroke-opacity="0.93"/>
-        <path d="M2 14Q2 6 10 6H69Q77 6 77 14 M2 23Q2 31 10 31H69Q77 31 77 23" fill="none" stroke="#155565" stroke-width="1.75" stroke-opacity="0.86" class="dash-gadget-edge"/>
+        <path d="M2 14Q2 6 10 6H69Q77 6 77 14 M2 23Q2 31 10 31H69Q77 31 77 23" fill="none" stroke="#0c1015" stroke-width="2.1" stroke-opacity="0.88" class="dash-gadget-edge" stroke-linecap="butt"/>
         <path d="M29 19H43" stroke="#194f5e" stroke-width="2" stroke-opacity="0.95" class="dash-gadget-empty"/>
         <use id="dash-gadget-icon-2" x="20" y="4" width="27" height="27" class="dash-gadget-sign"/>
         <text id="dash-gadget-rank-2" x="59" y="22" font-size="12" text-anchor="middle" class="dash-ink-symbol dash-gadget-rank"/>
       </g>
     </g>
     <g id="gadget-row-2" class="dash-wing dash-gadget-row" transform="translate(1138 213) rotate(-8) translate(0 -32)">
-      <path d="M2 30Q100 43 167 34" fill="none" stroke="#eafcff" stroke-width="6.4" stroke-opacity="0.99" id="gadget-row-2-keyline"/>
-      <path d="M2 30Q100 43 167 34" fill="none" stroke="#124a56" stroke-width="2.75" stroke-opacity="1"/>
-      <path d="M22 27Q105 34 160 28" fill="none" stroke="#438e9a" stroke-width="1.6" stroke-opacity="0.94"/>
-      <path d="M7 30Q79 39 145 33" fill="none" stroke="url(#wing-wash)" stroke-width="4.4"/>
+      <path d="M2 30Q100 43 167 34" fill="none" stroke="#eafcff" stroke-width="8.4" stroke-opacity="0.99" id="gadget-row-2-keyline" stroke-linecap="butt"/>
+      <path d="M2 30Q100 43 167 34" fill="none" stroke="#0c1015" stroke-width="4.125" stroke-opacity="1" stroke-linecap="butt"/>
+      <path d="M22 27Q105 34 160 28" fill="none" stroke="#438e9a" stroke-width="2.4" stroke-opacity="0.94" stroke-linecap="butt"/>
+      <path d="M7 30Q79 39 145 33" fill="none" stroke="url(#wing-wash)" stroke-width="4.4" stroke-linecap="butt"/>
       <circle cx="166" cy="34" r="2" fill="#438e9a" stroke="#e8fdff" stroke-width="0.65"/>
       <g id="gadget-3" class="dash-gadget" data-empty="true" transform="translate(12 0)">
         <title id="dash-gadget-title-3">Unoccupied upgrade slot</title>
         <rect x="2" y="6" width="75" height="25" rx="9" class="dash-gadget-glass" fill="#dcf7f8"/>
         <path d="M2 14Q2 6 10 6H69Q77 6 77 14 M2 23Q2 31 10 31H69Q77 31 77 23" fill="none" stroke="#eafcff" stroke-width="4.35" stroke-opacity="0.93"/>
-        <path d="M2 14Q2 6 10 6H69Q77 6 77 14 M2 23Q2 31 10 31H69Q77 31 77 23" fill="none" stroke="#155565" stroke-width="1.75" stroke-opacity="0.86" class="dash-gadget-edge"/>
+        <path d="M2 14Q2 6 10 6H69Q77 6 77 14 M2 23Q2 31 10 31H69Q77 31 77 23" fill="none" stroke="#0c1015" stroke-width="2.1" stroke-opacity="0.88" class="dash-gadget-edge" stroke-linecap="butt"/>
         <path d="M29 19H43" stroke="#194f5e" stroke-width="2" stroke-opacity="0.95" class="dash-gadget-empty"/>
         <use id="dash-gadget-icon-3" x="20" y="4" width="27" height="27" class="dash-gadget-sign"/>
         <text id="dash-gadget-rank-3" x="59" y="22" font-size="12" text-anchor="middle" class="dash-ink-symbol dash-gadget-rank"/>
@@ -235,7 +237,7 @@
         <title id="dash-gadget-title-4">Unoccupied upgrade slot</title>
         <rect x="2" y="6" width="75" height="25" rx="9" class="dash-gadget-glass" fill="#dcf7f8"/>
         <path d="M2 14Q2 6 10 6H69Q77 6 77 14 M2 23Q2 31 10 31H69Q77 31 77 23" fill="none" stroke="#eafcff" stroke-width="4.35" stroke-opacity="0.93"/>
-        <path d="M2 14Q2 6 10 6H69Q77 6 77 14 M2 23Q2 31 10 31H69Q77 31 77 23" fill="none" stroke="#155565" stroke-width="1.75" stroke-opacity="0.86" class="dash-gadget-edge"/>
+        <path d="M2 14Q2 6 10 6H69Q77 6 77 14 M2 23Q2 31 10 31H69Q77 31 77 23" fill="none" stroke="#0c1015" stroke-width="2.1" stroke-opacity="0.88" class="dash-gadget-edge" stroke-linecap="butt"/>
         <path d="M29 19H43" stroke="#194f5e" stroke-width="2" stroke-opacity="0.95" class="dash-gadget-empty"/>
         <use id="dash-gadget-icon-4" x="20" y="4" width="27" height="27" class="dash-gadget-sign"/>
         <text id="dash-gadget-rank-4" x="59" y="22" font-size="12" text-anchor="middle" class="dash-ink-symbol dash-gadget-rank"/>
