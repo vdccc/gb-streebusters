@@ -25,6 +25,7 @@ async function cluster(page: Page, width: number, height: number, wide: boolean)
   if (wide) assert(box.width <= width * 0.64, 'the cockpit should leave the sides of play clear');
   assert(box.y >= height * 0.51, 'gauges stay in the lower half');
   assert(box.y + box.height <= height, 'no cutoff at the bottom');
+  if (wide) assert(height - (box.y + box.height) <= 16, 'cockpit anchored to the bottom edge');
   assert.equal(await page.locator('#hud').getAttribute('data-dashboard'), wide ? 'wide' : 'compact');
   for (const id of ['#water-value', '#health-value', '#dash-pulse .dash-bolt']) {
     assert(await page.locator(id).isVisible());
@@ -32,7 +33,9 @@ async function cluster(page: Page, width: number, height: number, wide: boolean)
     assert(face && face.x >= box.x && face.x + face.width <= box.x + box.width);
   }
   assert.equal(await page.locator('#nozzle-1').isVisible(), wide);
-  assert.equal(await page.locator('#dash-build-sprinkler').isVisible(), wide);
+  assert.equal(await page.locator('#gadget-1').isVisible(), wide);
+  assert.equal(await page.locator('#dashboard [id^="dash-build-"]').count(), 0);
+  assert.equal(await page.locator('#build-buttons .build-button:visible').count(), 4);
 }
 
 try {
@@ -67,8 +70,12 @@ try {
     await desktop.locator('#buy-tank').click();
     await visibleText(desktop, '#dash-points-value', '24');
     await visibleText(desktop, '#dash-reserve-value', '1/4');
-    await desktop.locator('#dash-build-sprinkler').click();
-    assert.equal(await desktop.locator('#dash-build-sprinkler').getAttribute('aria-pressed'), 'true');
+    await desktop.locator('#build-buttons [data-kind=sprinkler]').click();
+    assert.equal(
+      await desktop.locator('#build-buttons [data-kind=sprinkler]').getAttribute('aria-pressed'),
+      'true',
+    );
+    assert.equal(await desktop.locator('#dashboard [data-empty=true][id^=gadget-]').count(), 4);
     await desktop.locator('#swap-nozzle').click();
     await desktop.locator('#nozzle-2[data-active=true]').waitFor();
     await desktop.keyboard.press('q');
@@ -78,7 +85,7 @@ try {
     await desktop.locator('#dash-fire-pulse').click();
     await visibleText(desktop, '#water-value', '292');
     assert.match((await desktop.locator('#pulse-status').textContent()) ?? '', /^[1-5]s$/);
-    assert(await desktop.locator('#dash-build-sprinkler').isDisabled());
+    assert(await desktop.locator('#build-buttons [data-kind=sprinkler]').isDisabled());
     await desktop.locator('#use-tank').click();
     await visibleText(desktop, '#water-value', '300');
     await visibleText(desktop, '#dash-reserve-value', '0/4');

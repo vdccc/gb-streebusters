@@ -1,12 +1,12 @@
 import vector from './dashboard.svg?raw';
-import { BUILD } from './content';
+import { equippedGadgets, gadgetIds, GADGET_SLOTS } from './gadgets';
+import { upgradePath } from './upgrade-art';
 import { EMERGENCY_TANK } from './game';
 import { PULSE_SECONDS, PULSE_LITERS } from './fight';
-import type { BuildKind, GameView, Player } from './model';
+import type { GameView, Player } from './model';
 import { NOZZLES } from './nozzles';
 import type { NozzlePair } from './nozzle-pair';
 
-const TOOLS = ['planter', 'barrier', 'sprinkler', 'tap'] as const;
 const jets = {
   narrow: 'M12 12H34',
   triple: 'M12 12H35M12 10L32 4M12 14L32 20',
@@ -34,7 +34,7 @@ export class Dashboard {
   private readonly health = document.querySelector<HTMLProgressElement>('#health-meter')!;
   private readonly pointReadout = document.getElementById('civic-points')!;
   private readonly pressure = document.getElementById('structural-pressure')!;
-  private fields: HTMLButtonElement[];
+  private gadgets: ReturnType<typeof equippedGadgets> | undefined;
   private pulse: HTMLButtonElement;
   private readonly pulseReadout = document.getElementById('pulse-status')!;
   private previous = { water: -1, hp: -1, pulse: -1, points: -1, pressure: -1, reserves: -1 };
@@ -45,24 +45,25 @@ export class Dashboard {
     return this.items.get(id) as T;
   }
 
-  constructor(select: (kind: BuildKind) => void, pulse: () => void) {
+  constructor(pulse: () => void) {
     this.root.insertAdjacentHTML('afterbegin', vector);
     this.art = this.root.querySelector('svg')!;
     for (const element of this.art.querySelectorAll('[id]')) this.items.set(element.id, element);
-    this.fields = TOOLS.map((kind, i) => {
-      const n = i + 1;
-      const label = BUILD[kind];
-      put(this.item(`dash-tool-cost-${n}`), String(label.cost));
-      const button = this.installButton(
-        `dash-tool-mount-${n}`,
-        `dash-build-${kind}`,
-        `${label.name}, ${label.cost} civic points`,
-        () => select(kind),
-      );
-      button.setAttribute('aria-keyshortcuts', String(n));
-      button.setAttribute('aria-pressed', 'false');
-      return button;
-    });
+    const defs = this.art.querySelector('defs')!;
+    for (const id of gadgetIds) {
+      const symbol = document.createElementNS('http://www.w3.org/2000/svg', 'symbol');
+      symbol.id = `dash-part-${id}`;
+      symbol.setAttribute('viewBox', '0 0 32 32');
+      const path = document.createElementNS(symbol.namespaceURI, 'path');
+      path.setAttribute('d', upgradePath(id));
+      path.setAttribute('stroke', 'currentColor');
+      path.setAttribute('stroke-width', '2.4');
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+      path.setAttribute('fill', 'none');
+      symbol.append(path);
+      defs.append(symbol);
+    }
     this.pulse = this.installButton('dash-pulse-mount', 'dash-fire-pulse', 'Fire water pulse', pulse);
     this.pulse.setAttribute('aria-keyshortcuts', 'Space');
     this.visibleSize.addEventListener('change', this.layout);
@@ -90,9 +91,9 @@ export class Dashboard {
     const hud = document.getElementById('hud')!;
     if (hud.dataset.dashboard === (wide ? 'wide' : 'compact')) return;
     hud.dataset.dashboard = wide ? 'wide' : 'compact';
-    this.art.setAttribute('viewBox', wide ? '64 4 1312 385' : '336 104 768 224');
+    this.art.setAttribute('viewBox', wide ? '64 43 1312 291' : '336 104 768 224');
     this.art.setAttribute('width', wide ? '1312' : '768');
-    this.art.setAttribute('height', wide ? '385' : '224');
+    this.art.setAttribute('height', wide ? '291' : '224');
     (wide ? this.item('dash-nozzle-mount') : this.switchHome).append(this.switcher);
   };
 
@@ -119,6 +120,11 @@ export class Dashboard {
     attribute(fluid, 'd', `${crest}V311H${x - 98}Z`);
     attribute(edge, 'd', crest);
     attribute(edge, 'opacity', ratio <= 0.02 || ratio >= 0.99 ? '0' : '1');
+    for (const id of ['sweep-bloom', 'sweep-edge', 'sweep']) {
+      const curve = this.item(`${side}-${id}`);
+      attribute(curve, 'stroke-dashoffset', String(Math.round((1 - ratio) * 100)));
+      attribute(curve, 'opacity', ratio > 0 ? '1' : '0');
+    }
   }
 
   draw(game: GameView) {
@@ -215,14 +221,30 @@ export class Dashboard {
       status === 'READY' ? 'ready' : status === 'DRY' ? 'dry' : 'cooldown',
     );
     this.pulse.disabled = game.phase !== 'combat' || status !== 'READY';
-    for (const [i, choice] of this.fields.entries()) {
-      const kind = TOOLS[i];
-      const active = kind === game.build;
-      const locked = game.phase !== 'prep' || (!active && points < BUILD[kind].cost);
-      if (choice.disabled !== locked) choice.disabled = locked;
-      attribute(choice, 'aria-pressed', String(active));
-      attribute(this.item(`gadget-${i + 1}`), 'data-active', String(active));
-      attribute(this.item(`gadget-${i + 1}`), 'data-locked', String(locked));
+    this.drawGadgets(game);
+  }
+
+  private drawGadgets(game: GameView) {
+    const next = equippedGadgets(game);
+    for (let i = 0; i < GADGET_SLOTS; i++) {
+      const gadget = next[i];
+      const old = this.gadgets?.[i];
+      if (this.gadgets && old?.id === gadget?.id && old?.rank === gadget?.rank) continue;
+      const n = i + 1;
+      const slot = this.item(`gadget-${n}`);
+      const icon = this.item(`dash-gadget-icon-${n}`);
+      attribute(slot, 'data-empty', String(!gadget));
+      attribute(slot, 'data-kind', gadget?.id ?? '');
+      attribute(slot, 'data-evolved', String(gadget?.evolved ?? false));
+      if (gadget) attribute(icon, 'href', `#dash-part-${gadget.id}`);
+      else icon.removeAttribute('href');
+      put(this.item(`dash-gadget-rank-${n}`), gadget ? String(gadget.rank) : '');
+      const label = gadget
+        ? `${gadget.name}, rank ${gadget.rank}${gadget.evolved ? ', evolved' : ''}`
+        : 'Empty gadget slot';
+      put(this.item(`dash-gadget-title-${n}`), label);
+      attribute(slot, 'aria-label', label);
     }
+    this.gadgets = next;
   }
 }

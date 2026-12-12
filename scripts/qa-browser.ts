@@ -372,7 +372,10 @@ async function checkDockedHud(page: Page) {
       ].map(box),
     );
     assert(await rail.locator('.objectives').isVisible());
-    assert(await page.locator('#dash-build-sprinkler').isVisible());
+    assert(await rail.locator('#build-buttons [data-kind=sprinkler]').isVisible());
+    await page.locator('#gadget-1[data-empty=false]').waitFor();
+    assert.match((await page.locator('#dash-gadget-rank-1').textContent()) ?? '', /^[1-3]$/);
+    assert(await page.locator('#dash-gadget-icon-1').isVisible());
     assert(build.y + build.height <= policy.y, 'policy follows the compact tool hints');
     const cx = (r: typeof dash) => r.x + r.width / 2;
     const cy = (r: typeof dash) => r.y + r.height / 2;

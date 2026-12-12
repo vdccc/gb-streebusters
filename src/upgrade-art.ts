@@ -34,6 +34,10 @@ const stamps: Record<UpgradeId | FieldCard, [Stamp, string]> = {
   ],
 };
 
+export function upgradePath(id: UpgradeId | FieldCard) {
+  return stamps[id][1];
+}
+
 export function stampUpgrade(button: HTMLButtonElement, id: UpgradeId | FieldCard) {
   const [stamp, path] = stamps[id];
   button.dataset.stamp = stamp;

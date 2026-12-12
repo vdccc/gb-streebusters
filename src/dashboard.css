@@ -1,12 +1,11 @@
-/* The polished vector cluster is transparent around the instruments, not through their text plates. */
+/* Fine visor lines and locally tinted glass; the space around each instrument stays transparent. */
 .hud {
   --dash-width: min(1060px, 63vw, 113vh);
-  --dash-bottom: 39px;
-  --dash-height: calc(var(--dash-width) * 0.29345);
+  --dash-bottom: calc(max(8px, env(safe-area-inset-bottom)) - var(--edge));
+  --dash-height: calc(var(--dash-width) * 0.2218);
 }
 .hud[data-dashboard='compact'] {
   --dash-width: min(455px, calc(100vw - 2 * var(--edge)), 94vh);
-  --dash-bottom: 0px;
   --dash-height: calc(var(--dash-width) * 0.2917);
 }
 .hud .dashboard {
@@ -43,6 +42,16 @@
 }
 .hud[data-dashboard='compact'] #dashboard-art :is(.dash-wing, .dash-tail) {
   display: none;
+}
+/* Under Pulse on compact screens, earned upgrades need no extra touch targets. */
+.hud[data-dashboard='compact'] #dashboard-art .dash-gadget-row:has(.dash-gadget[data-empty='false']) {
+  display: inline;
+}
+.hud[data-dashboard='compact'] #dashboard-art #gadget-row-1 {
+  transform: translate(562px, 284px) scale(0.9);
+}
+.hud[data-dashboard='compact'] #dashboard-art #gadget-row-2 {
+  transform: translate(720px, 284px) scale(0.9);
 }
 #dashboard-art .dash-hit,
 #dashboard-art #swap-nozzle {
@@ -81,16 +90,6 @@
 .dash-nozzle-row[data-active='false'] .dash-nozzle-plume {
   opacity: 0.68;
 }
-.dash-gadget[data-locked='true'] :is(path, text) {
-  opacity: 0.66;
-}
-.dash-gadget[data-active='true'] .dash-gadget-sign {
-  color: #067654;
-}
-.dash-gadget[data-active='true'] .dash-ink-symbol {
-  fill: #067654;
-}
-
 .dash-water .dash-dial-body {
   transform-origin: 450px 215px;
   transition: transform 170ms ease-out;
@@ -120,7 +119,7 @@
     transform: none;
   }
   31% {
-    transform: translate(-1px, -2px) rotate(-1.6deg) scale(1.022);
+    transform: translate(-1px, -1.5px) rotate(-1deg) scale(1.016);
   }
   61% {
     transform: translate(0, 0) rotate(0.7deg);
@@ -159,9 +158,6 @@
   position: absolute;
   inset: auto 0 calc(var(--dash-height) + var(--dash-bottom) + 7px);
 }
-.hud[data-dashboard='wide'] #build-buttons {
-  display: none;
-}
 .hud[data-dashboard='wide'] :is(.status-civic, .tank-rack > span) {
   position: absolute;
   width: 1px;
@@ -174,8 +170,8 @@
 :root:not(.touch-play) .hud[data-dashboard='wide'] .tank-rack {
   top: auto;
   right: auto;
-  bottom: 0;
-  left: calc(50% - var(--dash-width) * 0.322);
+  bottom: var(--dash-bottom);
+  left: calc(50% - var(--dash-width) * 0.4);
   transform: translateX(-50%);
   width: min(140px, var(--dash-width) * 0.12);
   background: #101f29;
@@ -230,42 +226,62 @@
   }
 }
 
-/* Sketch palette: color carries meaning, ink rails retain contrast without large backplates. */
-.dash-ink-symbol {
-  fill: #10191d;
-  stroke: #fffaf0;
+/* Fine edge contrast on sunlit paving without bringing back the housing. */
+.dash-ink-symbol,
+.dash-face-value {
+  fill: #143649;
+  stroke: #f7fbf6;
   stroke-width: 2.8px;
   paint-order: stroke fill;
 }
-.dash-face-value {
-  fill: #fffaf2;
-  stroke: #172029;
-  stroke-width: 3px;
-  paint-order: stroke fill;
+#health-value {
+  fill: #720019;
+}
+.dash-health[data-low='true'] #health-value {
+  fill: #ac1733;
+}
+.reserve-value {
+  fill: #622476;
+}
+.civic-value {
+  fill: #8c4103;
+}
+.dash-primary-mark {
+  filter: drop-shadow(0 1px 0 #f3fcff);
 }
 .dash-water-mode {
   display: none;
 }
 .dash-gadget-sign {
-  color: #163f58;
-  stroke: #11444a;
+  color: #155e66;
   filter: drop-shadow(0 1px 0 #f2fffc);
 }
-.dash-gadget[data-locked='true'] .dash-gadget-sign {
-  opacity: 0.65;
+.dash-gadget[data-empty='true'] :is(.dash-gadget-sign, .dash-gadget-rank),
+.dash-gadget[data-empty='false'] .dash-gadget-empty {
+  display: none;
+}
+.dash-gadget[data-empty='false'] > path:first-of-type {
+  stroke-opacity: 0.78;
+}
+.dash-gadget[data-evolved='true'] > path:first-of-type {
+  stroke: #732e87;
+}
+.dash-gadget[data-evolved='true'] .dash-gadget-sign {
+  color: #732e87;
 }
 #dash-pulse[data-state='dry'] .dash-bolt {
-  fill: #f27b35;
+  fill: #b35304;
 }
 #dash-pulse[data-state='cooldown'] .dash-bolt {
-  fill: #f3fbf9;
+  fill: #4a727b;
 }
 #dashboard-switch-home .field-loadout {
   border: 0;
-  border-bottom: 3px solid #142124;
-  border-radius: 0;
-  padding-block: 0;
-  background: #fffcf2d9;
+  border: 1px solid #568088;
+  border-radius: 22px;
+  padding-inline: 8px;
+  padding-block: 1px;
+  background: #f8fff8ba;
   box-shadow: none;
   color: #0b353c;
 }
@@ -282,21 +298,14 @@
   border: 0;
   background: transparent;
   box-shadow: none;
-  left: calc(50% - var(--dash-width) * 0.263);
+  left: calc(50% - var(--dash-width) * 0.4);
 }
 :root:not(.touch-play) .hud[data-dashboard='wide'] .tank-rack button {
   min-height: 26px;
   padding-inline: 3px;
   white-space: nowrap;
-  border-radius: 2px;
-  border: 1.5px solid #391e4a;
-  background: #fff3ff;
+  border-radius: 18px;
+  border: 1px solid #673581;
+  background: #fff4fbd9;
   color: #421959;
-}
-
-.dash-tool-price {
-  opacity: 0;
-}
-.dash-gadget:is(:hover, :focus-within) .dash-tool-price {
-  opacity: 1;
 }

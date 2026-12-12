@@ -94,7 +94,7 @@ On a touchscreen, use the left pad to move. The camera follows you, and Map swit
 - 🪴 **1–4, then click a tile during prep:** Place a planter, barricade 🚧, sprinkler ⛲, or field tap 🚰. During the upgrade report, **1–3** choose an upgrade ⬆️.
 - ⏩ **Enter:** Start the wave during prep. Choosing equipment after a wave takes you straight to the next prep. ⏸️ **Esc:** Pause or close the Clanker terminal. (￣o￣) zzZ
 
-The tank dial rocks and throws a fan of spray under pressure, without costing water. The bottom-center cockpit puts water, your two nozzles and reserve tanks on the left, Pulse in the center, and health, Civic Points and field works on the right. Pulse shows its live cooldown. Narrow and touch screens keep the dials centered and move the wing controls out of the way.
+The tank dial rocks and throws a fan of spray under pressure, without costing water. The bottom-center cockpit puts water, your two nozzles and reserve tanks on the left, Pulse in the center, and health, Civic Points and up to four acquired mech upgrades on the right. Side gear and its evolutions take priority, followed by passive gear and hose or tank fittings. The small numbers show ranks. This display does not limit how many upgrades you can acquire. Field Works stays in its own prep toolbar. Pulse shows its live cooldown. Narrow and touch screens tuck earned upgrades beneath Pulse.
 
 ⛲ A sprinkler buys time to refill, but bots can dismantle it if you leave it exposed. Spread sprinklers across approaches: nearby heads share water pressure, and overlapping spray doesn't deal extra damage. Bots pour through the gates in packs, speed up on straightaways, and carry momentum into turns. Catch the group with a wide nozzle or ram through it once your glide gets up to speed.
 

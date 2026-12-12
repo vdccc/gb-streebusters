@@ -115,7 +115,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     input.pulse = true;
     focusStreet();
   }
-  const dashboard = new Dashboard(pickTool, firePulse);
+  const dashboard = new Dashboard(firePulse);
   const pair = readPair(load('nozzlePair', null), load('nozzle', null));
   dashboard.nozzlePair(pair);
   const nozzles = mountNozzles(
