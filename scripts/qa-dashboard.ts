@@ -38,6 +38,94 @@ async function cluster(page: Page, width: number, height: number, wide: boolean)
   assert.equal(await page.locator('#build-buttons .build-button:visible').count(), 4);
 }
 
+async function checkContrast(page: Page) {
+  // Real rendered pixels, not just colors from the SVG. A light rim should
+  // separate the marks from asphalt, and the dark ink should survive paving.
+  const railNames = [
+    'water-rim-keyline',
+    'health-rim-keyline',
+    'dash-pulse-keyline',
+    'nozzle-1-keyline',
+    'nozzle-2-keyline',
+    'gadget-row-1-keyline',
+    'gadget-row-2-keyline',
+  ];
+  for (const [name, hex, ground] of [
+    ['asphalt', '#606862', [96, 104, 98]],
+    ['paving', '#f4d893', [244, 216, 147]],
+  ] as const) {
+    const backdrop = await page.addStyleTag({
+      content: `html,body { background:${hex} } #street, .hud-top, .hud-bottom { visibility:hidden }`,
+    });
+    try {
+      const shot = await page.screenshot(shots ? { path: `${shots}/${name}-backdrop.png` } : {});
+      const samples = await page.evaluate(
+        async ({ data, ground, railNames }) => {
+          const image = new Image();
+          image.src = 'data:image/png;base64,' + data;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const ctx = canvas.getContext('2d')!;
+          ctx.drawImage(image, 0, 0);
+          const light = (rgb: readonly number[]) =>
+            rgb.slice(0, 3).reduce((sum, component, i) => {
+              const c = component / 255;
+              return (
+                sum +
+                [0.2126, 0.7152, 0.0722][i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+              );
+            }, 0);
+          const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          const backdropLight = light(ground);
+          const results: Record<string, number> = {};
+          for (const id of railNames) {
+            const path = document.getElementById(id) as unknown as SVGPathElement;
+            const ratios = [0.36, 0.58, 0.72].map((at) => {
+              const offset = path.getTotalLength() * at;
+              const p = path.getPointAtLength(offset).matrixTransform(path.getScreenCTM()!);
+              const rgba = ctx.getImageData(Math.round(p.x) - 2, Math.round(p.y) - 2, 5, 5).data;
+              let max = 0;
+              for (let i = 0; i < rgba.length; i += 4)
+                max = Math.max(max, contrast(light(Array.from(rgba.slice(i, i + 3))), backdropLight));
+              return max;
+            });
+            results[id] = Math.min(...ratios);
+          }
+          for (const [id, x] of [
+            ['water-value', 450],
+            ['health-value', 990],
+          ] as const) {
+            const text = document.getElementById(id) as unknown as SVGTextElement;
+            const p = new DOMPoint(x, 245).matrixTransform(text.getScreenCTM()!);
+            const glass = light(
+              Array.from(ctx.getImageData(Math.round(p.x), Math.round(p.y), 1, 1).data),
+            );
+            const ink = getComputedStyle(text).fill.match(/\d+/g)!.slice(0, 3).map(Number);
+            results[id] = contrast(glass, light(ink));
+          }
+          return results;
+        },
+        { data: shot.toString('base64'), ground: [...ground], railNames },
+      );
+      for (const [id, value] of Object.entries(samples)) {
+        const threshold = id.endsWith('-value') ? 4.5 : 3;
+        assert(
+          value >= threshold,
+          `${id} is hard to distinguish from ${name} (contrast ${value.toFixed(2)})`,
+        );
+      }
+      console.log(
+        `PASS cockpit contrast over ${name}`,
+        Object.fromEntries(Object.entries(samples).map(([id, value]) => [id, value.toFixed(2)])),
+      );
+    } finally {
+      await backdrop.evaluate((node) => node.parentNode?.removeChild(node));
+    }
+  }
+}
+
 try {
   const address = server.httpServer.address();
   assert(address && typeof address !== 'string');
@@ -59,13 +147,7 @@ try {
     await visibleText(desktop, '#dash-reserve-value', '0/4');
     await visibleText(desktop, '#dash-nozzle-0', 'NEEDLE');
     await screenshot(desktop, 'desktop-prep');
-    if (shots) {
-      const blank = await desktop.addStyleTag({
-        content: 'body { background:#fff } #street, .hud-top, .hud-bottom { visibility:hidden }',
-      });
-      await screenshot(desktop, 'light-backdrop');
-      await blank.evaluate((node) => node.parentNode?.removeChild(node));
-    }
+    await checkContrast(desktop);
 
     await desktop.locator('#buy-tank').click();
     await visibleText(desktop, '#dash-points-value', '24');

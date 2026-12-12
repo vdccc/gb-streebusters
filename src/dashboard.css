@@ -231,14 +231,14 @@
 .dash-face-value {
   fill: #143649;
   stroke: #f7fbf6;
-  stroke-width: 2.8px;
+  stroke-width: 3.2px;
   paint-order: stroke fill;
 }
 #health-value {
-  fill: #720019;
+  fill: #510015;
 }
 .dash-health[data-low='true'] #health-value {
-  fill: #ac1733;
+  fill: #510015;
 }
 .reserve-value {
   fill: #622476;
@@ -260,10 +260,10 @@
 .dash-gadget[data-empty='false'] .dash-gadget-empty {
   display: none;
 }
-.dash-gadget[data-empty='false'] > path:first-of-type {
+.dash-gadget[data-empty='false'] .dash-gadget-edge {
   stroke-opacity: 0.78;
 }
-.dash-gadget[data-evolved='true'] > path:first-of-type {
+.dash-gadget[data-evolved='true'] .dash-gadget-edge {
   stroke: #732e87;
 }
 .dash-gadget[data-evolved='true'] .dash-gadget-sign {
@@ -308,4 +308,18 @@
   border: 1px solid #673581;
   background: #fff4fbd9;
   color: #421959;
+}
+
+/* Localized ink and frost keep the marks legible over both road and paving. */
+.dash-glass {
+  filter: drop-shadow(0 1px 3px #0e27314a);
+}
+.dash-spray-symbol {
+  filter: drop-shadow(0 1px 0 #f0ffff) drop-shadow(0 -1px 0 #f0ffff);
+}
+.dash-gadget-glass {
+  opacity: 0.39;
+}
+.dash-gadget[data-empty='false'] .dash-gadget-glass {
+  opacity: 0.79;
 }
