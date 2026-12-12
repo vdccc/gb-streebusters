@@ -40,8 +40,6 @@ export const CRAFT_LIMIT = 2;
 const DOCK_OFFSET = 4;
 const APPROACH_DISTANCE = 9;
 const RAMP_TIME = 0.54;
-const UNLOAD_GAP = 0.44;
-const UNLOAD_TIMEOUT = 3.15;
 const DEPART_TIME = 2.6;
 const ROW = 3;
 
@@ -66,21 +64,21 @@ interface LandingEvents {
   inbound(craft: LandingCraft): void;
   ramp(craft: LandingCraft): void;
   unload(cargo: Cargo, berth: Berth, seat: number): boolean;
-  divert(cargo: readonly Cargo[]): void;
+  divert(cargo: Cargo[], berth: Berth): boolean;
 }
 
 /** Bills of lading are part of the wave queue. Each seat either clears the ramp,
- * or is handed back to land dispatch if the pier is blocked. Never spawn aboard,
+ * or moves to another ship if the pier is blocked. Never spawn aboard,
  * in the water, or twice. Timers advance only with the combat simulation. */
 export class LandingFleet {
   readonly vessels: LandingCraft[] = [];
   private readonly shipments: Shipment[] = [];
 
   schedule(berth: Berth, cargo: Cargo[], delay: number) {
-    if (!cargo.length || this.shipments.length >= CRAFT_LIMIT) return;
+    if (!cargo.length) return;
     this.shipments.push({
       berth,
-      cargo,
+      cargo: cargo.slice(),
       delay,
       craft: null,
       phaseTime: 0,
@@ -90,17 +88,28 @@ export class LandingFleet {
     });
   }
 
+  redirect(berth: Berth, cargo: Cargo[]) {
+    // Reuse a ship already landing there, otherwise bring in a relief boat.
+    const relief = this.shipments.find(
+      (job) => job.berth.quay === berth.quay && job.craft && job.craft.phase !== 'depart',
+    );
+    if (relief) relief.cargo.push(...cargo);
+    else this.schedule(berth, cargo, 0);
+  }
+
   clear() {
     this.shipments.length = this.vessels.length = 0;
   }
 
   step(dt: number, quick: boolean, events: LandingEvents) {
-    for (let i = this.shipments.length - 1; i >= 0; i--) {
+    const approach = quick ? 3.6 : APPROACH_DISTANCE;
+    const gap = quick ? 0.18 : 0.32;
+    for (let i = 0; i < this.shipments.length; i++) {
       const job = this.shipments[i];
       let craft = job.craft;
       if (!craft) {
         job.delay -= dt;
-        if (job.delay > 1e-8) continue;
+        if (job.delay > 1e-8 || this.vessels.some((v) => v.quay === job.berth.quay)) continue;
         const { berth, cargo } = job;
         job.craft = craft = {
           quay: berth.quay,
@@ -114,7 +123,7 @@ export class LandingFleet {
           unloaded: 0,
           crossing: 0,
         };
-        this.position(craft, APPROACH_DISTANCE);
+        this.position(craft, approach);
         this.vessels.push(craft);
         events.inbound(craft);
       }
@@ -122,9 +131,9 @@ export class LandingFleet {
       job.phaseTime += dt;
       switch (craft.phase) {
         case 'approach': {
-          const t = fit(job.phaseTime / (quick ? 2.55 : 4.1));
+          const t = fit(job.phaseTime / (quick ? 0.93 : 2.35));
           const braking = t * (2 - t);
-          this.position(craft, (1 - braking) * APPROACH_DISTANCE);
+          this.position(craft, (1 - braking) * approach);
           craft.wake = (1 - t) * 0.92;
           if (t >= 1) {
             craft.phase = 'ramp';
@@ -137,16 +146,16 @@ export class LandingFleet {
           if (job.phaseTime >= RAMP_TIME) {
             craft.phase = 'unload';
             job.phaseTime = 0;
-            job.gap = UNLOAD_GAP;
+            job.gap = gap;
             events.ramp(craft);
           }
           break;
         case 'unload': {
           job.gap -= dt;
           job.waited += dt;
-          craft.crossing = job.stalled ? 0.88 : ease(1 - job.gap / UNLOAD_GAP);
+          craft.crossing = job.stalled ? 0.88 : ease(1 - job.gap / gap);
           if (job.gap > 0) break;
-          job.gap = UNLOAD_GAP;
+          job.gap = gap;
           const before = craft.unloaded;
           const until = Math.min(job.cargo.length, craft.unloaded + ROW);
           while (craft.unloaded < until) {
@@ -156,8 +165,12 @@ export class LandingFleet {
           }
           job.stalled = before === craft.unloaded;
           craft.crossing = job.stalled ? 0.88 : 0;
-          if (craft.unloaded === job.cargo.length || job.waited >= UNLOAD_TIMEOUT) {
-            if (craft.unloaded < job.cargo.length) events.divert(job.cargo.slice(craft.unloaded));
+          if (job.stalled && job.waited >= (quick ? 1 : 2.5)) {
+            job.waited = 0;
+            if (events.divert(job.cargo.slice(craft.unloaded), job.berth))
+              job.cargo.length = craft.unloaded;
+          }
+          if (craft.unloaded === job.cargo.length) {
             craft.phase = 'depart';
             job.phaseTime = 0;
           }
@@ -171,7 +184,7 @@ export class LandingFleet {
           craft.wake = retreat * 0.72;
           if (t >= DEPART_TIME) {
             this.vessels.splice(this.vessels.indexOf(craft), 1);
-            this.shipments.splice(i, 1);
+            this.shipments.splice(i--, 1);
           }
           break;
         }

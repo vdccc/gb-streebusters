@@ -45,7 +45,7 @@ The build automatically emits matching tracks as fingerprinted files in `dist/as
 
 ## The Pier Run
 
-🚢 When the foghorn sounds, watch **South quay** or **East quay** on the HUD. A landing craft sweeps the pier with its light as it comes in from open water, carrying part of that wave. Clankers ride in on deck, walk down the ramp in rows, and head inland. The map shows the hull and landing point. From wave 4, watch for a second boat across the island. A blocked ramp diverts undelivered bots to the ground queue rather than clipping them through walls. The drone flyover still drops a separate five-bot squad from wave 2.
+🚢 Every ground wave arrives by ship, bosses included. Listen for the foghorn and check **South quay** or **East quay** on the HUD. Watch the hull approach on the map, then intercept the rows of clankers as the ramp drops. If a ramp is blocked, the rest wait aboard or come through the other quay by ship. From wave 2, the drone flyover still drops a separate five-bot squad.
 
 🏘️ Wider avenues connect the plazas and the promenade without moving the objectives. Residents stay in their buildings; there are no resident side quests. Central Europe adds a freight apron and two bridge crossings. Canada adds long icy bypasses and a breakable lumber-yard route.
 
@@ -55,7 +55,7 @@ The build automatically emits matching tracks as fingerprinted files in `dist/as
 
 ## Island shifts
 
-The old town is now surrounded by a walkable island with a coastal promenade, beach approaches and extra spawn gates. The original property addresses, taps and routes are still where you know them. Use **Map** to see the entire island. The original campaign's field camera follows along when you leave the town center.
+The old town is now surrounded by a walkable island with a coastal promenade, beach approaches and two landing piers. The original property addresses, taps and routes are still where you know them. Use **Map** to see the entire island. The original campaign's field camera follows along when you leave the town center.
 
 Waves dispatch about four times as many machines, not four times the health. Enemies break into loose panels, wheels and motors. The actual hose jets can push those pieces around before they fade. Starting in wave two, a drone sweeps overhead before dropping five small bots at your last position. Move or glide out of the landing zone; the impact leaves cracks, dust and bouncing chunks.
 
@@ -96,7 +96,7 @@ On a touchscreen, use the left pad to move. The camera follows you, and Map swit
 
 The tank dial rocks and throws a fan of spray under pressure, without costing water. The bottom-center cockpit puts water, your two nozzles and reserve tanks on the left, Pulse in the center, and health, Civic Points and up to four acquired mech upgrades on the right. Side gear and its evolutions take priority, followed by passive gear and hose or tank fittings. The small numbers show ranks. This display does not limit how many upgrades you can acquire. Field Works stays in its own prep toolbar. Pulse shows its live cooldown. Narrow and touch screens tuck earned upgrades beneath Pulse.
 
-⛲ A sprinkler buys time to refill, but bots can dismantle it if you leave it exposed. Spread sprinklers across approaches: nearby heads share water pressure, and overlapping spray doesn't deal extra damage. Bots pour through the gates in packs, speed up on straightaways, and carry momentum into turns. Catch the group with a wide nozzle or ram through it once your glide gets up to speed.
+⛲ A sprinkler buys time to refill, but bots can dismantle it if you leave it exposed. Spread sprinklers across approaches: nearby heads share water pressure, and overlapping spray doesn't deal extra damage. Bots pour off the ships in packs, speed up on straightaways, and carry momentum into turns. Catch the group with a wide nozzle or ram through it once your glide gets up to speed.
 
 🚚 District moves leave local buildings and deployables behind but carry your equipment 🧰, civic points 🏅, and structural pressure forward. ⚙️ Settings let you adjust volume 🔊 and aim sensitivity 🎯, reduce shake and flashes, and turn dialogue subtitles off without hiding policy warnings ⚠️.
 

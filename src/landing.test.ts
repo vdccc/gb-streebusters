@@ -62,7 +62,10 @@ test('blocked ramps divert only pending seats and clean up their craft', () => {
         successful.push(cargo);
         return true;
       },
-      divert: (cargo) => diverted.push(...cargo),
+      divert: (cargo) => {
+        diverted.push(...cargo);
+        return true;
+      },
     });
   }
   expect(successful).toEqual(crate.slice(0, 2));
@@ -73,7 +76,9 @@ test('blocked ramps divert only pending seats and clean up their craft', () => {
 test('an actual opening wave lands cargo on dry, navigable quay cells', () => {
   const game = new Game(true, 19, false);
   const fight = new Fight(game);
-  const pier = berthFor(districtRadius('croatia'), 'south');
+  const south = berthFor(districtRadius('croatia'), 'south');
+  const east = berthFor(districtRadius('croatia'), 'east');
+  const docks = new Set<string>();
   fight.begin(11);
   const saw = new Set<number>();
   const signals = new Set<string>();
@@ -90,15 +95,22 @@ test('an actual opening wave lands cargo on dry, navigable quay cells', () => {
     for (const event of game.events) signals.add(event.kind);
     game.events.length = 0;
     for (const unit of fight.enemies) {
-      if (!unit.landed || saw.has(unit.id)) continue;
+      expect(unit.landed).toBe(true);
+      if (saw.has(unit.id)) continue;
       saw.add(unit.id);
       const cell = cellAt(unit.x, unit.z);
       expect(game.blocked(cell)).toBe(false);
       expect(game.navigation.distance[cell]).toBeGreaterThanOrEqual(0);
+      const pier = distance(unit, south.apron) < 3.3 ? south : east;
       expect(distance(unit, pier.apron)).toBeLessThan(3.3);
+      docks.add(pier.quay);
+      const carrier = fight.landings.vessels.find((v) => v.quay === pier.quay);
+      expect(carrier?.ramp).toBe(1);
+      expect(carrier!.unloaded).toBeGreaterThan(0);
     }
   }
-  expect(saw.size).toBeGreaterThanOrEqual(5);
+  expect(saw.size).toBe(40);
+  expect(docks.size).toBe(2);
   expect(signals.has('foghorn')).toBe(true);
   expect(signals.has('landing-ramp')).toBe(true);
 });
@@ -110,7 +122,7 @@ test('clearing combat also clears vessels, cues, and scheduled second arrivals',
     inbound: () => undefined,
     ramp: () => undefined,
     unload: () => false,
-    divert: () => undefined,
+    divert: () => false,
   };
   fleet.schedule(berth, crate, 0);
   fleet.schedule(berthFor(21, 'east'), crate, 20);

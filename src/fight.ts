@@ -65,15 +65,12 @@ const SUPPLY_OFFSETS = Array.from({ length: 25 }, (_, i) => ({
   x: (i % 5) - 2,
   z: Math.floor(i / 5) - 2,
 })).filter(({ x, z }) => x * x + z * z > 0 && x * x + z * z <= 5);
-const ADJACENT = [-1, 1, -WIDTH, WIDTH];
-const CARDINALS = [
-  [0, -1],
-  [1, 0],
-  [0, 1],
-  [-1, 0],
+const RAMP_FILES = [
+  [-1, 0, 1],
+  [0, -1, 1],
+  [1, 0, -1],
 ] as const;
-const APRON_RADIUS = 3;
-const MIN_PACK_INTERVAL = 0.65;
+const ADJACENT = [-1, 1, -WIDTH, WIDTH];
 const REPLICA_OFFSETS = [...ADJACENT, -WIDTH - 1, -WIDTH + 1, WIDTH - 1, WIDTH + 1];
 export const BURST_LITERS = 19;
 export const BURST_SECONDS = 0.7;
@@ -104,17 +101,9 @@ export class Fight {
   readonly threats = new ThreatRack();
   private airdropClock = Infinity;
   private dropSerial = 0;
-  private queue: EnemyKind[] = [];
-  private readonly light = new Set<number>();
   private readonly crowd = new CrowdGrid();
   private crowdClock = 0;
-  private nextUnit = 0;
-  private nextGate = 0;
   private nextId = 0;
-  private spawnClock = 0;
-  private packInterval = 0;
-  private packSize = 0;
-  private callGates: Point[] = [];
   private sprinklerClock = 0;
   private readonly sprinklerSoaked = new Map<Unit, number>();
   private readonly exposedUtilities: Deployable[] = [];
@@ -157,58 +146,42 @@ export class Fight {
     const baseBudget = Math.max(openingBudget, 12 * 1.31 ** (wave - 1));
     const scale = (1 + pressure * 0.045) * (short ? 0.27 : 1);
     let budget = this.game.call ? callBudget(wave, short) : Math.ceil(baseBudget * scale);
+    const roster: EnemyKind[] = [];
     let dispatched = 0;
     while (budget > 0) {
       const available = ROSTER.filter((r) => r.from <= wave && UNITS[r.kind].cost <= budget);
       let roll = this.game.random() * available.reduce((sum, r) => sum + r.weight, 0);
       const drawn = available.find((r) => (roll -= r.weight) < 0) ?? available[0];
-      this.queue.push(drawn.kind);
+      roster.push(drawn.kind);
       // Dispatch a cheap escort alongside every fourth regular, starting in the opening pack.
       // Alternate player hunters with objective pressure; don't inflate the existing units' HP.
       dispatched++;
-      if (dispatched % 4 === 2) this.queue.push(dispatched % 8 === 2 ? 'courier' : 'clerk');
+      if (dispatched % 4 === 2) roster.push(dispatched % 8 === 2 ? 'courier' : 'clerk');
       budget -= UNITS[drawn.kind].cost;
     }
     // Keep the old mixed roster as leaders; three light escorts make each dispatch a four-pack.
     // Bosses remain unique, and escorts are easy pressure-wash targets rather than HP sponges.
-    const roster = this.queue.splice(0);
+    const manifest: Cargo[] = [];
     for (let i = 0; i < roster.length; i++) {
-      if (boss && i === (short ? 0 : Math.floor(roster.length * 0.4))) this.queue.push(boss);
-      this.queue.push(roster[i]);
-      for (const kind of [
-        i % 3 === 0 ? 'courier' : 'clerk',
-        'sludge',
-        i % 2 ? 'courier' : 'clerk',
-      ] as const) {
-        this.light.add(this.queue.length);
-        this.queue.push(kind);
-      }
+      if (boss && i === (short ? 0 : Math.floor(roster.length * 0.4)))
+        manifest.push({ kind: boss, escort: false });
+      manifest.push(
+        { kind: roster[i], escort: false },
+        { kind: i % 3 === 0 ? 'courier' : 'clerk', escort: true },
+        { kind: 'sludge', escort: true },
+        { kind: i % 2 ? 'courier' : 'clerk', escort: true },
+      );
     }
-    this.packSize = wave <= 2 ? 8 : wave <= 5 ? 10 : 12;
-    // Transfer existing escorts to sea without inflating the wave or moving the boss.
-    const trips = wave >= 4 ? 2 : 1;
-    const reserve = Math.min(this.queue.length, Math.ceil(this.packSize * (short ? 0.75 : 1)));
+    // Alternate convoys. Short Shift overlaps the two approaches so the
+    // opening pack has time to cross the island before the 11-second bell.
+    const trips = Math.min(Math.ceil(roster.length / 2), Math.max(2, Math.floor(duration / 8)));
+    const spacing = duration <= 11 ? 0.65 : (duration * 0.7) / trips;
     const radius = districtRadius(this.game.map.district);
-    const quick = duration < 32;
     for (let trip = 0; trip < trips; trip++) {
-      const count = Math.min(reserve, Math.floor(this.queue.length / (short ? 4 : 3)));
-      const start = this.queue.length - count;
-      if (!count || (boss && this.queue.slice(start).includes(boss))) break;
-      const cargo = this.queue.splice(start).map((kind, i) => ({
-        kind,
-        escort: this.light.delete(start + i),
-      }));
-      const south = (wave + trip) % 2 === 1;
-      const wait = trip ? (quick ? 3.9 : 12) : quick ? 0.44 : 1.45;
-      this.landings.schedule(berthFor(radius, south ? 'south' : 'east'), cargo, wait);
+      const quay = (wave + trip) % 2 === 1 ? 'south' : 'east';
+      const count = Math.ceil(manifest.length / (trips - trip));
+      this.landings.schedule(berthFor(radius, quay), manifest.splice(0, count), trip * spacing);
     }
-    this.packInterval = Math.max(
-      MIN_PACK_INTERVAL,
-      (duration * (short ? 0.57 : 0.72)) / Math.ceil(this.queue.length / this.packSize),
-    );
-    this.spawnClock = this.game.call ? 1.8 : short ? 0.12 : 0.9;
-    if (this.game.call) this.nextGate = 0;
-    this.callGates = this.game.call ? this.game.gatesForCall() : [];
   }
 
   cancelAirdrops() {
@@ -222,10 +195,7 @@ export class Fight {
     this.threats.clear();
     this.grazeCredit = 0;
     this.enemies.length = 0;
-    this.queue.length = 0;
-    this.light.clear();
     this.crowdClock = 0;
-    this.nextUnit = 0;
     this.game.player.burstCharge = 0;
     this.hoseClock = 0;
     this.pump = this.rotorTime = 0;
@@ -254,7 +224,6 @@ export class Fight {
       this.threats.sweepCounterjet(dt, p, this.game.blocked, this.game.events);
     }
     this.threats.step(dt, this.game.player, this.game.blocked, this.boltHit, this.nearMiss);
-    this.deploy(dt);
     this.tools(dt, input);
     this.sprinklerClock += dt;
     if (this.sprinklerClock >= 0.2) {
@@ -286,7 +255,7 @@ export class Fight {
     }
   }
 
-  // Ground gates and replicators share this cap so a promised pack never loses its seats.
+  // Landing craft and replicators share this cap so a promised pack never loses its seats.
   private get groundCap() {
     return MAX_ENEMIES - (this.airdrops.length ? DROP_COUNT : 0);
   }
@@ -332,109 +301,37 @@ export class Fight {
     inbound: (craft: LandingCraft) => this.game.signal('foghorn', craft.berth.lip),
     ramp: (craft: LandingCraft) => this.game.signal('landing-ramp', craft.berth.lip),
     unload: (cargo: Cargo, berth: Berth, seat: number) => this.unload(cargo, berth, seat),
-    divert: (cargo: readonly Cargo[]) => {
-      for (const slot of cargo) {
-        if (slot.escort) this.light.add(this.queue.length);
-        this.queue.push(slot.kind);
-      }
+    divert: (cargo: Cargo[], berth: Berth) => {
+      // A full crowd is not a blocked quay. Hold on deck until there is room.
+      if (this.enemies.length >= this.groundCap) return false;
+      const other = berth.quay === 'south' ? 'east' : 'south';
+      const destination = berthFor(districtRadius(this.game.map.district), other);
+      if (!this.landingSpot(cargo[0], destination, 0)) return false;
+      this.landings.redirect(destination, cargo);
+      return true;
     },
   };
 
   private unload(cargo: Cargo, berth: Berth, seat: number) {
     if (this.enemies.length >= this.groundCap) return false;
-    const { apron, outward } = berth;
-    const lateral = (seat % 3) - 1;
-    // Search only the narrow ramp and its inland fan, never the opposite shoreline.
-    for (const depth of [0, 1, 2, 3]) {
-      for (const offset of [lateral, 0, -lateral, -1, 1]) {
+    const at = this.landingSpot(cargo, berth, seat);
+    if (!at) return false;
+    this.spawn(cargo.kind, at, false, cargo.escort, false, true);
+    return true;
+  }
+
+  private landingSpot(cargo: Cargo, { apron, outward }: Berth, seat: number) {
+    // Scan each file from the ramp inland; never place a bot behind a wall.
+    for (const offset of RAMP_FILES[seat % RAMP_FILES.length]) {
+      for (let depth = 0; depth <= 3; depth++) {
         const at = {
           x: apron.x - outward.x * depth + outward.z * offset,
           z: apron.z - outward.z * depth - outward.x * offset,
         };
-        if (!this.safeSpawn(cargo.kind, at, 1.7)) continue;
-        this.spawn(cargo.kind, at, false, cargo.escort, false, true);
-        return true;
+        if (this.game.blocked(cellAt(at.x, at.z))) break;
+        if (this.safeSpawn(cargo.kind, at, 1.7)) return at;
       }
     }
-    return false;
-  }
-
-  private deploy(dt: number) {
-    if (this.nextUnit >= this.queue.length || this.enemies.length >= this.groundCap) return;
-    this.spawnClock -= dt;
-    if (this.spawnClock > 0) return;
-    const game = this.game;
-    const gates = this.callGates.length ? this.callGates : game.map.gates;
-    const front = Math.min(game.wave <= 3 ? 1 : 2, gates.length);
-    const head = this.nextGate % (game.call ? front : gates.length);
-    const quota = Math.min(
-      this.packSize,
-      this.queue.length - this.nextUnit,
-      this.groundCap - this.enemies.length,
-    );
-    let best: Point[] = [];
-    let dispatchGate = head;
-    for (let i = 0; i < gates.length; i++) {
-      const gateIndex = (head + i) % gates.length;
-      const gate = gates[gateIndex];
-      if (distance(gate, game.player) < SPAWN_CLEARANCE) continue;
-      const apron = this.gateApron(gate);
-      const pack: Point[] = [];
-      for (let n = 0; n < quota; n++) {
-        const kind = this.queue[this.nextUnit + n];
-        const radius = UNITS[kind].radius;
-        const at = apron.find(
-          (point) =>
-            pack.every((spot, j) => {
-              const gap = radius + UNITS[this.queue[this.nextUnit + j]].radius + 0.1;
-              return (point.x - spot.x) ** 2 + (point.z - spot.z) ** 2 >= gap ** 2;
-            }) && this.safeSpawn(kind, point),
-        );
-        if (!at) break;
-        pack.push(at);
-      }
-      if (pack.length > best.length) {
-        best = pack;
-        dispatchGate = gateIndex;
-      }
-      if (pack.length === quota) break;
-    }
-    if (!best.length) {
-      this.spawnClock = 0.25;
-      return;
-    }
-    // One gate per burst. If crowded, keep the rest queued instead of teleporting
-    // the back of a pack to the opposite beach or catching up several packs at once.
-    for (const at of best) {
-      this.spawn(this.queue[this.nextUnit], at, false, this.light.has(this.nextUnit));
-      this.nextUnit++;
-    }
-    this.nextGate = game.call ? this.nextGate + 1 : dispatchGate + 1;
-    this.spawnClock = this.packInterval;
-  }
-
-  private gateApron(gate: Point): Point[] {
-    const { blocked, map } = this.game;
-    const start = cellAt(gate.x, gate.z);
-    if (blocked(start)) return [];
-    const cells = [start];
-    const seen = new Set(cells);
-    const sites: Point[] = [];
-    // A small breadth-first apron grows along real walkable roads, not through
-    // adjacent walls. Center-first order still works when only one gate is open.
-    for (let i = 0; i < cells.length; i++) {
-      const at = i === 0 ? gate : map.tiles[cells[i]];
-      sites.push(at);
-      for (const [dx, dz] of CARDINALS) {
-        const cell = cellAt(at.x + dx, at.z + dz);
-        if (seen.has(cell) || blocked(cell)) continue;
-        seen.add(cell);
-        const tile = map.tiles[cell];
-        if (Math.abs(tile.x - gate.x) + Math.abs(tile.z - gate.z) <= APRON_RADIUS + 0.01)
-          cells.push(cell);
-      }
-    }
-    return sites;
   }
 
   private safeSpawn(kind: EnemyKind, at: Point, clearance = SPAWN_CLEARANCE) {

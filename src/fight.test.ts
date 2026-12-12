@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { berthFor } from './landing';
+import { districtRadius } from './island';
 import { IMPACTS } from './content';
 import { BURST_SECONDS, Fight } from './fight';
 import { Game, STEP } from './game';
@@ -44,21 +46,24 @@ function place(game: Game, kind: BuildKind, at: Point) {
   expect(game.place(at)).toBe(true);
 }
 
-test('keeps scheduled enemies queued until a legal gate away from the player opens', () => {
+test('a blocked fleet holds its boss aboard until a legal ramp opens', () => {
   const game = new Game(true, 1);
   const fight = new Fight(game);
-  const farGate = game.map.gates[0];
-  const nearGate = { x: game.player.x, z: game.player.z };
-  game.map.gates = [nearGate, game.map.objectives[0]];
-
+  const east = berthFor(districtRadius('croatia'), 'east');
+  const south = berthFor(districtRadius('croatia'), 'south');
+  const entrances = game.map.tiles.filter(
+    (t) => distance(t, east.apron) <= 1 || distance(t, south.apron) <= 1,
+  );
+  for (const tile of entrances) tile.solid = true;
   fight.begin(11, 'permit');
-  tick(fight, 0.7);
+  tick(fight, 4);
   expect(fight.enemies).toEqual([]);
-
-  game.map.gates.push(farGate);
+  expect(fight.landings.vessels).toHaveLength(2);
+  for (const tile of entrances) if (distance(tile, south.apron) <= 1) tile.solid = false;
   advanceUntil(fight, () => fight.enemies.length > 0);
   expect(fight.enemies[0].kind).toBe('permit');
-  expect(distance(fight.enemies[0], farGate)).toBeLessThan(0.1);
+  expect(fight.enemies[0].landed).toBe(true);
+  expect(distance(fight.enemies[0], south.apron)).toBeLessThan(3.3);
 });
 
 test('sludge favors a dirty downhill branch and still reaches a property', () => {
