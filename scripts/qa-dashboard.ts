@@ -43,21 +43,25 @@ async function checkConnections(page: Page, wide: boolean) {
     const svg = document.querySelector<SVGSVGElement>('#dashboard-art')!;
     const element = <T extends SVGGraphicsElement>(id: string) =>
       document.getElementById(id) as unknown as T;
-    const joints: [string, string, number, number][] = [
-      ['dash-pulse-back', 'water-back', 526, 243],
-      ['dash-pulse-back', 'health-back', 914, 243],
+    const joints: [number, number, ...string[]][] = [
+      [450, 140, 'dash-structure'],
+      [526, 220, 'dash-structure'],
+      [569, 246, 'dash-structure'],
+      [720, 258, 'dash-structure'],
+      [871, 246, 'dash-structure'],
+      [914, 220, 'dash-structure'],
+      [990, 140, 'dash-structure'],
     ];
     if (wide) {
       joints.push(
-        ['nozzle-1-back', 'water-back', 374, 183],
-        ['nozzle-2-back', 'water-back', 369, 227],
-        ['dash-reserve-back', 'water-back', 450, 297],
-        ['dash-points-back', 'health-back', 990, 297],
+        [369, 205, 'dash-nozzle-dock', 'dash-structure'],
+        [420, 302, 'dash-reserve-back', 'dash-structure'],
+        [1020, 302, 'dash-points-back', 'dash-structure'],
       );
     }
-    const gaps = joints.filter(([a, b, x, y]) => {
+    const gaps = joints.filter(([x, y, ...ids]) => {
       const probe = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM()!);
-      return [a, b].some((id) => {
+      return ids.some((id) => {
         const node = element<SVGGeometryElement>(id);
         return !node.isPointInFill(probe.matrixTransform(node.getScreenCTM()!.inverse()));
       });
@@ -70,8 +74,13 @@ async function checkConnections(page: Page, wide: boolean) {
       : [];
     return { gaps, tilted };
   }, wide);
-  assert.deepEqual(gaps, [], 'each tab should overlap the face rather than leave a visible seam');
-  assert.deepEqual(tilted, [], 'side capsules should sit level');
+  assert.deepEqual(gaps, [], 'gauges, Pulse, and the outer joins share a continuous frame');
+  assert.deepEqual(tilted, [], 'side instruments should sit level');
+  if (wide) {
+    const rack = await page.locator('.tank-rack').boundingBox();
+    const tab = await page.locator('#dash-reserve-back').boundingBox();
+    assert(rack && tab && rack.x + rack.width < tab.x, 'reserve controls clear the shaped wing');
+  }
 }
 async function checkBacking(page: Page) {
   // Read rendered pixels to make sure the backing stays local, opaque, and flat
@@ -126,16 +135,15 @@ async function checkBacking(page: Page) {
         ] as const;
         return {
           backing: [
-            colorAt('dash-pulse-back', 684, 230),
-            colorAt('nozzle-1-back', 105, 20),
-            colorAt('nozzle-2-back', 105, 20),
-            colorAt('dash-reserve-back', 486, 319),
-            colorAt('dash-points-back', 1026, 319),
+            colorAt('dashboard-art', 600, 280),
+            colorAt('dashboard-art', 242, 255),
+            colorAt('dashboard-art', 438, 326),
+            colorAt('dashboard-art', 1002, 326),
           ],
           gaps: [
             colorAt('dashboard-art', 560, 210),
             colorAt('dashboard-art', 881, 210),
-            colorAt('dashboard-art', 720, 278),
+            colorAt('dashboard-art', 720, 298),
             colorAt('dashboard-art', 1160, 195),
           ],
           dials: dials.map(([x, side]) => {
@@ -149,8 +157,8 @@ async function checkBacking(page: Page) {
       for (const rgb of samples.gaps)
         assert.deepEqual(rgb, [...ground], 'behind gaps the world is unobscured');
       for (const { side, top, bottom, contrast } of samples.dials) {
-        assert.deepEqual(top, [12, 25, 40], `${side} icon sits on a blue-black backing`);
-        const expected = side === 'water' ? [57, 116, 161] : [161, 3, 36];
+        assert.deepEqual(top, [17, 34, 50], `${side} has the inset blue-black face`);
+        const expected = side === 'water' ? [42, 84, 117] : [110, 15, 41];
         assert(
           bottom.every((v, i) => Math.abs(v - expected[i]) <= 1),
           `${side} fill has the expected flat color: ${bottom}`,
@@ -216,6 +224,7 @@ try {
     await desktop.locator('#dash-fire-pulse').click();
     await visibleText(desktop, '#water-value', '292');
     assert.notEqual(await desktop.locator('#water-liquid').getAttribute('d'), fullTank);
+    assert(Number(await desktop.locator('#water-sweep').getAttribute('stroke-dashoffset')) > 0);
     assert(Number(await desktop.locator('#dash-pulse-level').getAttribute('width')) < pulseWidth);
     assert.match((await desktop.locator('#pulse-status').textContent()) ?? '', /^[1-5]s$/);
     assert(await desktop.locator('#build-buttons [data-kind=sprinkler]').isDisabled());

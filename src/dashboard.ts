@@ -108,12 +108,15 @@ export class Dashboard {
   private liquid(side: 'water' | 'health', ratio: number) {
     const x = side === 'water' ? 450 : 990;
     // Leave the icon on the blue-black portion at every level.
-    const y = ratio === 0 ? 308 : Math.round(301 - 103 * ratio);
+    const y = ratio === 0 ? 301 : Math.round(294 - 96 * ratio);
     const crest =
       side === 'water'
         ? `M${x - 98} ${y + 2}Q${x - 43} ${y - 7} ${x} ${y}T${x + 98} ${y - 2}`
         : `M${x - 98} ${y}H${x + 98}`;
     attribute(this.item(`${side}-liquid`), 'd', `${crest}V311H${x - 98}Z`);
+    const sweep = this.item(`${side}-sweep`);
+    attribute(sweep, 'stroke-dashoffset', String(100 - Math.round(ratio * 100)));
+    attribute(sweep, 'opacity', ratio > 0 ? '1' : '0');
   }
 
   draw(game: GameView) {

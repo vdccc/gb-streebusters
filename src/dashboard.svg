@@ -2,10 +2,11 @@
   <title id="dashboard-title">Breakwater cockpit</title>
   <desc id="desktop-hud-description">Live water and health dials, nozzle fittings, reserves, civic points, Pulse recharge, and acquired mech gadgets.</desc>
   <defs>
-    <clipPath id="water-clip"><circle cx="450" cy="215" r="86"/></clipPath>
-    <clipPath id="health-clip"><circle cx="990" cy="215" r="86"/></clipPath>
+    <clipPath id="water-clip"><circle cx="450" cy="215" r="79"/></clipPath>
+    <clipPath id="health-clip"><circle cx="990" cy="215" r="79"/></clipPath>
     <path id="dash-nozzle-body" d="M4 13H10V9H17V23H10V19H4Z"/>
-    <rect id="dash-gadget-back" width="68" height="34" rx="17"/>
+    <path id="dash-gadget-back" d="M0 5L5 0H63L68 5V29L63 34H5L0 29Z"/>
+    <path id="dash-dial-track" d="M-71 52 A88 88 0 1 1 71 52" pathLength="100"/>
     <g id="dash-dial-ticks" fill="none" stroke="currentColor" stroke-width="2">
       <path d="M0 -77v9 M-37.3 -67.3l2.4 4.4 M37.3 -67.3l-2.4 4.4 M-63.8 -43.1l4.1 2.8 M63.8 -43.1l-4.1 2.8"/>
     </g>
@@ -30,78 +31,89 @@
     </clipPath>
   </defs>
   <g id="dashboard-face" font-family="Bahnschrift, system-ui, sans-serif" font-weight="680" fill="#fff">
+    <!-- One silhouette around both dials, with a lowered channel for Pulse. -->
+    <path id="dash-structure" class="dash-back" d="M527 159L554 214L580 238H860L886 214L913 159A95 95 0 1 1 913 271L888 279L866 285H574L552 279L527 271A95 95 0 1 1 527 159Z"/>
+    <path id="dash-nozzle-dock" class="dash-back dash-wing" d="M218 171L235 154H313L368 173L394 192V244L353 259H235L218 244Z"/>
+    <path class="dash-wing" d="M229 174L240 164H305L334 173H352L344 201H229Z M229 211H348L344 230L329 247H239L229 238Z" fill="#122738"/>
+    <path class="dash-wing" d="M229 205H343" fill="none" stroke="#304758" stroke-width="1.5"/>
     <g id="dash-pulse">
-      <rect id="dash-pulse-back" class="dash-back" x="520" y="225" width="400" height="36" rx="18"/>
-      <use href="#dash-pulse-segments" fill="#263d50"/>
-      <use href="#dash-pulse-segments" fill="#6ab7bd" clip-path="url(#dash-pulse-charge)"/>
-      <path d="M580 232L571 244H578L575 254L587 240H580L582 232Z" class="dash-bolt" fill="#6ab7bd"/>
-      <foreignObject id="dash-pulse-mount" x="548" y="217" width="344" height="52"/>
+      <path d="M558 229L578 244H862L882 229L889 234L874 265L860 275H580L566 265L551 234Z" fill="#122738"/>
+      <use href="#dash-pulse-segments" fill="#263d50" transform="translate(0 11)"/>
+      <use href="#dash-pulse-segments" fill="#6ab7bd" clip-path="url(#dash-pulse-charge)" transform="translate(0 11)"/>
+      <path d="M580 232L571 244H578L575 254L587 240H580L582 232Z" class="dash-bolt" fill="#6ab7bd" transform="translate(0 11)"/>
+      <foreignObject id="dash-pulse-mount" x="553" y="232" width="334" height="48"/>
     </g>
-    <g id="nozzle-1" class="dash-wing dash-nozzle-row" transform="translate(259 163)">
+    <g id="nozzle-1" class="dash-wing dash-nozzle-row" transform="translate(230 162)">
       <title id="dash-nozzle-0">Nozzle 1</title>
-      <rect id="nozzle-1-back" class="dash-back" width="120" height="40" rx="20"/>
       <g transform="translate(23 4)" class="dash-nozzle-sign">
         <use href="#dash-nozzle-body"/>
         <path id="dash-jet-0" transform="translate(7 4)" d="M12 12H34" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
       </g>
       <rect class="dash-nozzle-active" x="10" y="14" width="3" height="12" rx="1"/>
     </g>
-    <g id="nozzle-2" class="dash-wing dash-nozzle-row" transform="translate(254 207)">
+    <g id="nozzle-2" class="dash-wing dash-nozzle-row" transform="translate(230 209)">
       <title id="dash-nozzle-1">Nozzle 2</title>
-      <rect id="nozzle-2-back" class="dash-back" width="120" height="40" rx="20"/>
       <g transform="translate(23 4)" class="dash-nozzle-sign">
         <use href="#dash-nozzle-body"/>
         <path id="dash-jet-1" transform="translate(7 4)" d="M12 12H34" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
       </g>
       <rect class="dash-nozzle-active" x="10" y="14" width="3" height="12" rx="1"/>
       <text x="91" y="25" font-size="15" text-anchor="middle">Q</text>
-      <foreignObject id="dash-nozzle-mount" x="0" y="-2" width="108" height="44"/>
+      <foreignObject id="dash-nozzle-mount" x="0" y="-2" width="118" height="40"/>
     </g>
     <g id="reserve" class="dash-wing" aria-hidden="true">
-      <rect id="dash-reserve-back" class="dash-back" x="404" y="294" width="92" height="39" rx="19.5"/>
-      <path d="M420 312H428V315H430V327H418V315H420Z" fill="#bf88d0"/>
-      <text id="dash-reserve-value" x="460" y="326" font-size="20" text-anchor="middle">0/4</text>
+      <path id="dash-reserve-back" class="dash-back" d="M361 257L382 261Q404 299 458 302L447 331H407L371 310L350 283Z"/>
+      <path d="M358 282L376 305L408 324L407 327L374 309L354 284Z" fill="#732e87"/>
+      <path d="M420 312H428V315H430V327H418V315H420Z" transform="translate(-26 -2)" fill="#bf88d0"/>
+      <text id="dash-reserve-value" x="428" y="321" font-size="20" text-anchor="middle">0/4</text>
     </g>
     <g id="civil-points" class="dash-wing" aria-hidden="true">
-      <rect id="dash-points-back" class="dash-back" x="944" y="294" width="92" height="39" rx="19.5"/>
-      <path d="M969 312C965 312 961 314 961 316C961 319 976 319 976 316C976 314 973 312 969 312ZM961 318C963 321 974 321 976 318V321C973 324 964 324 961 321ZM961 323C964 326 973 326 976 323V325C973 328 964 328 961 325Z" fill="#ff8201"/>
-      <text id="dash-points-value" x="1001" y="326" font-size="20" text-anchor="middle">36</text>
+      <path id="dash-points-back" class="dash-back" d="M361 257L382 261Q404 299 458 302L447 331H407L371 310L350 283Z" transform="translate(1440) scale(-1 1)"/>
+      <path d="M1082 282L1064 305L1032 324L1033 327L1066 309L1086 284Z" fill="#ff8201"/>
+      <path transform="translate(65 -2)" d="M969 312C965 312 961 314 961 316C961 319 976 319 976 316C976 314 973 312 969 312ZM961 318C963 321 974 321 976 318V321C973 324 964 324 961 321ZM961 323C964 326 973 326 976 323V325C973 328 964 328 961 325Z" fill="#ff8201"/>
+      <text id="dash-points-value" x="1007" y="321" font-size="20" text-anchor="middle">36</text>
     </g>
-    <g id="gadget-row-1" class="dash-wing dash-gadget-row" transform="translate(1063 166)">
+    <path id="dash-gadget-upper" class="dash-back dash-wing dash-gadget-root" d="M1041 185L1093 165H1123V202H1041Z"/>
+    <path id="dash-gadget-lower" class="dash-back dash-wing dash-gadget-root" d="M1041 206H1123V249H1093L1041 234Z"/>
+    <g id="gadget-row-1" class="dash-wing dash-gadget-row" transform="translate(1083 168)">
       <g id="gadget-1" class="dash-gadget" data-empty="true">
         <title id="dash-gadget-title-1">Empty gadget slot</title>
-        <use href="#dash-gadget-back" class="dash-back"/>
+        <use href="#dash-gadget-back" class="dash-module"/>
         <use id="dash-gadget-icon-1" x="10" y="4" width="26" height="26" class="dash-gadget-sign"/>
         <text id="dash-gadget-rank-1" x="50" y="23" font-size="17" text-anchor="middle"/>
       </g>
       <g id="gadget-2" class="dash-gadget" data-empty="true" transform="translate(64 0)">
         <title id="dash-gadget-title-2">Empty gadget slot</title>
-        <use href="#dash-gadget-back" class="dash-back"/>
+        <use href="#dash-gadget-back" class="dash-module"/>
         <use id="dash-gadget-icon-2" x="10" y="4" width="26" height="26" class="dash-gadget-sign"/>
         <text id="dash-gadget-rank-2" x="50" y="23" font-size="17" text-anchor="middle"/>
       </g>
     </g>
-    <g id="gadget-row-2" class="dash-wing dash-gadget-row" transform="translate(1067 210)">
+    <g id="gadget-row-2" class="dash-wing dash-gadget-row" transform="translate(1083 214)">
       <g id="gadget-3" class="dash-gadget" data-empty="true">
         <title id="dash-gadget-title-3">Empty gadget slot</title>
-        <use href="#dash-gadget-back" class="dash-back"/>
+        <use href="#dash-gadget-back" class="dash-module"/>
         <use id="dash-gadget-icon-3" x="10" y="4" width="26" height="26" class="dash-gadget-sign"/>
         <text id="dash-gadget-rank-3" x="50" y="23" font-size="17" text-anchor="middle"/>
       </g>
       <g id="gadget-4" class="dash-gadget" data-empty="true" transform="translate(64 0)">
         <title id="dash-gadget-title-4">Empty gadget slot</title>
-        <use href="#dash-gadget-back" class="dash-back"/>
+        <use href="#dash-gadget-back" class="dash-module"/>
         <use id="dash-gadget-icon-4" x="10" y="4" width="26" height="26" class="dash-gadget-sign"/>
         <text id="dash-gadget-rank-4" x="50" y="23" font-size="17" text-anchor="middle"/>
       </g>
     </g>
-    <!-- Tabs overlap these faces; drawing them last preserves the circular edge. -->
+    <!-- The moving readouts sit inside the fixed chassis. -->
     <g id="water" class="dash-water" aria-hidden="true">
       <g class="dash-dial-body">
-        <circle id="water-back" class="dash-back" cx="450" cy="215" r="86"/>
-        <path id="water-liquid" d="M352 198H548V311H352Z" fill="#57b0f2" fill-opacity="0.6" clip-path="url(#water-clip)"/>
+        <circle id="water-back" class="dash-dial-face" cx="450" cy="215" r="79"/>
+        <path id="water-liquid" d="M352 198H548V311H352Z" fill="#57b0f2" fill-opacity="0.35" clip-path="url(#water-clip)"/>
+        <g transform="translate(450 215)" fill="none" stroke-width="3.5">
+          <use href="#dash-dial-track" stroke="#263d50"/>
+          <path id="water-sweep" d="M-71 52 A88 88 0 1 1 71 52" pathLength="100" stroke="#57b0f2" stroke-dasharray="100 100"/>
+        </g>
         <use href="#dash-dial-ticks" transform="translate(450 215)" color="#57b0f2" opacity="0.62"/>
-        <path d="M450 174C448 179 443 183 443 187A7 7 0 0 0 457 187C457 183 452 179 450 174Z"/>
+        <path fill="#57b0f2" transform="translate(0 71)" d="M450 174C448 179 443 183 443 187A7 7 0 0 0 457 187C457 183 452 179 450 174Z"/>
         <text id="water-value" x="450" y="235" font-size="44" text-anchor="middle" class="dash-face-value">300</text>
       </g>
       <g id="dash-splashes">
@@ -116,10 +128,14 @@
       </g>
     </g>
     <g id="health" class="dash-health" aria-hidden="true">
-      <circle id="health-back" class="dash-back" cx="990" cy="215" r="86"/>
-      <path id="health-liquid" d="M892 198H1088V311H892Z" fill="#b50023" fill-opacity="0.88" clip-path="url(#health-clip)"/>
+      <circle id="health-back" class="dash-dial-face" cx="990" cy="215" r="79"/>
+      <path id="health-liquid" d="M892 198H1088V311H892Z" fill="#b50023" fill-opacity="0.57" clip-path="url(#health-clip)"/>
+      <g transform="translate(990 215)" fill="none" stroke-width="3.5">
+        <use href="#dash-dial-track" stroke="#263d50"/>
+        <path id="health-sweep" d="M-71 52 A88 88 0 1 1 71 52" pathLength="100" stroke="#e14b61" stroke-dasharray="100 100"/>
+      </g>
       <use href="#dash-dial-ticks" transform="translate(990 215)" color="#e14b61" opacity="0.68"/>
-      <path d="M987.5 176H992.5V181.5H998V186.5H992.5V192H987.5V186.5H982V181.5H987.5Z"/>
+      <path fill="#e14b61" transform="translate(0 71)" d="M987.5 176H992.5V181.5H998V186.5H992.5V192H987.5V186.5H982V181.5H987.5Z"/>
       <text id="health-value" x="990" y="235" font-size="44" text-anchor="middle" class="dash-face-value">100</text>
     </g>
   </g>
