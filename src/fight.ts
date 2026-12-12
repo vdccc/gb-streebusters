@@ -68,7 +68,8 @@ const MIN_PACK_INTERVAL = 0.65;
 const REPLICA_OFFSETS = [...ADJACENT, -WIDTH - 1, -WIDTH + 1, WIDTH - 1, WIDTH + 1];
 export const BURST_LITERS = 19;
 export const BURST_SECONDS = 0.7;
-const PULSE = 8;
+export const PULSE_LITERS = 8;
+export const PULSE_SECONDS = 5;
 
 function isCondemnable(objective: Objective) {
   return objective.hp > 0 && objective.hp <= objective.capacity * CONDEMNATION_THRESHOLD;
@@ -506,9 +507,9 @@ export class Fight {
     const reach = 7.6 + levels.reach * 1.5;
     const force = 1 + levels.force * 0.19;
 
-    if (input.pulse && p.pulseCooldown === 0 && p.water >= PULSE) {
-      this.spend(PULSE);
-      p.pulseCooldown = 5;
+    if (input.pulse && p.pulseCooldown === 0 && p.water >= PULSE_LITERS) {
+      this.spend(PULSE_LITERS);
+      p.pulseCooldown = PULSE_SECONDS;
       game.signal('pulse', p);
       game.scenery.impact(p, 3.8, 24 * force);
       for (const unit of this.enemies) {

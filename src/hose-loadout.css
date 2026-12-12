@@ -1,10 +1,4 @@
 /* One large target shows the active fitting and what the next press equips. */
-.hose-deck {
-  position: relative;
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
 .field-loadout {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -48,7 +42,6 @@
   color: #f4cb73;
 }
 .field-loadout kbd,
-.hose-deck .pulse kbd,
 #nozzle-loadout kbd {
   padding: 1px 4px;
   font-size: 10px;

@@ -226,55 +226,6 @@
             <div id="objective-list" class="objective-list"></div>
           </section>
 
-          <div class="cockpit">
-            <progress id="water-meter" aria-label="Water tank" max="300" value="300"></progress>
-            <div class="hose-deck">
-              <button type="button" class="field-loadout" id="swap-nozzle" aria-keyshortcuts="Q">
-                <svg viewBox="0 0 36 24" fill="none" aria-hidden="true">
-                  <path fill="#f3c970" d="M1 9H6V7H10V17H6V15H1Z" />
-                  <path
-                    id="nozzle-jet"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                    stroke-linecap="round"
-                  />
-                </svg>
-                <strong></strong>
-                <span><kbd>Q</kbd><b aria-hidden="true">⇄</b><small></small></span>
-              </button>
-              <div class="pulse">
-                <kbd>Space</kbd><span>Pulse</span><strong id="pulse-status"></strong>
-              </div>
-            </div>
-            <section id="field-cluster" class="field-cluster" aria-label="Health gauge">
-              <div class="status-dial">
-                <svg viewBox="0 0 96 96" aria-hidden="true">
-                  <circle cx="48" cy="48" r="44" class="status-dial-case" />
-                  <circle cx="48" cy="48" r="39" class="status-dial-rim" />
-                  <circle cx="48" cy="48" r="26" class="status-dial-glass" />
-                  <path
-                    d="M24.67 71.33 A33 33 0 1 1 71.33 71.33"
-                    fill="none"
-                    pathLength="100"
-                    class="status-dial-track"
-                  />
-                  <path
-                    d="M24.67 71.33 A33 33 0 1 1 71.33 71.33"
-                    fill="none"
-                    pathLength="100"
-                    class="status-dial-arc"
-                  />
-                  <path class="status-dial-needle" d="M45 73 l3 5 3 -5 -3 1 z" />
-                  <path class="status-dial-screws" d="M16 59 l4 -1 M76 58 l4 1 M45 9 h6" />
-                </svg>
-                <div class="status-health">
-                  <span class="status-health-label">Health</span>
-                  <strong id="health-value">100 HP</strong>
-                </div>
-                <progress id="health-meter" aria-label="Health" max="100" value="100"></progress>
-              </div>
-            </section>
-          </div>
           <div class="mission-strip">
             <dl class="status-readouts">
               <div id="civic-budget" class="status-pocket status-civic">
@@ -329,6 +280,33 @@
             </div>
           </div>
         </div>
+        <section id="dashboard" class="dashboard" aria-label="Mech instruments">
+          <span id="pulse-status" class="sr-only"></span>
+          <div id="dashboard-switch-home">
+            <button type="button" class="field-loadout" id="swap-nozzle" aria-keyshortcuts="Q">
+              <svg viewBox="0 0 36 24" fill="none" aria-hidden="true">
+                <path fill="#f3c970" d="M1 9H6V7H10V17H6V15H1Z" />
+                <path id="nozzle-jet" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              <strong></strong>
+              <span><kbd>Q</kbd><b aria-hidden="true">⇄</b><small></small></span>
+            </button>
+          </div>
+          <progress
+            class="sr-only"
+            id="water-meter"
+            aria-label="Water tank"
+            max="300"
+            value="300"
+          ></progress>
+          <progress
+            class="sr-only"
+            id="health-meter"
+            aria-label="Health"
+            max="100"
+            value="100"
+          ></progress>
+        </section>
       </section>
 
       <div id="cover" class="cover" hidden>
@@ -346,7 +324,7 @@
             <legend>Nozzle pair</legend>
             <label>Slot A<select id="nozzle-a" aria-label="Nozzle A"></select></label>
             <label>Slot B<select id="nozzle-b" aria-label="Nozzle B"></select></label>
-            <p>Swap with <kbd>Q</kbd> or tap the nozzle between the dials.</p>
+            <p>Swap with <kbd>Q</kbd> or tap the nozzle switch on the dashboard.</p>
           </fieldset>
           <div class="settings-fields">
             <label class="range-row" for="volume"

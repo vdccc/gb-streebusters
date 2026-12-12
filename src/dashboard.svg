@@ -1,0 +1,385 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1312" height="347" viewBox="64 52 1312 348" role="group" aria-labelledby="dashboard-title desktop-hud-description" id="dashboard-art">
+  <title id="dashboard-title">Breakwater cockpit</title>
+  <desc id="desktop-hud-description">Open, brightly colored cockpit rails with live water, health, Pulse, hose fittings, reserves and field works.</desc>
+  <defs>
+    <linearGradient id="water-fill-gradient" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#56b9f4" />
+      <stop offset="100%" stop-color="#0877cc" />
+    </linearGradient>
+    <clipPath id="water-clip">
+      <circle cx="450" cy="215" r="81" />
+    </clipPath>
+    <linearGradient id="health-fill-gradient" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#e31a42" />
+      <stop offset="100%" stop-color="#a30026" />
+    </linearGradient>
+    <clipPath id="health-clip">
+      <circle cx="990" cy="215" r="81" />
+    </clipPath>
+    <linearGradient id="ultimate-fill-gradient" gradientUnits="userSpaceOnUse" x1="575" y1="0" x2="864" y2="0">
+      <stop offset="0%" stop-color="#3fbbcd" />
+      <stop offset="100%" stop-color="#a5fff0" />
+    </linearGradient>
+  </defs>
+  <g id="dashboard-face" font-family="Bahnschrift, system-ui, sans-serif" font-weight="700" stroke-linejoin="round" stroke-linecap="butt">
+    <g id="chassis" fill="none" stroke-linejoin="round" class="dash-wing">
+      <g>
+        <path d="M533 306L557 278L568 254" stroke="#192022" stroke-width="4" />
+        <path d="M547 309L566 289L579 266" stroke="#192022" stroke-width="1.4" />
+      </g>
+      <g transform="translate(1440 0) scale(-1 1)">
+        <path d="M533 306L557 278L568 254" stroke="#192022" stroke-width="4" />
+        <path d="M547 309L566 289L579 266" stroke="#192022" stroke-width="1.4" />
+      </g>
+    </g>
+    <g id="water" aria-hidden="true" class="dash-water" data-pressure="idle" data-jet="ready">
+      <g class="dash-dial-body">
+        <circle cx="450" cy="215" r="104" fill="#063e71" stroke="#0c1015" stroke-width="7" />
+        <circle cx="450" cy="215" r="102" fill="none" stroke="#faf7ec" stroke-width="1.4" stroke-opacity=".75" />
+        <path d="M353.21 179.77 A103 103 0 0 1 428.59 114.25" fill="none" stroke="#6deaff" stroke-width="0.85" stroke-opacity="0.62" />
+        <path d="M471.41 114.25 A103 103 0 0 1 546.79 179.77" fill="none" stroke="#6deaff" stroke-width="0.85" stroke-opacity="0.62" />
+        <path d="M546.79 250.23 A103 103 0 0 1 486.91 311.16" fill="none" stroke="#6deaff" stroke-width="0.85" stroke-opacity="0.62" />
+        <path d="M413.09 311.16 A103 103 0 0 1 353.21 250.23" fill="none" stroke="#6deaff" stroke-width="0.85" stroke-opacity="0.62" />
+        <path d="M545 215 L550.3 215" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M544.08 240.21 L546.88 240.96" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M532.27 262.5 L536.86 265.15" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M518.87 283.87 L520.92 285.92" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M497.5 297.27 L500.15 301.86" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M475.21 309.08 L475.96 311.88" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M450 310 L450 315.3" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M424.79 309.08 L424.04 311.88" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M402.5 297.27 L399.85 301.86" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M381.13 283.87 L379.08 285.92" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M367.73 262.5 L363.14 265.15" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M367.73 167.5 L363.14 164.85" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M381.13 146.13 L379.08 144.08" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M402.5 132.73 L399.85 128.14" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M424.79 120.92 L424.04 118.12" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M450 120 L450 114.7" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M475.21 120.92 L475.96 118.12" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M497.5 132.73 L500.15 128.14" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M518.87 146.13 L520.92 144.08" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M532.27 167.5 L536.86 164.85" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M544.08 189.79 L546.88 189.04" fill="none" stroke="#6deaff" stroke-width="1" stroke-opacity="0.68" />
+        <circle cx="450" cy="215" r="92" fill="#0a3381" stroke="#0b1016" stroke-width="2.2" />
+        <circle cx="450" cy="215" r="81" fill="#063e71" stroke="#0a3381" stroke-width="1.2" />
+        <g id="water-fill" clip-path="url(#water-clip)">
+          <path d="M364 180.36 Q407 171.36 450 179.36 T536 176.36 V301 H364 Z" fill="url(#water-fill-gradient)" class="water-liquid" />
+          <path d="M364 180.36 Q407 171.36 450 179.36 T536 176.36" fill="none" stroke="#6deaff" stroke-width="1.35" stroke-opacity="0.76" class="water-liquid" />
+          <path d="M364 195L536 235V302H364Z" fill="#0a3381" fill-opacity=".42" />
+        </g>
+        <circle cx="450" cy="215" r="81" fill="none" stroke="#0a3381" stroke-width="1" stroke-opacity="0.52" />
+        <path d="M373.07 257.73 A88 88 0 0 1 368.04 247.04" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M366.82 243.72 A88 88 0 0 1 363.72 232.32" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M363.1 228.84 A88 88 0 0 1 362.02 217.07" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M362.01 213.54 A88 88 0 0 1 363 201.76" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M363.6 198.28 A88 88 0 0 1 366.62 186.86" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M367.82 183.54 A88 88 0 0 1 372.77 172.81" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M374.53 169.74 A88 88 0 0 1 381.27 160.04" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M383.54 157.32 A88 88 0 0 1 391.86 148.94" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M394.56 146.66 A88 88 0 0 1 404.22 139.85" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M407.27 138.07 A88 88 0 0 1 417.96 133.04" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M421.28 131.82 A88 88 0 0 1 432.68 128.72" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M436.16 128.1 A88 88 0 0 1 447.93 127.02" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M451.46 127.01 A88 88 0 0 1 463.24 128" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M466.72 128.6 A88 88 0 0 1 478.14 131.62" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M481.46 132.82 A88 88 0 0 1 492.19 137.77" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M495.26 139.53 A88 88 0 0 1 504.96 146.27" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M507.68 148.54 A88 88 0 0 1 516.06 156.86" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M518.34 159.56 A88 88 0 0 1 525.15 169.22" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M526.93 172.27 A88 88 0 0 1 531.96 182.96" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M533.18 186.28 A88 88 0 0 1 536.28 197.68" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M536.9 201.16 A88 88 0 0 1 537.98 212.93" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M537.99 216.46 A88 88 0 0 1 537 228.24" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M536.4 231.72 A88 88 0 0 1 533.38 243.14" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <path d="M532.18 246.46 A88 88 0 0 1 527.23 257.19" fill="none" stroke="#0a3381" stroke-width="4.8" />
+        <g id="water-progress" data-value="100">
+          <path d="M373.07 257.73 A88 88 0 0 1 368.04 247.04" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M366.82 243.72 A88 88 0 0 1 363.72 232.32" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M363.1 228.84 A88 88 0 0 1 362.02 217.07" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M362.01 213.54 A88 88 0 0 1 363 201.76" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M363.6 198.28 A88 88 0 0 1 366.62 186.86" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M367.82 183.54 A88 88 0 0 1 372.77 172.81" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M374.53 169.74 A88 88 0 0 1 381.27 160.04" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M383.54 157.32 A88 88 0 0 1 391.86 148.94" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M394.56 146.66 A88 88 0 0 1 404.22 139.85" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M407.27 138.07 A88 88 0 0 1 417.96 133.04" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M421.28 131.82 A88 88 0 0 1 432.68 128.72" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M436.16 128.1 A88 88 0 0 1 447.93 127.02" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M451.46 127.01 A88 88 0 0 1 463.24 128" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M466.72 128.6 A88 88 0 0 1 478.14 131.62" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M481.46 132.82 A88 88 0 0 1 492.19 137.77" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M495.26 139.53 A88 88 0 0 1 504.96 146.27" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M507.68 148.54 A88 88 0 0 1 516.06 156.86" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M518.34 159.56 A88 88 0 0 1 525.15 169.22" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M526.93 172.27 A88 88 0 0 1 531.96 182.96" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M533.18 186.28 A88 88 0 0 1 536.28 197.68" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M536.9 201.16 A88 88 0 0 1 537.98 212.93" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M537.99 216.46 A88 88 0 0 1 537 228.24" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M536.4 231.72 A88 88 0 0 1 533.38 243.14" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M532.18 246.46 A88 88 0 0 1 527.23 257.19" fill="none" stroke="#8cdeff" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+        </g>
+        <text x="450" y="172" font-size="12" fill="#6deaff" text-anchor="middle" letter-spacing="2.15" class="dash-face-descriptor">WATER</text>
+        <g transform="translate(450 255)">
+          <path d="M0 -9C-2 -4 -8 2 -8 7A8 8 0 0 0 8 7C8 2 2 -4 0 -9Z" fill="none" stroke="#6deaff" stroke-width="1.9" />
+        </g>
+        <text id="water-value" x="450" y="222" fill="#f3fbff" font-size="43" text-anchor="middle" style="font-variant-numeric:tabular-nums" class="dash-face-value">300</text>
+        <text id="water-unit" x="450" y="242" fill="#a4ebf3" font-size="13" text-anchor="middle" letter-spacing="2.1" class="dash-unit">L</text>
+        <text id="dashboard-water-mode" x="450" y="286" fill="#b9eff0" font-size="10" text-anchor="middle" letter-spacing="1.1" class="dash-water-mode">JET READY</text>
+      </g>
+      <g id="dash-splashes" aria-hidden="true">
+        <circle cx="364" cy="176" r="3.8" style="--splash-delay:0.000s" />
+        <circle cx="349" cy="172" r="3" style="--splash-delay:-0.048s" />
+        <circle cx="337" cy="162" r="2.1" style="--splash-delay:-0.096s" />
+        <circle cx="343" cy="189" r="4.2" style="--splash-delay:-0.144s" />
+        <circle cx="329" cy="198" r="2.7" style="--splash-delay:-0.192s" />
+        <circle cx="323" cy="178" r="2.2" style="--splash-delay:-0.240s" />
+        <circle cx="359" cy="200" r="4.5" style="--splash-delay:-0.288s" />
+        <circle cx="349" cy="205" r="1.8" style="--splash-delay:-0.336s" />
+        <circle cx="334" cy="217" r="2.6" style="--splash-delay:-0.384s" />
+        <circle cx="320" cy="204" r="2.2" style="--splash-delay:-0.432s" />
+      </g>
+    </g>
+    <g id="health" aria-hidden="true" class="dash-health">
+      <g class="dash-dial-body">
+        <circle cx="990" cy="215" r="104" fill="#68001a" stroke="#0c1015" stroke-width="7" />
+        <circle cx="990" cy="215" r="102" fill="none" stroke="#faf7ec" stroke-width="1.4" stroke-opacity=".75" />
+        <path d="M893.21 179.77 A103 103 0 0 1 968.59 114.25" fill="none" stroke="#ff829a" stroke-width="0.85" stroke-opacity="0.62" />
+        <path d="M1011.41 114.25 A103 103 0 0 1 1086.79 179.77" fill="none" stroke="#ff829a" stroke-width="0.85" stroke-opacity="0.62" />
+        <path d="M1086.79 250.23 A103 103 0 0 1 1026.91 311.16" fill="none" stroke="#ff829a" stroke-width="0.85" stroke-opacity="0.62" />
+        <path d="M953.09 311.16 A103 103 0 0 1 893.21 250.23" fill="none" stroke="#ff829a" stroke-width="0.85" stroke-opacity="0.62" />
+        <path d="M1085 215 L1090.3 215" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M1084.08 240.21 L1086.88 240.96" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M1072.27 262.5 L1076.86 265.15" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M1058.87 283.87 L1060.92 285.92" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M1037.5 297.27 L1040.15 301.86" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M1015.21 309.08 L1015.96 311.88" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M990 310 L990 315.3" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M964.79 309.08 L964.04 311.88" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M942.5 297.27 L939.85 301.86" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M921.13 283.87 L919.08 285.92" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M907.73 262.5 L903.14 265.15" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M907.73 167.5 L903.14 164.85" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M921.13 146.13 L919.08 144.08" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M942.5 132.73 L939.85 128.14" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M964.79 120.92 L964.04 118.12" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M990 120 L990 114.7" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M1015.21 120.92 L1015.96 118.12" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M1037.5 132.73 L1040.15 128.14" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M1058.87 146.13 L1060.92 144.08" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M1072.27 167.5 L1076.86 164.85" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <path d="M1084.08 189.79 L1086.88 189.04" fill="none" stroke="#ff829a" stroke-width="1" stroke-opacity="0.68" />
+        <circle cx="990" cy="215" r="92" fill="#540c20" stroke="#0b1016" stroke-width="2.2" />
+        <circle cx="990" cy="215" r="81" fill="#68001a" stroke="#540c20" stroke-width="1.2" />
+        <g id="health-fill" clip-path="url(#health-clip)">
+          <path d="M904 156.68H1076V302H904Z" fill="url(#health-fill-gradient)" class="health-liquid" />
+          <path d="M904 156.68H1076" fill="none" stroke="#ff829a" stroke-width="1.35" stroke-opacity="0.68" class="health-liquid" />
+          <path d="M904 235L1076 195V302H904Z" fill="#540c20" fill-opacity=".42" />
+        </g>
+        <circle cx="990" cy="215" r="81" fill="none" stroke="#540c20" stroke-width="1" stroke-opacity="0.52" />
+        <path d="M913.07 257.73 A88 88 0 0 1 908.04 247.04" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M906.82 243.72 A88 88 0 0 1 903.72 232.32" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M903.1 228.84 A88 88 0 0 1 902.02 217.07" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M902.01 213.54 A88 88 0 0 1 903 201.76" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M903.6 198.28 A88 88 0 0 1 906.62 186.86" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M907.82 183.54 A88 88 0 0 1 912.77 172.81" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M914.53 169.74 A88 88 0 0 1 921.27 160.04" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M923.54 157.32 A88 88 0 0 1 931.86 148.94" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M934.56 146.66 A88 88 0 0 1 944.22 139.85" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M947.27 138.07 A88 88 0 0 1 957.96 133.04" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M961.28 131.82 A88 88 0 0 1 972.68 128.72" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M976.16 128.1 A88 88 0 0 1 987.93 127.02" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M991.46 127.01 A88 88 0 0 1 1003.24 128" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M1006.72 128.6 A88 88 0 0 1 1018.14 131.62" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M1021.46 132.82 A88 88 0 0 1 1032.19 137.77" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M1035.26 139.53 A88 88 0 0 1 1044.96 146.27" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M1047.68 148.54 A88 88 0 0 1 1056.06 156.86" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M1058.34 159.56 A88 88 0 0 1 1065.15 169.22" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M1066.93 172.27 A88 88 0 0 1 1071.96 182.96" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M1073.18 186.28 A88 88 0 0 1 1076.28 197.68" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M1076.9 201.16 A88 88 0 0 1 1077.98 212.93" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M1077.99 216.46 A88 88 0 0 1 1077 228.24" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M1076.4 231.72 A88 88 0 0 1 1073.38 243.14" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <path d="M1072.18 246.46 A88 88 0 0 1 1067.23 257.19" fill="none" stroke="#540c20" stroke-width="4.8" />
+        <g id="health-progress" data-value="100">
+          <path d="M913.07 257.73 A88 88 0 0 1 908.04 247.04" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M906.82 243.72 A88 88 0 0 1 903.72 232.32" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M903.1 228.84 A88 88 0 0 1 902.02 217.07" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M902.01 213.54 A88 88 0 0 1 903 201.76" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M903.6 198.28 A88 88 0 0 1 906.62 186.86" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M907.82 183.54 A88 88 0 0 1 912.77 172.81" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M914.53 169.74 A88 88 0 0 1 921.27 160.04" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M923.54 157.32 A88 88 0 0 1 931.86 148.94" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M934.56 146.66 A88 88 0 0 1 944.22 139.85" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M947.27 138.07 A88 88 0 0 1 957.96 133.04" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M961.28 131.82 A88 88 0 0 1 972.68 128.72" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M976.16 128.1 A88 88 0 0 1 987.93 127.02" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M991.46 127.01 A88 88 0 0 1 1003.24 128" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M1006.72 128.6 A88 88 0 0 1 1018.14 131.62" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M1021.46 132.82 A88 88 0 0 1 1032.19 137.77" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M1035.26 139.53 A88 88 0 0 1 1044.96 146.27" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M1047.68 148.54 A88 88 0 0 1 1056.06 156.86" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M1058.34 159.56 A88 88 0 0 1 1065.15 169.22" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M1066.93 172.27 A88 88 0 0 1 1071.96 182.96" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M1073.18 186.28 A88 88 0 0 1 1076.28 197.68" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M1076.9 201.16 A88 88 0 0 1 1077.98 212.93" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M1077.99 216.46 A88 88 0 0 1 1077 228.24" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M1076.4 231.72 A88 88 0 0 1 1073.38 243.14" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+          <path d="M1072.18 246.46 A88 88 0 0 1 1067.23 257.19" fill="none" stroke="#ff8da0" stroke-width="4.8" pathLength="1" class="dash-arc-light" />
+        </g>
+        <text x="990" y="172" font-size="12" fill="#ff829a" text-anchor="middle" letter-spacing="2.15" class="dash-face-descriptor">HEALTH</text>
+        <g transform="translate(990 255)">
+          <path d="M-3 -8H3V-3H8V3H3V8H-3V3H-8V-3H-3Z" fill="#ff829a" />
+        </g>
+        <text id="health-value" x="990" y="222" fill="#f3fbff" font-size="43" text-anchor="middle" style="font-variant-numeric:tabular-nums" class="dash-face-value">100</text>
+        <text id="health-unit" x="990" y="242" fill="#ffa3b2" font-size="13" text-anchor="middle" letter-spacing="2.1" class="dash-unit">HP</text>
+      </g>
+    </g>
+    <g id="reserve" data-value="42%" class="dash-wing" aria-hidden="true">
+      <path d="M394.56 352.22 A148 148 0 0 1 303.1 233.04 L338.83 228.65 A112 112 0 0 0 408.04 318.84 Z" fill="#b98acb" stroke="#10151a" stroke-width="6" />
+      <path d="M391.86 343.46 A141 141 0 0 1 374.76 334.25 L386.5 315.64 A119 119 0 0 0 400.94 323.41 Z" fill="#ca9bdd" class="dash-reserve-segment" />
+      <path d="M371.46 332.1 A141 141 0 0 1 356.11 320.19 L370.76 303.78 A119 119 0 0 0 383.71 313.83 Z" fill="#ca9bdd" class="dash-reserve-segment" />
+      <path d="M353.21 317.53 A141 141 0 0 1 340.04 303.26 L357.19 289.48 A119 119 0 0 0 368.31 301.53 Z" fill="#ca9bdd" class="dash-reserve-segment" />
+      <path d="M337.61 300.15 A141 141 0 0 1 326.98 283.9 L346.17 273.15 A119 119 0 0 0 355.15 286.86 Z" fill="#ca9bdd" class="dash-reserve-segment" />
+      <path d="M325.1 280.43 A141 141 0 0 1 317.29 262.65 L338 255.21 A119 119 0 0 0 344.59 270.22 Z" fill="#ca9bdd" class="dash-reserve-segment" />
+      <path d="M316.02 258.92 A141 141 0 0 1 311.25 240.09 L332.9 236.18 A119 119 0 0 0 336.92 252.07 Z" fill="#ca9bdd" class="dash-reserve-segment" />
+      <g transform="translate(332 349)">
+        <text x="0" y="14" font-size="24" fill="#13171f" text-anchor="middle" letter-spacing="0.2" style="font-variant-numeric:tabular-nums" id="dash-reserve-value" class="dash-ink-symbol">0/4</text>
+        <path d="M-27 -6H-23V-2H-20V11H-30V-2H-27Z" fill="#7f34a6" stroke="#10151a" stroke-width="1.6" />
+      </g>
+    </g>
+    <g id="civil-points" data-value="680" class="dash-wing" aria-hidden="true">
+      <path d="M1136.9 233.04 A148 148 0 0 1 1045.44 352.22 L1031.96 318.84 A112 112 0 0 0 1101.17 228.65 Z" fill="#ff8b0d" stroke="#10151a" stroke-width="6" />
+      <g transform="translate(1108 349)">
+        <text x="0" y="14" font-size="24" fill="#13171f" text-anchor="middle" letter-spacing="0.2" style="font-variant-numeric:tabular-nums" id="dash-points-value" class="dash-ink-symbol">36</text>
+        <path d="M20 0C20 -4 33 -4 33 0V10C33 14 20 14 20 10ZM20 5C20 9 33 9 33 5M20 0C20 4 33 4 33 0" fill="#ffb931" stroke="#171b20" stroke-width="1.4" />
+      </g>
+    </g>
+    <g id="nozzle-1" transform="translate(321 162) rotate(20) translate(-242 -20)" class="dash-wing dash-nozzle-row" data-active="true">
+      <text x="43" y="20" font-size="14" fill="#72e9f9" text-anchor="start" letter-spacing="1.15" id="dash-nozzle-0" class="dash-icon-name">—</text>
+      <text x="221" y="23" font-size="11" fill="#dff6fb" text-anchor="end" letter-spacing="0.45" id="dash-nozzle-badge-0" class="dash-ink-symbol">ACTIVE</text>
+      <path d="M43 27H52L50 32H41Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M56 27H65L63 32H54Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M69 27H78L76 32H67Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M82 27H91L89 32H80Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M95 27H104L102 32H93Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M108 27H117L115 32H106Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M121 27H130L128 32H119Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M134 27H143L141 32H132Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M147 27H156L154 32H145Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M160 27H169L167 32H158Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M12 37H224L235 31" fill="none" stroke="#10151a" stroke-width="5.2" stroke-linecap="square" />
+      <g transform="translate(14 5) scale(1.05)" class="dash-spray-sign">
+        <path d="M1 8H7V5H12V18H7V15H1Z" fill="#102124" />
+        <path d="M12 12H34" fill="none" stroke="#077a85" stroke-width="2.4" stroke-linecap="round" id="dash-jet-0" />
+      </g>
+    </g>
+    <g id="nozzle-2" transform="translate(321 207) rotate(9) translate(-242 -20)" class="dash-wing dash-nozzle-row" data-active="false">
+      <text x="43" y="20" font-size="14" fill="#b2d8e2" text-anchor="start" letter-spacing="1.15" id="dash-nozzle-1" class="dash-icon-name">—</text>
+      <text x="221" y="23" font-size="11" fill="#dff6fb" text-anchor="end" letter-spacing="0.45" id="dash-nozzle-badge-1" class="dash-ink-symbol">Q  SWAP</text>
+      <path d="M43 27H52L50 32H41Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M56 27H65L63 32H54Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M69 27H78L76 32H67Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M82 27H91L89 32H80Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M95 27H104L102 32H93Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M108 27H117L115 32H106Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M121 27H130L128 32H119Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M134 27H143L141 32H132Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M147 27H156L154 32H145Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M160 27H169L167 32H158Z" class="dash-nozzle-marker" stroke="#08585f" stroke-width="0.65" />
+      <path d="M12 37H224L235 31" fill="none" stroke="#10151a" stroke-width="5.2" stroke-linecap="square" />
+      <g transform="translate(14 5) scale(1.05)" class="dash-spray-sign">
+        <path d="M1 8H7V5H12V18H7V15H1Z" fill="#102124" />
+        <path d="M12 12H34" fill="none" stroke="#077a85" stroke-width="2.4" stroke-linecap="round" id="dash-jet-1" />
+      </g>
+      <foreignObject id="dash-nozzle-mount" x="1" y="0" width="234" height="40" />
+    </g>
+    <g id="gadget-row-1" transform="translate(1119 162) rotate(-20) translate(0 -20)" class="dash-wing">
+      <g id="gadget-1" transform="translate(22 5)" class="dash-gadget">
+        <text id="dash-tool-key-1" x="13" y="18" fill="#abe9ed" font-size="12" text-anchor="middle" class="dash-ink-symbol">1</text>
+        <text id="dash-tool-cost-1" x="76" y="19" fill="#b2cdd5" font-size="13" text-anchor="middle" class="dash-ink-symbol">—</text>
+        <use href="#planter-icon" x="28" y="-1" width="35" height="29" class="dash-gadget-sign" />
+        <foreignObject id="dash-tool-mount-1" x="0" y="0" width="94" height="30" />
+      </g>
+      <g id="gadget-2" transform="translate(126 5)" class="dash-gadget">
+        <text id="dash-tool-key-2" x="13" y="18" fill="#abe9ed" font-size="12" text-anchor="middle" class="dash-ink-symbol">2</text>
+        <text id="dash-tool-cost-2" x="76" y="19" fill="#b2cdd5" font-size="13" text-anchor="middle" class="dash-ink-symbol">—</text>
+        <use href="#barrier-icon" x="28" y="-1" width="35" height="29" class="dash-gadget-sign" />
+        <foreignObject id="dash-tool-mount-2" x="0" y="0" width="94" height="30" />
+      </g>
+      <path d="M8 28L17 37H226L237 31" fill="none" stroke="#10151a" stroke-width="5.2" stroke-linecap="square" />
+    </g>
+    <g id="gadget-row-2" transform="translate(1119 207) rotate(-9) translate(0 -20)" class="dash-wing">
+      <g id="gadget-3" transform="translate(22 5)" class="dash-gadget">
+        <text id="dash-tool-key-3" x="13" y="18" fill="#abe9ed" font-size="12" text-anchor="middle" class="dash-ink-symbol">3</text>
+        <text id="dash-tool-cost-3" x="76" y="19" fill="#b2cdd5" font-size="13" text-anchor="middle" class="dash-ink-symbol">—</text>
+        <use href="#sprinkler-icon" x="28" y="-1" width="35" height="29" class="dash-gadget-sign" />
+        <foreignObject id="dash-tool-mount-3" x="0" y="0" width="94" height="30" />
+      </g>
+      <g id="gadget-4" transform="translate(126 5)" class="dash-gadget">
+        <text id="dash-tool-key-4" x="13" y="18" fill="#abe9ed" font-size="12" text-anchor="middle" class="dash-ink-symbol">4</text>
+        <text id="dash-tool-cost-4" x="76" y="19" fill="#b2cdd5" font-size="13" text-anchor="middle" class="dash-ink-symbol">—</text>
+        <use href="#tap-icon" x="28" y="-1" width="35" height="29" class="dash-gadget-sign" />
+        <foreignObject id="dash-tool-mount-4" x="0" y="0" width="94" height="30" />
+      </g>
+      <path d="M8 28L17 37H226L237 31" fill="none" stroke="#10151a" stroke-width="5.2" stroke-linecap="square" />
+    </g>
+    <g id="dash-pulse" data-value="100">
+      <g id="ultimate-content">
+        <path d="M578.7 229 H587.5 L584.8 245 H576 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M590.4 229 H599.2 L596.5 245 H587.7 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M602.1 229 H610.9 L608.2 245 H599.4 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M613.8 229 H622.6 L619.9 245 H611.1 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M625.5 229 H634.3 L631.6 245 H622.8 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M637.2 229 H646 L643.3 245 H634.5 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M648.9 229 H657.7 L655 245 H646.2 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M660.6 229 H669.4 L666.7 245 H657.9 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M672.3 229 H681.1 L678.4 245 H669.6 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M684 229 H692.8 L690.1 245 H681.3 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M695.7 229 H704.5 L701.8 245 H693 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M707.4 229 H716.2 L713.5 245 H704.7 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M719.1 229 H727.9 L725.2 245 H716.4 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M730.8 229 H739.6 L736.9 245 H728.1 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M742.5 229 H751.3 L748.6 245 H739.8 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M754.2 229 H763 L760.3 245 H751.5 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M765.9 229 H774.7 L772 245 H763.2 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M777.6 229 H786.4 L783.7 245 H774.9 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M789.3 229 H798.1 L795.4 245 H786.6 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M801 229 H809.8 L807.1 245 H798.3 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M812.7 229 H821.5 L818.8 245 H810 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M824.4 229 H833.2 L830.5 245 H821.7 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M836.1 229 H844.9 L842.2 245 H833.4 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M847.8 229 H856.6 L853.9 245 H845.1 Z" fill="none" stroke="#448484" stroke-width="1.35" />
+        <path d="M578.7 229 H587.5 L584.8 245 H576 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M590.4 229 H599.2 L596.5 245 H587.7 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M602.1 229 H610.9 L608.2 245 H599.4 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M613.8 229 H622.6 L619.9 245 H611.1 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M625.5 229 H634.3 L631.6 245 H622.8 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M637.2 229 H646 L643.3 245 H634.5 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M648.9 229 H657.7 L655 245 H646.2 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M660.6 229 H669.4 L666.7 245 H657.9 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M672.3 229 H681.1 L678.4 245 H669.6 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M684 229 H692.8 L690.1 245 H681.3 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M695.7 229 H704.5 L701.8 245 H693 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M707.4 229 H716.2 L713.5 245 H704.7 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M719.1 229 H727.9 L725.2 245 H716.4 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M730.8 229 H739.6 L736.9 245 H728.1 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M742.5 229 H751.3 L748.6 245 H739.8 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M754.2 229 H763 L760.3 245 H751.5 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M765.9 229 H774.7 L772 245 H763.2 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M777.6 229 H786.4 L783.7 245 H774.9 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M789.3 229 H798.1 L795.4 245 H786.6 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M801 229 H809.8 L807.1 245 H798.3 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M812.7 229 H821.5 L818.8 245 H810 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M824.4 229 H833.2 L830.5 245 H821.7 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M836.1 229 H844.9 L842.2 245 H833.4 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+        <path d="M847.8 229 H856.6 L853.9 245 H845.1 Z" fill="#45c4bc" class="dash-pulse-tick" stroke="#125e5b" stroke-width="1" />
+      </g>
+      <path d="M551 202L569 245H871L889 202" fill="none" stroke="#10151a" stroke-width="6.6" stroke-linecap="square" />
+      <path d="M569 245L554 277L534 298" fill="none" stroke="#10151a" stroke-width="5.4" stroke-linecap="square" />
+      <path d="M871 245L886 277L906 298" fill="none" stroke="#10151a" stroke-width="5.4" stroke-linecap="square" />
+      <path d="M721 194L708 214H719L717 225L734 205H723L726 194Z" fill="#40c4bb" stroke="#13191d" stroke-width="2.4" class="dash-bolt" />
+      <foreignObject id="dash-pulse-mount" x="567" y="194" width="306" height="59" />
+    </g>
+  </g>
+</svg>

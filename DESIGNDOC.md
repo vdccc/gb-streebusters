@@ -122,7 +122,7 @@ Ambient UI jokes: "Compiling municipal policy…", "Your eviction has been optim
 ## 9. Presentation and UX
 
 - Chunky, readable low-poly shapes; warm buildings, blue water, high-contrast machine silhouettes. Avoid expensive effects and photorealism.
-- HUD: lower-center water and health dials, with a two-nozzle switch by the water dial. Keep civic points, pressure, wave/timer and neighborhood integrity separate. Show warnings before structural events.
+- HUD: a bottom-center car-style cockpit with water and health dials, nozzle switch, Pulse cooldown, reserve, civic points, and field works. Keep pressure, wave/timer and neighborhood integrity separate. Show warnings before structural events.
 - Main menu, pause, upgrade selection, run summary, restart and basic settings (volume, sensitivity, screen shake/flash intensity).
 - Use simple synthesized or procedurally generated sound effects if assets are missing. No copyrighted audio or official brand assets required.
 - End screen: "YOU HAVE BEEN EVICTED" with score breakdown, waves completed, robots disabled and liters consumed. Make restart immediate.

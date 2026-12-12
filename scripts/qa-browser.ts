@@ -73,17 +73,11 @@ async function checkHose(page: Page) {
   await page.locator('#build-tools').waitFor({ state: 'hidden' });
   await page.mouse.move(405, 190);
   await page.mouse.down();
-  const pressure = page.locator('#hud .pump-dial[data-pressure="hose"]');
+  const pressure = page.locator('#hud .dash-water[data-pressure="hose"]');
   await pressure.waitFor();
+  assert(await pressure.locator('#dash-splashes').isHidden(), 'no spray animations in reduced mode');
   assert.equal(
-    await pressure
-      .locator('.pump-crank-handle')
-      .evaluate((node) => getComputedStyle(node).animationName),
-    'none',
-    'reduced motion should show pressure without cranking',
-  );
-  assert.equal(
-    await pressure.locator('.pump-unit').evaluate((node) => getComputedStyle(node).animationName),
+    await pressure.locator('.dash-dial-body').evaluate((node) => getComputedStyle(node).animationName),
     'none',
     'reduced motion should also suppress the whole dial kick',
   );
@@ -91,7 +85,7 @@ async function checkHose(page: Page) {
     () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 295,
   );
   await page.mouse.up();
-  await page.locator('#hud .pump-dial[data-pressure="idle"]').waitFor();
+  await page.locator('#hud .dash-water[data-pressure="idle"]').waitFor();
 
   // No key or button is pressed; stopping the spray within range refills the tank.
   await page.waitForFunction(
@@ -141,14 +135,14 @@ async function smoke(page: Page, url: string) {
   await checkFreshShift(page);
   await page.keyboard.down('Shift');
   try {
-    await page.locator('#hud .pump-dial[data-jet="thrust"][data-pressure="jet"]').waitFor();
+    await page.locator('#hud .dash-water[data-jet="thrust"][data-pressure="jet"]').waitFor();
     await page.waitForFunction(
       () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 287,
     );
   } finally {
     await page.keyboard.up('Shift');
   }
-  await page.locator('#hud .pump-dial[data-jet="coast"][data-pressure="idle"]').waitFor();
+  await page.locator('#hud .dash-water[data-jet="coast"][data-pressure="idle"]').waitFor();
   console.log('PASS browser: pause, restart, Shift thrust drains water and release coasts');
 }
 
@@ -240,34 +234,26 @@ async function checkTouchPlay(browser: Browser, url: string) {
     const combatPad = await box('#hud .touch-pad');
     await down(1, combatPad.x + combatPad.width / 2, combatPad.y + combatPad.height / 2);
     await down(2, map.x + map.width * 0.6, map.y + map.height * 0.4);
-    const activeGauge = page.locator('#hud .pump-dial[data-pressure="hose"]');
+    const activeGauge = page.locator('#hud .dash-water[data-pressure="hose"]');
     await activeGauge.waitFor();
     assert.notEqual(
-      await activeGauge.locator('.pump-unit').evaluate((node) => getComputedStyle(node).animationName),
+      await activeGauge
+        .locator('.dash-dial-body')
+        .evaluate((node) => getComputedStyle(node).animationName),
       'none',
       'active hose should crank the whole dial',
     );
     assert(
-      await activeGauge.evaluate((node) => {
-        const splash = node.querySelector('.pump-spatter');
-        // Check the fan's designed reach, not a random frame while it pulses.
-        return splash && parseFloat(getComputedStyle(splash).width) > node.clientWidth * 0.44;
-      }),
-      'the inked spray should extend well beyond the gauge housing',
+      await activeGauge.locator('#dash-splashes').isVisible(),
+      'spray should be visible under pressure',
     );
-    const firstDrop = activeGauge.locator('.pump-leaks i').first();
-    assert.equal(
-      await firstDrop.evaluate((node) => getComputedStyle(node).animationPlayState),
-      'running',
-    );
-    assert.equal(await firstDrop.evaluate((node) => getComputedStyle(node).pointerEvents), 'none');
     await page.waitForFunction(
       () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 295,
     );
     // Cancel both contacts as a mobile browser would on interruption.
     contacts.clear();
     await send('touchCancel');
-    await page.locator('#hud .pump-dial[data-pressure="idle"]').waitFor();
+    await page.locator('#hud .dash-water[data-pressure="idle"]').waitFor();
     assert.equal(
       await page
         .locator('#hud .touch-pad span')
@@ -374,52 +360,26 @@ async function checkDockedHud(page: Page) {
     return rect;
   };
   try {
-    const [build, policy, tank, pulse, crew, health, points, pressure, pause, map, nozzle] =
-      await Promise.all(
-        [
-          '#build-tools',
-          '#policy-notice',
-          '#hud .pump-dial',
-          '#hud .pulse',
-          '#field-cluster',
-          '#field-cluster .status-dial',
-          '.mission-strip .status-civic',
-          '.mission-strip .status-pressure',
-          '#pause-game',
-          '#map-view',
-          '.field-loadout',
-        ].map(box),
-      );
-    assert(await rail.locator('.objectives').isVisible());
-    assert(await rail.locator('.build-button svg').first().isVisible());
-    assert(await rail.locator('.build-button .tool-name').first().isHidden());
-    assert(build.y + build.height <= policy.y, 'policy follows the compact tools');
-    const cx = (r: typeof tank) => r.x + r.width / 2;
-    const cy = (r: typeof tank) => r.y + r.height / 2;
-    assert(policy.x + policy.width < tank.x, 'left rail cannot cover tank');
-    assert(cx(tank) > 1366 * 0.36 && cx(tank) < 1366 * 0.42, 'lower-left dial');
-    assert(cx(health) > 1366 * 0.58 && cx(health) < 1366 * 0.64, 'lower-right dial');
-    assert(cy(tank) > 768 * 0.69 && cy(tank) < 768 * 0.83, 'leave the centre of play clear');
-    assert(Math.abs(cy(tank) - cy(health)) < 3 && Math.abs(health.width - tank.width) < 2);
-    assert(tank.x + tank.width < nozzle.x && nozzle.x + nozzle.width < health.x);
-    assert(Math.abs(cx(nozzle) - 1366 / 2) < 2 && Math.abs(cx(pulse) - cx(nozzle)) < 2);
-    assert(nozzle.y + nozzle.height <= pulse.y);
-    assert(points.y >= health.y + health.height && Math.abs(points.y - pressure.y) < 3);
-    assert(points.x + points.width <= pressure.x, 'Civic Points and Pressure sit side by side');
-    assert.equal(await page.locator('#field-cluster :is(.status-readouts,.kit-meter)').count(), 0);
-    assert(
-      await page.locator('#field-cluster').evaluate((node) => {
-        const style = getComputedStyle(node);
-        return (
-          style.backgroundImage === 'none' &&
-          style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
-          style.boxShadow === 'none' &&
-          style.borderTopWidth === '0px'
-        );
-      }),
-      'no shared backing plate behind the health gauge',
+    const [build, policy, dash, water, health, pulse, points] = await Promise.all(
+      [
+        '#build-tools',
+        '#policy-notice',
+        '#dashboard-art',
+        '#water',
+        '#health',
+        '#dash-pulse',
+        '#dash-points-value',
+      ].map(box),
     );
-    assert([pause, map].every((control) => control.y + control.height < crew.y));
+    assert(await rail.locator('.objectives').isVisible());
+    assert(await page.locator('#dash-build-sprinkler').isVisible());
+    assert(build.y + build.height <= policy.y, 'policy follows the compact tool hints');
+    const cx = (r: typeof dash) => r.x + r.width / 2;
+    const cy = (r: typeof dash) => r.y + r.height / 2;
+    assert(Math.abs(cx(dash) - 1366 / 2) < 2 && dash.y > 768 / 2);
+    assert(cx(water) < cx(pulse) && cx(pulse) < cx(health));
+    assert(Math.abs(cy(water) - cy(health)) < 2);
+    assert(points.y > cy(health), 'points have their own readout below the health dial');
     const streak = await page.locator('#scrap-chain').evaluate((node: HTMLElement) => {
       // Sample the layout without changing this campaign's real streak score.
       node.hidden = false;

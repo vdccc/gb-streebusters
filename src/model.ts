@@ -199,6 +199,7 @@ export interface GameView {
   short: boolean;
   pressure: number;
   points: number;
+  readonly emergencyTanks?: number;
   enemies: readonly Enemy[];
   readonly airdrops?: readonly AirDrop[];
   readonly landings?: readonly import('./landing').LandingCraft[];

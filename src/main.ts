@@ -1,4 +1,5 @@
 import { Desk, type Settings } from './desk';
+import { Dashboard } from './dashboard';
 import { Game, STEP } from './game';
 import { BurstMeter } from './burst-meter';
 import { BuildGuide } from './build-guide';
@@ -19,6 +20,7 @@ import './placement.css';
 import './hose-loadout.css';
 import './hud-left.css';
 import './dash-instruments.css';
+import './dashboard.css';
 import { TouchRig, touchLayout } from './touch';
 
 const DEFAULT_SETTINGS: Settings = {
@@ -107,10 +109,20 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   const mapView = document.querySelector<HTMLButtonElement>('#map-view')!;
   const landingAlert = document.querySelector<HTMLElement>('#landing-alert')!;
   const drafting = () => Boolean(game?.survivors.choices.length);
+  function firePulse() {
+    if (game?.phase !== 'combat' || paused || helper || drafting()) return;
+    sound.unlock();
+    input.pulse = true;
+    focusStreet();
+  }
+  const dashboard = new Dashboard(pickTool, firePulse);
+  const pair = readPair(load('nozzlePair', null), load('nozzle', null));
+  dashboard.nozzlePair(pair);
   const nozzles = mountNozzles(
-    readPair(load('nozzlePair', null), load('nozzle', null)),
+    pair,
     (pair) => {
       save('nozzlePair', pair);
+      dashboard.nozzlePair(pair);
       if (game) game.player.nozzle = pair.slots[pair.active];
       if (!paused) focusStreet();
     },
@@ -314,6 +326,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       closeHelper,
     },
     settings,
+    dashboard,
   );
 
   const tankRack = new TankRack((action) => {

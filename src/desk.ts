@@ -1,6 +1,5 @@
 import { stampUpgrade } from './upgrade-art';
-import { WaterGauge } from './water-gauge';
-import { FieldCluster } from './field-cluster';
+import type { Dashboard } from './dashboard';
 import './streak.css';
 import { graphicsMode, type GraphicsMode } from './graphics';
 import type { BuildFeedback } from './build-guide';
@@ -180,11 +179,8 @@ class FieldHud {
   private phase = label<Phase>('phase-name', (phase) => PHASE[phase]);
   private wave = label<number>('wave-number', (value) => `Wave ${value}`);
   private time = label('wave-clock', clock);
-  private readonly instruments = new FieldCluster();
-  private pulse = label<number>('pulse-status', (seconds) => (seconds ? `${seconds}s` : 'Ready'));
   private districtCode = label('district-code');
   private districtName = label('district-name');
-  private readonly water = new WaterGauge(el<HTMLProgressElement>('water-meter'));
   private readonly chain = el('scrap-chain');
   private readonly chainCount = label<number>('scrap-chain-count', (count) => `${count}×`);
   private readonly chainLabel = label('scrap-chain-label');
@@ -205,7 +201,10 @@ class FieldHud {
   private policy = el('policy-notice');
   private policyText = label('policy-text');
 
-  constructor(actions: DeskActions) {
+  constructor(
+    actions: DeskActions,
+    private readonly dashboard: Dashboard,
+  ) {
     const toolbar = el('build-buttons');
     this.tools = TOOLS.map((kind, index) => mountTool(toolbar, kind, index, actions.select));
     button('skip-prep', actions.skip);
@@ -257,7 +256,7 @@ class FieldHud {
   }
 
   draw(game: GameView, subtitles: boolean, placement: BuildFeedback): void {
-    const { phase, player } = game;
+    const { phase } = game;
     const district = DISTRICTS[game.map.district];
     if (this.root.dataset.phase !== phase) this.root.dataset.phase = phase;
     this.districtCode(district.code);
@@ -265,12 +264,10 @@ class FieldHud {
     this.phase(phase);
     this.wave(game.wave);
     this.time(Math.max(0, Math.ceil(game.timer)));
-    this.instruments.draw(game);
+    this.dashboard.draw(game);
     hide(this.skip, phase !== 'prep');
 
-    this.water.draw(player);
     this.drawChain(game);
-    this.pulse(Math.max(0, Math.ceil(player.pulseCooldown)));
 
     this.drawObjectives(game.map.objectives);
     this.drawTools(game, placement);
@@ -504,8 +501,9 @@ export class Desk {
   constructor(
     private actions: DeskActions,
     private settings: Settings,
+    dashboard: Dashboard,
   ) {
-    this.field = new FieldHud(actions);
+    this.field = new FieldHud(actions, dashboard);
     this.clanker = new ClankerDesk(actions.closeHelper);
     mountSettings(settings, actions.settings);
 

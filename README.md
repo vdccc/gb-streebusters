@@ -39,7 +39,7 @@ The build automatically emits matching tracks as fingerprinted files in `dist/as
 
 🧪 Run `bun run qa` after `bun install --frozen-lockfile`. It runs the deterministic unit tests ✅, checks formatting 📐, and builds the game 📦. It does not need a browser.
 
-🔬 Run `bun run qa:browser` for those checks plus headless Chromium. It tests the production build with real keyboard and mouse input, including placement 🪴, movement 👟, the terminal 💬, spraying 💦, refilling 🚰, pausing ⏸️, and retired bookmarks. A separate dev-server check advances the normal simulation at fixed steps ⏩ to test both campaign endings and clean restarts 🔄. No real-time campaign playthrough is needed. After building, `bun scripts/qa-charge.ts` checks the burst with mouse and touch. (⌐■_■)
+🔬 Run `bun run qa:browser` for those checks plus headless Chromium. It tests the production build with real keyboard and mouse input, including placement 🪴, movement 👟, the terminal 💬, spraying 💦, refilling 🚰, pausing ⏸️, and retired bookmarks. A separate dev-server check advances the normal simulation at fixed steps ⏩ to test both campaign endings and clean restarts 🔄. No real-time campaign playthrough is needed. After building, `bun scripts/qa-charge.ts` checks the burst with mouse and touch. Run `bun scripts/qa-dashboard.ts` to check the live cockpit controls and layout. (⌐■_■)
 
 🌐 The browser check uses an installed Chromium/Chrome. If none is available, run `bunx playwright-core install chromium` once, or point `CHROMIUM_PATH` at a compatible executable.
 
@@ -65,7 +65,7 @@ String together three or more hose, pulse, or glide takedowns to start a **Scrap
 
 ### Hose fittings
 
-Equip two fittings in the pause menu. Press **Q** or tap the nozzle indicator by the water dial to switch between those two:
+Equip two fittings in the pause menu. Press **Q** or tap the nozzle switch on the dashboard to switch between those two:
 
 - **Needle**: a long, precise jet for targets lined up down a street.
 - **Trident**: three diverging jets to cover an approach.
@@ -94,7 +94,7 @@ On a touchscreen, use the left pad to move. The camera follows you, and Map swit
 - 🪴 **1–4, then click a tile during prep:** Place a planter, barricade 🚧, sprinkler ⛲, or field tap 🚰. During the upgrade report, **1–3** choose an upgrade ⬆️.
 - ⏩ **Enter:** Start the wave during prep. Choosing equipment after a wave takes you straight to the next prep. ⏸️ **Esc:** Pause or close the Clanker terminal. (￣o￣) zzZ
 
-The tank dial rocks and throws a fan of spray under pressure, without costing water. The lower HUD puts water and your equipped nozzles on the left and health on the right. Civic Points and Pressure are separate from the health dial.
+The tank dial rocks and throws a fan of spray under pressure, without costing water. The bottom-center cockpit puts water, your two nozzles and reserve tanks on the left, Pulse in the center, and health, Civic Points and field works on the right. Pulse shows its live cooldown. Narrow and touch screens keep the dials centered and move the wing controls out of the way.
 
 ⛲ A sprinkler buys time to refill, but bots can dismantle it if you leave it exposed. Spread sprinklers across approaches: nearby heads share water pressure, and overlapping spray doesn't deal extra damage. Bots pour through the gates in packs, speed up on straightaways, and carry momentum into turns. Catch the group with a wide nozzle or ram through it once your glide gets up to speed.
 
