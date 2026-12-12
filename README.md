@@ -33,7 +33,7 @@ Drop Ogg Opus tracks into the repo's `music/` directory, then build:
 - `music/calm_*.opus` plays in menus, prep, and between waves.
 - `music/game_*.opus` plays in active combat.
 
-The build automatically emits matching tracks as fingerprinted files in `dist/assets/`. Publish the whole `dist/` directory, not just `index.html`. Each playlist resumes the same track where it left off when you switch between menus and combat. Tracks advance in filename order when they end or fail, then wrap around; a missing or unplayable playlist uses the built-in score. The browser enables music after the first click, tap, or key press. The repo ships without audio files.
+The build automatically emits matching tracks as fingerprinted files in `dist/assets/`. Publish the whole `dist/` directory, not just `index.html`. Each playlist resumes the same track where it left off when you switch between menus and combat. The calm and combat playlists shuffle independently. Each playable track plays once before that playlist reshuffles, without an immediate repeat unless it only has one track. Unplayable tracks are skipped; a missing or unplayable playlist uses the built-in score. The browser enables music after the first click, tap, or key press. The repo ships without audio files.
 
 ## Agent checks
 

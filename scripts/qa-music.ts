@@ -76,13 +76,15 @@ try {
       await instrument(page);
       await page.goto(url);
       await page.locator('#open-settings').click(); // A real user gesture, still in a menu.
+      await expectTrack(page, '/assets/calm_02-'); // Shuffle starts on the second filename.
+      await finishCurrent(page);
       await expectTrack(page, '/assets/calm_01-');
-      await expectTrack(page, '/assets/calm_02-'); // Ended naturally and advanced by filename.
+      await expectTrack(page, '/assets/calm_02-'); // Short clip ends, then a different song starts.
       await page.locator('#settings-back').click();
       await page.locator('#start-short').click();
       await expectTrack(page, '/assets/calm_02-');
       await page.locator('#skip-prep').click();
-      await expectTrack(page, '/assets/game_01_stage_1-'); // Corrupt first track was skipped.
+      await expectTrack(page, '/assets/game_02-'); // Combat has an independently shuffled queue.
       await page.waitForFunction(
         () => (window as unknown as { notes: HTMLAudioElement[] }).notes[0].currentTime > 1,
       );
@@ -90,16 +92,26 @@ try {
       await page.locator('#pause-game').click();
       await expectTrack(page, '/assets/calm_02-');
       await page.locator('#resume-game').click();
-      await expectTrack(page, '/assets/game_01_stage_1-');
+      await expectTrack(page, '/assets/game_02-');
       const resumed = await playhead(page);
       assert(resumed >= beforePause - 0.05, 'pause must not rewind the combat track');
       await page.locator('#upgrade').waitFor();
       await expectTrack(page, '/assets/calm_02-');
       await page.locator('#upgrade-choices button').first().click();
       await page.locator('#skip-prep').click();
-      await expectTrack(page, '/assets/game_01_stage_1-');
+      await expectTrack(page, '/assets/game_02-');
       const nextWave = await playhead(page);
       assert(nextWave > resumed + 1, 'next wave must continue beyond the earlier pause point');
+      await finishCurrent(page);
+      await expectTrack(page, '/assets/game_01_stage_1-');
+      assert(
+        await page.evaluate(() =>
+          (window as unknown as { brokenTracks: string[] }).brokenTracks.some((src) =>
+            src.includes('/assets/game_00_corrupt-'),
+          ),
+        ),
+        'the corrupt entry in the shuffled queue must be attempted and skipped',
+      );
       console.log({ beforePause, resumed, nextWave });
       assert.deepEqual(errors, []);
       await page.close();
@@ -113,17 +125,21 @@ try {
   await rm(root, { recursive: true, force: true });
 }
 console.log(
-  'PASS production Opus assets are byte-identical; menu, prep, combat, pause and upgrades switch correctly.',
+  'PASS production Opus assets are byte-identical; shuffled playback survives pause and upgrades, and skips corrupt tracks.',
 );
 
 async function instrument(page: Page) {
   await page.addInitScript(() => {
     const notes: HTMLAudioElement[] = [];
-    Object.assign(window, { notes });
+    const brokenTracks: string[] = [];
+    Object.assign(window, { notes, brokenTracks });
+    // These draws produce a known non-alphabetical order for both cues.
+    Math.random = () => 0.41;
     window.Audio = new Proxy(window.Audio, {
       construct(target, args: [string?]) {
         const element = new target(...args);
         notes.push(element);
+        element.addEventListener('error', () => brokenTracks.push(element.currentSrc || element.src));
         return element;
       },
     });
@@ -144,5 +160,12 @@ async function playhead(page: Page) {
     const notes = (window as unknown as { notes: HTMLAudioElement[] }).notes;
     if (notes.length !== 1) throw new Error('Expected a single music player');
     return notes[0].currentTime;
+  });
+}
+
+async function finishCurrent(page: Page) {
+  await page.evaluate(() => {
+    const [audio] = (window as unknown as { notes: HTMLAudioElement[] }).notes;
+    audio.currentTime = Math.max(0, audio.duration - 0.05);
   });
 }

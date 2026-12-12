@@ -3,6 +3,8 @@ export type MusicTracks = Readonly<Record<MusicCue, readonly string[]>>;
 
 export const noTracks: MusicTracks = { calm: [], game: [] };
 
+type Playlist = { order: string[]; index: number; seconds: number; lastFinished: string };
+
 /** Use a single native media element so long tracks stream and autoplay
  * permission carries across sources. Only the active playlist loads audio. */
 export class OpusMusic {
@@ -12,19 +14,20 @@ export class OpusMusic {
   private generation = 0;
   private pending = false;
   private readonly skip = new Set<string>();
-  private readonly cursor = {
-    calm: { index: 0, seconds: 0 },
-    game: { index: 0, seconds: 0 },
+  private readonly cursor: Record<MusicCue, Playlist> = {
+    calm: { order: [], index: 0, seconds: 0, lastFinished: '' },
+    game: { order: [], index: 0, seconds: 0, lastFinished: '' },
   };
   private restoring = false;
 
   constructor(
     private readonly audio: HTMLAudioElement,
     private readonly tracks: MusicTracks,
+    private readonly random = Math.random,
   ) {
     audio.preload = 'none';
     audio.addEventListener('ended', () => {
-      if (audio.ended) this.advance();
+      if (audio.ended) this.advance(true);
     });
     audio.addEventListener('loadedmetadata', () => {
       // A quick menu toggle can cancel the load before its seek. Only
@@ -84,12 +87,21 @@ export class OpusMusic {
     this.advance();
   }
 
-  private advance() {
+  private advance(finished = false) {
     if (!this.cue || !this.current) return;
     const cursor = this.cursor[this.cue];
-    cursor.index = (cursor.index + 1) % this.tracks[this.cue].length;
+    if (finished) cursor.lastFinished = this.current;
+    cursor.index++;
     cursor.seconds = 0;
     this.loadTrack();
+  }
+
+  private reshuffle(available: string[]) {
+    for (let i = available.length - 1; i > 0; i--) {
+      const j = Math.floor(this.random() * (i + 1));
+      [available[i], available[j]] = [available[j], available[i]];
+    }
+    return available;
   }
 
   private loadTrack() {
@@ -99,8 +111,7 @@ export class OpusMusic {
     this.audio.pause();
     const cue = this.cue;
     if (!cue) return;
-    const tracks = this.tracks[cue];
-    const available = tracks.filter((url) => !this.skip.has(url));
+    const available = [...new Set(this.tracks[cue])].filter((url) => !this.skip.has(url));
     if (!available.length) {
       this.current = '';
       if (this.audio.getAttribute('src')) {
@@ -111,11 +122,27 @@ export class OpusMusic {
     }
 
     const cursor = this.cursor[cue];
-    while (this.skip.has(tracks[cursor.index])) {
-      cursor.index = (cursor.index + 1) % tracks.length;
+    while (cursor.index < cursor.order.length && this.skip.has(cursor.order[cursor.index])) {
+      cursor.index++;
       cursor.seconds = 0;
     }
-    this.current = tracks[cursor.index];
+    if (cursor.index >= cursor.order.length) {
+      cursor.order = this.reshuffle(available);
+      cursor.index = 0;
+      cursor.seconds = 0;
+    }
+    // A failed load is not a song the player heard. Avoid repeating the last
+    // finished song even if an unplayable file lay between the two attempts.
+    if (cursor.order[cursor.index] === cursor.lastFinished) {
+      const alternatives = cursor.order.flatMap((url, i) =>
+        i > cursor.index && !this.skip.has(url) ? [i] : [],
+      );
+      if (alternatives.length) {
+        const j = alternatives[Math.floor(this.random() * alternatives.length)];
+        [cursor.order[cursor.index], cursor.order[j]] = [cursor.order[j], cursor.order[cursor.index]];
+      }
+    }
+    this.current = cursor.order[cursor.index];
     this.restoring = cursor.seconds > 0;
     this.audio.preload = this.restoring ? 'metadata' : 'none';
     this.audio.loop = available.length === 1;

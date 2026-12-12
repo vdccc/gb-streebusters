@@ -56,14 +56,15 @@ class AudioStub extends EventTarget {
 
 function sample() {
   const audio = new AudioStub();
-  const deck = new OpusMusic(audio as unknown as HTMLAudioElement, {
-    calm: ['/calm_a.opus', '/calm_b.opus'],
-    game: ['/game_a.opus'],
-  });
+  const deck = new OpusMusic(
+    audio as unknown as HTMLAudioElement,
+    { calm: ['/calm_a.opus', '/calm_b.opus'], game: ['/game_a.opus'] },
+    () => 0.99,
+  );
   return { audio, deck };
 }
 
-test('plays one selected track at a time; phases pick their own playlist in order', () => {
+test('plays one selected track at a time and keeps a separate queue for each cue', () => {
   const { audio, deck } = sample();
   expect(deck.select('calm', true)).toBe(true);
   expect(audio.src).toBe('/calm_a.opus');
@@ -120,10 +121,11 @@ test('autoplay rejection retains the track for a later gesture', async () => {
 
 test('pause, field draft and wave upgrades preserve both songs and playheads', () => {
   const audio = new AudioStub();
-  const deck = new OpusMusic(audio as unknown as HTMLAudioElement, {
-    calm: ['menu', 'prep'],
-    game: ['first', 'second'],
-  });
+  const deck = new OpusMusic(
+    audio as unknown as HTMLAudioElement,
+    { calm: ['menu', 'prep'], game: ['first', 'second'] },
+    () => 0.99,
+  );
   deck.select('calm', true);
   for (let n = 1; n <= 3; n++) {
     audio.currentTime = n * 1.5;
@@ -183,4 +185,80 @@ test('a failed restore skips the broken song without seeking its replacement', (
   expect(audio.src).toBe('/calm_b.opus');
   expect(audio.currentTime).toBe(0);
   expect(audio.paused).toBe(false);
+});
+
+test('shuffles each set without replacement and avoids repeats across a fresh pass', () => {
+  const audio = new AudioStub();
+  const calm = Object.freeze(['c1', 'c2', 'c3']);
+  const game = Object.freeze(['g1', 'g2']);
+  const draws = [0, 0, 0, 0.99, 0.99, 0.7];
+  const deck = new OpusMusic(
+    audio as unknown as HTMLAudioElement,
+    { calm, game },
+    () => draws.shift() ?? 0,
+  );
+  deck.select('calm', true);
+  expect(audio.src).toBe('c2');
+  audio.finish();
+  expect(audio.src).toBe('c3');
+
+  deck.select('game', true);
+  expect(audio.src).toBe('g2');
+  audio.currentTime = 6;
+  deck.select('calm', true);
+  expect(audio.src).toBe('c3');
+  audio.finish();
+  expect(audio.src).toBe('c1');
+  audio.finish();
+  // Fisher–Yates picked c1 first on the new pass; it must not repeat.
+  expect(audio.src).toBe('c3');
+  audio.finish();
+  expect(audio.src).toBe('c2');
+  audio.finish();
+  expect(audio.src).toBe('c1');
+
+  deck.select('game', true);
+  audio.metadata();
+  expect(audio.src).toBe('g2');
+  expect(audio.currentTime).toBe(6);
+  audio.finish();
+  expect(audio.src).toBe('g1');
+  expect(calm).toEqual(['c1', 'c2', 'c3']);
+  expect(draws).toEqual([]);
+});
+
+test('a broken track is still excluded after the playlist reshuffles', () => {
+  const audio = new AudioStub();
+  const deck = new OpusMusic(
+    audio as unknown as HTMLAudioElement,
+    { calm: ['bad', 'one', 'two'], game: [] },
+    () => 0.99,
+  );
+  deck.select('calm', true);
+  expect(audio.src).toBe('bad');
+  audio.broken();
+  expect(audio.src).toBe('one');
+  for (const track of ['two', 'one', 'two', 'one']) {
+    audio.finish();
+    expect(audio.src).toBe(track);
+  }
+  expect(audio.plays.filter((src) => src === 'bad')).toHaveLength(1);
+});
+
+test('skipping the corrupt last entry does not repeat the last audible song at the seam', () => {
+  const audio = new AudioStub();
+  const draws = [0.99, 0.99, 0, 0];
+  const deck = new OpusMusic(
+    audio as unknown as HTMLAudioElement,
+    { calm: ['one', 'two', 'broken'], game: [] },
+    () => draws.shift() ?? 0,
+  );
+  deck.select('calm', true);
+  expect(audio.src).toBe('one');
+  audio.finish();
+  expect(audio.src).toBe('two');
+  audio.finish();
+  expect(audio.src).toBe('broken');
+  audio.broken();
+  expect(audio.src).toBe('one');
 });
