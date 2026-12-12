@@ -1,11 +1,11 @@
 /* The polished vector cluster is transparent around the instruments, not through their text plates. */
 .hud {
-  --dash-width: min(1170px, 74vw, 126vh);
+  --dash-width: min(1060px, 63vw, 113vh);
   --dash-bottom: 39px;
-  --dash-height: calc(var(--dash-width) * 0.2653);
+  --dash-height: calc(var(--dash-width) * 0.29345);
 }
 .hud[data-dashboard='compact'] {
-  --dash-width: min(500px, calc(100vw - 2 * var(--edge)), 103vh);
+  --dash-width: min(455px, calc(100vw - 2 * var(--edge)), 94vh);
   --dash-bottom: 0px;
   --dash-height: calc(var(--dash-width) * 0.2917);
 }
@@ -41,7 +41,7 @@
   width: 100%;
   min-height: 37px;
 }
-.hud[data-dashboard='compact'] #dashboard-art .dash-wing {
+.hud[data-dashboard='compact'] #dashboard-art :is(.dash-wing, .dash-tail) {
   display: none;
 }
 #dashboard-art .dash-hit,
@@ -78,11 +78,8 @@
 #dashboard-art .dash-nozzle-row[data-active='false'] {
   opacity: 0.91;
 }
-.dash-nozzle-marker {
-  fill: #7bc4c4;
-}
-.dash-nozzle-row[data-active='true'] .dash-nozzle-marker {
-  fill: #36c7cc;
+.dash-nozzle-row[data-active='false'] .dash-nozzle-plume {
+  opacity: 0.68;
 }
 .dash-gadget[data-locked='true'] :is(path, text) {
   opacity: 0.66;
@@ -92,9 +89,6 @@
 }
 .dash-gadget[data-active='true'] .dash-ink-symbol {
   fill: #067654;
-}
-.dash-arc-light {
-  transition: opacity 100ms linear;
 }
 
 .dash-water .dash-dial-body {
@@ -203,7 +197,7 @@
   justify-self: end;
 }
 .touch-play .hud[data-dashboard='compact'] {
-  --dash-width: min(440px, calc(100vw - 2 * var(--edge)));
+  --dash-width: min(410px, calc(100vw - 2 * var(--edge)), 87vw);
   --dash-bottom: 118px;
   --dash-height: calc(var(--dash-width) * 0.2917);
 }
@@ -218,7 +212,7 @@
 }
 @media (min-aspect-ratio: 4/3) {
   .touch-play .hud[data-dashboard='compact'] {
-    --dash-width: min(490px, 51vw);
+    --dash-width: min(445px, 47vw);
     --dash-bottom: 0px;
   }
 }
@@ -243,20 +237,17 @@
   stroke-width: 2.8px;
   paint-order: stroke fill;
 }
-.dash-face-value,
-.dash-unit {
+.dash-face-value {
   fill: #fffaf2;
   stroke: #172029;
   stroke-width: 3px;
   paint-order: stroke fill;
 }
-.dash-face-descriptor,
-.dash-icon-name,
 .dash-water-mode {
   display: none;
 }
 .dash-gadget-sign {
-  color: #155e62;
+  color: #163f58;
   stroke: #11444a;
   filter: drop-shadow(0 1px 0 #f2fffc);
 }
@@ -291,7 +282,7 @@
   border: 0;
   background: transparent;
   box-shadow: none;
-  left: calc(50% - var(--dash-width) * 0.2957);
+  left: calc(50% - var(--dash-width) * 0.263);
 }
 :root:not(.touch-play) .hud[data-dashboard='wide'] .tank-rack button {
   min-height: 26px;
@@ -301,4 +292,11 @@
   border: 1.5px solid #391e4a;
   background: #fff3ff;
   color: #421959;
+}
+
+.dash-tool-price {
+  opacity: 0;
+}
+.dash-gadget:is(:hover, :focus-within) .dash-tool-price {
+  opacity: 1;
 }

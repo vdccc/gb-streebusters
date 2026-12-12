@@ -22,6 +22,7 @@ async function cluster(page: Page, width: number, height: number, wide: boolean)
   const box = await page.locator('#dashboard-art').boundingBox();
   assert(box && box.width > 0 && box.height > 0);
   assert(Math.abs(box.x + box.width / 2 - width / 2) < 2, 'dashboard must be centered');
+  if (wide) assert(box.width <= width * 0.64, 'the cockpit should leave the sides of play clear');
   assert(box.y >= height * 0.51, 'gauges stay in the lower half');
   assert(box.y + box.height <= height, 'no cutoff at the bottom');
   assert.equal(await page.locator('#hud').getAttribute('data-dashboard'), wide ? 'wide' : 'compact');
@@ -55,6 +56,13 @@ try {
     await visibleText(desktop, '#dash-reserve-value', '0/4');
     await visibleText(desktop, '#dash-nozzle-0', 'NEEDLE');
     await screenshot(desktop, 'desktop-prep');
+    if (shots) {
+      const blank = await desktop.addStyleTag({
+        content: 'body { background:#fff } #street, .hud-top, .hud-bottom { visibility:hidden }',
+      });
+      await screenshot(desktop, 'light-backdrop');
+      await blank.evaluate((node) => node.parentNode?.removeChild(node));
+    }
 
     await desktop.locator('#buy-tank').click();
     await visibleText(desktop, '#dash-points-value', '24');

@@ -22,19 +22,6 @@ const attribute = (node: Element, name: string, value: string) => {
   if (node.getAttribute(name) !== value) node.setAttribute(name, value);
 };
 
-function ticks(nodes: SVGElement[], fraction: number, line = false) {
-  const count = clamp(fraction) * nodes.length;
-  for (const [i, node] of nodes.entries()) {
-    const f = clamp(count - i);
-    if (line) {
-      attribute(node, 'stroke-dasharray', f === 1 ? 'none' : `${f.toFixed(2)} 1`);
-      attribute(node, 'opacity', f === 0 ? '0' : '1');
-    } else {
-      attribute(node, 'opacity', f.toFixed(2));
-    }
-  }
-}
-
 export class Dashboard {
   private readonly root = document.getElementById('dashboard')!;
   private readonly items = new Map<string, Element>();
@@ -47,14 +34,10 @@ export class Dashboard {
   private readonly health = document.querySelector<HTMLProgressElement>('#health-meter')!;
   private readonly pointReadout = document.getElementById('civic-points')!;
   private readonly pressure = document.getElementById('structural-pressure')!;
-  private dots: SVGElement[];
-  private red: SVGElement[];
-  private pulses: SVGElement[];
   private fields: HTMLButtonElement[];
   private pulse: HTMLButtonElement;
   private readonly pulseReadout = document.getElementById('pulse-status')!;
   private previous = { water: -1, hp: -1, pulse: -1, points: -1, pressure: -1, reserves: -1 };
-  private reserveSegments: SVGElement[];
   private lastHP = 100;
   private previousPlayer: Player | undefined;
 
@@ -66,10 +49,6 @@ export class Dashboard {
     this.root.insertAdjacentHTML('afterbegin', vector);
     this.art = this.root.querySelector('svg')!;
     for (const element of this.art.querySelectorAll('[id]')) this.items.set(element.id, element);
-    this.dots = Array.from(this.art.querySelectorAll('#water-progress path'));
-    this.red = Array.from(this.art.querySelectorAll('#health-progress path'));
-    this.pulses = Array.from(this.art.querySelectorAll('.dash-pulse-tick'));
-    this.reserveSegments = Array.from(this.art.querySelectorAll('.dash-reserve-segment'));
     this.fields = TOOLS.map((kind, i) => {
       const n = i + 1;
       const label = BUILD[kind];
@@ -111,9 +90,9 @@ export class Dashboard {
     const hud = document.getElementById('hud')!;
     if (hud.dataset.dashboard === (wide ? 'wide' : 'compact')) return;
     hud.dataset.dashboard = wide ? 'wide' : 'compact';
-    this.art.setAttribute('viewBox', wide ? '64 52 1312 348' : '336 104 768 224');
+    this.art.setAttribute('viewBox', wide ? '64 4 1312 385' : '336 104 768 224');
     this.art.setAttribute('width', wide ? '1312' : '768');
-    this.art.setAttribute('height', wide ? '348' : '224');
+    this.art.setAttribute('height', wide ? '385' : '224');
     (wide ? this.item('dash-nozzle-mount') : this.switchHome).append(this.switcher);
   };
 
@@ -131,13 +110,13 @@ export class Dashboard {
 
   private liquid(side: 'water' | 'health', ratio: number) {
     const x = side === 'water' ? 450 : 990;
-    const y = Math.round(296 - 162 * ratio);
+    const y = Math.round(314 - 198 * ratio);
     const crest =
       side === 'water'
-        ? `M${x - 86} ${y + 2}Q${x - 43} ${y - 7} ${x} ${y}T${x + 86} ${y - 2}`
-        : `M${x - 86} ${y}H${x + 86}`;
+        ? `M${x - 98} ${y + 2}Q${x - 43} ${y - 7} ${x} ${y}T${x + 98} ${y - 2}`
+        : `M${x - 98} ${y}H${x + 98}`;
     const [fluid, edge] = this.art.querySelectorAll(`.${side}-liquid`);
-    attribute(fluid, 'd', `${crest}V303H${x - 86}Z`);
+    attribute(fluid, 'd', `${crest}V311H${x - 98}Z`);
     attribute(edge, 'd', crest);
     attribute(edge, 'opacity', ratio <= 0.02 || ratio >= 0.99 ? '0' : '1');
   }
@@ -153,12 +132,10 @@ export class Dashboard {
     const waterRatio = Math.round((100 * water) / player.tank);
     put(this.item('water-value'), String(water));
     if (waterRatio !== this.previous.water) {
-      ticks(this.dots, waterRatio / 100, true);
       this.liquid('water', waterRatio / 100);
       this.previous.water = waterRatio;
     }
     if (hp !== this.previous.hp) {
-      ticks(this.red, hp / 100, true);
       this.liquid('health', hp / 100);
       put(this.item('health-value'), String(hp));
       this.previous.hp = hp;
@@ -215,21 +192,14 @@ export class Dashboard {
     const reserve = game.emergencyTanks ?? 0;
     if (reserve !== this.previous.reserves) {
       put(this.item('dash-reserve-value'), `${reserve}/${EMERGENCY_TANK.limit}`);
-      for (const [i, segment] of this.reserveSegments.entries())
-        attribute(
-          segment,
-          'fill',
-          i >=
-            this.reserveSegments.length -
-              Math.round((reserve * this.reserveSegments.length) / EMERGENCY_TANK.limit)
-            ? '#8230ac'
-            : '#ca9bdd',
-        );
+      const height = Math.round((141 * reserve) / EMERGENCY_TANK.limit);
+      attribute(this.item('dash-reserve-level'), 'y', String(370 - height));
+      attribute(this.item('dash-reserve-level'), 'height', String(height));
       this.previous.reserves = reserve;
     }
     const pulsePct = Math.round(clamp(1 - player.pulseCooldown / PULSE_SECONDS) * 100);
     if (pulsePct !== this.previous.pulse) {
-      ticks(this.pulses, pulsePct / 100);
+      attribute(this.item('dash-pulse-level'), 'width', String((336 * pulsePct) / 100));
       this.previous.pulse = pulsePct;
     }
     const status =
