@@ -113,11 +113,11 @@ test('Pulse reaches beyond the old core, tapering damage and especially shove to
   fight.step(0, { ...idle, pulse: true });
   const loss = bots.map((bot) => bot.capacity - bot.hp);
   expect(loss[0]).toBeGreaterThan(22);
-  expect(loss[1]).toBeCloseTo(17.25);
+  expect(loss[1]).toBeCloseTo(20.7);
   expect(loss[2]).toBeGreaterThan(5);
   expect(loss[2]).toBeLessThan(10);
   expect(loss[3]).toBeGreaterThan(0);
-  expect(loss[3]).toBeLessThan(1);
+  expect(loss[3]).toBeLessThan(1.1);
   expect(loss[4]).toBe(0);
   expect(bots[0].vx).toBeGreaterThan(0);
   expect(bots[2].vx).toBeLessThan(bots[0].vx * 0.25);

@@ -71,7 +71,6 @@ export interface Player extends Point {
   hp: number;
   water: number;
   tank: number;
-  pulseMode?: 'pulse' | 'counterjet';
   pulseCooldown: number;
   /** Fraction of the pressure reservoir charged by holding Burst. */
   burstCharge: number;

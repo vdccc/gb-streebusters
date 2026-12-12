@@ -225,13 +225,15 @@ test('replication waits until the player has room and cannot replenish forever',
   expect(offspring.size).toBe(3);
 });
 
-test('a concentrated burst interrupts the Permit Office filing at the player', () => {
+test('Counterjet alone will not stop a fresh filing, but follow-up damage interrupts it', () => {
   const { game, fight, unit } = encounter('permit');
   Object.assign(game.player, { x: 0.5, z: 6.5, aim: squareFront });
   advanceUntil(fight, () => unit.impact !== undefined);
 
   tick(fight, BURST_SECONDS, burst);
   tick(fight, STEP, { ...idle, releaseBurst: true });
+  expect(unit.impact).toBeDefined();
+  tick(fight, STEP, { ...idle, pulse: true });
   expect(unit.impact).toBeUndefined();
   const hp = game.player.hp;
   tick(fight, IMPACTS.permit!.windup);
@@ -260,6 +262,7 @@ test('the Housing Market exposes a vulnerable core while recovering from its sta
   advanceUntil(fight, () => unit.impact !== undefined);
   const startingHp = unit.hp;
   tick(fight, BURST_SECONDS, burst);
+  const contact = { x: unit.x, z: unit.z };
   tick(fight, STEP, { ...idle, releaseBurst: true });
   const armoredHit = startingHp - unit.hp;
   expect(armoredHit).toBeGreaterThan(0);
@@ -267,8 +270,11 @@ test('the Housing Market exposes a vulnerable core while recovering from its sta
   advanceUntil(fight, () => unit.open === true);
   const beforeCounter = unit.hp;
   tick(fight, BURST_SECONDS, burst);
+  // Compare the same range: Counterjet now falls off, and the armored shot pushed it.
+  expect(unit.open).toBeTrue();
+  Object.assign(unit, contact);
   tick(fight, STEP, { ...idle, releaseBurst: true });
-  expect(beforeCounter - unit.hp).toBeGreaterThan(armoredHit * 2);
+  expect(beforeCounter - unit.hp).toBeCloseTo(armoredHit / 0.45);
 });
 
 test('Prompt Injection adds a timed sprinkler pulse instead of just improving steady cleaning', () => {

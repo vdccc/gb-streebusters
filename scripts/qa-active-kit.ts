@@ -54,16 +54,17 @@ try {
         await page.waitForFunction(() => document.activeElement?.id === 'bench-title');
         await page.locator('#mutator-a').selectOption('bank');
         await page.locator('#mutator-b').selectOption('saver');
-        await page.locator('#pulse-mode').selectOption('counterjet');
+        assert.equal(await page.locator('#pulse-mode').count(), 0, 'Pulse is always radial');
         if (touch) await press('#close-bench');
         else await page.keyboard.press('Escape');
         await page.locator('#swap-nozzle[data-nozzle=narrow][data-mutator=bank]').waitFor();
         await press('#skip-prep');
         assert(await page.locator('#open-bench').isHidden());
         if (touch) {
-          await page.locator('[data-action="pulse"]').filter({ hasText: 'Counterjet' }).tap();
+          await page.getByRole('button', { name: 'Counterjet', exact: true }).waitFor();
+          await page.locator('[data-action="pulse"]').filter({ hasText: 'Pulse' }).tap();
         } else {
-          await page.getByRole('button', { name: 'Fire Counterjet' }).click();
+          await page.getByRole('button', { name: 'Fire water pulse' }).click();
         }
         await page.waitForFunction(
           () => document.querySelector<HTMLProgressElement>('#water-meter')?.value === 292,
@@ -78,7 +79,6 @@ try {
           for (const [id, value] of [
             ['nozzle-a', 'hammer'],
             ['mutator-b', 'standard'],
-            ['pulse-mode', 'pulse'],
           ]) {
             const select = document.getElementById(id) as HTMLSelectElement;
             select.value = value;
@@ -86,19 +86,17 @@ try {
           }
         });
         await press('#resume-game');
-        await page.locator('#dash-pulse[data-mode=counterjet]').waitFor();
         await page.locator('#swap-nozzle[data-nozzle=wide][data-mutator=saver]').waitFor();
 
         await page.reload();
         await press('#start-run');
         await press('#open-bench');
         await page.locator('#nozzle-loadout').waitFor();
-        assert.equal(await page.locator('#pulse-mode').inputValue(), 'counterjet');
         assert.equal(await page.locator('#nozzle-a').inputValue(), 'narrow');
         assert.equal(await page.locator('#mutator-a').inputValue(), 'bank');
         assert.equal(await page.locator('#mutator-b').inputValue(), 'saver');
         console.log(
-          `PASS ${touch ? 'touch' : 'desktop'}: centered dedicated Bench, persistent fittings, Counterjet, combat edit lock`,
+          `PASS ${touch ? 'touch' : 'desktop'}: centered dedicated Bench, persistent fittings, radial Pulse, combat edit lock`,
         );
       } finally {
         await page.close();

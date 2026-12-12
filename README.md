@@ -39,7 +39,7 @@ The build automatically emits matching tracks as fingerprinted files in `dist/as
 
 🧪 Run `bun run qa` after `bun install --frozen-lockfile`. It runs the deterministic unit tests ✅, checks formatting 📐, and builds the game 📦. It does not need a browser.
 
-🔬 Run `bun run qa:browser` for those checks plus headless Chromium. It tests the production build with real keyboard and mouse input, including placement 🪴, movement 👟, the terminal 💬, spraying 💦, refilling 🚰, pausing ⏸️, and retired bookmarks. A separate dev-server check advances the normal simulation at fixed steps ⏩ to test both campaign endings and clean restarts 🔄. No real-time campaign playthrough is needed. After building, `bun scripts/qa-charge.ts` checks the burst with mouse and touch. Run `bun scripts/qa-dashboard.ts` to check the live cockpit controls and layout. (⌐■_■)
+🔬 Run `bun run qa:browser` for those checks plus headless Chromium. It tests the production build with real keyboard and mouse input, including placement 🪴, movement 👟, the terminal 💬, spraying 💦, refilling 🚰, pausing ⏸️, and retired bookmarks. A separate dev-server check advances the normal simulation at fixed steps ⏩ to test both campaign endings and clean restarts 🔄. No real-time campaign playthrough is needed. After building, `bun scripts/qa-charge.ts` checks Counterjet with mouse and touch. Run `bun scripts/qa-dashboard.ts` to check the live cockpit controls and layout. (⌐■_■)
 
 🌐 The browser check uses an installed Chromium/Chrome. If none is available, run `bunx playwright-core install chromium` once, or point `CHROMIUM_PATH` at a compatible executable.
 
@@ -73,7 +73,7 @@ Open **Fitting Bench** above the Pulse gauge during preparation to equip two fit
 - **Twin Rotor**: two jets that sweep on their own.
 - **Water Hammer**: a pulsing heavy nozzle that knocks packs back.
 
-The spray bends as you turn, takes time to reach its target and leaves windblown mist. A standard jet stops at terrain or the first living clanker in its lane. **Bank Shot** trades direct reach for one readable rebound off hard terrain on the Needle, and still stops at the first living bot it hits. **Flow Saver** fits any nozzle and uses 20% less water for 30% less shove. **Standard** leaves the nozzle unchanged. Wide fittings trade damage per jet for coverage across several lanes; use the pulse or a charged burst for groups. Rust from defeated bots is the only visible ground stain. Nearby marks blend together, and the hose rinses the part it hits.
+The spray bends as you turn, takes time to reach its target and leaves windblown mist. A standard jet stops at terrain or the first living clanker in its lane. **Bank Shot** trades direct reach for one readable rebound off hard terrain on the Needle, and still stops at the first living bot it hits. **Flow Saver** fits any nozzle and uses 20% less water for 30% less shove. **Standard** leaves the nozzle unchanged. Wide fittings trade damage per jet for coverage across several lanes; use the pulse for group damage or Counterjet to make space. Rust from defeated bots is the only visible ground stain. Nearby marks blend together, and the hose rinses the part it hits.
 
 ### Field kit
 
@@ -81,12 +81,12 @@ Pick up salvage from defeated machines to earn three-choice upgrades during comb
 
 ## Controls
 
-On a touchscreen, use the left pad to move. The camera follows you, and Map switches to the whole district. During prep, select a deployable to see nearby valid tiles, then tap a tile to preview. Tap the same tile again to build. In a fight, hold and drag on the map to aim and spray; Burst, Pulse and Glide are on the right. Hold Burst until ready, then release to fire. Hold Glide to use the thrusters. Tap Use to interact. Stop spraying and coasting beside a working tap to auto-refill.
+On a touchscreen, use the left pad to move. The camera follows you, and Map switches to the whole district. During prep, select a deployable to see nearby valid tiles, then tap a tile to preview. Tap the same tile again to build. In a fight, hold and drag on the map to aim and spray; Counterjet, Pulse and Glide are on the right. Hold Counterjet until ready, then release to fire. Hold Glide to use the thrusters. Tap Use to interact. Stop spraying and coasting beside a working tap to auto-refill.
 
 - **Q:** Swap between your two equipped hose fittings. The nozzle indicator does the same on touch. Edit slots and mutators at the Fitting Bench before a wave.
 - 👟 **WASD / arrows:** Move. 🎯 **Mouse:** Aim. ᕕ( ᐛ )ᕗ
-- 🚿 **Hold LMB:** Spray, clean, and soak machines. 💥 **Hold RMB, then release when ready:** Charge a high-pressure burst (19 L). Releasing too soon cancels it; you can’t spray while charging. ( •̀\_•́)ง💦
-- 🌀 **Space:** Activates your selected Pulse module (8 L, 5-second cooldown). Normal Pulse reaches farther and falls off with distance. **Counterjet**, selected at the Fitting Bench, trades the radial blast for a short forward projectile deflection. ヽ(•̀ω•́ )ゝ
+- 🚿 **Hold LMB:** Spray, clean, and soak machines. 💥 **Hold RMB, then release when ready:** Fire Counterjet (19 L). Its short fan hits for less the farther away a target is, but shoves hard and deflects up to three incoming bolts. Releasing too soon cancels it; you can’t spray while charging. ( •̀\_•́)ง💦
+- 🌀 **Space:** Fires radial Pulse (8 L, 5-second cooldown). The blast deals more damage and knockback up close and falls off with distance. ヽ(•̀ω•́ )ゝ
 - 🚰 **Active blue taps:** Stand in range with the hose and thrusters idle to refill your 300 L starting tank automatically. A weak trickle is still available when empty.
 - **Emergency tanks:** Buy a reserve in prep for 12 CP. Carry up to five, then press **R** or tap **+40 L** on the reserve rack to add up to 40 L. A full main tank does not consume a reserve. Reserves carry to the next wave.
 - **Hold Shift / Glide:** Launch quickly in your movement direction (or along your aim from rest). The thrusters use 19 L per second, carry momentum through turns, and let you ram robots at speed. Press against your direction of travel to brake harder. Releasing Shift or running dry cuts thrust and smoothly blends into responsive walking. **Kickturn:** release Glide at speed and steer back within 150 ms to redirect momentum for 4 L, once per glide. **Near Miss:** glide past a hostile bolt to knock a small, capped amount off Pulse's remaining recharge.

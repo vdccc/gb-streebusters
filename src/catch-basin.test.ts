@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { Fight, PULSE_LITERS, PULSE_SECONDS } from './fight';
+import { BURST_LITERS, BURST_SECONDS, Fight, PULSE_LITERS, PULSE_SECONDS } from './fight';
 import { Game, STEP } from './game';
 import { equippedGadgets } from './gadgets';
 import { FieldKit } from './survivors';
@@ -65,16 +65,10 @@ test('Bell still rings but never echoes or reels salvage automatically with Basi
   expect(kit.drops[0].pulling).toBe(false);
 });
 
-function trial(
-  basin: boolean,
-  wet: number,
-  water = 100,
-  cooldown = 0,
-  pulseMode = 'pulse' as 'pulse' | 'counterjet',
-) {
+function trial(basin: boolean, wet: number, water = 100, cooldown = 0, counterjet = false) {
   const game = new Game(true, 18);
   const fight = new Fight(game);
-  Object.assign(game.player, { x: 0.5, z: 0.5, water, pulseCooldown: cooldown, pulseMode });
+  Object.assign(game.player, { x: 0.5, z: 0.5, aim: { x: 8, z: 0.5 }, water, pulseCooldown: cooldown });
   for (const tile of game.map.tiles) tile.solid = false;
   const kit = game.survivors;
   Object.assign(kit.rank, { ring: 3, magnet: 1 });
@@ -105,7 +99,10 @@ function trial(
     target: null,
   };
   fight.enemies.push(bot);
-  fight.step(STEP, { ...idle, pulse: true });
+  if (counterjet) {
+    for (let i = 0; i < Math.ceil(BURST_SECONDS / STEP); i++) fight.step(STEP, { ...idle, burst: true });
+    fight.step(STEP, { ...idle, releaseBurst: true });
+  } else fight.step(STEP, { ...idle, pulse: true });
   return { kit, bot, p: game.player };
 }
 test('only an affordable, ready manual Pulse pulls local drops; no free XP or recharge', () => {
@@ -132,10 +129,10 @@ test('only previously wet enemies get extra knockback, never extra damage', () =
   expect(dry.vx).toBeCloseTo(base.vx);
 });
 
-test('Counterjet shares the input but cannot trigger the Catch Basin evolution', () => {
-  const { p, kit, bot } = trial(true, 1, 100, 0, 'counterjet');
-  expect(p.water).toBe(100 - PULSE_LITERS);
-  expect(p.pulseCooldown).toBe(PULSE_SECONDS);
+test('right-click Counterjet deals some damage but cannot trigger Catch Basin', () => {
+  const { p, kit, bot } = trial(true, 1, 100, 0, true);
+  expect(p.water).toBe(100 - BURST_LITERS);
+  expect(p.pulseCooldown).toBe(0);
   expect(kit.drops.every((drop) => !drop.pulling)).toBe(true);
-  expect(bot.hp).toBe(100);
+  expect(bot.hp).toBeLessThan(100);
 });

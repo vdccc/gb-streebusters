@@ -77,6 +77,7 @@ try {
     });
     const touchErrors = await begin(touch, url);
     const button = touch.locator('.touch-action[data-action="burst"]');
+    assert.equal(await button.textContent(), 'Counterjet');
     await button.tap();
     assert.equal(await meter(touch), 300, 'a touch tap must not fire');
 
@@ -96,7 +97,9 @@ try {
     await touch.locator('#burst-charge').waitFor({ state: 'hidden' });
     assert.equal(await meter(touch), 281, 'an interrupted touch must discard the charge');
     assert.deepEqual(touchErrors, []);
-    console.log('PASS production burst: mouse and touch hold, release, single charge, and cancellation');
+    console.log(
+      'PASS production Counterjet: mouse and touch hold, release, single charge, and cancellation',
+    );
   } finally {
     await browser.close();
   }

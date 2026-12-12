@@ -5,7 +5,6 @@ import { EMERGENCY_TANK } from './game';
 import { PULSE_SECONDS, PULSE_LITERS } from './fight';
 import type { GameView, Player } from './model';
 import { NOZZLES } from './nozzles';
-import { readPulseMode } from './pulse-controls';
 import type { NozzlePair } from './nozzle-pair';
 
 const jets = {
@@ -202,11 +201,6 @@ export class Dashboard {
       'data-state',
       status === 'READY' ? 'ready' : status === 'DRY' ? 'dry' : 'cooldown',
     );
-    const mode = readPulseMode(player.pulseMode);
-    const pulseAction = mode === 'counterjet' ? 'Fire Counterjet' : 'Fire water pulse';
-    attribute(this.item('dash-pulse'), 'data-mode', mode);
-    attribute(this.pulse, 'aria-label', pulseAction);
-    attribute(this.pulse, 'title', pulseAction);
     this.pulse.disabled = game.phase !== 'combat' || status !== 'READY';
     this.drawGadgets(game);
   }

@@ -43,7 +43,6 @@
         <use href="#dash-pulse-segments" fill="#263d50"/>
         <use href="#dash-pulse-segments" fill="#6ab7bd" clip-path="url(#dash-pulse-charge)"/>
         <path d="M580 232L571 244H578L575 254L587 240H580L582 232Z" class="dash-bolt" fill="#6ab7bd"/>
-        <path d="M571 233L586 243L571 253L575 244L582 243L575 242Z" class="dash-counter-mark" fill="#6ab7bd"/>
       </g>
       <foreignObject id="dash-pulse-mount" x="553" y="236" width="334" height="47"/>
     </g>

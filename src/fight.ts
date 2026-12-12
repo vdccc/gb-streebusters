@@ -1,7 +1,7 @@
 import { DROP_COUNT, DROP_WARNING, landingSites } from './airdrop';
 import { canal, districtRadius, shoreDistance } from './island';
 import { berthFor, LandingFleet, type Berth, type Cargo, type LandingCraft } from './landing';
-import { ThreatRack, threatPattern } from './threats';
+import { COUNTERJET_COS, COUNTERJET_RANGE, ThreatRack, threatPattern } from './threats';
 import { CrowdGrid } from './crowd-grid';
 import { callBudget } from './calls';
 import { BOSS_TACTICS, IMPACTS, MAX_ENEMIES, MELEE_REACH_SCALE, meleeWindup, UNITS } from './content';
@@ -215,16 +215,11 @@ export class Fight {
     this.game.refreshRoutes();
     this.serviceAirdrops(dt);
     this.landings.step(dt, this.game.short, this.landingEvents);
-    // Resolve the aimed guard before this tick's projectile contacts, not after damage.
     const p = this.game.player;
-    if (p.pulseMode === 'counterjet') {
-      if (input.pulse && this.spendPulse()) {
-        this.threats.startCounterjet(p, p.aim, this.game.blocked, this.game.events);
-      }
-      this.threats.sweepCounterjet(dt, p, this.game.blocked, this.game.events);
-    }
-    this.threats.step(dt, this.game.player, this.game.blocked, this.boltHit, this.nearMiss);
+    // A charged release opens its guard before this tick's incoming bolts can hit.
     this.tools(dt, input);
+    this.threats.sweepCounterjet(dt, p, this.game.blocked, this.game.events);
+    this.threats.step(dt, p, this.game.blocked, this.boltHit, this.nearMiss);
     this.sprinklerClock += dt;
     if (this.sprinklerClock >= 0.2) {
       this.serviceDefenses(this.sprinklerClock);
@@ -438,18 +433,19 @@ export class Fight {
     const reach = 7.6 + levels.reach * 1.5;
     const force = 1 + levels.force * 0.19;
 
-    if (input.pulse && p.pulseMode !== 'counterjet' && this.spendPulse()) {
+    if (input.pulse && this.spendPulse()) {
       game.signal('pulse', p);
       game.survivors.catchBasin(p, PULSE_RADIUS);
+      const pulseForce = force * 1.2;
       // Keep demolition and cleanup confined to the original core.
-      game.scenery.impact(p, 3.8, 24 * force);
+      game.scenery.impact(p, 3.8, 24 * pulseForce);
       for (const unit of this.enemies) {
         const offset = distance(p, unit);
         if (offset >= PULSE_RADIUS) continue;
         const falloff = 1 - (offset / PULSE_RADIUS) ** 2;
         const shove = Math.min(1, (PULSE_RADIUS - offset) / (PULSE_RADIUS - 3.5));
         const basinPush = game.survivors.basin && unit.wet > 0 ? 1.5 : 1;
-        this.soak(unit, 23 * force * falloff, 7.3 * force * shove ** 3 * basinPush, true);
+        this.soak(unit, 23 * pulseForce * falloff, 7.3 * pulseForce * shove ** 3 * basinPush, true);
       }
       for (let z = -3; z <= 3; z++) {
         for (let x = -3; x <= 3; x++) {
@@ -460,19 +456,7 @@ export class Fight {
 
     if (fire && p.water >= BURST_LITERS) {
       this.spend(BURST_LITERS);
-      this.washedProps.clear();
-      const limit = this.sweep(
-        ux,
-        uz,
-        reach + 1.4,
-        0.92,
-        0.26 + levels.width * 0.045,
-        42 * force,
-        9.5 * force,
-        0.88,
-        'burst',
-      );
-      game.signal('burst', { x: p.x + ux * limit, z: p.z + uz * limit }, limit);
+      this.counterjet(ux, uz, force);
     }
 
     if (!spray) return;
@@ -538,7 +522,6 @@ export class Fight {
         damage,
         push,
         dt * 1.45 * strength,
-        'jet',
         lane.from,
         reflected ? undefined : wall,
       );
@@ -566,6 +549,31 @@ export class Fight {
     for (const unit of this.washedUnits) this.soak(unit, damage, push, true, origin);
   }
 
+  private counterjet(ux: number, uz: number, force: number) {
+    const { game } = this;
+    const p = game.player;
+    this.threats.startCounterjet(p, p.aim, game.blocked, game.events);
+
+    // Low damage even at point blank; high pressure is for clearing space.
+    const damage = 22 * force;
+    const push = 20 * force;
+    const limit = this.trace(ux, uz, COUNTERJET_RANGE);
+    this.washedProps.clear();
+    this.trace(ux, uz, limit, 0.88, damage * (1 - limit / COUNTERJET_RANGE));
+    for (const unit of this.enemies) {
+      const dx = unit.x - p.x;
+      const dz = unit.z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= COUNTERJET_RANGE || dx * ux + dz * uz < d * COUNTERJET_COS) continue;
+      if (d > 0 && this.trace(dx / d, dz / d, d) < d - 0.00001) continue;
+      const t = d / COUNTERJET_RANGE;
+      // Preserve most of the shove at practical range, but land softly at the edge.
+      this.soak(unit, damage * (1 - t), push * (1 - t ** 3), true);
+    }
+    game.scrap.jet(p, ux, uz, limit, 0.92, push, 0.26);
+    game.signal('burst', { x: p.x + ux * limit, z: p.z + uz * limit }, limit);
+  }
+
   private spendPulse() {
     const p = this.game.player;
     if (p.pulseCooldown > 0 || p.water < PULSE_LITERS) return false;
@@ -591,14 +599,13 @@ export class Fight {
     damage: number,
     push: number,
     wash: number,
-    mode: 'jet' | 'burst',
-    p: Point = this.game.player,
+    p: Point,
     wall?: WallContact,
   ) {
     const game = this.game;
-    // Burst is an area attack. A continuous jet stops at the nearest visible bot
-    // and must not wet pavement or break props beyond that point.
-    let limit = mode === 'burst' ? this.trace(ux, uz, reach, wash, damage) : reach;
+    // A continuous jet stops at the nearest visible bot and must not wet
+    // pavement or break props beyond that point.
+    let limit = reach;
     let first: Unit | undefined;
     for (const unit of this.enemies) {
       const dx = unit.x - p.x;
@@ -606,36 +613,27 @@ export class Fight {
       const forward = dx * ux + dz * uz;
       if (unit.hp <= 0 || forward < 0) continue;
       const radius = UNITS[unit.kind].radius;
-      if (forward > limit + (mode === 'jet' ? radius : 0)) continue;
+      if (forward > limit + radius) continue;
       const side = Math.abs(dx * uz - dz * ux);
       const outside = Math.max(0, side - (width + forward * spread));
       if (outside > radius * 0.45) continue;
       // Preserve the aim tolerance, but stop the jet at the leading surface.
       // A large bot can intercept a lane before one with a nearer center.
-      const entry =
-        mode === 'jet' ? Math.max(0, forward - Math.sqrt(radius * radius - outside * outside)) : forward;
+      const entry = Math.max(0, forward - Math.sqrt(radius * radius - outside * outside));
       if (entry > limit) continue;
       // Never let an edge or a body protruding through cover take the hit.
-      if (mode === 'jet' || side > 0.05) {
-        const d = Math.hypot(dx, dz);
-        if (d > 0 && this.trace(dx / d, dz / d, d, 0, 0, p) < d - 0.00001) continue;
-      }
-      if (mode === 'burst') this.soak(unit, damage, push, true);
-      else {
-        first = unit;
-        limit = entry;
-      }
+      const d = Math.hypot(dx, dz);
+      if (d > 0 && this.trace(dx / d, dz / d, d, 0, 0, p) < d - 0.00001) continue;
+      first = unit;
+      limit = entry;
     }
-    if (mode === 'jet') {
-      const clipped = this.trace(ux, uz, limit, wash, damage, p, wall);
-      if (first && clipped === limit) {
-        this.washedUnits.add(first);
-        if (wall) wall.axis = undefined;
-      }
-      limit = clipped;
+    const clipped = this.trace(ux, uz, limit, wash, damage, p, wall);
+    if (first && clipped === limit) {
+      this.washedUnits.add(first);
+      if (wall) wall.axis = undefined;
     }
-    game.scrap.jet(p, ux, uz, limit, width, push, spread);
-    return limit;
+    game.scrap.jet(p, ux, uz, clipped, width, push, spread);
+    return clipped;
   }
 
   /** Grid-boundary traversal; cleaning, prop damage and visible endpoints use the same clipping. */

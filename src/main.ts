@@ -9,7 +9,6 @@ import { packagedMusic } from './music-assets';
 import { Streets } from './view';
 import { graphicsMode } from './graphics';
 import { mountNozzles } from './nozzle-controls';
-import { mountPulseMode } from './pulse-controls';
 import { readPair, type NozzlePair } from './nozzle-pair';
 import { FieldKitHUD } from './survivors-ui';
 import { TankRack } from './tank-rack';
@@ -131,16 +130,6 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     atBench,
   );
 
-  const pulseMode = mountPulseMode(
-    document.getElementById('nozzle-loadout')!,
-    load<unknown>('pulseMode', 'pulse'),
-    atBench,
-    (mode) => {
-      save('pulseMode', mode);
-      if (game) game.player.pulseMode = mode;
-    },
-  );
-
   function atBench() {
     return paused === 'bench' && game?.phase === 'prep';
   }
@@ -207,7 +196,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   }
   const rig = new TouchRig(document.getElementById('hud')!, {
     burst: {
-      label: 'Burst',
+      label: 'Counterjet',
       press: holdBurst,
       release: releaseBurst,
     },
@@ -273,7 +262,6 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     setOverview(false);
     game = new Game(short);
     applyHose(nozzles.current());
-    game.player.pulseMode = pulseMode.current();
     aimAt = null;
     pointer = null;
     Object.assign(input.aim, game.player.aim);
@@ -539,12 +527,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
         if (button.hidden !== !combat) button.hidden = !combat;
       }
       const cooldown = Math.ceil(game.player.pulseCooldown);
-      const counterjet = pulseMode.current() === 'counterjet';
-      const pulseLabel = cooldown
-        ? `${counterjet ? 'Jet' : 'Pulse'} ${cooldown}s`
-        : counterjet
-          ? 'Counterjet'
-          : 'Pulse';
+      const pulseLabel = cooldown ? `Pulse ${cooldown}s` : 'Pulse';
       if (pulseButton.textContent !== pulseLabel) pulseButton.textContent = pulseLabel;
       syncGlide(glideButton, game.player, game.phase === 'prep' || combat);
     }
