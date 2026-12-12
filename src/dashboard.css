@@ -19,7 +19,8 @@
   pointer-events: none;
   user-select: none;
 }
-#open-bench {
+#open-bench,
+#repair-mech {
   position: absolute;
   z-index: 3;
   left: 50%;
@@ -48,12 +49,56 @@
 #open-bench:hover {
   background: #24485d;
 }
+#repair-mech {
+  /* The health dial's center and top in the wide SVG viewBox. */
+  left: 70.58%;
+  top: calc(26.46% - 5px);
+  transform: translate(-50%, -100%);
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 4px 10px 5px;
+  border-color: #db818b;
+  color: #ffccd3;
+  line-height: 1.1;
+}
+#repair-mech small {
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+#repair-mech:enabled:hover {
+  background: #402b3c;
+}
+#repair-mech:disabled {
+  opacity: 1;
+  border-color: #88616b;
+  color: #d3b5bd;
+}
 .hud[data-dashboard='compact'] #open-bench {
   top: -8px;
   transform: translate(-50%, -100%);
 }
-.touch-play #open-bench {
+.hud[data-dashboard='compact'] #repair-mech {
+  /* Match the cropped viewBox and leave room for the nozzle selector. */
+  left: 85.16%;
+  top: -8px;
+  padding-inline: 5px;
+  font-size: 0.78rem;
+}
+.hud[data-dashboard='compact'] #repair-mech small {
+  font-size: 0.63rem;
+}
+.touch-play :is(#open-bench, #repair-mech) {
   min-height: 44px;
+}
+@media (max-width: 375px), (max-width: 690px) and (min-aspect-ratio: 4/3) {
+  .hud[data-dashboard='compact'] .dashboard:has(#repair-mech:not([hidden])) #open-bench {
+    padding-inline: 6px;
+    font-size: 0.79rem;
+  }
+  .hud[data-dashboard='compact'] .dashboard:has(#repair-mech:not([hidden])) #open-bench svg {
+    display: none;
+  }
 }
 #dashboard-art {
   display: block;

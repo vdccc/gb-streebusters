@@ -13,9 +13,12 @@ try {
   });
   try {
     for (const viewport of [
+      { width: 2048, height: 1100 },
       { width: 1366, height: 768 },
       { width: 390, height: 740 },
       { width: 740, height: 390 },
+      { width: 320, height: 600 },
+      { width: 568, height: 320 },
     ]) {
       const touch = viewport.width < 1000;
       const page = await browser.newPage({ viewport, hasTouch: touch, isMobile: touch });
@@ -38,6 +41,10 @@ try {
                 this.timer=Math.min(0.5,this.timer);
                 arranged=true;
               }
+              if(this.phase==='prep' && this.wave===2 && document.documentElement.dataset.qaRepairBudget){
+                this.points=Number(document.documentElement.dataset.qaRepairBudget);
+                delete document.documentElement.dataset.qaRepairBudget;
+              }
               return step.call(this,dt,input);
             };`;
           await route.fulfill({ response, body: fixture + '\n' + source });
@@ -53,16 +60,21 @@ try {
             .waitFor();
           return Number((await status.textContent())?.match(/(\d+) CP available/)?.[1]);
         };
+        const repair = page.locator('#repair-mech');
+        const healthMeter = page.locator('#health-meter');
+        const cockpitHP = () => healthMeter.evaluate((node: HTMLProgressElement) => node.value);
+        const availableCP = () => page.locator('#civic-points').textContent();
+        const changeBudget = (value: number) =>
+          page.evaluate((points) => {
+            document.documentElement.dataset.qaRepairBudget = String(points);
+          }, value);
 
         await page.goto(url);
         await press('#start-run');
-        await press('#open-bench');
-        await waitForStatus('bench', 100, 36);
-        assert(await page.locator('#bench [data-mech-repair]').isDisabled());
-        await press('#close-bench');
+        assert(await repair.isHidden(), 'no repair control at full health');
         await press('#skip-prep');
         await page.locator('#hud[data-phase=combat]').waitFor();
-        assert(!(await page.locator('[data-mech-repair]').first().isVisible()));
+        assert(await repair.isHidden(), 'no repair control during combat');
 
         const points = await waitForStatus('upgrade', 50);
         assert(points >= 24);
@@ -71,22 +83,33 @@ try {
         assert.equal(await page.locator('#upgrade .upgrade-choice').count(), 3);
         await press('#upgrade .upgrade-choice');
         await page.locator('#hud[data-phase=prep]').waitFor();
-        await press('#open-bench');
-        await waitForStatus('bench', 75, points - 12);
-        await press('#bench [data-mech-repair]');
-        await waitForStatus('bench', 100, points - 24);
-        const repair = page.locator('#bench [data-mech-repair]');
-        assert(await repair.isDisabled());
+        await repair.waitFor();
+        assert.match((await repair.textContent())!, /\+25 HP · 12 CP/);
+        assert.equal(await cockpitHP(), 75);
         const rect = await repair.boundingBox();
-        assert(rect && rect.x >= 0 && rect.x + rect.width <= viewport.width);
+        const dial = await page.locator('#health-back').boundingBox();
+        const bench = await page.locator('#open-bench').boundingBox();
+        assert(rect && dial && bench && rect.x >= 0 && rect.x + rect.width <= viewport.width);
+        assert(Math.abs(rect.x + rect.width / 2 - (dial.x + dial.width / 2)) < 1);
+        assert(rect.y + rect.height < dial.y);
+        assert(dial.y - (rect.y + rect.height) < 38);
+        assert(bench.x + bench.width <= rect.x, 'Bench and Repair must not overlap');
         assert(!touch || rect.height >= 44);
-        await press('#close-bench');
-        assert.equal(
-          await page.locator('#health-meter').evaluate((node: HTMLProgressElement) => node.value),
-          100,
-        );
+        await changeBudget(11);
+        await page.getByText('Need 12 CP', { exact: true }).waitFor();
+        assert(await repair.isDisabled());
+        await changeBudget(points - 12);
+        await repair.filter({ hasText: '+25 HP · 12 CP' }).waitFor();
+        await press('#pause-game');
+        await repair.dispatchEvent('click');
+        assert.equal(await cockpitHP(), 75, 'no repairs while paused');
+        await press('#resume-game');
+        await press('#repair-mech');
+        await repair.waitFor({ state: 'hidden' });
+        assert.equal(await cockpitHP(), 100);
+        assert.equal(await availableCP(), String(points - 24));
         assert.deepEqual(failures, []);
-        console.log(`PASS ${viewport.width}×${viewport.height}: wave report and Bench repairs`);
+        console.log(`PASS ${viewport.width}×${viewport.height}: wave report and centered prep Repair`);
       } finally {
         await page.close();
       }

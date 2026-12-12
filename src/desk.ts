@@ -25,7 +25,7 @@ export type DeskActions = {
   skip: () => void;
   select: (kind: BuildKind) => void;
   upgrade: (id: UpgradeId) => void;
-  repairMech: (site: 'bench' | 'upgrade') => void;
+  repairMech: (site: 'field' | 'upgrade') => void;
   settings: (patch: Partial<Settings>) => void;
   closeHelper: () => void;
 };
@@ -182,6 +182,8 @@ class FieldHud {
   private root = el('hud');
   private skip = el('prep-actions');
   private bench = el('open-bench');
+  private repair = el<HTMLButtonElement>('repair-mech');
+  private repairQuote = el('repair-mech-quote');
   private phase = label<Phase>('phase-name', (phase) => PHASE[phase]);
   private wave = label<number>('wave-number', (value) => `Wave ${value}`);
   private time = label('wave-clock', clock);
@@ -215,6 +217,7 @@ class FieldHud {
     this.tools = TOOLS.map((kind, index) => mountTool(toolbar, kind, index, actions.select));
     button('skip-prep', actions.skip);
     button('open-bench', actions.openBench);
+    button('repair-mech', () => actions.repairMech('field'));
     button('pause-game', actions.pause);
     this.measureHudHeader();
     this.mountLeftRail();
@@ -274,12 +277,27 @@ class FieldHud {
     this.dashboard.draw(game);
     hide(this.skip, phase !== 'prep');
     hide(this.bench, phase !== 'prep');
+    this.drawRepair(game);
 
     this.drawChain(game);
 
     this.drawObjectives(game.map.objectives);
     this.drawTools(game, placement);
     this.drawBulletins(game, subtitles);
+  }
+
+  private drawRepair(game: GameView): void {
+    const show = game.phase === 'prep' && game.player.hp > 0 && game.mechRepairHealth > 0;
+    hide(this.repair, !show);
+    const disabled = !show || !game.canRepairMech;
+    if (this.repair.disabled !== disabled) this.repair.disabled = disabled;
+    if (!show) return;
+    const gain = Math.ceil(game.mechRepairHealth);
+    const cost = MECH_REPAIR.price;
+    const quote = game.canRepairMech ? `+${gain} HP · ${cost} CP` : `Need ${cost} CP`;
+    text(this.repairQuote, quote);
+    const title = `Repair mech: restore ${gain} HP for ${cost} CP`;
+    if (this.repair.title !== title) this.repair.title = title;
   }
 
   private drawChain(game: GameView): void {
@@ -485,14 +503,14 @@ function surfaceFor(
   return game.phase === 'upgrade' ? 'upgrade' : 'field';
 }
 
-function mountMechService(site: 'bench' | 'upgrade', actions: DeskActions) {
-  const host = el(`${site}-service`);
+function mountMechService(actions: DeskActions) {
+  const host = el('upgrade-service');
   host.append(el<HTMLTemplateElement>('mech-service').content.cloneNode(true));
   const status = host.querySelector<HTMLElement>('[data-mech-service-status]')!;
   const repair = host.querySelector<HTMLButtonElement>('[data-mech-repair]')!;
-  status.id = `${site}-repair-status`;
+  status.id = 'upgrade-repair-status';
   repair.setAttribute('aria-describedby', status.id);
-  repair.addEventListener('click', () => actions.repairMech(site));
+  repair.addEventListener('click', () => actions.repairMech('upgrade'));
   return (game: GameView) => {
     const hp = Math.floor(game.player.hp);
     const gain = Math.ceil(game.mechRepairHealth);
@@ -528,7 +546,7 @@ export class Desk {
   private field: FieldHud;
   private controlsHelp: ControlsHelp;
   private clanker: ClankerDesk;
-  private mechService: Record<'bench' | 'upgrade', (game: GameView) => void>;
+  private mechService: (game: GameView) => void;
   private report = new RunReport();
   private menuBest = label('menu-best', formatNumber);
   private summaryBest = label('summary-best', formatNumber);
@@ -543,10 +561,7 @@ export class Desk {
     this.field = new FieldHud(actions, dashboard);
     this.controlsHelp = new ControlsHelp(() => this.street.focus({ preventScroll: true }));
     this.clanker = new ClankerDesk(actions.closeHelper);
-    this.mechService = {
-      bench: mountMechService('bench', actions),
-      upgrade: mountMechService('upgrade', actions),
-    };
+    this.mechService = mountMechService(actions);
     mountSettings(settings, actions.settings);
 
     button('start-run', () => actions.start(false));
@@ -589,7 +604,7 @@ export class Desk {
       if (game && next === 'helper') this.clanker.reset(game);
       if (game && next === 'upgrade') this.drawUpgrade(game);
     }
-    if (game && (next === 'bench' || next === 'upgrade')) this.mechService[next](game);
+    if (game && next === 'upgrade') this.mechService(game);
     this.show(next, !!game);
   }
 

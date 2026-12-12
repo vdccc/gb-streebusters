@@ -343,9 +343,9 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       select: pickTool,
       upgrade: chooseUpgrade,
       repairMech: (site) => {
-        if (helper || drafting()) return;
-        if (site === 'bench' ? paused !== 'bench' : paused || game?.phase !== 'upgrade') return;
-        game?.repairMech();
+        if (paused || helper || drafting() || game?.phase !== (site === 'field' ? 'prep' : 'upgrade'))
+          return;
+        if (game.repairMech() && site === 'field') focusStreet();
       },
       settings: (patch) => {
         Object.assign(settings, patch);
