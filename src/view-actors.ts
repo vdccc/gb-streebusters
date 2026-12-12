@@ -27,7 +27,6 @@ import {
   fundVault,
   machines,
   marketStamp,
-  neighbor,
   permitStamp,
   van,
   vanHatch,
@@ -36,7 +35,6 @@ import {
 
 // Enamel washes multiply the original vertex colors, preserving each machine's identity.
 const ENAMELS = [0xffe6d3, 0xafe4df, 0xffc7ba, 0xcac9ff, 0xffeba5, 0xb9d7ff, 0xffffff, 0xe7c2d7];
-const NEIGHBOR_CAPACITY = 8;
 const contact = groundRing(0, 0.5, 16);
 const wire = groundRing(0.453, 0.5, 32);
 const point = groundRing(0, 0.5, 4);
@@ -312,142 +310,6 @@ class MachineTools {
   }
 }
 
-type Resident = GameView['residents'][number];
-const LABEL_WIDTH = 192;
-const LABEL_HEIGHT = 72;
-
-class ResidentLabels {
-  readonly mesh: T.Mesh;
-  private readonly canvas = document.createElement('canvas');
-  private readonly ctx: CanvasRenderingContext2D;
-  private readonly texture: T.CanvasTexture;
-  private readonly positions = new T.BufferAttribute(new Float32Array(NEIGHBOR_CAPACITY * 12), 3);
-  private readonly cards: (Resident | undefined)[] = new Array(NEIGHBOR_CAPACITY);
-  private readonly styles: (boolean | undefined)[] = new Array(NEIGHBOR_CAPACITY);
-  private readonly corners: T.Vector3[];
-
-  constructor(facing: T.Quaternion) {
-    this.canvas.width = LABEL_WIDTH;
-    this.canvas.height = LABEL_HEIGHT * NEIGHBOR_CAPACITY;
-    this.ctx = this.canvas.getContext('2d')!;
-    this.texture = new T.CanvasTexture(this.canvas);
-    this.texture.colorSpace = T.SRGBColorSpace;
-    this.texture.generateMipmaps = false;
-    this.texture.minFilter = T.LinearFilter;
-    this.corners = [
-      new T.Vector3(-1.26, -0.41, 0),
-      new T.Vector3(1.26, -0.41, 0),
-      new T.Vector3(1.26, 0.41, 0),
-      new T.Vector3(-1.26, 0.41, 0),
-    ];
-    for (const corner of this.corners) corner.applyQuaternion(facing);
-
-    const uv = [];
-    const indices = [];
-    for (let i = 0; i < NEIGHBOR_CAPACITY; i++) {
-      const base = i * 4;
-      const top = 1 - i / NEIGHBOR_CAPACITY;
-      const bottom = 1 - (i + 1) / NEIGHBOR_CAPACITY;
-      uv.push(0, bottom, 1, bottom, 1, top, 0, top);
-      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    }
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute('position', this.positions.setUsage(T.DynamicDrawUsage));
-    geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-    geometry.setIndex(indices);
-    const material = new T.MeshBasicMaterial({
-      map: this.texture,
-      transparent: true,
-      depthWrite: false,
-    });
-    this.mesh = new T.Mesh(geometry, material);
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 8;
-  }
-
-  show(residents: readonly Resident[], visible: boolean) {
-    this.mesh.visible = visible && residents.length > 0;
-    if (!this.mesh.visible) return;
-    let updated = false;
-    let moved = false;
-    const count = Math.min(NEIGHBOR_CAPACITY, residents.length);
-    for (let i = 0; i < count; i++) {
-      const resident = residents[i];
-      const old = this.cards[i];
-      if (old?.name !== resident.name || this.styles[i] !== resident.helped) {
-        this.paint(resident, i * LABEL_HEIGHT);
-        updated = true;
-      }
-      if (old !== resident) {
-        this.place(i, resident);
-        moved = true;
-      }
-      this.cards[i] = resident;
-      this.styles[i] = resident.helped;
-    }
-    if (updated) this.texture.needsUpdate = true;
-    if (moved) this.positions.needsUpdate = true;
-    this.mesh.geometry.setDrawRange(0, count * 6);
-  }
-
-  private place(index: number, at: Point) {
-    for (let j = 0; j < this.corners.length; j++) {
-      const corner = this.corners[j];
-      this.positions.setXYZ(index * 4 + j, at.x + corner.x, 1.84 + corner.y, at.z + corner.z);
-    }
-  }
-
-  private paint({ name, helped }: Resident, top: number) {
-    const ctx = this.ctx;
-    ctx.clearRect(0, top, LABEL_WIDTH, LABEL_HEIGHT);
-    ctx.fillStyle = '#294148';
-    ctx.fillRect(6, top + 2, LABEL_WIDTH - 12, 59);
-    ctx.beginPath();
-    ctx.moveTo(84, top + 59);
-    ctx.lineTo(108, top + 59);
-    ctx.lineTo(96, top + 71);
-    ctx.fill();
-
-    ctx.fillStyle = helped ? '#a9dbb6' : '#f6e1af';
-    ctx.fillRect(8, top + 4, LABEL_WIDTH - 16, 2);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = 'bold 31px sans-serif';
-    ctx.fillText(name, 96, top + 24, 166);
-    ctx.font = 'bold 22px sans-serif';
-    ctx.fillText(helped ? 'HELPED' : 'NEEDS HELP', 96, top + 48);
-  }
-}
-
-class Neighbors {
-  readonly labels: ResidentLabels;
-  readonly models = [0, 1, 2].map((index) =>
-    instancedSculpt((paint) => neighbor(paint, index), NEIGHBOR_CAPACITY),
-  );
-  private readonly brush = new T.Object3D();
-
-  constructor(facing: T.Quaternion) {
-    this.labels = new ResidentLabels(facing);
-  }
-
-  show(game: GameView) {
-    for (const mesh of this.models) mesh.count = 0;
-    const { phase, residents } = game;
-    const active = phase !== 'eviction' && phase !== 'defeat' && phase !== 'summary';
-    this.labels.show(residents, active);
-    const count = active ? Math.min(NEIGHBOR_CAPACITY, residents.length) : 0;
-    for (let i = 0; i < count; i++) {
-      const at = residents[i];
-      // Interaction lives on the pavement, the lit window on the facade.
-      this.brush.position.set(at.x, 0, at.z - 0.5);
-      this.brush.updateMatrix();
-      const mesh = this.models[i % this.models.length];
-      mesh.setMatrixAt(mesh.count++, this.brush.matrix);
-    }
-    for (const mesh of this.models) if (mesh.count) mesh.instanceMatrix.needsUpdate = true;
-  }
-}
-
 type RideRoute = {
   points: readonly Point[];
   length: number;
@@ -649,12 +511,11 @@ export class Actors {
     this.fins,
   ];
   private readonly tools = new MachineTools();
-  private readonly neighbors: Neighbors;
   private readonly brush = new T.Object3D();
   private readonly shade = new T.Color();
   private readonly damp = new T.Color(water);
   private readonly bars: VitalSigns;
-  private readonly shadows = new GroundBatch(MAX_UNITS + NEIGHBOR_CAPACITY + 2, 0.28, 1, contact);
+  private readonly shadows = new GroundBatch(MAX_UNITS + 2, 0.28, 1, contact);
   private readonly danger = new Telegraphs();
   private readonly cursor = new GroundBatch(15, 0.86, 5);
   private readonly symbols = new GroundBatch(4, 0.94, 6, point);
@@ -668,7 +529,6 @@ export class Actors {
 
   constructor(facing: T.Quaternion) {
     this.badge = playerTag(facing);
-    this.neighbors = new Neighbors(facing);
     this.bars = new VitalSigns(facing);
     this.ghost = new T.Mesh(this.defenses.planter.geometry, this.ghostMaterial);
     this.ghost.renderOrder = 7;
@@ -682,7 +542,6 @@ export class Actors {
     );
     this.group.add(this.cursor.mesh, this.symbols.mesh, this.shadows.mesh, this.buildMarks.mesh);
     this.group.add(this.danger.rings.mesh, this.danger.marks.mesh);
-    this.group.add(this.neighbors.labels.mesh, ...this.neighbors.models);
     this.group.add(...this.instances, ...this.tools.meshes, ...this.scrap);
   }
 
@@ -765,7 +624,6 @@ export class Actors {
       } = this.transport.group;
       this.shadows.at(shadow++, x, 0.031, z, 1.55, 2.64, ink, y);
     }
-    this.neighbors.show(game);
     const combat = game.phase === 'combat';
     for (const enemy of game.enemies) {
       this.shapeEnemy(enemy, time, reduced || !combat);
@@ -887,7 +745,7 @@ export class Actors {
     this.symbols.show(marks);
   }
 
-  draw(game: GameView, time: number, reduced: boolean, guide?: BuildFeedback, title = false) {
+  draw(game: GameView, time: number, reduced: boolean, guide?: BuildFeedback) {
     this.animateWorker(game, time, reduced);
     this.drawFleet(game, time, reduced);
     for (const mesh of this.scrap) mesh.count = 0;
@@ -909,7 +767,6 @@ export class Actors {
       mesh.setColorAt(n, this.shade.setHex(p.color));
     }
     this.uploadFleet(this.scrap);
-    this.neighbors.labels.mesh.visible = !title;
     this.feedback(game, time, reduced, guide);
   }
 }

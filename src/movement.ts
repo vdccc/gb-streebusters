@@ -9,15 +9,28 @@ export const GLIDE_LAUNCH_ACCEL = 33;
 const GLIDE_LAUNCH_LIMIT = GLIDE_MAX_SPEED * 0.78;
 export const GLIDE_BRAKE = 12;
 export const GLIDE_MIN_SPEED = 0.25;
+export const GLIDE_REVERSE_BRAKE = 48;
+const COAST_STEER = 24;
+const WALK_ACCEL = 108;
 
 /** Limit velocity changes as a vector so diagonal thrust has the same power. */
-export function approachVelocity(velocity: Point, x: number, z: number, delta: number) {
-  const targetSpeed = Math.hypot(x, z);
-  if (targetSpeed > 0) {
-    // The opening burst adds forward speed, not steering power. Coasting has a zero target.
+export function approachVelocity(
+  velocity: Point,
+  x: number,
+  z: number,
+  dt: number,
+  mode: 'thrust' | 'coast' | 'walk',
+) {
+  let delta = WALK_ACCEL * dt;
+  if (mode !== 'walk') {
+    const targetSpeed = Math.hypot(x, z);
     const speed = Math.hypot(velocity.x, velocity.z);
-    if (speed < GLIDE_LAUNCH_LIMIT) {
-      const alignment = speed > 1e-8 ? (velocity.x * x + velocity.z * z) / (speed * targetSpeed) : 1;
+    const alignment =
+      speed * targetSpeed > 1e-8 ? (velocity.x * x + velocity.z * z) / (speed * targetSpeed) : 1;
+    const rate = mode === 'thrust' ? GLIDE_ACCEL : targetSpeed > 0 ? COAST_STEER : GLIDE_BRAKE;
+    // Reverse input digs in progressively; perpendicular turns retain their drift.
+    delta = (rate + Math.max(0, -alignment) * (GLIDE_REVERSE_BRAKE - rate)) * dt;
+    if (mode === 'thrust' && speed < GLIDE_LAUNCH_LIMIT) {
       const forward = Math.max(0, Math.min(1, (alignment - 0.9) / 0.08));
       const boost = 1 + forward * (GLIDE_LAUNCH_ACCEL / GLIDE_ACCEL - 1);
       const launchDelta = Math.min(GLIDE_LAUNCH_LIMIT - speed, delta * boost);

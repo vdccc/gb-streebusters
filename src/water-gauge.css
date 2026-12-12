@@ -4,14 +4,11 @@
   --ghost-color: #ffc96e;
   --liquid-color: #228b91;
   --seal-color: #7e9f9e;
-  --dial-size: clamp(110px, 12.5vw, 174px);
+  --dial-size: var(--instrument-size);
   --needle: 140deg;
   --arc-gap: 0;
   --level: 30px;
-  position: absolute;
-  left: 0;
-  top: 56%;
-  transform: translateY(-50%);
+  position: relative;
   width: var(--dial-size);
   aspect-ratio: 1;
   pointer-events: none;
@@ -507,24 +504,6 @@
   margin: 0;
   overflow: hidden;
   clip-path: inset(50%);
-}
-.hud .field-condition {
-  grid-template-columns: 1fr;
-}
-.district-overview .pump-dial {
-  display: none;
-}
-.touch-play .pump-dial {
-  --dial-size: clamp(98px, 24vw, 113px);
-  top: 49%;
-  left: max(5px, env(safe-area-inset-left));
-}
-@media (max-height: 540px) {
-  .pump-dial,
-  .touch-play .pump-dial {
-    --dial-size: clamp(83px, 21.5vh, 99px);
-    top: 53%;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .pump-dial *,

@@ -213,10 +213,26 @@ test('rotor sweeps without input; hammer alternates recoil and rest; water is me
     ticks(g, nozzle === 'hammer' ? 100 : 104);
     expect(g.liters).toBeGreaterThan(14);
     expect(g.liters).toBeLessThan(21);
-    expect(g.liters + g.player.water).toBeCloseTo(100, 8);
+    expect(g.liters + g.player.water).toBeCloseTo(g.player.tank, 8);
     g.player.water = 0.01;
     ticks(g, 60);
     expect(g.player.water).toBe(0);
     expect(g.liters).toBeLessThan(21.01);
   }
+});
+
+test('sustained per-target pressure trades damage for coverage and accounts for hammer downtime', () => {
+  // At close range even the moving rotor touches this target. Over five complete
+  // hammer cycles the fan should spread the least damage into the same hull.
+  const sustained = (id: NozzleId) => {
+    const g = yard(id);
+    const unit = target(g, 1, 0.5);
+    unit.hp = unit.capacity = 1000;
+    ticks(g, 144);
+    return (unit.capacity - unit.hp) / (144 * STEP);
+  };
+  const damage = (['narrow', 'triple', 'rotary', 'hammer', 'wide'] as const).map(sustained);
+  expect(damage[0]).toBeCloseTo(36.3);
+  for (let i = 1; i < damage.length; i++) expect(damage[i]).toBeLessThan(damage[i - 1]);
+  expect(damage.at(-1)).toBeCloseTo(21.12);
 });

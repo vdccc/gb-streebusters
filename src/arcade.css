@@ -437,7 +437,7 @@
     max-width: 620px;
   }
 
-  .touch-play .dispatch-sheet :is(.agency, .dispatch-footer, .controls, .contractor, .commendation) {
+  .touch-play .dispatch-sheet :is(.agency, .dispatch-footer, .controls, .contractor) {
     grid-column: 1 / -1;
   }
 

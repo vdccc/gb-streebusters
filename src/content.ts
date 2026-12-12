@@ -33,11 +33,17 @@ export const BUILD = {
   },
 } satisfies Record<BuildKind, { name: string; cost: number; hp: number; description: string }>;
 
+export const TANK_CAPACITY = 300;
+export const TANK_UPGRADE = TANK_CAPACITY / 4;
+
 export const UPGRADES = {
   width: { name: 'Mist Conduct', description: 'Widen the hose stream by 25%.' },
   reach: { name: 'Extended Jurisdiction', description: 'Spray 1.5 m farther.' },
   force: { name: 'Water Under Pressure', description: 'Increase knockback and saturation.' },
-  tank: { name: 'Context Window', description: 'Add 25 L to your tank and refill the extra space.' },
+  tank: {
+    name: 'Context Window',
+    description: `Add ${TANK_UPGRADE} L to your tank and refill the extra space.`,
+  },
   refill: { name: 'Constitutional Plumbing', description: 'Refill 40% faster.' },
   recycle: { name: 'Prompt Caching', description: 'Use 12% less water per second of spraying.' },
   sprinkler: {
@@ -52,7 +58,7 @@ export const UPGRADES = {
   permit: { name: 'Hallucinated Permit', description: 'Your next repair costs 4 CP instead of 10 CP.' },
   economy: {
     name: 'Token Economy',
-    description: 'Earn 2 extra CP from neighbor requests and end-of-wave grants.',
+    description: 'Earn 2 extra CP at the end of each wave.',
   },
 } satisfies Record<UpgradeId, { name: string; description: string }>;
 
@@ -105,7 +111,7 @@ export const CLANKER = [
   {
     question: 'How does this shit work?',
     answer:
-      'Hold LMB to spray, RMB to burst, and Space for a pulse. Buy defenses during prep. I can write your work order, but I cannot get the hose wet for you.',
+      'Hold LMB to spray. Hold RMB to charge, release to burst. Space pulses. Buy defenses during prep. I can write your work order, but I cannot get the hose wet for you.',
   },
   {
     question: 'Why is my water gone?',

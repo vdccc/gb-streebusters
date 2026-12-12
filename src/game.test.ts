@@ -33,14 +33,14 @@ function expectFresh(game: Game) {
   expect(game.map.district).toBe('croatia');
   expect(game.pressure).toBe(0);
   expect(game.completed).toBe(0);
-  expect(game.helped).toBe(0);
   expect(game.liters).toBe(0);
   expect(Object.values(game.levels).every((level) => level === 0)).toBe(true);
   expect(game.deployables).toHaveLength(0);
   expect(game.enemies).toHaveLength(0);
   expect(game.map.tiles.every((tile) => !tile.claimed && tile.dirt === 0)).toBe(true);
   expect(game.player.hp).toBe(100);
-  expect(game.player.water).toBe(100);
+  expect(game.player.tank).toBe(300);
+  expect(game.player.water).toBe(game.player.tank);
 }
 
 describe('street shift', () => {
@@ -89,7 +89,7 @@ describe('street shift', () => {
   test('moves on the grid, cleans with the finite hose, and refills at a public tap', () => {
     const game = new Game();
     tick(game, 0.92, { ...idle, x: -1 });
-    expect(game.player.x).toBeCloseTo(-4.45, 2);
+    expect(game.player.x).toBeCloseTo(-4.315, 2);
     tick(game, 0.37, { ...idle, z: -1 });
     expect(game.interaction?.kind).toBe('refill');
     game.skip();
@@ -102,7 +102,9 @@ describe('street shift', () => {
     expect(game.player.nozzle).toBe('narrow');
     expect(game.liters).toBeCloseTo(9 * NOZZLES.narrow.consumption);
     expect(game.player.water).toBeCloseTo(game.player.tank - game.liters);
-    tick(game, 12, { ...idle, aim: target, spray: true, pulse: true, burst: true });
+    // Exercise the final few liters without waiting through an entire wave.
+    game.player.water = 10;
+    tick(game, 12, { ...idle, aim: target, spray: true, pulse: true });
     expect(game.player.water).toBeGreaterThanOrEqual(0);
     expect(game.player.water).toBeLessThan(0.18);
     expect(distance(game.player, game.player.streamEnd)).toBeGreaterThan(0);
@@ -110,7 +112,7 @@ describe('street shift', () => {
     // An early pack can drop enough XP to pause for the first field draft.
     const card = game.survivors.choices[0];
     if (card) game.chooseFieldCard(card);
-    tick(game, 4, idle);
+    for (let i = 0; i < 7 / STEP; i++) game.stepPractice(STEP, idle);
     expect(game.player.water).toBe(game.player.tank);
   });
 
@@ -191,11 +193,11 @@ describe('street shift', () => {
     expect(game.evicted).toBe(true);
     expect(game.completed).toBe(10);
     expect(game.disabled).toBeGreaterThan(0);
-    expect(game.helped).toBe(6);
     tick(game, 4.5);
     expect(game.phase).toBe('summary');
-    expect(game.score.total).toBeGreaterThan(game.score.waves);
-    expect(game.score.helped).toBeGreaterThan(0);
+    const { total, waves, clean, defense, efficiency, chain } = game.score;
+    expect(total).toBeGreaterThan(waves);
+    expect(total).toBe(waves + clean + defense + efficiency + chain);
     expectFresh(new Game(game.short));
   });
 

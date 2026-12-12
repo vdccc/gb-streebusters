@@ -56,18 +56,6 @@ function walk(game: Game, destination: Point, step: StepInput) {
 
 export function prepareShortWave(game: Game, step: StepInput) {
   const tap = game.map.taps[0];
-  // Start with the resident nearest dispatch and finish by the west tap.
-  for (let i = game.residents.length - 1; i >= 0; i--) {
-    const resident = game.residents[i];
-    if (resident.helped) continue;
-    walk(game, resident, step);
-    game.interact();
-    walk(game, resident.service === 'meter' ? tap : game.map.helper, step);
-    game.interact();
-    walk(game, resident, step);
-    game.interact();
-    if (!resident.helped) throw new Error(`Could not fulfill ${resident.name}'s request`);
-  }
   walk(game, tap, step);
 
   if (game.build !== 'sprinkler') game.select('sprinkler');
@@ -106,7 +94,8 @@ export function defenseInput(game: Game): Input {
     z,
     aim: target,
     spray: range < 7.5 + game.levels.reach * 1.5,
-    burst: range < 3,
+    burst: player.water >= 19 && player.burstCharge < 1 && (player.burstCharge > 0 || range < 3),
+    releaseBurst: player.burstCharge === 1,
     pulse: range < 2.5,
   };
 }

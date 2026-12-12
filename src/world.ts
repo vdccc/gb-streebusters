@@ -132,8 +132,7 @@ function tileAt(
 
 export function makeMap(district: District): DistrictMap {
   const buildings = blocks[district]();
-  // A low two-door walk-up. Both quest triggers sit on the south pavement.
-  buildings.push(structure(-6, 6.5, 4, 1, 0));
+  buildings.push({ ...structure(-6, 6.5, 4, 1, 0), inhabited: true });
   const [west, east, square] = names[district];
   const objectives = [
     property(-6.5, -3.5, west, 150, 0),

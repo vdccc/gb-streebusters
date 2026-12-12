@@ -53,31 +53,11 @@ function checkReachable(game: Game, ...sites: Point[]) {
   }
 }
 
-test('requires a completed neighbor request and never counts a second visit or a civic perk', () => {
+test('terminal grants, street pickups and repairs remain independent', () => {
   const game = new Game(true);
-  const [resident] = game.residents;
-  const startingPoints = game.points;
-
-  pressAt(game, resident);
-  pressAt(game, resident);
-  expect(game.notice?.text).toContain('west blue tap');
-  expect(game.helped).toBe(0);
-  expect(game.points).toBe(startingPoints);
-
-  standAt(game, game.map.taps[0]);
-  expect(game.interaction?.kind).toBe('neighbor');
-  expect(game.interact()).toBe(false);
-  expect(game.helped).toBe(0);
-  pressAt(game, resident);
-  expect(resident.helped).toBe(true);
-  expect(game.helped).toBe(1);
-  expect(game.score.helped).toBeGreaterThan(0);
-  const reward = game.points;
-  pressAt(game, resident);
-  expect(game.points).toBe(reward);
-
+  const initial = game.points;
   expect(pressAt(game, game.map.helper)).toBe(true);
-  expect(game.points).toBe(reward + 5);
+  expect(game.points).toBe(initial + 5);
   nextShift(game, 'width');
   expect(game.pickup).not.toBeNull();
   const beforePickup = game.points;
@@ -89,54 +69,35 @@ test('requires a completed neighbor request and never counts a second visit or a
   game.damageObjective(2, 20);
   pressAt(game, square);
   expect(square.hp).toBe(square.capacity);
-  expect(game.helped).toBe(1);
 });
 
-test('economy pays for completed civic work and carries to fresh residents in the next district', () => {
+test('economy increases wave grants and utility sites stay reachable across districts', () => {
   const game = new Game(true);
   const baseline = new Game(true);
   nextShift(game, 'economy');
   nextShift(baseline, 'width');
 
-  const local = game.residents[1];
-  pressAt(game, local);
   const beforeResolution = game.points;
   const baselinePoints = baseline.points;
   nextShift(game, 'reach');
   nextShift(baseline, 'reach');
   expect(game.points - beforeResolution).toBe(baseline.points - baselinePoints + 2);
 
-  expect(pressAt(game, game.map.helper)).toBe(false);
-  expect(game.notice?.text).toContain('Receipt printed');
-  const beforeFiling = game.points;
-  pressAt(game, local);
-  expect(game.points).toBe(beforeFiling + 10);
   const pressure = game.pressure;
   nextShift(game, 'width');
 
   expect(game.map.district).toBe('europe');
   expect(game.pressure).toBeGreaterThan(pressure);
-  expect(game.helped).toBe(1);
-  expect(game.residents.map(({ name }) => name)).not.toContain(local.name);
-  expect(game.residents.every((resident) => !resident.helped)).toBe(true);
-  const neighbor = game.residents[0];
-  const beforeReading = game.points;
-  pressAt(game, neighbor);
-  pressAt(game, game.map.taps[0]);
-  pressAt(game, neighbor);
-  expect(game.points).toBe(beforeReading + 10);
-  expect(game.helped).toBe(2);
-
   nextShift(game, 'force');
   expect(game.map.taps[1].active).toBe(false);
-  checkReachable(game, game.map.taps[0], game.map.helper, ...game.residents, game.pickup!);
+  checkReachable(game, game.map.taps[0], game.map.helper, game.pickup!);
   nextShift(game, 'reach');
   nextShift(game, 'force');
   expect(game.map.district).toBe('canada');
   expect(game.map.taps[1].active).toBe(false);
   expect(game.map.tiles.some(({ ground }) => ground === 'construction')).toBe(true);
   nextShift(game, 'refill');
-  checkReachable(game, game.map.taps[0], game.map.helper, ...game.residents, game.pickup!);
+  checkReachable(game, game.map.taps[0], game.map.helper, game.pickup!);
 });
 
 test('keeps unused repair permits across districts, but spends one only on a successful repair', () => {
@@ -169,7 +130,6 @@ test('keeps unused repair permits across districts, but spends one only on a suc
   const beforeRepair = game.points;
   pressAt(game, square);
   expect(game.points).toBe(beforeRepair - 4);
-  expect(game.helped).toBe(0);
 });
 
 test('Clanker grants a useful low-water perk after a wait without resetting on district change', () => {
@@ -203,28 +163,12 @@ test('Clanker grants a useful low-water perk after a wait without resetting on d
   pressAt(game, game.map.helper);
   expect(game.levels.recycle).toBe(0);
   expect(game.levels.sprinkler).toBe(0);
-  expect(game.helped).toBe(0);
 });
 
-test('won’t barricade the last route to a neighbor with an unfinished request', () => {
+test('the pavement below occupied windows is available for field works', () => {
   const game = new Game(true);
-  const resident = game.residents[0];
-  const lastLane = { x: resident.x, z: resident.z + 2 };
-  for (const tile of game.map.tiles) {
-    const ring = Math.max(Math.abs(tile.x - resident.x), Math.abs(tile.z - resident.z));
-    if (ring === 2) tile.solid = tile.x !== lastLane.x || tile.z !== lastLane.z;
-  }
-
   game.select('barrier');
-  const beforeBuild = game.points;
-  expect(game.place(lastLane)).toBe(false);
-  expect(game.points).toBe(beforeBuild);
-
-  pressAt(game, resident);
-  pressAt(game, game.map.taps[0]);
-  pressAt(game, resident);
-  standAt(game, game.map.start);
-  expect(game.place(lastLane)).toBe(true);
+  expect(game.place({ x: -7.5, z: 7.5 })).toBe(true);
 });
 
 test('Technical Debt is a cheap wall for one combat shift, not a permanent obstacle', () => {
@@ -302,26 +246,29 @@ test.each(['Neon', 'Hydrogen'])(
   },
 );
 
-test('all six favors work from accessible doorsteps on a real south-facing wall', () => {
+test('residents are scenery in all three districts, not an interaction or income source', () => {
   const game = new Game(true);
   for (const district of ['croatia', 'europe', 'canada'] as const) {
     if (district !== 'croatia') for (let i = 0; i < 3; i++) nextShift(game);
     expect(game.map.district).toBe(district);
-    checkReachable(game, ...game.residents, game.map.taps[0], game.map.helper);
-    for (const resident of game.residents) {
-      expect(
-        game.map.buildings.some(
-          (lot) => Math.abs(resident.x - lot.x) < lot.w / 2 && lot.z + lot.d / 2 === resident.z - 0.5,
-        ),
-      ).toBe(true);
-      expect(game.map.tiles[cellAt(resident.x, resident.z - 1)].solid).toBe(true);
-      pressAt(game, resident);
-      expect(resident.stage).toBe('pending');
-      pressAt(game, resident.service === 'meter' ? game.map.taps[0] : game.map.helper);
-      expect(resident.stage).toBe('recorded');
-      pressAt(game, resident);
-      expect(resident.helped).toBe(true);
+    const home = game.map.buildings.find((lot) => lot.inhabited)!;
+    const points = game.points;
+    const score = game.score;
+    for (const x of [-7.5, -4.5]) {
+      const door = { x, z: 7.5 };
+      expect(home.z + home.d / 2).toBe(door.z - 0.5);
+      standAt(game, door);
+      expect(game.interaction).toBeNull();
+      game.interact();
+      standAt(game, game.map.taps[0]);
+      expect(game.interaction?.kind).toBe('refill');
+      game.interact();
+      pressAt(game, door);
+      expect(game.interaction).toBeNull();
+      standAt(game, game.map.helper);
+      expect(game.interaction?.kind).toBe('helper');
     }
+    expect(game.points).toBe(points);
+    expect(game.score).toEqual(score);
   }
-  expect(game.helped).toBe(6);
 });

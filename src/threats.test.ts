@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { Fight } from './fight';
+import { BURST_SECONDS, Fight } from './fight';
 import { Game, STEP } from './game';
 import { MAX_THREAT_BOLTS, ThreatRack, threatPattern } from './threats';
 import { cellAt } from './world';
@@ -91,12 +91,16 @@ test('standing in a pressure lane takes a single player hit, not damage to a pro
 
 test('a nonlethal burst and hard shove move the shooter and its rails without stopping the volley', () => {
   const { game, fight, unit } = encounter();
+  // Start charging before the much faster shooter acquires us.
+  fight.enemies.pop();
+  for (let i = 0; i < Math.ceil(BURST_SECONDS / STEP); i++) fight.step(STEP, { ...idle, burst: true });
+  fight.enemies.push(unit);
   game.player.x = -0.1; // Inside the pulse radius, outside melee.
-  fight.step(STEP, idle);
+  fight.step(STEP, { ...idle, burst: true });
   const mark = unit.threat!;
   expect(mark).toBeDefined();
   const originalX = mark.from.x;
-  fight.step(STEP, { ...idle, burst: true, pulse: true });
+  fight.step(STEP, { ...idle, releaseBurst: true, pulse: true });
   expect(unit.hp).toBeGreaterThan(0);
   expect(unit.hp).toBeLessThan(unit.capacity - 14);
   expect(unit.threat).toBe(mark);

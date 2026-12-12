@@ -17,7 +17,7 @@ export class FieldKitHUD {
     this.meter.className = 'kit-meter';
     this.bar.setAttribute('aria-label', 'Salvage experience');
     this.meter.append(this.label, this.bar);
-    document.querySelector('.field-condition')?.append(this.meter);
+    document.querySelector('.mission-strip')?.append(this.meter);
     this.meter.title =
       'Walk over turquoise salvage to draft field gear. Violet reels and gold boss caches attract the whole street.';
     this.sheet.className = 'kit-draft';

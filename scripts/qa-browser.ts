@@ -38,7 +38,7 @@ async function walkToTap(page: Page) {
   await page.locator('#helper').waitFor({ state: 'hidden' });
 
   // Stop on the first rendered in-range frame. Sending key-up after a separate
-  // Playwright wait can let inertia-free walking overshoot under software WebGL.
+  // Playwright wait can let walking overshoot under software WebGL.
   await page.evaluate(
     () =>
       new Promise<void>((resolve, reject) => {
@@ -88,14 +88,14 @@ async function checkHose(page: Page) {
     'reduced motion should also suppress the whole dial kick',
   );
   await page.waitForFunction(
-    () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 95,
+    () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 295,
   );
   await page.mouse.up();
   await page.locator('#hud .pump-dial[data-pressure="idle"]').waitFor();
 
   // No key or button is pressed; stopping the spray within range refills the tank.
   await page.waitForFunction(
-    () => document.querySelector<HTMLProgressElement>('#water-meter')!.value === 100,
+    () => document.querySelector<HTMLProgressElement>('#water-meter')!.value === 300,
   );
 }
 
@@ -106,7 +106,7 @@ async function checkFreshShift(page: Page) {
   await page.waitForFunction(() =>
     ['#water-meter', '#health-meter'].every((selector) => {
       const meter = document.querySelector<HTMLProgressElement>(selector)!;
-      return meter.value === 100 && meter.max === 100;
+      return meter.value === meter.max && meter.max === (selector === '#water-meter' ? 300 : 100);
     }),
   );
 }
@@ -143,7 +143,7 @@ async function smoke(page: Page, url: string) {
   try {
     await page.locator('#hud .pump-dial[data-jet="thrust"][data-pressure="jet"]').waitFor();
     await page.waitForFunction(
-      () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 87,
+      () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 287,
     );
   } finally {
     await page.keyboard.up('Shift');
@@ -262,7 +262,7 @@ async function checkTouchPlay(browser: Browser, url: string) {
     );
     assert.equal(await firstDrop.evaluate((node) => getComputedStyle(node).pointerEvents), 'none');
     await page.waitForFunction(
-      () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 95,
+      () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 295,
     );
     // Cancel both contacts as a mobile browser would on interruption.
     contacts.clear();
@@ -275,7 +275,7 @@ async function checkTouchPlay(browser: Browser, url: string) {
       '',
     );
     await page.waitForFunction(
-      () => document.querySelector<HTMLProgressElement>('#water-meter')!.value === 100,
+      () => document.querySelector<HTMLProgressElement>('#water-meter')!.value === 300,
     );
     if (process.env.QA_TOUCH_SCREENSHOTS) await page.screenshot({ path: '/tmp/sb-arcade-portrait.png' });
 
@@ -360,7 +360,7 @@ async function checkEarlyDefeat(page: Page) {
   await checkFreshShift(page);
   await page.keyboard.press('Escape');
   await page.locator('#pause-menu').click();
-  await page.locator('#menu-distinction').waitFor({ state: 'hidden' });
+  await page.locator('#start-short').waitFor();
   console.log('PASS browser: early defeat and clean restart');
 }
 
@@ -383,8 +383,8 @@ async function checkDockedHud(page: Page) {
           '#hud .pulse',
           '#field-cluster',
           '#field-cluster .status-dial',
-          '#field-cluster .status-civic',
-          '#field-cluster .status-pressure',
+          '.mission-strip .status-civic',
+          '.mission-strip .status-pressure',
           '#pause-game',
           '#map-view',
           '.field-loadout',
@@ -394,16 +394,19 @@ async function checkDockedHud(page: Page) {
     assert(await rail.locator('.build-button svg').first().isVisible());
     assert(await rail.locator('.build-button .tool-name').first().isHidden());
     assert(build.y + build.height <= policy.y, 'policy follows the compact tools');
-    assert(policy.y + policy.height <= tank.y + 1, 'long policy cannot cover the tank');
-    assert(tank.y + tank.height < pulse.y, 'pulse sits below the tank');
-    assert(Math.abs(tank.x + tank.width / 2 - (pulse.x + pulse.width / 2)) < 3);
-    assert(crew.x > 900 && health.width >= 110 && health.width < 144, 'smaller right-hand health dial');
-    assert(
-      Math.abs(tank.y + tank.height / 2 - (health.y + health.height / 2)) < 3,
-      'tank and crew dials share a centerline',
-    );
+    const cx = (r: typeof tank) => r.x + r.width / 2;
+    const cy = (r: typeof tank) => r.y + r.height / 2;
+    assert(policy.x + policy.width < tank.x, 'left rail cannot cover tank');
+    assert(cx(tank) > 1366 * 0.36 && cx(tank) < 1366 * 0.42, 'lower-left dial');
+    assert(cx(health) > 1366 * 0.58 && cx(health) < 1366 * 0.64, 'lower-right dial');
+    assert(cy(tank) > 768 * 0.69 && cy(tank) < 768 * 0.83, 'leave the centre of play clear');
+    assert(Math.abs(cy(tank) - cy(health)) < 3 && Math.abs(health.width - tank.width) < 2);
+    assert(tank.x + tank.width < nozzle.x && nozzle.x + nozzle.width < health.x);
+    assert(Math.abs(cx(nozzle) - 1366 / 2) < 2 && Math.abs(cx(pulse) - cx(nozzle)) < 2);
+    assert(nozzle.y + nozzle.height <= pulse.y);
     assert(points.y >= health.y + health.height && Math.abs(points.y - pressure.y) < 3);
     assert(points.x + points.width <= pressure.x, 'Civic Points and Pressure sit side by side');
+    assert.equal(await page.locator('#field-cluster :is(.status-readouts,.kit-meter)').count(), 0);
     assert(
       await page.locator('#field-cluster').evaluate((node) => {
         const style = getComputedStyle(node);
@@ -414,9 +417,9 @@ async function checkDockedHud(page: Page) {
           style.borderTopWidth === '0px'
         );
       }),
-      'no shared backing plate behind the crew gauges',
+      'no shared backing plate behind the health gauge',
     );
-    assert([pause, map, nozzle].every((control) => control.y + control.height < crew.y));
+    assert([pause, map].every((control) => control.y + control.height < crew.y));
     const streak = await page.locator('#scrap-chain').evaluate((node: HTMLElement) => {
       // Sample the layout without changing this campaign's real streak score.
       node.hidden = false;
@@ -434,7 +437,6 @@ async function checkDockedHud(page: Page) {
 }
 
 async function checkCompletion(page: Page) {
-  const commendation = 'Neighbors’ Commendation · 6 residents helped';
   await page.locator('#start-short').click();
   await checkFreshShift(page);
   await setDrive(page, 'defend');
@@ -447,19 +449,28 @@ async function checkCompletion(page: Page) {
 
   await checkText(page, '#summary-title', 'YOU HAVE BEEN EVICTED');
   await checkText(page, '#record-waves', '10');
-  await checkText(page, '#record-helped', '6');
   assert(
     Number(await page.locator('#record-chain').textContent()) >= 3,
     'hose play should earn a streak',
   );
   assert.match((await page.locator('#score-chain').textContent()) ?? '', /[1-9]/);
-  await checkText(page, '#summary-distinction', commendation);
+  const finalScore = await page.locator('#score-total').textContent();
+  assert(finalScore);
+  await checkText(page, '#summary-best', finalScore);
+  assert.equal(
+    await page
+      .locator('#summary .score-lines')
+      .getByText(/resident/i)
+      .count(),
+    0,
+  );
   await setDrive(page, null);
   await page.locator('#summary-restart').click();
   await checkFreshShift(page);
 
   await page.reload();
-  await checkText(page, '#menu-distinction', commendation);
+  await page.locator('#start-short').waitFor();
+  assert.equal(await page.locator('#menu-distinction, #summary-distinction').count(), 0);
   console.log('PASS browser: equipment click/key advances immediately, full shift and clean restart');
 }
 

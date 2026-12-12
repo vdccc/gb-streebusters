@@ -42,6 +42,7 @@ export interface Building extends Point {
   w: number;
   d: number;
   style: number;
+  inhabited?: boolean;
 }
 
 export interface Objective extends Building {
@@ -71,6 +72,9 @@ export interface Player extends Point {
   water: number;
   tank: number;
   pulseCooldown: number;
+  /** Fraction of the pressure reservoir charged by holding Burst. */
+  burstCharge: number;
+  /** Shared ground velocity; walking, thrust and coasting never exchange or reset it. */
   glideVelocity: Point;
   thrusting: boolean;
   gliding: boolean;
@@ -162,7 +166,7 @@ export type GameEvent = {
 };
 export type Notice = { speaker: string; text: string; subtitle?: boolean; grant?: true };
 export type ContextAction = {
-  kind: 'refill' | 'repair' | 'helper' | 'pickup' | 'neighbor';
+  kind: 'refill' | 'repair' | 'helper' | 'pickup';
   label: string;
 };
 
@@ -171,7 +175,6 @@ export interface Score {
   waves: number;
   clean: number;
   defense: number;
-  helped: number;
   efficiency: number;
   chain: number;
 }
@@ -201,7 +204,6 @@ export interface GameView {
   readonly landings?: readonly import('./landing').LandingCraft[];
   readonly threats?: readonly ThreatBolt[];
   deployables: readonly Deployable[];
-  residents: readonly (Point & { name: string; helped: boolean })[];
   forecast: string;
   events: readonly GameEvent[];
   notice: Notice | null;
@@ -215,7 +217,6 @@ export interface GameView {
   evicted: boolean;
   score: Score;
   disabled: number;
-  helped: number;
   liters: number;
   completed: number;
 }
@@ -228,6 +229,8 @@ export type Input = {
   /** Legacy input; taps refill automatically. */
   refill?: boolean;
   glide?: boolean;
+  /** Held trigger. Only an explicit release may fire; cancellation never does. */
   burst: boolean;
+  releaseBurst?: boolean;
   pulse: boolean;
 };

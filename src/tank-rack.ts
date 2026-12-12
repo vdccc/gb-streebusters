@@ -23,7 +23,7 @@ export class TankRack {
     this.use = this.root.querySelector('#use-tank')!;
     this.buy.addEventListener('click', () => activate('buy'));
     this.use.addEventListener('click', () => activate('use'));
-    document.querySelector('#hud .pump-dial')!.append(this.root);
+    document.querySelector('#hud .hud-top')!.append(this.root);
   }
 
   draw(game: Game) {

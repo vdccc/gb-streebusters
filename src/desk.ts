@@ -235,13 +235,6 @@ class FieldHud {
       return { node, home };
     });
     let stacked = false;
-    const measure = () => {
-      if (stacked && !this.root.hidden) {
-        const end = rail.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top;
-        this.root.style.setProperty('--hud-rail-end', `${Math.ceil(end)}px`);
-      } else this.root.style.removeProperty('--hud-rail-end');
-    };
-    new ResizeObserver(measure).observe(rail);
     const arrange = () => {
       const swap = roomy.matches && !touchMode();
       if (swap === stacked) return;
@@ -252,7 +245,6 @@ class FieldHud {
         else home.after(node);
       }
       this.root.classList.toggle('hud-left-stacked', stacked);
-      measure();
       if (focus instanceof HTMLElement && document.activeElement !== focus && this.root.contains(focus))
         focus.focus({ preventScroll: true });
     };
@@ -438,28 +430,21 @@ class ClankerDesk {
   }
 }
 
-function commendationFor(count: number): string {
-  return `Neighbors’ Commendation · ${formatNumber(count)} residents helped`;
-}
-
 class RunReport {
   private total = label('score-total', formatNumber);
   private wavePoints = label('score-waves', formatNumber);
   private clean = label('score-clean', formatNumber);
   private defense = label('score-defense', formatNumber);
-  private assistance = label('score-helped', formatNumber);
   private efficiency = label('score-efficiency', formatNumber);
   private chain = label('score-chain', formatNumber);
   private waves = label('record-waves', formatNumber);
-  private helped = label('record-helped', formatNumber);
   private disabled = label('record-disabled', formatNumber);
   private longest = label('record-chain', formatNumber);
   private water = label<number>('record-liters', (value) => `${formatNumber(value)} L`);
   private title = label('summary-title');
   private caption = label('summary-caption');
-  private commendation = label('summary-distinction');
 
-  draw(game: GameView, commendationTarget: number): void {
+  draw(game: GameView): void {
     const { score } = game;
     this.title(game.evicted ? 'YOU HAVE BEEN EVICTED' : 'EMERGENCY EVACUATION');
     this.caption(
@@ -471,19 +456,12 @@ class RunReport {
     this.wavePoints(score.waves);
     this.clean(score.clean);
     this.defense(score.defense);
-    this.assistance(score.helped);
     this.efficiency(score.efficiency);
     this.chain(score.chain);
     this.waves(game.completed);
-    this.helped(game.helped);
     this.disabled(game.disabled);
     this.longest(game.streak?.best ?? 0);
     this.water(game.liters);
-    this.commendation(
-      game.evicted && game.helped >= commendationTarget
-        ? commendationFor(game.helped)
-        : `Help at least ${commendationTarget} residents and finish the shift to earn a Neighbors’ Commendation.`,
-    );
   }
 }
 
@@ -520,14 +498,12 @@ export class Desk {
   private report = new RunReport();
   private menuBest = label('menu-best', formatNumber);
   private summaryBest = label('summary-best', formatNumber);
-  private menuCommendation = el('menu-distinction');
   private surface: Surface = 'dispatch';
   private configuring = false;
 
   constructor(
     private actions: DeskActions,
     private settings: Settings,
-    private commendationTarget: number,
   ) {
     this.field = new FieldHud(actions);
     this.clanker = new ClankerDesk(actions.closeHelper);
@@ -546,11 +522,6 @@ export class Desk {
     document.addEventListener('keydown', (event) => this.modalKeys(event));
   }
 
-  drawProgress(commendation: number): void {
-    if (commendation) text(this.menuCommendation, commendationFor(commendation));
-    hide(this.menuCommendation, !commendation);
-  }
-
   draw(
     game: GameView | null,
     paused: boolean,
@@ -562,7 +533,7 @@ export class Desk {
     if (!game) this.menuBest(best);
     const entering = next !== this.surface;
     if (next === 'summary' && game) {
-      if (entering) this.report.draw(game, this.commendationTarget);
+      if (entering) this.report.draw(game);
       this.summaryBest(best);
     } else if (game && (next === 'field' || entering)) {
       this.field.draw(game, this.settings.subtitles, placement);
@@ -592,6 +563,7 @@ export class Desk {
     text(el('settings-caption'), caption);
     hide(el('settings-back'), paused);
     hide(el('resume-game'), !paused);
+    hide(el('nozzle-loadout'), !paused);
     hide(el('pause-restart'), !paused);
     hide(el('pause-menu'), !paused);
   }
@@ -649,7 +621,7 @@ export class Desk {
     }
     if (event.key !== 'Tab') return;
     const selectors =
-      'button:not([disabled]):not([hidden]), input:not([disabled]), a[href]:not([hidden])';
+      'button:not([disabled]):not([hidden]), input:not([disabled]), select:not([disabled], [hidden], [hidden] *), a[href]:not([hidden])';
     const stops = this.cover
       .querySelector<HTMLElement>(':scope > :not([hidden])')
       ?.querySelectorAll<HTMLElement>(selectors);

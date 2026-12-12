@@ -1115,15 +1115,6 @@ progress::-moz-progress-bar {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.commendation {
-  margin-top: 12px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-  font-size: 0.79rem;
-  font-weight: 720;
-  line-height: 1.4;
-  color: var(--water);
-}
 .no-script {
   position: relative;
   margin: 12px;

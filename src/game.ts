@@ -1,20 +1,9 @@
 import { EnemyScrap } from './enemy-scrap';
-import {
-  ARRIVAL,
-  FRAGRANCE_SITE,
-  FRAGRANCE_WAVES,
-  HYDROGEN_BANTER,
-  NEIGHBORS,
-  SERVICES,
-  UTILITY_GRANTS,
-  type Resident,
-} from './civic';
-import { BOSSES, BUILD, POLICY, UPGRADES } from './content';
+import { ARRIVAL, FRAGRANCE_SITE, FRAGRANCE_WAVES, HYDROGEN_BANTER, UTILITY_GRANTS } from './civic';
+import { BOSSES, BUILD, POLICY, TANK_CAPACITY, TANK_UPGRADE, UPGRADES } from './content';
 import { Fight } from './fight';
 import {
   approachVelocity,
-  GLIDE_ACCEL,
-  GLIDE_BRAKE,
   GLIDE_DRAIN,
   GLIDE_MAX_SPEED,
   GLIDE_MIN_SPEED,
@@ -60,9 +49,9 @@ const REPAIR = 10;
 const PERMIT_REPAIR = 4;
 const EVACUATION = 3.1;
 const REZONING = 4.4;
-const NEIGHBOR_REWARD = 8;
 const ECONOMY_BONUS = 2;
 const PLAYER_RADIUS = 0.25;
+const WALK_SPEED = 5.4;
 const GENERAL_THREAT = 'Protect the marked properties. Keep an open lane to a tap.';
 const TIMINGS = { normal: [20, 90], short: [9, 11] } as const;
 const CALL_TIMINGS = { normal: [20, 46], short: [9, 24] } as const;
@@ -113,11 +102,9 @@ export class Game implements GameView {
   choices: UpgradeId[] = [];
   levels = { ...EMPTY_LEVELS };
   pickup: Point | null = null;
-  residents: Resident[] = [];
   stamp = 0;
   evicted = false;
   disabled = 0;
-  helped = 0;
   liters = 0;
   completed = 0;
   call: CallStatus | null = null;
@@ -147,7 +134,6 @@ export class Game implements GameView {
   private efficiencyCredit = 0;
   private announcedWater = false;
   private glideHeld = false;
-  private readonly walkMomentum: Point = { x: 0, z: 0 };
   private hoseBusy = false;
   private layoutChanged = true;
   private rng: number;
@@ -167,11 +153,7 @@ export class Game implements GameView {
       this.call = { target: CALL_ORDER[0], missed: 0, limit: MISSED_CALL_LIMIT };
       this.say('Dispatch', 'One address per wave. Start when you’re ready.', 6);
     } else {
-      this.say(
-        'Dispatch',
-        'Protect the marked properties. Buy a sprinkler or meet a neighbor before the shift.',
-        9,
-      );
+      this.say('Dispatch', 'Protect the marked properties. Use prep to place a sprinkler.', 9);
     }
   }
 
@@ -195,15 +177,13 @@ export class Game implements GameView {
     const waves = 260 * this.completed;
     const clean = Math.floor(this.cleanSeconds * (this.short ? 5 : 1));
     const defense = this.defenseScore;
-    const helped = this.helped * 80;
     const efficiency = Math.max(0, Math.floor(this.efficiencyCredit - this.liters * 0.75));
     const chain = this.streak.bonus;
     return {
-      total: waves + clean + defense + helped + efficiency + chain,
+      total: waves + clean + defense + efficiency + chain,
       waves,
       clean,
       defense,
-      helped,
       efficiency,
       chain,
     };
@@ -215,7 +195,8 @@ export class Game implements GameView {
     const policy = POLICY[shift];
     const damaged = this.map.objectives.find((o) => o.hp > 0 && o.hp < o.capacity * 0.55);
     let advice = '';
-    if (this.player.water < 30) advice = ' Your tank is low. Refill at the west blue tap.';
+    if (this.player.water < this.player.tank * 0.3)
+      advice = ' Your tank is low. Refill at the west blue tap.';
     else if (damaged) advice = ` ${damaged.name} is exposed. Repair it during prep.`;
     else if (shift > 1 && !this.deployables.length) advice = ' Use prep to place a defense.';
     return `Wave ${shift}: ${incoming}${policy ? ` ${policy}` : ''}${advice}`;
@@ -270,6 +251,7 @@ export class Game implements GameView {
       );
       if (this.survivors.choices.length) {
         this.player.spraying = false;
+        this.player.burstCharge = 0;
         this.player.thrusting = false;
         this.signal('upgrade', this.player);
         return;
@@ -338,7 +320,7 @@ export class Game implements GameView {
       const message =
         this.points < BUILD[this.build].cost
           ? 'Not enough civic points.'
-          : 'Invalid site. Keep routes to the tap, terminal, neighbors and properties.';
+          : 'Invalid site. Keep routes to the tap, terminal and properties.';
       if (notify) this.say('Dispatch', message, 2.4);
       return false;
     }
@@ -373,9 +355,6 @@ export class Game implements GameView {
           6,
         );
         break;
-      case 'neighbor':
-        this.handleRequest(action.resident, action.service);
-        break;
       case 'repair':
         this.repair(action.target);
         break;
@@ -404,8 +383,8 @@ export class Game implements GameView {
     this.levels[id]++;
     if (id === 'permit') this.repairPermits++;
     if (id === 'tank') {
-      this.player.tank += 25;
-      this.player.water += 25;
+      this.player.tank += TANK_UPGRADE;
+      this.player.water += TANK_UPGRADE;
     }
     if (id === 'barrier') {
       for (const item of this.deployables) {
@@ -570,9 +549,10 @@ export class Game implements GameView {
       x,
       z,
       hp: 100,
-      water: 100,
-      tank: 100,
+      water: TANK_CAPACITY,
+      tank: TANK_CAPACITY,
       pulseCooldown: 0,
+      burstCharge: 0,
       glideVelocity: { x: 0, z: 0 },
       thrusting: false,
       gliding: false,
@@ -652,11 +632,7 @@ export class Game implements GameView {
     const next = POLICY[this.wave + 1];
     if (next) this.say('Hydrogen', `Next shift: ${next}`, 8);
     else if (this.completed === 1) {
-      this.say(
-        'Hydrogen',
-        'Clean streets earn more CP and draw investors. Help neighbors for extra CP.',
-        8,
-      );
+      this.say('Hydrogen', 'Clean streets earn more CP and draw investors.', 8);
     }
     this.signal('upgrade', this.player);
   }
@@ -711,6 +687,7 @@ export class Game implements GameView {
     this.survivors.endWave();
     this.streak.end();
     this.evicted = evicted;
+    this.player.burstCharge = 0;
     this.player.spraying = false;
     this.player.refilling = false;
     this.stopGlide();
@@ -762,7 +739,6 @@ export class Game implements GameView {
       distance(tile, start) < 1.15
     )
       return false;
-    if (this.residents.some((resident) => distance(tile, resident) < 1.15)) return false;
     if (fragrance && distance(tile, fragrance) < 1.15) return false;
     if (!this.isWall(kind)) return true;
 
@@ -781,7 +757,6 @@ export class Game implements GameView {
       reachable(taps[0]) &&
       reachable(helper) &&
       (!fragrance || reachable(fragrance)) &&
-      this.residents.every((resident) => resident.helped || reachable(resident)) &&
       objectives.every(
         (o) => o.hp <= 0 || this.map.tiles.some((t, i) => routes.distance[i] >= 0 && frontage(o, t)),
       );
@@ -866,18 +841,12 @@ export class Game implements GameView {
     this.scrap.clear();
     this.scenery = this.newScenery();
     const sites = this.housingCheck;
-    const { start, taps, helper, district } = this.map;
+    const { start, taps, helper } = this.map;
     sites.clear();
     sites.seed(cellAt(start.x, start.z));
     sites.fill(this.blocked);
 
     const anchors: Point[] = [...taps, helper, start];
-    this.residents = NEIGHBORS[district].map((request) => {
-      const { x, z } = this.nearestCivicSite(request.near, anchors, 2);
-      const resident: Resident = { ...request, x, z, stage: 'waiting', helped: false };
-      anchors.push(resident);
-      return resident;
-    });
     this.fragranceSite = this.nearestCivicSite(FRAGRANCE_SITE, anchors, 1.2);
     this.scenery.populate(this.map, [...anchors, ...this.map.gates, this.fragranceSite]);
   }
@@ -899,29 +868,11 @@ export class Game implements GameView {
 
   private findInteraction() {
     if (this.phase !== 'prep' && this.phase !== 'combat') return null;
-    const service = this.pendingVisit();
-    if (service) {
-      return {
-        kind: 'neighbor',
-        label: `${SERVICES[service.service].action} for ${service.name}`,
-        resident: service,
-        service: true,
-      } as const;
-    }
     if (this.pickup && distance(this.player, this.pickup) < 1.65) {
       return { kind: 'pickup', label: 'Collect Claude Code Fragrance' } as const;
     }
     if (distance(this.player, this.map.helper) < 1.8) {
       return { kind: 'helper', label: 'Ask a Clanker' } as const;
-    }
-    const resident = this.residents.find((n) => !n.helped && distance(this.player, n) < 1.65);
-    if (resident) {
-      return {
-        kind: 'neighbor',
-        label: this.neighborLabel(resident),
-        resident,
-        service: false,
-      } as const;
     }
     const target = this.phase === 'prep' ? this.nearRepair() : null;
     if (!target) {
@@ -940,44 +891,6 @@ export class Game implements GameView {
     }
     const name = 'name' in target ? target.name : BUILD[target.kind].name;
     return { kind: 'repair', label: `Repair ${name} · ${this.repairCost} CP`, target } as const;
-  }
-
-  private pendingVisit() {
-    return this.residents.find((resident) => {
-      if (resident.stage !== 'pending') return false;
-      if (resident.service === 'filing') return distance(this.player, this.map.helper) < 1.8;
-      const tap = this.map.taps[0];
-      return tap.active && distance(this.player, tap) < 1.85;
-    });
-  }
-
-  private neighborLabel(resident: Resident) {
-    if (resident.stage === 'recorded') return `Report back to ${resident.name}`;
-    if (resident.stage === 'pending') {
-      return `${resident.name} · Visit the ${SERVICES[resident.service].target}`;
-    }
-    return `Talk to ${resident.name}`;
-  }
-
-  private handleRequest(resident: Resident, service: boolean) {
-    const task = SERVICES[resident.service];
-    if (service) {
-      resident.stage = 'recorded';
-      this.say('Dispatch', `${task.evidence}. Return to ${resident.name} and press E.`, 8);
-      return;
-    }
-    if (resident.stage !== 'recorded') {
-      resident.stage = 'pending';
-      this.say(resident.name, `${resident.request} Press E at the ${task.target}.`, 8);
-      return;
-    }
-
-    resident.helped = true;
-    this.helped++;
-    const reward = NEIGHBOR_REWARD + ECONOMY_BONUS * this.levels.economy;
-    this.points += reward;
-    this.placementKey = NO_CELL;
-    this.say(resident.name, `${resident.thanks} +${reward} CP`, 8);
   }
 
   private closestTap() {
@@ -1014,19 +927,14 @@ export class Game implements GameView {
   private movePlayer(dt: number, input: Input) {
     const p = this.player;
     const tile = this.map.tiles[cellAt(p.x, p.z)];
-    const speed = 5.4 * (tile.claimed ? 0.69 : 1 - tile.dirt * 0.22);
+    const speed = WALK_SPEED * (tile.claimed ? 0.69 : 1 - tile.dirt * 0.22);
     const stick = Math.hypot(input.x, input.z);
     const { x, z } = p;
     const velocity = p.glideVelocity;
     const thrustFor = input.glide && p.water > 0 ? Math.min(dt, p.water / GLIDE_DRAIN) : 0;
     const started = !p.thrusting && thrustFor > 0;
-    if (started && p.moving && Math.hypot(velocity.x, velocity.z) < GLIDE_MIN_SPEED) {
-      // Power up from the previous collision-resolved walking speed rather than braking first.
-      velocity.x = this.walkMomentum.x;
-      velocity.z = this.walkMomentum.z;
-    }
     const cruising = Math.hypot(velocity.x, velocity.z) >= GLIDE_MIN_SPEED;
-    const travelled = thrustFor > 0 || cruising;
+    const inGlide = thrustFor > 0 || p.gliding;
     this.glideHeld = !!input.glide;
     p.thrusting = thrustFor > 0;
     if (p.thrusting) {
@@ -1042,54 +950,49 @@ export class Game implements GameView {
       p.water = Math.max(0, p.water - spent);
       if (p.water <= 1e-8) p.water = 0;
       this.liters += spent;
-      this.travelGlide(thrustFor, dx * GLIDE_MAX_SPEED, dz * GLIDE_MAX_SPEED, GLIDE_ACCEL);
+      this.travel(thrustFor, dx * GLIDE_MAX_SPEED, dz * GLIDE_MAX_SPEED, 'thrust');
     }
-    const coast = dt - thrustFor;
-    if (coast > 0 && travelled) this.travelGlide(coast, 0, 0, GLIDE_BRAKE);
+    const unpowered = dt - thrustFor;
+    if (unpowered > 0 && (stick || velocity.x || velocity.z)) {
+      // Feed walking intent into the existing velocity immediately, even during runout.
+      const scale = speed / Math.max(1, stick);
+      this.travel(unpowered, input.x * scale, input.z * scale, inGlide ? 'coast' : 'walk');
+    }
     p.thrusting &&= p.water > 0;
-    p.gliding = p.thrusting || Math.hypot(velocity.x, velocity.z) >= GLIDE_MIN_SPEED;
-    if (!p.gliding) velocity.x = velocity.z = 0;
-    if (!travelled && stick) {
-      this.slide(
-        p,
-        (input.x * dt * speed) / Math.max(1, stick),
-        (input.z * dt * speed) / Math.max(1, stick),
-        PLAYER_RADIUS,
-      );
-    }
-    this.walkMomentum.x = !travelled && dt > 0 ? (p.x - x) / dt : 0;
-    this.walkMomentum.z = !travelled && dt > 0 ? (p.z - z) / dt : 0;
+    const remaining = Math.hypot(velocity.x, velocity.z);
+    p.gliding =
+      p.thrusting || (inGlide && (stick ? remaining > speed + 1e-6 : remaining >= GLIDE_MIN_SPEED));
+    if (!stick && remaining < GLIDE_MIN_SPEED && !p.thrusting) velocity.x = velocity.z = 0;
     p.moving = Math.abs(p.x - x) + Math.abs(p.z - z) > 0.001;
     p.aim.x = input.aim.x;
     p.aim.z = input.aim.z;
     p.pulseCooldown = Math.max(0, p.pulseCooldown - dt);
     p.hurt = Math.max(0, p.hurt - dt);
-    this.hoseBusy = input.spray || input.burst || input.pulse;
+    this.hoseBusy = input.spray || input.burst || !!input.releaseBurst || input.pulse;
     p.refilling = false;
-    if (!this.hoseBusy && !this.glideHeld && !travelled && p.water < p.tank && this.closestTap()) {
+    if (!this.hoseBusy && !this.glideHeld && !inGlide && p.water < p.tank && this.closestTap()) {
       p.water = Math.min(p.tank, p.water + dt * 48 * (1 + 0.4 * this.levels.refill));
       p.refilling = p.water < p.tank;
       if (this.runningClock % 0.25 < dt) this.signal('refill', p);
     }
-    if (this.phase === 'combat' && p.water < 15 && !this.announcedWater) {
+    if (this.phase === 'combat' && p.water < p.tank * 0.15 && !this.announcedWater) {
       this.announcedWater = true;
       this.say(
         'Neon',
         'Low water. Release the hose near a blue tap to refill automatically. The hose still trickles at empty.',
       );
     }
-    if (p.water > 45) this.announcedWater = false;
+    if (p.water > p.tank * 0.45) this.announcedWater = false;
   }
 
   private stopGlide() {
     this.player.thrusting = false;
     this.player.gliding = false;
     this.player.glideVelocity.x = this.player.glideVelocity.z = 0;
-    this.walkMomentum.x = this.walkMomentum.z = 0;
     this.glideHeld = false;
   }
 
-  private travelGlide(dt: number, targetX: number, targetZ: number, acceleration: number) {
+  private travel(dt: number, targetX: number, targetZ: number, mode: 'thrust' | 'coast' | 'walk') {
     const p = this.player;
     const velocity = p.glideVelocity;
     // Keep sweeps shorter than the collision radius even when called with a long step.
@@ -1098,7 +1001,7 @@ export class Game implements GameView {
     for (let i = 0; i < slices; i++) {
       const vx = velocity.x;
       const vz = velocity.z;
-      approachVelocity(velocity, targetX, targetZ, acceleration * step);
+      approachVelocity(velocity, targetX, targetZ, step, mode);
       const dx = (vx + velocity.x) * step * 0.5;
       const dz = (vz + velocity.z) * step * 0.5;
       const { x, z } = p;

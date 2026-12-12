@@ -228,7 +228,7 @@ export class Streets {
 
     this.time += dt;
     this.district.update(game, this.time, reduced, title);
-    this.actors.draw(game, this.time, reduced, placement, title);
+    this.actors.draw(game, this.time, reduced, placement);
     const detail = graphicsProfiles[this.quality.tier].effects;
     this.landing.draw(
       game.phase === 'combat' && !title ? (game.landings ?? []) : [],

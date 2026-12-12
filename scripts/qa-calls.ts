@@ -47,7 +47,7 @@ function shift(short: boolean, seed: number) {
   const phase = (): Phase => game.phase; // Methods advance this state synchronously.
   const end: Array<[number, number, number, number, Phase]> = [];
   while (game.wave <= 10 && phase() === 'prep') {
-    // At most two point-defense sprinklers, no neighbor rewards or manual repairs.
+    // At most two point-defense sprinklers, no manual repairs.
     const host = game.map.objectives[game.call?.target ?? 2];
     if (!game.deployables.some((t) => t.kind === 'tap' && distance(t, host) < 5)) {
       game.select('tap');
@@ -92,7 +92,8 @@ function shift(short: boolean, seed: number) {
         const range = distance(target, me);
         step.aim = target;
         step.spray = range < 7.5 + game.levels.reach * 1.5;
-        step.burst = range < 3;
+        step.burst = me.water >= 19 && me.burstCharge < 1 && (me.burstCharge > 0 || range < 3);
+        step.releaseBurst = me.burstCharge === 1;
         step.pulse = range < 2.5;
       }
       game.step(STEP, step);

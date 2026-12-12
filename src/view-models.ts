@@ -278,30 +278,6 @@ export const equipment: Record<BuildKind, (paint: Sculpt) => void> = {
   tap: (paint) => tap(paint, { x: 0, z: 0 }),
 };
 
-const neighbors = [
-  { coat: 0x7d596a, scarf: 0xf0bc68, skin: 0x9f6b51, hair: 0x302a31 },
-  { coat: 0x397d75, scarf: 0xf0d6aa, skin: 0xd79c75, hair: 0x5e4937 },
-  { coat: 0xa66447, scarf: 0x78b7b9, skin: 0x875648, hair: 0x2d2929 },
-] as const;
-
-export function neighbor(paint: Sculpt, index: number) {
-  const { coat, scarf, skin, hair } = neighbors[index % neighbors.length];
-  paint.box(0, 0.61, 0.06, 0.85, 0.82, 0.1, ink);
-  paint.box(0, 0.61, 0.12, 0.73, 0.72, 0.04, 0xffcf70);
-  paint.part('bevel', 0, 0.395, 0.17, 0.48, 0.29, 0.14, coat);
-  paint.part('tube', 0, 0.52, 0.19, 0.29, 0.08, 0.17, scarf);
-  paint.part('ball', 0, 0.676, 0.21, 0.337, 0.34, 0.2, skin);
-  paint.part('ball', 0, 0.785, 0.18, 0.35, 0.19, 0.22, hair);
-  for (const side of [-1, 1]) {
-    paint.box(side * 0.065, 0.668, 0.304, 0.04, 0.037, 0.021, ink);
-    paint.box(side * 0.325, 0.61, 0.18, 0.071, 0.73, 0.08, rust);
-    paint.part('ball', side * 0.21, 0.34, 0.29, 0.109, 0.097, 0.12, skin);
-  }
-  paint.box(0, 0.252, 0.2, 0.93, 0.087, 0.38, paper);
-  paint.box(0, 0.014, 0.52, 0.87, 0.018, 0.43, coat);
-  paint.box(0, 0.025, 0.67, 0.7, 0.005, 0.038, gold);
-}
-
 export function van(paint: Sculpt) {
   paint.box(0, 0.45, 0, 1.35, 0.21, 2.55, slate);
   paint.box(0, 0.81, 0.699, 1.3, 0.65, 1.23, blue);

@@ -2,7 +2,14 @@ import { expect, test } from 'bun:test';
 import { StreetScenery } from './destruction';
 import { Game, STEP } from './game';
 import type { Input } from './model';
-import { GLIDE_ACCEL, GLIDE_BRAKE, GLIDE_DRAIN, GLIDE_LAUNCH_ACCEL, GLIDE_MAX_SPEED } from './movement';
+import {
+  GLIDE_ACCEL,
+  GLIDE_BRAKE,
+  GLIDE_DRAIN,
+  GLIDE_LAUNCH_ACCEL,
+  GLIDE_MAX_SPEED,
+  GLIDE_REVERSE_BRAKE,
+} from './movement';
 import { cellAt } from './world';
 
 const idle: Input = { x: 0, z: 0, aim: { x: 0.5, z: 13 }, spray: false, burst: false, pulse: false };
@@ -30,15 +37,15 @@ test('a forward glide launches quickly, spends fuel continuously, and caps speed
   expect(p.gliding).toBe(true);
   expect(p.glideVelocity.x).toBeCloseTo(GLIDE_LAUNCH_ACCEL * STEP);
   expect(p.x - start.x).toBeLessThan(0.01);
-  expect(p.water).toBeCloseTo(100 - GLIDE_DRAIN * STEP);
+  expect(p.water).toBeCloseTo(p.tank - GLIDE_DRAIN * STEP);
   advance(game, 19, east);
   expect(p.glideVelocity.x).toBeGreaterThan(GLIDE_MAX_SPEED * 0.8);
   expect(p.glideVelocity.x).toBeLessThan(GLIDE_MAX_SPEED * 0.85);
   expect(p.z).toBe(start.z);
-  expect(p.water).toBeCloseTo(100 - GLIDE_DRAIN / 3);
+  expect(p.water).toBeCloseTo(p.tank - GLIDE_DRAIN / 3);
   advance(game, 70, east);
   expect(p.glideVelocity.x).toBeCloseTo(GLIDE_MAX_SPEED);
-  expect(p.water).toBeCloseTo(100 - GLIDE_DRAIN * 1.5);
+  expect(p.water).toBeCloseTo(p.tank - GLIDE_DRAIN * 1.5);
   expect(game.liters).toBeCloseTo(GLIDE_DRAIN * 1.5);
   expect(game.events.filter((e) => e.kind === 'glide')).toHaveLength(1);
 });
@@ -62,8 +69,7 @@ test('release cuts thrust and fuel use, but carries momentum for about a second'
   const p = game.player;
   advance(game, 66, east);
   const { water, x, z } = p;
-  // Walking input cannot snap the coasting direction or start strafing.
-  advance(game, 30, { ...idle, z: 1 });
+  advance(game, 30, idle);
   expect(p.thrusting).toBe(false);
   expect(p.gliding).toBe(true);
   expect(p.x).toBeGreaterThan(x + 4);
@@ -104,11 +110,11 @@ test('reversing held glide brakes first instead of turning on a dime', () => {
   const { x } = p;
   const initialSpeed = p.glideVelocity.x;
   const west = { ...east, x: -1 };
-  advance(game, 15, west);
+  advance(game, 6, west);
   expect(p.thrusting).toBe(true);
   expect(p.x).toBeGreaterThan(x);
-  expect(p.glideVelocity.x).toBeCloseTo(initialSpeed - GLIDE_ACCEL * 0.25);
-  advance(game, 31, west);
+  expect(p.glideVelocity.x).toBeCloseTo(initialSpeed - GLIDE_REVERSE_BRAKE * 0.1);
+  advance(game, 7, west);
   expect(p.glideVelocity.x).toBeLessThan(0);
 });
 
@@ -128,6 +134,7 @@ test('a long step cannot tunnel through a wall and only clears the blocked veloc
   const p = game.player;
   const { x, z } = p;
   for (let dz = -3; dz <= 10; dz++) game.map.tiles[cellAt(x + 1, z + dz)].solid = true;
+  p.gliding = true;
   Object.assign(p.glideVelocity, { x: 9, z: 9 });
   game.step(0.2, idle);
   expect(p.x).toBeGreaterThan(x);
@@ -193,6 +200,7 @@ test('a tap never refills while thrusting or coasting, and a dry held engine can
 test('engaging thrusters while walking adds to current actual momentum', () => {
   const game = field();
   const p = game.player;
+  advance(game, 3, { ...idle, x: 1 });
   const start = p.x;
   advance(game, 1, { ...idle, x: 1 });
   const walked = p.x - start;

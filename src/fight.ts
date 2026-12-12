@@ -66,7 +66,8 @@ const CARDINALS = [
 const APRON_RADIUS = 3;
 const MIN_PACK_INTERVAL = 0.65;
 const REPLICA_OFFSETS = [...ADJACENT, -WIDTH - 1, -WIDTH + 1, WIDTH - 1, WIDTH + 1];
-const BURST = 19;
+export const BURST_LITERS = 19;
+export const BURST_SECONDS = 0.7;
 const PULSE = 8;
 
 function isCondemnable(objective: Objective) {
@@ -117,7 +118,6 @@ export class Fight {
   private readonly nozzleMotion = new HoseMotion();
   private readonly washedUnits = new Set<Unit>();
   private readonly washedProps = new Set<number>();
-  private burstClock = 0;
 
   constructor(private readonly game: Game) {}
 
@@ -199,7 +199,7 @@ export class Fight {
     this.light.clear();
     this.crowdClock = 0;
     this.nextUnit = 0;
-    this.burstClock = 0;
+    this.game.player.burstCharge = 0;
     this.hoseClock = 0;
     this.pump = this.rotorTime = 0;
     this.nozzleMotion.reset();
@@ -471,27 +471,33 @@ export class Fight {
   }
 
   practiceHose(dt: number, input: Input) {
-    this.tools(dt, { ...input, pulse: false, burst: false });
+    this.tools(dt, { ...input, pulse: false, burst: false, releaseBurst: false });
   }
 
   private tools(dt: number, input: Input) {
     const game = this.game;
     const p = game.player;
     const levels = game.levels;
-    p.spraying = input.spray;
+    // The accumulator takes the hose offline, but never stops movement or Pulse.
+    // Time is combat time, not wall time: a menu can't finish a charge.
+    const fire = input.releaseBurst && p.burstCharge === 1;
+    const holding = input.burst && !input.releaseBurst;
+    p.burstCharge =
+      holding && p.water >= BURST_LITERS ? Math.min(1, p.burstCharge + dt / BURST_SECONDS) : 0;
+    const spray = input.spray && !holding && !fire;
+    p.spraying = spray;
     const lanes = p.streamLanes;
-    if (!input.spray) {
+    if (!spray) {
       this.nozzleMotion.reset();
       lanes.length = 0;
       this.hoseClock = 0;
     }
     const time = this.pump;
-    if (input.spray) this.rotorTime += dt;
+    if (spray) this.rotorTime += dt;
     // Keep an incomplete pump beat on release; fluttering the trigger cannot skip its cooldown.
-    if (input.spray || this.pump > 0) this.pump = (this.pump + dt) % 0.48;
-    if (!input.spray && this.pump < time) this.pump = 0;
-    this.burstClock = Math.max(0, this.burstClock - dt);
-    if (!input.spray && !input.pulse && !input.burst) return;
+    if (spray || this.pump > 0) this.pump = (this.pump + dt) % 0.48;
+    if (!spray && this.pump < time) this.pump = 0;
+    if (!spray && !input.pulse && !fire) return;
     const dx = p.aim.x - p.x;
     const dz = p.aim.z - p.z;
     const norm = Math.hypot(dx, dz);
@@ -517,9 +523,8 @@ export class Fight {
       }
     }
 
-    if (input.burst && p.water >= BURST && this.burstClock === 0) {
-      this.spend(BURST);
-      this.burstClock = 0.65;
+    if (fire && p.water >= BURST_LITERS) {
+      this.spend(BURST_LITERS);
       this.washedProps.clear();
       const limit = this.sweep(
         ux,
@@ -535,7 +540,7 @@ export class Fight {
       game.signal('burst', { x: p.x + ux * limit, z: p.z + uz * limit }, limit);
     }
 
-    if (!input.spray) return;
+    if (!spray) return;
     const trickle = p.water === 0;
     const strength = trickle ? 0.24 : 1;
     const fitting = NOZZLES[p.nozzle];

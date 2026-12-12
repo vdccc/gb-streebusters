@@ -1,12 +1,14 @@
 import { Desk, type Settings } from './desk';
 import { Game, STEP } from './game';
+import { BurstMeter } from './burst-meter';
 import { BuildGuide } from './build-guide';
 import type { BuildKind, Input, Phase, Point, UpgradeId } from './model';
 import { Sound } from './sound';
 import { packagedMusic } from './music-assets';
 import { Streets } from './view';
 import { graphicsMode } from './graphics';
-import { NOZZLES, NOZZLE_ORDER, type NozzleId } from './nozzles';
+import { mountNozzles } from './nozzle-controls';
+import { readPair, type NozzlePair } from './nozzle-pair';
 import { FieldKitHUD } from './survivors-ui';
 import { TankRack } from './tank-rack';
 import './style.css';
@@ -27,7 +29,6 @@ const DEFAULT_SETTINGS: Settings = {
   graphics: 'auto',
 };
 const STORAGE = 'streetbusters.v1';
-const COMMENDATION_NEIGHBORS = 5;
 const BINDINGS: Record<string, BuildKind | undefined> = {
   Digit1: 'planter',
   Digit2: 'barrier',
@@ -59,7 +60,7 @@ function load<T>(key: string, fallback: T): T {
   }
 }
 
-function save(key: string, value: Settings | string | number | boolean) {
+function save(key: string, value: Settings | NozzlePair | string | number | boolean) {
   try {
     localStorage.setItem(`${STORAGE}.${key}`, JSON.stringify(value));
   } catch {
@@ -75,7 +76,6 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   settings.graphics = graphicsMode(settings.graphics);
   streets.setGraphics(settings.graphics);
   const best = { normal: load('best', 0), short: load('shortBest', 0) };
-  let commendation = load('neighborDistinction', 0);
   let game: Game | null = null;
   let paused = false;
   let helper = false;
@@ -107,32 +107,16 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   const mapView = document.querySelector<HTMLButtonElement>('#map-view')!;
   const landingAlert = document.querySelector<HTMLElement>('#landing-alert')!;
   const drafting = () => Boolean(game?.survivors.choices.length);
-  const nozzleControls = [document.querySelector<HTMLSelectElement>('#hose-nozzle')!];
-  const savedNozzle = load<string>('nozzle', 'narrow');
-  let nozzle: NozzleId = NOZZLE_ORDER.find((id) => id === savedNozzle) ?? 'narrow';
-  for (const control of nozzleControls) {
-    for (const id of NOZZLE_ORDER) {
-      const option = new Option(NOZZLES[id].label, id);
-      option.title = NOZZLES[id].description;
-      control.add(option);
-    }
-    control.value = nozzle;
-    control.title = NOZZLES[nozzle].description;
-    control.addEventListener('change', () => {
-      const next = NOZZLE_ORDER.find((id) => id === control.value);
-      if (next) setNozzle(next);
-    });
-  }
-
-  function setNozzle(next: NozzleId) {
-    nozzle = next;
-    save('nozzle', nozzle);
-    for (const control of nozzleControls) {
-      control.value = nozzle;
-      control.title = NOZZLES[nozzle].description;
-    }
-    if (game) game.player.nozzle = next;
-  }
+  const nozzles = mountNozzles(
+    readPair(load('nozzlePair', null), load('nozzle', null)),
+    (pair) => {
+      save('nozzlePair', pair);
+      if (game) game.player.nozzle = pair.slots[pair.active];
+      if (!paused) focusStreet();
+    },
+    inField,
+    () => paused,
+  );
 
   function clearTouchAim() {
     if (!touchAim) return;
@@ -160,14 +144,14 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     }
   }
 
-  function canGlide() {
+  function inField() {
     return !paused && !helper && !drafting() && (game?.phase === 'prep' || game?.phase === 'combat');
   }
 
   const thrusterControl = {
     label: 'Glide',
     press: () => {
-      if (!canGlide()) return;
+      if (!inField()) return;
       sound.unlock();
       touchGlide = true;
     },
@@ -176,12 +160,23 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     },
   };
 
+  const burstMeter = new BurstMeter(document.getElementById('hud')!);
+  function holdBurst() {
+    if (game?.phase !== 'combat' || paused || helper || drafting()) return;
+    sound.unlock();
+    input.burst = true;
+  }
+  function releaseBurst(cancelled: boolean) {
+    if (!input.burst) return;
+    input.burst = false;
+    input.releaseBurst = !cancelled;
+    if (cancelled && game) game.player.burstCharge = 0;
+  }
   const rig = new TouchRig(document.getElementById('hud')!, {
     burst: {
       label: 'Burst',
-      press: () => {
-        if (game?.phase === 'combat') input.burst = true;
-      },
+      press: holdBurst,
+      release: releaseBurst,
     },
     pulse: {
       label: 'Pulse',
@@ -222,6 +217,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     }
     input.spray = false;
     input.burst = false;
+    input.releaseBurst = false;
     input.pulse = false;
     input.glide = false;
     touchGlide = false;
@@ -229,6 +225,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     const active = game;
     if (active) {
       active.player.spraying = false;
+      active.player.burstCharge = 0;
       active.player.thrusting = false;
       active.player.moving = false;
     }
@@ -242,7 +239,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     clearInput();
     setOverview(false);
     game = new Game(short);
-    game.player.nozzle = nozzle;
+    game.player.nozzle = nozzles.current();
     aimAt = null;
     pointer = null;
     Object.assign(input.aim, game.player.aim);
@@ -317,7 +314,6 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       closeHelper,
     },
     settings,
-    COMMENDATION_NEIGHBORS,
   );
 
   const tankRack = new TankRack((action) => {
@@ -326,7 +322,6 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     else game.useEmergencyTank();
     focusStreet();
   });
-  desk.drawProgress(commendation);
 
   function recordEnding(run: Game) {
     endingRecorded = true;
@@ -336,12 +331,6 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       best[mode] = total;
       save(run.short ? 'shortBest' : 'best', total);
     }
-
-    if (run.evicted && run.helped >= COMMENDATION_NEIGHBORS && run.helped > commendation) {
-      commendation = run.helped;
-      save('neighborDistinction', commendation);
-    }
-    desk.drawProgress(commendation);
   }
 
   function aimPointer(event: PointerEvent) {
@@ -388,9 +377,21 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       input.spray = true;
       canvas.setPointerCapture(event.pointerId);
     }
-    if (event.button === 2) input.burst = true;
+    if (event.button === 2) {
+      canvas.setPointerCapture(event.pointerId);
+      holdBurst();
+    }
   });
   canvas.addEventListener('pointermove', (event) => {
+    // Chorded mouse buttons report pointermove, not pointerdown/up.
+    if (event.pointerType === 'mouse') {
+      if (event.button === 2) {
+        if (event.buttons & 2) holdBurst();
+        else releaseBurst(false);
+      }
+      if (event.button === 0 && game?.phase === 'combat' && !paused && !helper && !drafting())
+        input.spray = !!(event.buttons & 1);
+    }
     if (touchAim?.id !== event.pointerId) return;
     touchAim.aimX = event.clientX;
     touchAim.aimY = event.clientY;
@@ -413,11 +414,16 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   for (const type of ['pointercancel', 'lostpointercapture'] as const) {
     canvas.addEventListener(type, (event) => {
       if (touchAim?.id === event.pointerId) clearTouchAim();
-      else if (event.pointerType !== 'touch') input.spray = false;
+      else if (event.pointerType !== 'touch') {
+        input.spray = false;
+        releaseBurst(true);
+      }
     });
   }
   window.addEventListener('pointerup', (event) => {
-    if (event.pointerType !== 'touch' && event.button === 0) input.spray = false;
+    if (event.pointerType === 'touch') return;
+    if (event.button === 0) input.spray = false;
+    if (event.button === 2) releaseBurst(false);
   });
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
@@ -454,12 +460,12 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     if (event.repeat) return;
     if (code === 'ShiftLeft' || code === 'ShiftRight') {
       event.preventDefault();
-      if (canGlide()) keys.add(code);
+      if (inField()) keys.add(code);
       return;
     }
     if (code === 'KeyQ') {
       event.preventDefault();
-      setNozzle(NOZZLE_ORDER[(NOZZLE_ORDER.indexOf(nozzle) + 1) % NOZZLE_ORDER.length]);
+      nozzles.swap();
       return;
     }
     if (code === 'KeyE') useField();
@@ -508,7 +514,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
         +Boolean(keys.has('KeyW') || keys.has('ArrowUp'));
       input.x = dx || rig.vector.x;
       input.z = dz || rig.vector.z;
-      input.glide = canGlide() && (touchGlide || keys.has('ShiftLeft') || keys.has('ShiftRight'));
+      input.glide = inField() && (touchGlide || keys.has('ShiftLeft') || keys.has('ShiftRight'));
       if (touchAim) aimAt = streets.aim(touchAim.aimX, touchAim.aimY);
       else if (pointer) aimAt = streets.aim(pointer.x, pointer.z);
       if (aimAt) {
@@ -520,7 +526,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       while (elapsed >= STEP) {
         const phase: Phase = game.phase;
         game.step(STEP, input);
-        input.burst = false;
+        input.releaseBurst = false;
         input.pulse = false;
         elapsed -= STEP;
         if (drafting()) {
@@ -549,6 +555,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     const placement = buildGuide.draw(paused || helper ? null : game, isTouch());
     desk.draw(game, paused, helper, game?.short ? best.short : best.normal, placement);
     if (game) tankRack.draw(game);
+    burstMeter.draw(input.burst && game ? game.player : null, isTouch() ? null : pointer);
     const reports: string[] = [];
     if (game?.phase === 'combat') {
       for (const craft of game.landings) {

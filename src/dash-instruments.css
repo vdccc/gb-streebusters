@@ -1,54 +1,259 @@
-/* Keep the wide keyboard dashboard at the perimeter so the street stays clear. */
+/* The centreline is left transparent: the three instruments have independent housings. */
+.hud {
+  --instrument-size: clamp(78px, min(10vw, 18vh), 168px);
+  --deck: clamp(110px, 10.4vw, 168px);
+  --dial-gap: clamp(6px, 1vw, 22px);
+  --half-console: calc(var(--instrument-size) + var(--deck) / 2 + var(--dial-gap));
+}
+.cockpit {
+  display: grid;
+  grid-template-columns: var(--instrument-size) var(--deck) var(--instrument-size);
+  align-items: center;
+  gap: var(--dial-gap);
+}
+:root:not(.touch-play) .cockpit {
+  position: absolute;
+  left: 50%;
+  top: 77%;
+  transform: translate(-50%, -50%);
+}
+.hud .hose-deck .pulse {
+  justify-content: center;
+  gap: 4px;
+  min-height: 22px;
+  padding: 2px;
+  border: 1px solid #536a69;
+  background: #15252f;
+  color: #fff0c8;
+  font-size: clamp(10px, 0.79vw, 13px);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.hud .pulse strong {
+  color: #96f2db;
+}
+.hud .mission-strip {
+  color: #eff7ee;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.mission-strip .status-readouts {
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+}
+.mission-strip .kit-meter {
+  background: #15252f;
+  padding: 3px 5px;
+}
+:root:not(.touch-play) .hud-right {
+  grid-template-columns: 42px 44px;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #131921;
+  border-radius: 4px;
+  background: #172228eb;
+  box-shadow: 2px 3px 0 #11182094;
+}
+:root:not(.touch-play) .hud-right :is(.pause-button, .view-button) {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: #2a414b;
+  color: #fff3d4;
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+:root:not(.touch-play) .hud-right :is(.pause-button, .view-button):hover,
+:root .hud #map-view[aria-pressed='true'] {
+  color: #182b34;
+  background: #ffc779;
+}
+.hud-right .pause-button span {
+  display: none;
+}
+:root:not(.touch-play) .mission-strip,
+:root:not(.touch-play) .tank-rack {
+  position: absolute;
+  right: 0;
+  top: 50px;
+  width: 164px;
+}
+:root:not(.touch-play) .tank-rack {
+  top: 118px;
+}
 @media (min-width: 1100px) and (min-height: 720px) {
-  :root:not(.touch-play):not(.expanded-district) .hud {
-    --hud-tank-size: clamp(110px, 12.5vw, 174px);
-    --hud-tank-center: max(56%, calc(var(--hud-rail-end, 0px) + 10px + var(--hud-tank-size) / 2));
-  }
-  :root:not(.touch-play):not(.expanded-district) .hud .pump-dial {
-    --dial-size: var(--hud-tank-size);
-    top: var(--hud-tank-center);
-  }
-  :root:not(.touch-play):not(.expanded-district) .hud .pulse {
-    position: absolute;
-    inset-inline-start: 0;
-    top: calc(var(--hud-tank-center) + var(--hud-tank-size) / 2 + 11px);
-    width: var(--hud-tank-size);
-    justify-content: center;
-    min-height: 26px;
-    padding: 3px 6px;
-    border: 1px solid #536a69;
-    background: #15252f;
-    color: #fff0c8;
-    font-weight: 750;
-    font-variant-numeric: tabular-nums;
-    pointer-events: none;
-  }
-  :root:not(.touch-play):not(.expanded-district) .hud .pulse strong {
-    color: #96f2db;
-    font-weight: 850;
-  }
-  :root:not(.touch-play):not(.expanded-district) .hud .pulse kbd {
-    padding: 2px 3px;
-    font-size: 0.6rem;
-  }
-  :root:not(.touch-play):not(.expanded-district) .hud .hud-overview #policy-notice {
+  .hud-left-stacked .hud-overview #policy-notice {
     width: 100%;
     padding: 4px 6px 5px;
     border-inline-start: 2px solid #f5bb60;
     background: var(--ink);
     color: #f1e2bb;
   }
-  :root:not(.touch-play):not(.expanded-district) .hud #policy-notice strong {
+  .hud-left-stacked #policy-notice strong {
     color: #ffc96e;
     font-size: 0.59rem;
     line-height: 1.15;
   }
-  :root:not(.touch-play):not(.expanded-district) .hud #policy-notice p {
+  .hud-left-stacked #policy-notice p {
     margin: 1px 0 0;
     font-size: 0.7rem;
     line-height: 1.25;
   }
-  :root.district-overview:not(.touch-play):not(.expanded-district) .hud .pulse {
-    display: none;
+  :root:not(.touch-play) .hud-left-stacked .tank-rack {
+    top: auto;
+    bottom: 1%;
+    right: calc(50% + var(--half-console));
+  }
+}
+@media (min-width: 1340px) and (min-height: 720px) {
+  :root:not(.touch-play) .hud-left-stacked .mission-strip {
+    top: auto;
+    bottom: 1%;
+    right: auto;
+    left: calc(50% + var(--half-console));
+  }
+}
+@media (max-width: 1099px), (max-height: 719px) {
+  :root:not(.touch-play) .cockpit {
+    top: auto;
+    bottom: 110px;
+    transform: translateX(-50%);
+  }
+  :root:not(.touch-play) .hud-bottom {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas: 'build interaction bulletins';
+    gap: 4px;
+  }
+  :root:not(.touch-play) .hud-bottom .interaction {
+    max-width: 156px;
+    padding: 4px 6px;
+    font-size: 0.72rem;
+  }
+}
+@media (max-width: 720px) {
+  :root:not(.touch-play) .hud-bottom {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: 'interaction bulletins' 'build build';
+  }
+  :root:not(.touch-play) .cockpit {
+    bottom: 175px;
+  }
+}
+.touch-play .hud {
+  --instrument-size: clamp(64px, 16vw, 94px);
+  --deck: clamp(104px, 34vw, 138px);
+  --dial-gap: 5px;
+}
+.touch-play .hud .hud-top {
+  grid-template-columns: minmax(0, 1fr) 44px 44px;
+  grid-template-areas: 'clock map pause' 'status status status' 'objectives objectives objectives' 'skip rack rack' 'cockpit cockpit cockpit';
+  grid-template-rows: auto;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.touch-play .hud .shift-clock,
+.touch-play .hud .objectives {
+  background: var(--field-bg);
+}
+.touch-play .hud .shift-clock {
+  min-height: 44px;
+}
+.touch-play .hud .skip-button {
+  position: static;
+  grid-area: skip;
+  justify-self: start;
+  align-self: center;
+  max-width: none;
+  min-height: 44px;
+}
+.touch-play .cockpit {
+  grid-area: cockpit;
+  justify-self: center;
+}
+.touch-play .mission-strip {
+  grid-area: status;
+  grid-template-columns: 1fr 40%;
+  align-items: stretch;
+}
+.touch-play .mission-strip .kit-meter {
+  grid-column: 2;
+  flex-direction: column;
+  justify-content: center;
+  align-items: start;
+  gap: 3px;
+}
+.touch-play .kit-meter progress {
+  flex: none;
+}
+.touch-play .status-pocket dt {
+  font-size: 0.51rem;
+}
+.touch-play .status-pocket dd {
+  font-size: 0.83rem;
+}
+.touch-play .tank-rack {
+  grid-area: rack;
+  grid-column: 1 / -1;
+  justify-self: end;
+  align-self: center;
+  width: min(68%, 236px);
+  align-items: center;
+  flex-wrap: nowrap;
+  padding: 1px;
+}
+.touch-play .tank-rack span {
+  width: 37%;
+}
+@media (min-aspect-ratio: 4/3) {
+  .touch-play .hud {
+    --instrument-size: clamp(52px, 15vh, 82px);
+    --deck: 112px;
+  }
+  .touch-play .hud .hud-top {
+    grid-template-columns: minmax(100px, 1fr) minmax(154px, 1fr) minmax(100px, 1.5fr) 44px 44px;
+    grid-template-areas: 'clock status objectives map pause' 'skip cockpit rack rack rack';
+  }
+  .touch-play .cockpit {
+    grid-column: 1 / -1;
+  }
+  .touch-play .tank-rack {
+    grid-column: 3 / -1;
+    width: min(30vw, 205px);
+  }
+  .touch-play .mission-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .touch-play .mission-strip .kit-meter {
+    grid-column: 1;
+    flex-direction: row;
+    align-items: center;
+    min-width: 0;
+  }
+  .touch-play .kit-meter progress {
+    flex: 1;
+    width: 0;
+  }
+  .touch-play .shift-clock time {
+    font-size: 1.5rem;
+  }
+  .touch-play .hud .shift-clock {
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+}
+
+@media (min-aspect-ratio: 4/3) and (max-width: 650px) {
+  .touch-play .cockpit {
+    margin-right: 14vw;
+  }
+  .touch-play .hud .hud-top {
+    grid-template-columns: minmax(94px, 1fr) minmax(142px, 1fr) minmax(86px, 1.5fr) 44px 44px;
   }
 }

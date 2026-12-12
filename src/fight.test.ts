@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { IMPACTS } from './content';
-import { Fight } from './fight';
+import { BURST_SECONDS, Fight } from './fight';
 import { Game, STEP } from './game';
 import type { BuildKind, EnemyKind, Input, Point } from './model';
 import { cellAt, distance, NO_CELL } from './world';
@@ -224,7 +224,8 @@ test('a concentrated burst interrupts the Permit Office filing at the player', (
   Object.assign(game.player, { x: 0.5, z: 6.5, aim: squareFront });
   advanceUntil(fight, () => unit.impact !== undefined);
 
-  tick(fight, STEP, burst);
+  tick(fight, BURST_SECONDS, burst);
+  tick(fight, STEP, { ...idle, releaseBurst: true });
   expect(unit.impact).toBeUndefined();
   const hp = game.player.hp;
   tick(fight, IMPACTS.permit!.windup);
@@ -252,13 +253,15 @@ test('the Housing Market exposes a vulnerable core while recovering from its sta
   Object.assign(game.player, { x: 0.5, z: 6.5, aim: squareFront });
   advanceUntil(fight, () => unit.impact !== undefined);
   const startingHp = unit.hp;
-  tick(fight, STEP, burst);
+  tick(fight, BURST_SECONDS, burst);
+  tick(fight, STEP, { ...idle, releaseBurst: true });
   const armoredHit = startingHp - unit.hp;
   expect(armoredHit).toBeGreaterThan(0);
 
   advanceUntil(fight, () => unit.open === true);
   const beforeCounter = unit.hp;
-  tick(fight, STEP, burst);
+  tick(fight, BURST_SECONDS, burst);
+  tick(fight, STEP, { ...idle, releaseBurst: true });
   expect(beforeCounter - unit.hp).toBeGreaterThan(armoredHit * 2);
 });
 

@@ -1,10 +1,8 @@
 .tank-rack {
-  position: absolute;
-  top: calc(100% + 6px);
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
-  width: max(100%, 126px);
+  width: 144px;
   padding: 3px;
   border: 1px solid #536a69;
   background: #15252f;
@@ -48,52 +46,9 @@
 .tank-rack kbd {
   padding: 1px 3px;
 }
-@media (min-width: 1100px) and (min-height: 720px) {
-  :root:not(.touch-play) .tank-rack {
-    top: calc(100% + 42px);
-  }
-}
 .touch-play .tank-rack kbd {
   display: none;
 }
 .touch-play .tank-rack button {
   min-height: 44px;
-}
-@media (max-height: 610px) {
-  .tank-rack {
-    top: 50%;
-    left: calc(100% + 5px);
-    transform: translateY(-50%);
-  }
-}
-/* Keep both touch targets above the prep toolbar on short portrait screens. */
-@media (max-aspect-ratio: 1/1) and (max-height: 699px) {
-  .touch-play .hud[data-phase='prep'] .pump-dial {
-    --dial-size: clamp(72px, calc(100dvh - 540px), 98px);
-    top: min(49%, calc(100% - 287px - var(--dial-size) / 2));
-  }
-  .touch-play .hud[data-phase='prep'] .tank-rack {
-    top: calc(100% + 4px);
-    left: 0;
-    transform: none;
-  }
-}
-@media (max-aspect-ratio: 1/1) and (max-height: 599px) {
-  .touch-play .hud[data-phase='prep'] .pump-dial {
-    --dial-size: 64px;
-    top: 258px;
-  }
-  .touch-play .hud[data-phase='prep'] .tank-rack {
-    padding: 1px;
-  }
-  .touch-play .hud[data-phase='prep'] .tank-rack span {
-    position: absolute;
-    bottom: calc(100% + 8px);
-    right: 0;
-    width: 52px;
-    padding: 3px 1px;
-    background: #15252f;
-    font-size: 10px;
-    letter-spacing: 0;
-  }
 }

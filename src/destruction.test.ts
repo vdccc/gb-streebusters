@@ -62,7 +62,7 @@ describe('street fixtures', () => {
     route.clear();
     route.seed(cellAt(game.player.x, game.player.z));
     route.fill(game.blocked);
-    for (const p of [...game.map.taps, ...game.map.gates, ...game.residents, game.map.helper])
+    for (const p of [...game.map.taps, ...game.map.gates, game.map.helper])
       expect(route.distance[cellAt(p.x, p.z)]).toBeGreaterThanOrEqual(0);
     game.scenery.impact(props[0], 1, 100);
     expect(props[0].hp).toBe(0);
