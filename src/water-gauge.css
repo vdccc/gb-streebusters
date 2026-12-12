@@ -21,9 +21,6 @@
   font-variant-numeric: tabular-nums;
   container-type: inline-size;
 }
-#depot .pump-dial {
-  left: max(14px, env(safe-area-inset-left));
-}
 .pump-suspension,
 .pump-unit {
   position: absolute;
@@ -502,8 +499,7 @@
   }
 }
 /* Keep a genuine native progress control in the accessibility tree and the existing QA hooks. */
-.pump-dial progress,
-.pump-dial #depot-water {
+.pump-dial progress {
   position: absolute;
   inset: 0 auto auto 0;
   width: 1px;

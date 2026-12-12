@@ -56,10 +56,6 @@
   background: #263d45;
 }
 
-.dispatch-sheet .dispatch-button.challenge-button:disabled {
-  color: #a9bcbd;
-}
-
 .dispatch-sheet .controls summary:focus-visible,
 .dispatch-sheet :is(a, button):focus-visible {
   outline-color: var(--amber);
@@ -205,7 +201,7 @@
   font-size: 0.8rem;
 }
 
-.touch-play #street:not(.bonglandia-street) {
+.touch-play #street {
   touch-action: none;
 }
 
@@ -521,98 +517,6 @@
 .hud .build-button:focus-visible {
   outline-color: var(--amber);
   box-shadow: none;
-}
-
-#bonglandia-map {
-  display: none;
-}
-
-.touch-play #bonglandia-map {
-  display: block;
-  min-height: 44px;
-  min-width: 44px;
-  background: #304953;
-  font-size: 0.83rem;
-  font-weight: 750;
-}
-
-.touch-play #bonglandia-map[aria-pressed='true'] {
-  color: var(--night);
-  background: var(--amber);
-}
-
-.touch-play .borough-masthead {
-  gap: 5px;
-  padding-inline: var(--field-left) var(--field-right);
-}
-
-.touch-play #bonglandia-pause {
-  padding-inline: 8px;
-  min-height: 44px;
-  font-size: 0.83rem;
-}
-
-.touch-play #bonglandia-timer {
-  font-size: 1.65rem;
-}
-
-.touch-play .borough-rail {
-  color: var(--field-white);
-  background: var(--night);
-}
-
-.touch-play .borough-controls {
-  bottom: calc(109px + var(--field-bottom));
-}
-
-.touch-play.bonglandia-page {
-  --borough-foot: calc(154px + var(--field-bottom));
-}
-
-@media (max-width: 820px) {
-  .touch-play .borough-rail {
-    padding-block: 4px;
-  }
-
-  .touch-play #bonglandia-tickets {
-    grid-template-columns: repeat(5, 1fr);
-    gap: 3px;
-  }
-
-  .touch-play #bonglandia-tickets li {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-  }
-
-  .touch-play #bonglandia-tickets li > span:nth-child(2) {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-
-  .touch-play #bonglandia-tickets li small {
-    margin: 0;
-    color: var(--field-soft);
-    font-size: 0.7rem;
-  }
-
-  .touch-play #street.bonglandia-street {
-    top: calc(var(--borough-head) + 52px);
-    height: max(1px, calc(100dvh - var(--borough-head) - 52px - var(--borough-foot)));
-  }
-}
-
-@media (min-aspect-ratio: 4/3) {
-  .touch-play.bonglandia-page {
-    --borough-foot: 56px;
-  }
-
-  .touch-play .borough-controls {
-    bottom: var(--field-bottom);
-    left: 112px;
-    right: 154px;
-  }
 }
 
 .objective-short {

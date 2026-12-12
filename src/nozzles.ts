@@ -20,7 +20,7 @@ interface Fitting {
 export const NOZZLES: Record<NozzleId, Fitting> = {
   narrow: {
     label: 'Needle',
-    description: 'Long, precise jet. Punch through a file of enemies.',
+    description: 'Long, precise jet. Pick off the lead clanker.',
     reach: 1.24,
     damage: 1.1,
     push: 1.05,
@@ -64,7 +64,7 @@ export const NOZZLES: Record<NozzleId, Fitting> = {
   },
   hammer: {
     label: 'Water Hammer',
-    description: 'Heavy pressure slugs shove packs back between beats.',
+    description: 'Heavy pressure slugs knock the lead clanker back.',
     reach: 0.94,
     damage: 3.15,
     push: 6.4,

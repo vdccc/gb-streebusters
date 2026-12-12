@@ -113,9 +113,6 @@ async function checkFreshShift(page: Page) {
 
 async function smoke(page: Page, url: string) {
   await page.goto(url);
-  const borough = page.locator('#start-bonglandia');
-  await borough.waitFor();
-  assert(await borough.isDisabled(), 'Bonglandia should be locked on a fresh profile');
   const controls = page.locator('.controls');
   assert.equal(await controls.getAttribute('open'), null);
   const controlToggle = page.getByText('Field controls', { exact: true });
@@ -179,10 +176,6 @@ async function checkTouchPlay(browser: Browser, url: string) {
     const rect = await page.locator(selector).boundingBox();
     assert(rect, `Missing ${selector}`);
     return rect;
-  };
-  const hold = async (selector: string, id: number) => {
-    const rect = await box(selector);
-    await down(id, rect.x + rect.width / 2, rect.y + rect.height / 2);
   };
   try {
     await page.goto(url);
@@ -307,53 +300,12 @@ async function checkTouchPlay(browser: Browser, url: string) {
     assert(await page.locator('[data-action="glide"]').isVisible());
     if (process.env.QA_TOUCH_SCREENSHOTS)
       await page.screenshot({ path: '/tmp/sb-arcade-landscape.png' });
-
-    await page.setViewportSize({ width: 360, height: 740 });
-    await page.goto(new URL('?bonglandia=1', url).href);
-    await page.locator('#bonglandia-start').tap();
-    await page.locator('.bonglandia .touch-pad').waitFor();
-    await page.locator('#street[data-camera=follow]').waitFor();
-    await page.locator('#bonglandia-map').tap();
-    await page.locator('#street[data-camera=district]').waitFor();
-    await page.locator('#bonglandia-map').tap();
-    await page.locator('#street[data-camera=follow]').waitFor();
-
-    await hold('[data-action="service"]', 1);
-    await checkText(page, '#bonglandia-quota', '1 / 4');
-    await up(1);
-    await page.locator('#bonglandia-pause').tap();
-    await page.locator('#bonglandia-resume').tap();
-    await page.locator('[data-action="service"]').waitFor();
-    if (process.env.QA_TOUCH_SCREENSHOTS) await page.screenshot({ path: '/tmp/sb-arcade-borough.png' });
   } catch (error) {
     if (process.env.QA_TOUCH_SCREENSHOTS) await page.screenshot({ path: '/tmp/sb-arcade-failure.png' });
     throw error;
   } finally {
     await page.close();
   }
-}
-
-async function checkBorough(page: Page, url: string) {
-  await page.locator('#bonglandia-start').click();
-  await checkText(page, '#bonglandia-quota', '0 / 4');
-  await page.keyboard.down('e');
-  try {
-    await checkText(page, '#bonglandia-quota', '1 / 4');
-  } finally {
-    await page.keyboard.up('e');
-  }
-  const firstTicket = page.locator('#bonglandia-tickets li:first-child');
-  await firstTicket.and(page.locator('[data-state="complete"]')).waitFor();
-
-  await page.keyboard.press('Escape');
-  await page.locator('#bonglandia-resume').waitFor();
-  await page.locator('#bonglandia-retry').click();
-  await checkText(page, '#bonglandia-quota', '0 / 4');
-  assert.notEqual(await firstTicket.getAttribute('data-state'), 'complete');
-  await page.keyboard.press('Escape');
-  await page.locator('#bonglandia-return:visible').click();
-  await page.waitForURL(url);
-  await page.locator('#start-short').waitFor();
 }
 
 async function setDrive(page: Page, mode: CampaignDrive) {
@@ -408,9 +360,6 @@ async function checkEarlyDefeat(page: Page) {
   await checkFreshShift(page);
   await page.keyboard.press('Escape');
   await page.locator('#pause-menu').click();
-  const borough = page.locator('#start-bonglandia');
-  await borough.waitFor();
-  assert(await borough.isDisabled(), 'Evacuation must not unlock Bonglandia');
   await page.locator('#menu-distinction').waitFor({ state: 'hidden' });
   console.log('PASS browser: early defeat and clean restart');
 }
@@ -484,7 +433,7 @@ async function checkDockedHud(page: Page) {
   console.log('PASS browser: annotated wide HUD positions and compact fallback');
 }
 
-async function checkCompletion(page: Page, url: string) {
+async function checkCompletion(page: Page) {
   const commendation = 'Neighbors’ Commendation · 6 residents helped';
   await page.locator('#start-short').click();
   await checkFreshShift(page);
@@ -505,16 +454,11 @@ async function checkCompletion(page: Page, url: string) {
   );
   assert.match((await page.locator('#score-chain').textContent()) ?? '', /[1-9]/);
   await checkText(page, '#summary-distinction', commendation);
-  await page.locator('#summary-bonglandia').waitFor();
   await setDrive(page, null);
   await page.locator('#summary-restart').click();
   await checkFreshShift(page);
 
   await page.reload();
-  await checkText(page, '#menu-distinction', commendation);
-  await page.locator('#start-bonglandia:enabled').click();
-  await checkBorough(page, url);
-  await page.locator('#start-bonglandia:enabled').waitFor();
   await checkText(page, '#menu-distinction', commendation);
   console.log('PASS browser: equipment click/key advances immediately, full shift and clean restart');
 }
@@ -551,7 +495,7 @@ async function checkCampaign(browser: Browser) {
       });
       await page.goto(url);
       await checkEarlyDefeat(page);
-      await checkCompletion(page, url);
+      await checkCompletion(page);
     });
   } finally {
     await dev.close();
@@ -585,17 +529,24 @@ try {
     if (!process.env.QA_TOUCH_ONLY)
       await checkPage(browser, async (page) => {
         await smoke(page, url);
-        await page.goto(new URL('?bonglandia=1', url).href);
-        await checkBorough(page, url);
-        assert(
-          await page.locator('#start-bonglandia').isDisabled(),
-          'Debug access must not unlock the menu',
-        );
-        console.log('PASS browser: secret debug launch, ticket, restart and return');
+        for (const query of ['?district=expanded', '?bonglandia=1']) {
+          await page.goto(new URL(query, url).href);
+          await page.locator('#street[data-camera=attract]').waitFor();
+          assert.deepEqual(
+            await page
+              .locator('.dispatch-actions button')
+              .evaluateAll((buttons) => buttons.map((button) => button.id)),
+            ['start-run', 'start-short'],
+          );
+          assert.equal(await page.locator('#prototype-link, #depot, #summary-bonglandia').count(), 0);
+          await page.locator('#start-short').click();
+          await checkFreshShift(page);
+        }
+        console.log('PASS browser: retired launch URLs return to campaign selection');
       });
     await checkTouchPlay(browser, url);
     console.log(
-      'PASS browser: mobile follow camera and map, preview and confirm placement, movement, two-finger hose, cancel, rotation and Bonglandia',
+      'PASS browser: mobile follow camera and map, preview and confirm placement, movement, two-finger hose, cancel, rotation',
     );
     if (!process.env.QA_TOUCH_ONLY) await checkCampaign(browser);
   } finally {

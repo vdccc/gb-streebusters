@@ -52,16 +52,6 @@
   background: #f9c373;
   color: #182b34;
 }
-.depot-loadout {
-  position: absolute;
-  top: max(64px, calc(env(safe-area-inset-top) + 52px));
-  right: max(16px, env(safe-area-inset-right));
-}
-.expanded-district .field-loadout {
-  position: absolute;
-  top: 50px;
-  right: 0;
-}
 .touch-play .hose-loadout kbd {
   display: none;
 }

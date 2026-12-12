@@ -1,9 +1,9 @@
+import { stampUpgrade } from './upgrade-art';
 import { WaterGauge } from './water-gauge';
 import { FieldCluster } from './field-cluster';
 import './streak.css';
 import { graphicsMode, type GraphicsMode } from './graphics';
 import type { BuildFeedback } from './build-guide';
-import { expandedDistrict } from './district-preview';
 import { BUILD, CLANKER, DISTRICTS, POLICY, UPGRADES } from './content';
 import type { BuildKind, GameView, Phase, UpgradeId } from './model';
 
@@ -22,8 +22,6 @@ export type DeskActions = {
   restart: () => void;
   skip: () => void;
   select: (kind: BuildKind) => void;
-  confirmPlacement: () => void;
-  cancelPlacement: () => void;
   upgrade: (id: UpgradeId) => void;
   settings: (patch: Partial<Settings>) => void;
   closeHelper: () => void;
@@ -123,7 +121,7 @@ function mountTool(
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   const use = document.createElementNS(svg.namespaceURI, 'use');
   svg.setAttribute('aria-hidden', 'true');
-  use.setAttribute('href', expandedDistrict ? `#gear-${kind}` : `#${kind}-icon`);
+  use.setAttribute('href', `#${kind}-icon`);
   svg.append(use);
   choice.append(svg);
 
@@ -182,12 +180,6 @@ class FieldHud {
   private phase = label<Phase>('phase-name', (phase) => PHASE[phase]);
   private wave = label<number>('wave-number', (value) => `Wave ${value}`);
   private time = label('wave-clock', clock);
-  private callStatus = el('call-status');
-  private callAddress = label('call-address');
-  private callHealth = el<HTMLProgressElement>('call-health');
-  private callMissed = label('call-missed');
-  private firstCall = el('first-call');
-  private combatStartedAt: number | null = null;
   private readonly instruments = new FieldCluster();
   private pulse = label<number>('pulse-status', (seconds) => (seconds ? `${seconds}s` : 'Ready'));
   private districtCode = label('district-code');
@@ -203,8 +195,6 @@ class FieldHud {
   private build = el('build-tools');
   private tools: ToolButton[];
   private hint = label('build-hint');
-  private placementActions = el('placement-actions');
-  private placementConfirm = el<HTMLButtonElement>('placement-confirm');
   private interaction = el('interaction');
   private interactionKey = el('interaction-key');
   private interactionLabel = label('interaction-label');
@@ -218,8 +208,6 @@ class FieldHud {
   constructor(actions: DeskActions) {
     const toolbar = el('build-buttons');
     this.tools = TOOLS.map((kind, index) => mountTool(toolbar, kind, index, actions.select));
-    button('placement-confirm', actions.confirmPlacement);
-    button('placement-cancel', actions.cancelPlacement);
     button('skip-prep', actions.skip);
     button('pause-game', actions.pause);
     this.measureHudHeader();
@@ -237,7 +225,6 @@ class FieldHud {
   }
 
   private mountLeftRail() {
-    if (expandedDistrict) return;
     const rail = this.root.querySelector<HTMLElement>('.hud-overview');
     const objectives = this.objectives.closest<HTMLElement>('.objectives');
     if (!rail || !objectives) return;
@@ -285,27 +272,7 @@ class FieldHud {
     this.districtName(district.site);
     this.phase(phase);
     this.wave(game.wave);
-    if (phase !== 'combat') this.combatStartedAt = null;
-    else if (this.combatStartedAt === null) this.combatStartedAt = game.timer;
-    hide(
-      this.firstCall,
-      Boolean(game.call) ||
-        phase !== 'combat' ||
-        game.wave !== 1 ||
-        this.combatStartedAt === null ||
-        this.combatStartedAt - game.timer >= 3,
-    );
     this.time(Math.max(0, Math.ceil(game.timer)));
-    hide(this.callStatus, !game.call);
-    hide(el('wave-clock'), Boolean(game.call) && phase === 'prep');
-    if (game.call) {
-      const lot = game.map.objectives[game.call.target];
-      this.callAddress(`Defend ${lot.name}`);
-      meter(this.callHealth, Math.ceil(lot.hp), lot.capacity);
-      this.callMissed(`${game.call.missed}/${game.call.limit} calls lost`);
-      const state = lot.hp <= 0 ? 'lost' : lot.hp / lot.capacity < 0.3 ? 'low' : 'safe';
-      if (this.callStatus.dataset.state !== state) this.callStatus.dataset.state = state;
-    }
     this.instruments.draw(game);
     hide(this.skip, phase !== 'prep');
 
@@ -313,7 +280,7 @@ class FieldHud {
     this.drawChain(game);
     this.pulse(Math.max(0, Math.ceil(player.pulseCooldown)));
 
-    this.drawObjectives(game.map.objectives, game.call?.target);
+    this.drawObjectives(game.map.objectives);
     this.drawTools(game, placement);
     this.drawBulletins(game, subtitles);
   }
@@ -337,7 +304,7 @@ class FieldHud {
     hide(this.chain, false);
   }
 
-  private drawObjectives(objectives: GameView['map']['objectives'], active?: number): void {
+  private drawObjectives(objectives: GameView['map']['objectives']): void {
     if (this.trackedObjectives !== objectives) {
       this.trackedObjectives = objectives;
       this.objectives.replaceChildren();
@@ -348,7 +315,6 @@ class FieldHud {
       const gauge = this.gauges[i];
       const { row, value, bar } = gauge;
       const current = Math.max(0, Math.ceil(hp));
-      hide(row, active !== undefined && i !== active);
       if (gauge.shown === current && bar.max === capacity) continue;
       gauge.shown = current;
       const state = current === 0 ? 'lost' : current <= capacity * 0.25 ? 'low' : 'intact';
@@ -367,11 +333,6 @@ class FieldHud {
     const slots = String(placement.suggestions.length);
     if (this.build.dataset.options !== slots) this.build.dataset.options = slots;
     this.hint(placement.hint);
-    hide(this.placementActions, !(expandedDistrict && inPrep && game.build));
-    hide(this.placementConfirm, !touchMode());
-    const canConfirm =
-      placement.state === 'confirm' || placement.state === 'invalid' || placement.state === 'costly';
-    if (this.placementConfirm.disabled === canConfirm) this.placementConfirm.disabled = !canConfirm;
     for (const { choice, kind, cost } of this.tools) {
       const active = kind === game.build;
       const disabled = !inPrep || (!active && game.points < cost);
@@ -500,24 +461,11 @@ class RunReport {
 
   draw(game: GameView, commendationTarget: number): void {
     const { score } = game;
-    this.title(
-      game.call
-        ? game.evicted
-          ? 'SHIFT COMPLETE'
-          : game.call.missed >= game.call.limit
-            ? 'THREE CALLS LOST'
-            : 'EMERGENCY EVACUATION'
-        : game.evicted
-          ? 'YOU HAVE BEEN EVICTED'
-          : 'EMERGENCY EVACUATION',
-    );
-    const missed = game.call ? `${game.completed} of ${game.wave} calls held.` : '';
+    this.title(game.evicted ? 'YOU HAVE BEEN EVICTED' : 'EMERGENCY EVACUATION');
     this.caption(
-      game.call
-        ? missed
-        : game.evicted
-          ? 'Shift complete. The city has rezoned the block. Your lease was outside the context window.'
-          : 'The work order closed before the shift was complete.',
+      game.evicted
+        ? 'Shift complete. The city has rezoned the block. Your lease was outside the context window.'
+        : 'The work order closed before the shift was complete.',
     );
     this.total(score.total);
     this.wavePoints(score.waves);
@@ -537,15 +485,6 @@ class RunReport {
         : `Help at least ${commendationTarget} residents and finish the shift to earn a Neighbors’ Commendation.`,
     );
   }
-}
-
-function mountDispatchAvailability(): (unlocked: boolean) => void {
-  const challenge = el<HTMLButtonElement>('start-bonglandia');
-  const status = label('bonglandia-status');
-  return (unlocked) => {
-    challenge.disabled = !unlocked;
-    status(unlocked ? 'Clear four drains in 42 seconds' : 'Unlocks after 10 waves');
-  };
 }
 
 function surfaceFor(
@@ -582,8 +521,6 @@ export class Desk {
   private menuBest = label('menu-best', formatNumber);
   private summaryBest = label('summary-best', formatNumber);
   private menuCommendation = el('menu-distinction');
-  private challengeLink = el<HTMLAnchorElement>('summary-bonglandia');
-  private updateChallenge = mountDispatchAvailability();
   private surface: Surface = 'dispatch';
   private configuring = false;
 
@@ -598,7 +535,6 @@ export class Desk {
 
     button('start-run', () => actions.start(false));
     button('start-short', () => actions.start(true));
-    button('start-bonglandia', () => location.assign(this.challengeLink.href));
     button('open-settings', () => this.configure(true));
     button('settings-back', () => this.configure(false));
     button('resume-game', actions.resume);
@@ -610,9 +546,7 @@ export class Desk {
     document.addEventListener('keydown', (event) => this.modalKeys(event));
   }
 
-  drawProgress(challengeUnlocked: boolean, commendation: number): void {
-    this.updateChallenge(challengeUnlocked);
-    hide(this.challengeLink, !challengeUnlocked);
+  drawProgress(commendation: number): void {
     if (commendation) text(this.menuCommendation, commendationFor(commendation));
     hide(this.menuCommendation, !commendation);
   }
@@ -639,11 +573,6 @@ export class Desk {
     }
     if (entering) {
       if (next === 'settings') this.drawSettings(!!game);
-      if (game && next === 'evacuation')
-        text(
-          el('evacuation-title'),
-          game.call && game.call.missed >= game.call.limit ? 'Three calls lost' : 'Emergency evacuation',
-        );
       if (game && next === 'helper') this.clanker.reset(game);
       if (game && next === 'upgrade') this.drawUpgrade(game);
     }
@@ -668,13 +597,7 @@ export class Desk {
   }
 
   private drawUpgrade(game: GameView): void {
-    const lost = game.call && game.map.objectives[game.call.target].hp <= 0;
-    text(
-      el('upgrade-caption'),
-      lost
-        ? 'Call lost. Pick an upgrade and regroup at the next address.'
-        : `Wave ${game.wave} cleared. Pick one to continue.`,
-    );
+    text(el('upgrade-caption'), `Wave ${game.wave} cleared. Pick one to continue.`);
     const list = el('upgrade-choices');
     list.replaceChildren();
     for (const [index, id] of game.choices.entries()) this.mountUpgrade(list, game, id, index);
@@ -685,9 +608,10 @@ export class Desk {
     const choice = createButton(parent, 'upgrade-choice');
     const key = String(index + 1);
     choice.setAttribute('aria-keyshortcuts', key);
+    stampUpgrade(choice, id);
     addText(choice, 'strong', upgrade.name);
     addText(choice, 'span', upgrade.description, 'upgrade-description');
-    const level = addText(choice, 'span', `Level ${game.levels[id] + 1}`, 'upgrade-level');
+    const level = addText(choice, 'span', `Level ${game.levels[id] + 1}/3`, 'upgrade-level');
     addText(level, 'kbd', key).setAttribute('aria-hidden', 'true');
     choice.addEventListener('click', () => this.actions.upgrade(id));
   }

@@ -115,7 +115,7 @@ export class Fight {
   private pump = 0;
   private rotorTime = 0;
   private readonly nozzleMotion = new HoseMotion();
-  private readonly washedUnits = new Set<number>();
+  private readonly washedUnits = new Set<Unit>();
   private readonly washedProps = new Set<number>();
   private burstClock = 0;
 
@@ -520,7 +520,6 @@ export class Fight {
     if (input.burst && p.water >= BURST && this.burstClock === 0) {
       this.spend(BURST);
       this.burstClock = 0.65;
-      this.washedUnits.clear();
       this.washedProps.clear();
       const limit = this.sweep(
         ux,
@@ -531,6 +530,7 @@ export class Fight {
         42 * force,
         9.5 * force,
         0.88,
+        'burst',
       );
       game.signal('burst', { x: p.x + ux * limit, z: p.z + uz * limit }, limit);
     }
@@ -563,6 +563,8 @@ export class Fight {
     this.hoseClock -= dt;
     const emit = this.hoseClock <= 0;
     if (emit) this.hoseClock = 0.075;
+    const damage = 33 * dt * strength * force * fitting.damage;
+    const push = 11 * dt * strength * force * fitting.push;
     lanes.length = Math.min(lanes.length, fitting.angles.length);
     for (let i = 0; i < fitting.angles.length; i++) {
       const angle = heading + fitting.angles[i];
@@ -574,9 +576,10 @@ export class Fight {
         motion.front,
         width,
         spread,
-        33 * dt * strength * force * fitting.damage,
-        11 * dt * strength * force * fitting.push,
+        damage,
+        push,
         dt * 1.45 * strength,
+        'jet',
       );
       const lane = lanes[i] ?? (lanes[i] = { from: { x: 0, z: 0 }, at: { x: 0, z: 0 }, width: 0 });
       lane.from.x = p.x;
@@ -595,6 +598,8 @@ export class Fight {
           strength: strength / fitting.angles.length,
         });
     }
+    // Resolve all jets against the same bodies, even when the first contact is lethal.
+    for (const unit of this.washedUnits) this.soak(unit, damage, push, true);
   }
 
   private spend(amount: number) {
@@ -613,26 +618,46 @@ export class Fight {
     damage: number,
     push: number,
     wash: number,
+    mode: 'jet' | 'burst',
   ) {
     const game = this.game;
     const p = game.player;
-    const limit = this.trace(ux, uz, reach, wash, damage);
-    game.scrap.jet(p, ux, uz, limit, width, push, spread);
+    // Burst is an area attack. A continuous jet stops at the nearest visible bot
+    // and must not wet pavement or break props beyond that point.
+    let limit = mode === 'burst' ? this.trace(ux, uz, reach, wash, damage) : reach;
+    let first: Unit | undefined;
     for (const unit of this.enemies) {
       const dx = unit.x - p.x;
       const dz = unit.z - p.z;
       const forward = dx * ux + dz * uz;
-      if (forward < 0 || forward > limit || this.washedUnits.has(unit.id)) continue;
+      if (unit.hp <= 0 || forward < 0) continue;
+      const radius = UNITS[unit.kind].radius;
+      if (forward > limit + (mode === 'jet' ? radius : 0)) continue;
       const side = Math.abs(dx * uz - dz * ux);
-      if (side > width + forward * spread + UNITS[unit.kind].radius * 0.45) continue;
-      // Along the edge of a spread, don't soak a unit around a wall corner.
-      if (side > 0.05) {
+      const outside = Math.max(0, side - (width + forward * spread));
+      if (outside > radius * 0.45) continue;
+      // Preserve the aim tolerance, but stop the jet at the leading surface.
+      // A large bot can intercept a lane before one with a nearer center.
+      const entry =
+        mode === 'jet' ? Math.max(0, forward - Math.sqrt(radius * radius - outside * outside)) : forward;
+      if (entry > limit) continue;
+      // Never let an edge or a body protruding through cover take the hit.
+      if (mode === 'jet' || side > 0.05) {
         const d = Math.hypot(dx, dz);
-        if (this.trace(dx / d, dz / d, d) < d - 0.00001) continue;
+        if (d > 0 && this.trace(dx / d, dz / d, d) < d - 0.00001) continue;
       }
-      this.washedUnits.add(unit.id);
-      this.soak(unit, damage, push, true);
+      if (mode === 'burst') this.soak(unit, damage, push, true);
+      else {
+        first = unit;
+        limit = entry;
+      }
     }
+    if (mode === 'jet') {
+      const clipped = this.trace(ux, uz, limit, wash, damage);
+      if (first && clipped === limit) this.washedUnits.add(first);
+      limit = clipped;
+    }
+    game.scrap.jet(p, ux, uz, limit, width, push, spread);
     return limit;
   }
 

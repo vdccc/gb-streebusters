@@ -1,5 +1,4 @@
 import { SCRAP_LIMIT } from './enemy-scrap';
-import { expandedDistrict } from './district-preview';
 import { BUILD_MARK_LIMIT, type BuildFeedback } from './build-guide';
 import * as T from 'three';
 import { IMPACTS, MAX_ENEMIES as MAX_UNITS, UNITS } from './content';
@@ -825,17 +824,8 @@ export class Actors {
     let available = 0;
     for (const point of guide?.suggestions ?? []) {
       if (placement?.at.x === point.x && placement.at.z === point.z) continue;
-      const size = expandedDistrict ? 0.32 : 0.56;
-      this.buildMarks.at(
-        available++,
-        point.x,
-        0.06,
-        point.z,
-        size,
-        size,
-        expandedDistrict ? 0x366e62 : 0x278e68,
-        Math.PI / 4,
-      );
+      const size = 0.56;
+      this.buildMarks.at(available++, point.x, 0.06, point.z, size, size, 0x278e68, Math.PI / 4);
     }
     this.buildMarks.show(available);
     let n = 0;
@@ -853,7 +843,7 @@ export class Actors {
     if (placement && build) {
       const { x, z } = placement.at;
       const hue = placement.valid ? 0x94e4a9 : 0xed6e64;
-      this.ghost.visible = placement.valid || !expandedDistrict;
+      this.ghost.visible = true;
       this.ghost.geometry = this.defenses[build].geometry;
       this.ghostMaterial.color.setHex(hue);
       this.ghostMaterial.depthTest = placement.valid;

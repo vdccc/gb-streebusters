@@ -97,7 +97,6 @@ Implement Croatia first, then reuse the systems for map variants. A standard ful
 - **Croatia (waves 1–3):** Adriatic stone streets, terracotta roofs, courtyards, fountains. Narrow lanes. Mini-boss: Permit Office.
 - **Central Europe (waves 4–6):** tram tracks, larger squares, more entrances. Mini-boss: Property Fund.
 - **Canada (waves 7–10):** condos, snow piles, frozen taps and wide roads. Final boss: The Housing Market, a giant municipal building with stamping machinery.
-- **Bonglandia (secret challenge):** rainy fictional UK-inspired district, terraced houses, broken drains. Reverse the roles: play a defective council robot trying to clear a maintenance-ticket quota while automatic sprinklers and rival machines disrupt you. Unlock after a completed run or through a debug shortcut. Optional; don't block the MVP on this mode.
 
 Map themes affect architecture, weather and mechanics, not the ethnicity of enemies or residents.
 

@@ -226,13 +226,6 @@ button:disabled:not(.build-button) {
 .secondary:hover:not(:disabled) {
   background: #e9dcc0;
 }
-.dispatch-button.challenge-button:disabled {
-  color: var(--muted);
-  opacity: 1;
-}
-.challenge-button:disabled svg {
-  visibility: hidden;
-}
 .text-button {
   text-decoration: underline;
   text-underline-offset: 0.23em;
@@ -820,18 +813,18 @@ progress::-moz-progress-bar {
   letter-spacing: -0.032em;
 }
 
-:is(.contractor-sheet, .borough-sheet) > h2 {
+.contractor-sheet > h2 {
   position: relative;
   padding-inline-end: 1.25em;
 }
-:is(.contractor-sheet, .borough-sheet) > h2::after {
+.contractor-sheet > h2::after {
   content: '';
   display: inline-block;
   inline-size: 1em;
   block-size: 1em;
   background: url('./anthropipe-seal.svg') center / contain no-repeat;
 }
-:is(.contractor-sheet, .borough-sheet) > h2::after {
+.contractor-sheet > h2::after {
   position: absolute;
   inset-block-start: 0;
   inset-inline-end: 0;

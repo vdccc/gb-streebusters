@@ -1,11 +1,10 @@
 import * as T from 'three';
 import type { District, DistrictMap, GameView, Ground, Objective, Point, Tile } from './model';
-import { previewRoad, streetWidths, WIDTH } from './world';
+import { streetWidths, WIDTH } from './world';
 import { paintWharves } from './view-wharves';
 import { districtRadius, outsideTown, shoreDistance, shoreRadius } from './island';
 import { IslandCoast, paintSeamarks } from './view-coast';
 import { atlasBounds, roadChip, SurfaceAtlas, whiteChip } from './view-surface-atlas';
-import { expandedDistrict } from './district-preview';
 import { bollard, condo, house, palettes, plaza, tap, tree } from './view-architecture';
 import {
   blue,
@@ -37,9 +36,7 @@ function paver(paint: Sculpt, tile: Tile, color: number, district: District) {
 
 function roadTile(paint: Sculpt, tile: Tile, color: number, district: District) {
   const { x, z, ground } = tile;
-  const across = expandedDistrict
-    ? previewRoad(tile).alongX
-    : Math.abs(z) < streetWidths[district].cross || ground === 'rail';
+  const across = Math.abs(z) < streetWidths[district].cross || ground === 'rail';
   paint.tile(
     x,
     -0.005,
@@ -48,16 +45,6 @@ function roadTile(paint: Sculpt, tile: Tile, color: number, district: District) 
     atlasBounds(roadChip(x, z)),
     across,
   );
-  if (expandedDistrict) {
-    const { alongZ, alongX, streetX, streetZ } = previewRoad(tile);
-    if (alongZ && !alongX && x === streetX + 0.5 && Math.floor(z) % 2 === 0)
-      paint.box(streetX, 0.006, z, 0.067, 0.009, 0.68, stripe);
-    else if (alongX && !alongZ && z === streetZ - 0.5 && Math.floor(x) % 2 === 0)
-      paint.box(x, 0.006, streetZ, 0.68, 0.009, 0.067, stripe);
-    if (alongZ && Math.abs(z - streetZ) === 1.5)
-      for (const u of [-0.32, 0, 0.32]) paint.box(x + u, 0.008, z, 0.13, 0.01, 0.54, 0xe2d6bb);
-    return;
-  }
   const { avenue: avenueWidth, cross: crossWidth } = streetWidths[district];
   const avenue = Math.abs(x) < avenueWidth;
   const crossing = Math.abs(z) < crossWidth;
@@ -374,50 +361,12 @@ const pavement: Record<Ground, (p: Sculpt, tile: Tile, district: District) => vo
   construction: trench,
 };
 
-function districtLandmarks(paint: Sculpt) {
-  // Benches mark the lawn to the south; a flat roof and shutter doors mark the depot.
-  for (const x of [-3.1, 3.1]) {
-    const z = 18.9;
-    paint.box(x, 0.29, z, 1.2, 0.12, 0.33, 0x855b49);
-    paint.box(x, 0.48, z - 0.15, 1.2, 0.21, 0.07, 0x855b49);
-    for (const dx of [-0.42, 0.42]) paint.box(x + dx, 0.15, z, 0.07, 0.31, 0.26, ink);
-  }
-  for (const [x, z] of [
-    [-3.7, 20.7],
-    [3.7, 21.3],
-    [3.5, 16.7],
-  ])
-    tree(paint, x, z, 0.86, false, x);
-}
-
-function depot(paint: Sculpt, { x, z, w, d }: DistrictMap['buildings'][number]) {
-  const door = z + d / 2;
-  paint.box(x, 0.97, z, w, 1.93, d, 0xd9c7a6);
-  paint.box(x, 1.96, z, w + 0.24, 0.19, d + 0.24, 0x667678);
-  paint.box(x, 1.78, door + 0.02, w + 0.02, 0.1, 0.07, 0xad8a59);
-  for (const shift of [-2, 0, 2]) {
-    paint.box(x + shift, 0.72, door + 0.05, 1.54, 1.44, 0.07, 0x415761);
-    for (let slat = 1; slat < 6; slat++)
-      paint.box(x + shift, slat * 0.21, door + 0.095, 1.5, 0.028, 0.025, 0x697b7e);
-    paint.box(x + shift, 1.53, door + 0.08, 0.29, 0.09, 0.055, gold);
-  }
-}
-
 function environment(map: DistrictMap) {
   return sculpt((paint) => {
     paintSeamarks(paint, map.district);
     paintWharves(paint, map.district);
     if (map.district === 'croatia') harbor(paint);
-    if (expandedDistrict) {
-      districtLandmarks(paint);
-      // Bays and paths reach past the camera instead of using the arena's internal barricades.
-      for (let x = -29; x < 30; x += 4) {
-        bollard(paint, x, 22.7);
-        if (Math.abs(x) > 3) tree(paint, x, -22.1, 0.69, false, x);
-      }
-    } else {
-      frame(paint, map.district);
-    }
+    frame(paint, map.district);
     const quay = districtRadius(map.district) - 2.5;
     for (const gate of map.gates) {
       if (gate.x === quay || gate.z === quay) continue;
@@ -630,8 +579,7 @@ export class DistrictScene {
     const snow = map.district === 'canada';
     this.blocks = sculpt((paint) => {
       map.buildings.forEach((lot, index) => {
-        if (expandedDistrict && lot.style === 3) depot(paint, lot);
-        else if (snow && lot.style !== 1 && lot.d > 1) condo(paint, lot, index, snow);
+        if (snow && lot.style !== 1 && lot.d > 1) condo(paint, lot, index, snow);
         else house(paint, lot, map.district);
       });
     });

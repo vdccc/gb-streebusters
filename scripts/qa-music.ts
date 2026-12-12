@@ -103,13 +103,6 @@ try {
       console.log({ beforePause, resumed, nextWave });
       assert.deepEqual(errors, []);
       await page.close();
-
-      const bonus = await browser.newPage({ viewport: { width: 900, height: 600 } });
-      await instrument(bonus);
-      await bonus.goto(url + '?bonglandia=1');
-      await bonus.locator('#bonglandia-start').click();
-      await expectTrack(bonus, '/assets/game_01_stage_1-');
-      await bonus.close();
     } finally {
       await browser.close();
     }
@@ -120,7 +113,7 @@ try {
   await rm(root, { recursive: true, force: true });
 }
 console.log(
-  'PASS production Opus assets are byte-identical; menu, prep, combat, pause, upgrades, and Bonglandia switch correctly.',
+  'PASS production Opus assets are byte-identical; menu, prep, combat, pause and upgrades switch correctly.',
 );
 
 async function instrument(page: Page) {

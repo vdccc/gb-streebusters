@@ -23,7 +23,6 @@ import {
 import { FieldKit, type FieldCard } from './survivors';
 import { StreetScenery } from './destruction';
 import { CALL_ORDER, MISSED_CALL_LIMIT } from './calls';
-import { expandedDistrict } from './district-preview';
 import { districtRadius, shoreDistance } from './island';
 import type {
   BuildKind,
@@ -55,6 +54,7 @@ import {
 import { ScrapStreak } from './streak';
 
 export const STEP = 1 / 60;
+export const EMERGENCY_TANK = { price: 12, liters: 40, limit: 4 } as const;
 const LAPS = 10;
 const REPAIR = 10;
 const PERMIT_REPAIR = 4;
@@ -85,12 +85,10 @@ const EMPTY_LEVELS: Record<UpgradeId, number> = {
  * to maneuver, not automatic points for an untouched outer ring of clean land. */
 function scoreFootprint(map: DistrictMap) {
   const edge = districtRadius('croatia') + 1;
-  const report = expandedDistrict
-    ? map.tiles
-    : map.tiles.filter(({ x, z }) => Math.max(Math.abs(x), Math.abs(z)) < edge);
+  const report = map.tiles.filter(({ x, z }) => Math.max(Math.abs(x), Math.abs(z)) < edge);
   return {
     report,
-    pavement: expandedDistrict ? report : report.filter((tile) => shoreDistance(tile) >= 0),
+    pavement: report.filter((tile) => shoreDistance(tile) >= 0),
   };
 }
 
@@ -107,6 +105,7 @@ export class Game implements GameView {
   wave = 1;
   pressure = 0;
   points = 36;
+  emergencyTanks = 0;
   deployables: Deployable[] = [];
   events: GameEvent[] = [];
   notice: Notice | null = null;
@@ -156,7 +155,7 @@ export class Game implements GameView {
   constructor(
     readonly short = false,
     seed = 0x53425553,
-    oneCall = expandedDistrict,
+    oneCall = false,
   ) {
     this.rng = seed || 1;
     this.survivors = new FieldKit(seed);
@@ -280,12 +279,48 @@ export class Game implements GameView {
     if (this.timer <= 1e-8) this.advance();
   }
 
-  // The depot uses the real controls without spawning enemies or advancing a shift.
+  // Exercise the real controls in simulation tests without advancing a shift.
   stepPractice(dt: number, input: Input) {
     this.clock(dt);
     this.movePlayer(dt, input);
     this.fight.practiceHose(dt, input);
     if (this.player.water <= 0) this.player.thrusting = false;
+  }
+
+  get canBuyTank() {
+    return (
+      this.phase === 'prep' &&
+      this.player.hp > 0 &&
+      !this.survivors.choices.length &&
+      this.emergencyTanks < EMERGENCY_TANK.limit &&
+      this.points >= EMERGENCY_TANK.price
+    );
+  }
+
+  buyEmergencyTank() {
+    if (!this.canBuyTank) return false;
+    this.points -= EMERGENCY_TANK.price;
+    this.emergencyTanks++;
+    this.signal('build', this.player);
+    return true;
+  }
+
+  get canUseTank() {
+    return (
+      (this.phase === 'prep' || this.phase === 'combat') &&
+      this.player.hp > 0 &&
+      !this.survivors.choices.length &&
+      this.emergencyTanks > 0 &&
+      this.player.water < this.player.tank
+    );
+  }
+
+  useEmergencyTank() {
+    if (!this.canUseTank) return false;
+    this.emergencyTanks--;
+    this.player.water = Math.min(this.player.tank, this.player.water + EMERGENCY_TANK.liters);
+    this.signal('refill', this.player);
+    return true;
   }
 
   skip() {

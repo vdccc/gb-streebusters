@@ -17,7 +17,7 @@ bun run dev
 
 🌐 Open the URL Vite prints (usually `http://127.0.0.1:5173`). Pick **Start dispatch** 📋 for a roughly 20-minute run, or **Short shift** ⏱️ for the same ten-wave campaign with compressed timers and lighter spawn budgets. Append `?short=1` to launch a short shift directly. Scores are saved locally 💾 and kept separate by mode.
 
-🗺️ The campaign moves from Croatia 🇭🇷 to Central Europe 🚧 to Canada 🇨🇦. Either length unlocks **Bonglandia** 🔓 once you survive wave ten and reach the eviction. Help at least five of the six residents 🤝 in that same run to earn a **Neighbors’ Commendation** 🏅. The unlock and your best commendation stay in this browser. (ﾉ◕ヮ◕)ﾉ\*:･ﾟ✧
+🗺️ The campaign moves from Croatia 🇭🇷 to Central Europe 🚧 to Canada 🇨🇦. Help at least five of the six residents 🤝 and survive wave ten in either length to earn a **Neighbors’ Commendation** 🏅. Your best commendation stays in this browser. (ﾉ◕ヮ◕)ﾉ\*:･ﾟ✧
 
 ```sh
 bun run build         # type-check and emit dist/
@@ -31,7 +31,7 @@ bun run format:check  # check formatting
 Drop Ogg Opus tracks into the repo's `music/` directory, then build:
 
 - `music/calm_*.opus` plays in menus, prep, and between waves.
-- `music/game_*.opus` plays in active combat and in Bonglandia while working.
+- `music/game_*.opus` plays in active combat.
 
 The build automatically emits matching tracks as fingerprinted files in `dist/assets/`. Publish the whole `dist/` directory, not just `index.html`. Each playlist resumes the same track where it left off when you switch between menus and combat. Tracks advance in filename order when they end or fail, then wrap around; a missing or unplayable playlist uses the built-in score. The browser enables music after the first click, tap, or key press. The repo ships without audio files.
 
@@ -39,15 +39,9 @@ The build automatically emits matching tracks as fingerprinted files in `dist/as
 
 🧪 Run `bun run qa` after `bun install --frozen-lockfile`. It runs the deterministic unit tests ✅, checks formatting 📐, and builds the game 📦. It does not need a browser.
 
-🔬 Run `bun run qa:browser` for those checks plus headless Chromium. It tests the production build with real keyboard and mouse input, including placement 🪴, movement 👟, the terminal 💬, spraying 💦, refilling 🚰, pausing ⏸️, and a Bonglandia ticket 🎫. A separate dev-server check advances the normal simulation at fixed steps ⏩ to test both campaign endings, clean restarts, and a reward and unlock that survive reload 🔄. No screenshot assertions or real-time campaign playthrough are needed. (⌐■_■)
+🔬 Run `bun run qa:browser` for those checks plus headless Chromium. It tests the production build with real keyboard and mouse input, including placement 🪴, movement 👟, the terminal 💬, spraying 💦, refilling 🚰, pausing ⏸️, and retired bookmarks. A separate dev-server check advances the normal simulation at fixed steps ⏩ to test both campaign endings, clean restarts, and a commendation that survives reload 🔄. No screenshot assertions or real-time campaign playthrough are needed. (⌐■_■)
 
 🌐 The browser check uses an installed Chromium/Chrome. If none is available, run `bunx playwright-core install chromium` once, or point `CHROMIUM_PATH` at a compatible executable.
-
-## Expanded district preview
-
-Append `?district=expanded` to the game URL. The expanded district starts at a practice depot and tracks its own scores. Open the gate when you are ready, then defend one building per wave. Prep has no time limit; choose **Start wave** when you are set. You can miss two calls and still finish the shift.
-
-The camera follows you through the 64 × 48 district. Open **Map** to pause and see the whole district. Landscape is recommended on phones. During prep, select a deployable, tap a tile to preview it, then tap **Place** to build.
 
 ## The Pier Run
 
@@ -65,13 +59,13 @@ The old town is now surrounded by a walkable island with a coastal promenade, be
 
 Waves dispatch about four times as many machines, not four times the health. Enemies break into loose panels, wheels and motors. The actual hose jets can push those pieces around before they fade. Starting in wave two, a drone sweeps overhead before dropping five small bots at your last position. Move or glide out of the landing zone; the impact leaves cracks, dust and bouncing chunks.
 
-Watch the amber lanes: a heavy bot slowly tracks you, then locks its aim just before firing. Step or glide between the lanes, duck behind cover, or take it out before it fires. Knocking it back won’t cancel the charge. Bots will break crates, drums and other light obstacles in their way; a reinforced barricade buys you more time.
+Watch the amber lanes: a heavy bot tracks you during a short charge, then locks its aim just before firing. Its charge is half as long and its projectiles travel twice as fast as before. Step or glide between the lanes, duck behind cover, or take it out before it fires. Knocking it back won’t cancel the charge. Bots will break crates, drums and other light obstacles in their way; a reinforced barricade buys you more time.
 
 String together three or more hose, pulse, or glide takedowns to start a **Scrap Streak** at the top center of the screen. Keep the chain alive for score bonuses. Unattended sprinkler and side-gear takedowns don't extend it.
 
 ### Hose fittings
 
-Choose a fitting in the HUD or in the practice depot, or press **Q** to cycle:
+Choose a fitting in the HUD, or press **Q** to cycle:
 
 - **Needle**: a long, precise jet for targets lined up down a street.
 - **Trident**: three diverging jets to cover an approach.
@@ -79,7 +73,7 @@ Choose a fitting in the HUD or in the practice depot, or press **Q** to cycle:
 - **Twin Rotor**: two jets that sweep on their own.
 - **Water Hammer**: a pulsing heavy nozzle that knocks packs back.
 
-The spray bends as you turn, takes time to reach its target and leaves windblown mist. Buildings still block the stream. Rust from defeated bots is the only visible ground stain. Nearby marks blend together, and the hose rinses the part it hits.
+The spray bends as you turn, takes time to reach its target and leaves windblown mist. Each jet stops at terrain or the first living clanker in its lane. Spread fittings can still cover separate lanes; use the pulse or burst for groups. Rust from defeated bots is the only visible ground stain. Nearby marks blend together, and the hose rinses the part it hits.
 
 ### Field kit
 
@@ -87,13 +81,14 @@ Pick up salvage from defeated machines to earn three-choice upgrades during comb
 
 ## Controls
 
-On a touchscreen, use the left pad to move. The camera follows you, and Map switches to the whole district. During prep, select a deployable to see nearby valid tiles, then tap a tile to preview. In the original campaign, tap the same tile again to build. In a fight, hold and drag on the map to aim and spray; Burst, Pulse and Glide are on the right. Hold Glide to use the thrusters. Tap Use to interact. Stop spraying and coasting beside a working tap to auto-refill. In Bonglandia, hold the service button by a numbered drain.
+On a touchscreen, use the left pad to move. The camera follows you, and Map switches to the whole district. During prep, select a deployable to see nearby valid tiles, then tap a tile to preview. Tap the same tile again to build. In a fight, hold and drag on the map to aim and spray; Burst, Pulse and Glide are on the right. Hold Glide to use the thrusters. Tap Use to interact. Stop spraying and coasting beside a working tap to auto-refill.
 
 - **Q:** Cycle the five hose fittings. The HUD selector does the same on touch.
 - 👟 **WASD / arrows:** Move. 🎯 **Mouse:** Aim. ᕕ( ᐛ )ᕗ
 - 🚿 **Hold LMB:** Spray, clean, and soak machines. 💥 **RMB:** High-pressure burst (19 L). ( •̀\_•́)ง💦
 - 🌀 **Space:** Radial pulse (8 L, 5-second cooldown). ヽ(•̀ω•́ )ゝ
 - 🚰 **Active blue taps:** Stand in range with the hose and thrusters idle to refill automatically. A weak trickle is still available when empty.
+- **Emergency tanks:** Buy a reserve in prep for 12 CP. Carry up to four, then press **R** or tap **+40 L** on the reserve rack to add up to 40 L. A full main tank does not consume a reserve. Reserves carry to the next wave.
 - **Hold Shift / Glide:** Launch quickly in your movement direction (or along your aim from rest). The thrusters use 19 L per second, carry momentum through turns, and let you ram robots at speed. Releasing Shift or running dry cuts thrust, but you keep coasting until your momentum runs out.
 - 🤝 **Press E near an interactable:** Ask the Clanker 🤖, collect a pickup 📦, pay for a repair during prep 🔧, or help a neighbor 🏡. For a neighbor request, follow the prompt to the tap or terminal, then report back.
 - 🪴 **1–4, then click a tile during prep:** Place a planter, barricade 🚧, sprinkler ⛲, or field tap 🚰. During the upgrade report, **1–3** choose an upgrade ⬆️.
@@ -112,11 +107,5 @@ Open **Settings → Graphics quality**. **Auto** starts with full effects and lo
 Only some street props can break. Spray them until they give way or catch several in a pulse to clear room. Nearby machines leave the buildings to chase you; they return to the properties once you get well clear. Red-pennant Couriers chase farther than the rest.
 
 Run `bun run build` then `CHROMIUM_PATH=/path/to/chromium bun scripts/qa-graphics.ts` to smoke-test the presets, their persistence, and water spray and to sample frame times. Set `QA_SCREENSHOTS` to an output directory to capture the spray and wet street. Run `bun scripts/qa-island-horde.ts` against the production build to check the island overview, nozzle controls, and firing all five fittings in Chromium. Headless results vary by renderer and are not a hardware FPS guarantee.
-
-## Bonglandia
-
-🤖 Select **Bonglandia** from dispatch after unlocking it 🔓, or append `?bonglandia=1` to try it without unlocking the menu entry. It's a separate challenge: clock in as a defective council robot 🦾, then clear four drain tickets 🎫 before the 42-second shift expires ⏳. (⊙_◎)
-
-🕹️ Move with **WASD / arrows**, stop beside a numbered drain 🔢, and **hold E** until the ticket clears ✅. Dodge the sprinklers ⛲ and the rival machine 🤖 when they telegraph an attack. 💦 ヽ(°〇°)ﾉ **Esc** opens the pause menu, where you can retry the shift 🔁 or return to dispatch 📋.
 
 🎨 The game uses procedural art and synthesized audio 🔉. An original metal score 🎶 layers in heavier percussion and lead guitar as hordes grow; the volume slider controls both music and effects. ♪(┌・。・)┌

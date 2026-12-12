@@ -1,13 +1,11 @@
-import { expandedDistrict } from './district-preview';
 import type { District, Point } from './model';
 
 /** Civic addresses stay put; only the outer districts gain land. */
-export const ISLAND_RADIUS = expandedDistrict ? 40 : 21;
-export const TOWN_WIDTH = expandedDistrict ? 64 : 30;
-export const TOWN_DEPTH = expandedDistrict ? 48 : 24;
+export const ISLAND_RADIUS = 21;
+export const TOWN_WIDTH = 30;
+export const TOWN_DEPTH = 24;
 
 export function districtRadius(district: District) {
-  if (expandedDistrict) return ISLAND_RADIUS;
   return district === 'canada' ? 28 : district === 'europe' ? 25 : ISLAND_RADIUS;
 }
 

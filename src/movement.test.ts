@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test';
-import { PracticeDepot, PRACTICE_TAP } from './depot';
 import { StreetScenery } from './destruction';
 import { Game, STEP } from './game';
 import type { Input } from './model';
@@ -142,9 +141,9 @@ test('a long step cannot tunnel through a wall and only clears the blocked veloc
 });
 
 test('empty tank auto-refills on release, stops outside range, and ignores a disabled tap', () => {
-  const { game } = new PracticeDepot();
+  const game = new Game();
   const p = game.player;
-  Object.assign(p, { x: PRACTICE_TAP.x, z: PRACTICE_TAP.z, water: 0 });
+  Object.assign(p, { x: game.map.taps[0].x, z: game.map.taps[0].z, water: 0 });
   game.stepPractice(STEP, { ...idle, spray: true });
   expect(p.water).toBe(0);
   expect(game.interaction?.label).toBe('Release spray to refill');
@@ -164,9 +163,9 @@ test('empty tank auto-refills on release, stops outside range, and ignores a dis
 });
 
 test('a tap never refills while thrusting or coasting, and a dry held engine cannot cycle fuel', () => {
-  const { game } = new PracticeDepot();
+  const game = new Game();
   const p = game.player;
-  Object.assign(p, { x: PRACTICE_TAP.x, z: PRACTICE_TAP.z, water: 5 });
+  Object.assign(p, { x: game.map.taps[0].x, z: game.map.taps[0].z, water: 5 });
   const west = { ...east, x: -1 };
   for (let i = 0; i < 10; i++) game.stepPractice(STEP, west);
   expect(p.thrusting).toBe(true);
