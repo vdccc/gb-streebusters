@@ -1,5 +1,6 @@
-/* Floating visor lines with no shared panel or dial face plate. */
+/* Each live instrument has its own backing; gaps leave the world unobstructed. */
 .hud {
+  --dash-back: #0c1928;
   --dash-width: min(1060px, 63vw, 113vh);
   --dash-bottom: calc(max(8px, env(safe-area-inset-bottom)) - var(--edge));
   --dash-height: calc(var(--dash-width) * 0.2218);
@@ -40,7 +41,7 @@
   width: 100%;
   min-height: 37px;
 }
-.hud[data-dashboard='compact'] #dashboard-art :is(.dash-wing, .dash-tail) {
+.hud[data-dashboard='compact'] #dashboard-art .dash-wing {
   display: none;
 }
 /* Under Pulse on compact screens, earned upgrades need no extra touch targets. */
@@ -48,10 +49,10 @@
   display: inline;
 }
 .hud[data-dashboard='compact'] #dashboard-art #gadget-row-1 {
-  transform: translate(562px, 284px) scale(0.9);
+  transform: translate(608px, 278px) scale(0.76);
 }
 .hud[data-dashboard='compact'] #dashboard-art #gadget-row-2 {
-  transform: translate(720px, 284px) scale(0.9);
+  transform: translate(723.52px, 278px) scale(0.76);
 }
 #dashboard-art .dash-hit,
 #dashboard-art #swap-nozzle {
@@ -64,7 +65,7 @@
   box-shadow: none;
   background: transparent;
   border: 0;
-  border-radius: 0;
+  border-radius: 20px;
   touch-action: manipulation;
   cursor: pointer;
 }
@@ -78,14 +79,11 @@
   background: #4d8b9626;
 }
 #dashboard-art :is(.dash-hit, #swap-nozzle):focus-visible {
-  outline: 2px solid #000;
+  outline: 2px solid #57b0f2;
   outline-offset: -4px;
 }
 #dashboard-art foreignObject {
   pointer-events: none;
-}
-.dash-nozzle-row[data-active='false'] .dash-nozzle-plume {
-  opacity: 0.42;
 }
 .dash-water .dash-dial-body {
   transform-origin: 450px 215px;
@@ -96,8 +94,6 @@
 }
 #dash-splashes {
   fill: #57b0f2;
-  stroke: #000;
-  stroke-width: 1.25;
   display: none;
 }
 .dash-water:is([data-pressure='hose'], [data-pressure='jet'], [data-pressure='dual']) #dash-splashes {
@@ -164,7 +160,7 @@
   top: auto;
   right: auto;
   bottom: var(--dash-bottom);
-  left: calc(50% - var(--dash-width) * 0.4);
+  left: calc(50% - var(--dash-width) * 0.31);
   transform: translateX(-50%);
   width: min(140px, var(--dash-width) * 0.12);
   border: 0;
@@ -221,79 +217,70 @@
   }
 }
 
-/* Light lettering, not light contours: hard black ink separates it from the level and the world. */
-.dash-ink-symbol,
-.dash-face-value {
-  fill: #fff;
-  stroke: #000;
-  stroke-width: 3.2px;
-  paint-order: stroke fill;
+.dash-back {
+  fill: var(--dash-back);
 }
 .dash-face-value {
-  stroke-width: 5px;
+  font-variant-numeric: tabular-nums;
 }
-.dash-water-mode {
+.dash-nozzle-sign {
+  fill: currentColor;
+  color: #a7bacc;
+}
+.dash-nozzle-row[data-active='true'] .dash-nozzle-sign,
+.dash-nozzle-active {
+  fill: #57b0f2;
+  color: #57b0f2;
+}
+.dash-nozzle-row:not([data-active='true']) .dash-nozzle-active,
+.dash-gadget[data-empty='true'] {
   display: none;
 }
 .dash-gadget-sign {
-  color: #000;
+  color: #6ab7bd;
 }
-.dash-gadget[data-empty='true'] :is(.dash-gadget-sign, .dash-gadget-rank),
-.dash-gadget[data-empty='false'] .dash-gadget-empty {
-  display: none;
+.dash-gadget[data-evolved='true'] .dash-gadget-sign {
+  color: #bf88d0;
 }
-.dash-gadget[data-empty='false'] .dash-gadget-edge {
-  stroke-width: 2.6px;
-}
-.dash-gadget[data-evolved='true'] .dash-gadget-tint {
-  fill: #732e87;
-}
-
 #dash-pulse[data-state='dry'] .dash-bolt {
   fill: #ff8201;
 }
 #dash-pulse[data-state='cooldown'] .dash-bolt {
-  fill-opacity: 0.4;
+  fill: #a7bacc;
 }
 #dashboard-switch-home .field-loadout {
-  border: 1px solid #000;
+  border: 0;
   border-radius: 22px;
   padding-inline: 8px;
   padding-block: 1px;
-  background: #4d8b96;
+  background: var(--dash-back);
   box-shadow: none;
-  color: #000;
+  color: #fff;
 }
 #dashboard-switch-home .field-loadout:is(:hover, :focus-visible) {
-  background: #57b0f2;
+  background: #263d50;
 }
 #dashboard-switch-home .field-loadout span,
 #dashboard-switch-home .field-loadout b,
 #dashboard-switch-home .field-loadout svg {
-  color: #000;
+  color: #fff;
 }
-:root:not(.touch-play) .hud[data-dashboard='wide'] .tank-rack button {
-  min-height: 26px;
+:root:not(.touch-play) .hud[data-dashboard='wide'] .tank-rack :is(button, #buy-tank) {
+  min-height: 28px;
   padding-inline: 3px;
   white-space: nowrap;
   border-radius: 18px;
-  border: 1px solid #000;
+  border: 0;
   box-shadow: none;
-  background: #4d8b96;
-  color: #000;
+  background: var(--dash-back);
+  color: #d3b1de;
 }
-:root:not(.touch-play) .hud[data-dashboard='wide'] .tank-rack #buy-tank {
-  background: #732e87;
-  color: #fff;
+:root:not(.touch-play) .hud[data-dashboard='wide'] .tank-rack button:disabled {
+  opacity: 1;
+  color: #a7bacc;
 }
 :root:not(.touch-play) .hud[data-dashboard='wide'] .tank-rack kbd {
   background: transparent;
-  border-color: #000;
+  border: 0;
   color: inherit;
-}
-.dash-gadget-tint {
-  opacity: 0;
-}
-.dash-gadget[data-empty='false'] .dash-gadget-tint {
-  opacity: 0.36;
 }

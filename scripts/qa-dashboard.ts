@@ -33,40 +33,27 @@ async function cluster(page: Page, width: number, height: number, wide: boolean)
     assert(face && face.x >= box.x && face.x + face.width <= box.x + box.width);
   }
   assert.equal(await page.locator('#nozzle-1').isVisible(), wide);
-  assert.equal(await page.locator('#gadget-1').isVisible(), wide);
+  assert.equal(await page.locator('#dashboard .dash-gadget[data-empty=true]:visible').count(), 0);
   assert.equal(await page.locator('#dashboard [id^="dash-build-"]').count(), 0);
   assert.equal(await page.locator('#build-buttons .build-button:visible').count(), 4);
 }
 
-async function checkContrast(page: Page) {
-  // Check real pixels: the black ink should separate the marks from the world
-  // without pale keylines or a frosted layer inside either dial.
-  const railNames = [
-    'water-rail',
-    'health-rail',
-    'dash-pulse-rail',
-    'nozzle-1-rail',
-    'nozzle-2-rail',
-    'gadget-row-1-rail',
-    'gadget-row-2-rail',
-  ];
-  assert.equal(
-    await page.locator('#dashboard-art linearGradient, #dashboard-art radialGradient').count(),
-    0,
-  );
-  for (const id of railNames)
-    assert.equal(
-      await page.locator('#' + id).evaluate((el) => getComputedStyle(el).stroke),
-      'rgb(0, 0, 0)',
-    );
+async function checkBacking(page: Page) {
+  // Read rendered pixels to make sure the backing stays local, opaque, and flat
+  // on both a road and a bright plaza. The actual gauge values stay unoutlined.
   assert.equal(
     await page
-      .locator(
-        '#dashboard-art [stroke="#fff"], #dashboard-art [stroke="#ffffff"], #dashboard-art [filter]',
-      )
+      .locator('#dashboard-art linearGradient, #dashboard-art radialGradient, #dashboard-art [filter]')
       .count(),
     0,
   );
+  for (const id of ['water-value', 'health-value', 'dash-reserve-value', 'dash-points-value'])
+    assert.equal(await page.locator('#' + id).evaluate((el) => getComputedStyle(el).stroke), 'none');
+  for (const id of ['buy-tank', 'use-tank'])
+    assert.equal(
+      await page.locator('#' + id).evaluate((el) => getComputedStyle(el).backgroundColor),
+      'rgb(12, 25, 40)',
+    );
   for (const [name, hex, ground] of [
     ['asphalt', '#606862', [96, 104, 98]],
     ['paving', '#f4d893', [244, 216, 147]],
@@ -76,99 +63,66 @@ async function checkContrast(page: Page) {
     });
     try {
       const shot = await page.screenshot(shots ? { path: `${shots}/${name}-backdrop.png` } : {});
-      const samples = await page.evaluate(
-        async ({ data, ground, railNames }) => {
-          const image = new Image();
-          image.src = 'data:image/png;base64,' + data;
-          await image.decode();
-          const canvas = document.createElement('canvas');
-          canvas.width = image.width;
-          canvas.height = image.height;
-          const ctx = canvas.getContext('2d')!;
-          ctx.drawImage(image, 0, 0);
-          const light = (rgb: readonly number[]) =>
-            rgb.slice(0, 3).reduce((sum, component, i) => {
-              const c = component / 255;
-              return (
-                sum +
-                [0.2126, 0.7152, 0.0722][i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
-              );
-            }, 0);
-          const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-          const backdropLight = light(ground);
-          const results: Record<string, number> = {};
-          for (const id of railNames) {
-            const path = document.getElementById(id) as unknown as SVGPathElement;
-            const ratios = [0.36, 0.58, 0.72].map((at) => {
-              const offset = path.getTotalLength() * at;
-              const p = path.getPointAtLength(offset).matrixTransform(path.getScreenCTM()!);
-              const rgba = ctx.getImageData(Math.round(p.x) - 2, Math.round(p.y) - 2, 5, 5).data;
-              let max = 0;
-              for (let i = 0; i < rgba.length; i += 4)
-                max = Math.max(max, contrast(light(Array.from(rgba.slice(i, i + 3))), backdropLight));
-              return max;
-            });
-            results[id] = Math.min(...ratios);
-          }
-          const dials = [
-            ['water-value', 450, [87, 176, 242]],
-            ['health-value', 990, [181, 0, 35]],
-          ] as const;
-          const fills: { id: string; top: number[]; bottom: number[]; expected: number[] }[] = [];
-          for (const [id, x, tint] of dials) {
-            const text = document.getElementById(id) as unknown as SVGTextElement;
-            const m = text.getScreenCTM()!;
-            const reading = text.getBoundingClientRect();
-            const rgba = ctx.getImageData(
-              Math.floor(reading.left),
-              Math.floor(reading.top),
-              Math.ceil(reading.width),
-              Math.ceil(reading.height),
-            ).data;
-            let dark = 1;
-            let bright = 0;
-            for (let i = 0; i < rgba.length; i += 4) {
-              const pixel = light(Array.from(rgba.slice(i, i + 3)));
-              dark = Math.min(dark, pixel);
-              bright = Math.max(bright, pixel);
-            }
-            results[id] = contrast(dark, bright);
-            const rgbAt = (y: number) => {
-              const p = new DOMPoint(x - 37, y).matrixTransform(m);
-              return Array.from(ctx.getImageData(Math.round(p.x), Math.round(p.y), 1, 1).data).slice(
-                0,
-                3,
-              );
-            };
-            fills.push({
-              id,
-              top: rgbAt(156),
-              bottom: rgbAt(270),
-              expected: tint.map((c, i) => Math.round(c * 0.24 + ground[i] * 0.76)),
-            });
-          }
-          return { results, fills };
-        },
-        { data: shot.toString('base64'), ground: [...ground], railNames },
-      );
-      for (const [id, value] of Object.entries(samples.results)) {
-        const threshold = id.endsWith('-value') ? 4.5 : 3;
+      const samples = await page.evaluate(async (data) => {
+        const image = new Image();
+        image.src = 'data:image/png;base64,' + data;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(image, 0, 0);
+        const colorAt = (id: string, x: number, y: number) => {
+          const el = document.getElementById(id) as unknown as SVGGraphicsElement;
+          const p = new DOMPoint(x, y).matrixTransform(el.getScreenCTM()!);
+          return Array.from(ctx.getImageData(Math.round(p.x), Math.round(p.y), 1, 1).data).slice(0, 3);
+        };
+        const luminance = (rgb: number[]) =>
+          rgb.reduce((sum, component, i) => {
+            const c = component / 255;
+            return (
+              sum +
+              [0.2126, 0.7152, 0.0722][i] * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+            );
+          }, 0);
+        const dials = [
+          [450, 'water'],
+          [990, 'health'],
+        ] as const;
+        return {
+          backing: [
+            colorAt('dash-pulse-back', 684, 230),
+            colorAt('nozzle-1-back', 105, 20),
+            colorAt('nozzle-2-back', 105, 20),
+            colorAt('dash-reserve-back', 486, 319),
+            colorAt('dash-points-back', 1026, 319),
+          ],
+          gaps: [
+            colorAt('dashboard-art', 560, 210),
+            colorAt('dashboard-art', 881, 210),
+            colorAt('dashboard-art', 720, 278),
+            colorAt('dashboard-art', 1160, 195),
+          ],
+          dials: dials.map(([x, side]) => {
+            const top = colorAt(`${side}-back`, x - 37, 156);
+            const bottom = colorAt(`${side}-back`, x - 37, 267);
+            return { side, top, bottom, contrast: 1.05 / (luminance(bottom) + 0.05) };
+          }),
+        };
+      }, shot.toString('base64'));
+      for (const rgb of samples.backing) assert.deepEqual(rgb, [12, 25, 40]);
+      for (const rgb of samples.gaps)
+        assert.deepEqual(rgb, [...ground], 'behind gaps the world is unobscured');
+      for (const { side, top, bottom, contrast } of samples.dials) {
+        assert.deepEqual(top, [12, 25, 40], `${side} icon sits on a blue-black backing`);
+        const expected = side === 'water' ? [57, 116, 161] : [161, 3, 36];
         assert(
-          value >= threshold,
-          `${id} is hard to distinguish from ${name} (contrast ${value.toFixed(2)})`,
+          bottom.every((v, i) => Math.abs(v - expected[i]) <= 1),
+          `${side} fill has the expected flat color: ${bottom}`,
         );
+        assert(contrast >= 4.5, `${side} white reading is legible on its fill (${contrast.toFixed(2)})`);
       }
-      for (const { id, top, bottom, expected } of samples.fills) {
-        assert.deepEqual(top, bottom, `${id} should have the same tint across the whole full dial`);
-        assert(
-          top.every((v, i) => Math.abs(v - expected[i]) <= 2),
-          `${id} should be flat sketch color over the world at 24% opacity: ${top} vs ${expected}`,
-        );
-      }
-      console.log(
-        `PASS cockpit contrast over ${name}`,
-        Object.fromEntries(Object.entries(samples.results).map(([id, value]) => [id, value.toFixed(2)])),
-      );
+      console.log(`PASS localized backing and dial contrast over ${name}`);
     } finally {
       await backdrop.evaluate((node) => node.parentNode?.removeChild(node));
     }
@@ -196,7 +150,7 @@ try {
     await visibleText(desktop, '#dash-reserve-value', '0/4');
     await visibleText(desktop, '#dash-nozzle-0', 'NEEDLE');
     await screenshot(desktop, 'desktop-prep');
-    await checkContrast(desktop);
+    await checkBacking(desktop);
 
     await desktop.locator('#buy-tank').click();
     await visibleText(desktop, '#dash-points-value', '24');
@@ -213,8 +167,11 @@ try {
     await desktop.locator('#nozzle-1[data-active=true]').waitFor();
     await desktop.locator('#skip-prep').click();
 
+    const fullTank = await desktop.locator('#water-liquid').getAttribute('d');
     await desktop.locator('#dash-fire-pulse').click();
     await visibleText(desktop, '#water-value', '292');
+    assert.notEqual(await desktop.locator('#water-liquid').getAttribute('d'), fullTank);
+    assert(Number(await desktop.locator('#dash-pulse-level').getAttribute('width')) < 149);
     assert.match((await desktop.locator('#pulse-status').textContent()) ?? '', /^[1-5]s$/);
     assert(await desktop.locator('#build-buttons [data-kind=sprinkler]').isDisabled());
     await desktop.locator('#use-tank').click();

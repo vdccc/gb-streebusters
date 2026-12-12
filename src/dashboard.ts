@@ -102,29 +102,18 @@ export class Dashboard {
       put(this.item(`dash-nozzle-${i}`), NOZZLES[pair.slots[i]].label.toUpperCase());
       attribute(this.item(`nozzle-${i + 1}`), 'data-active', String(i === pair.active));
       attribute(this.item(`dash-jet-${i}`), 'd', jets[pair.slots[i]]);
-      put(this.item(`dash-nozzle-badge-${i}`), i === pair.active ? '●' : '');
     }
-    // The lower nozzle plate is the one clickable swap target and has its own persistent hint.
-    const bottom = this.item('dash-nozzle-badge-1');
-    put(bottom, 'Q');
   }
 
   private liquid(side: 'water' | 'health', ratio: number) {
     const x = side === 'water' ? 450 : 990;
-    const y = Math.round(314 - 198 * ratio);
+    // Leave the icon on the blue-black portion at every level.
+    const y = ratio === 0 ? 308 : Math.round(301 - 103 * ratio);
     const crest =
       side === 'water'
         ? `M${x - 98} ${y + 2}Q${x - 43} ${y - 7} ${x} ${y}T${x + 98} ${y - 2}`
         : `M${x - 98} ${y}H${x + 98}`;
-    const [fluid, edge] = this.art.querySelectorAll(`.${side}-liquid`);
-    attribute(fluid, 'd', `${crest}V311H${x - 98}Z`);
-    attribute(edge, 'd', crest);
-    attribute(edge, 'opacity', ratio <= 0.02 || ratio >= 0.99 ? '0' : '1');
-    for (const id of ['sweep-edge', 'sweep']) {
-      const curve = this.item(`${side}-${id}`);
-      attribute(curve, 'stroke-dashoffset', String(Math.round((1 - ratio) * 100)));
-      attribute(curve, 'opacity', ratio > 0 ? '1' : '0');
-    }
+    attribute(this.item(`${side}-liquid`), 'd', `${crest}V311H${x - 98}Z`);
   }
 
   draw(game: GameView) {
@@ -158,20 +147,6 @@ export class Dashboard {
       player.thrusting ? 'thrust' : player.gliding ? 'coast' : water ? 'ready' : 'dry',
     );
     attribute(tank, 'data-low', String(waterRatio <= 20));
-    put(
-      this.item('dashboard-water-mode'),
-      player.refilling
-        ? 'REFILLING'
-        : player.thrusting
-          ? 'THRUSTER'
-          : player.gliding
-            ? 'COASTING'
-            : player.spraying
-              ? 'HOSE LIVE'
-              : waterRatio <= 20
-                ? 'LOW WATER'
-                : 'JET READY',
-    );
     const health = this.item('health');
     attribute(health, 'data-low', String(hp <= 28));
     if (
@@ -198,14 +173,11 @@ export class Dashboard {
     const reserve = game.emergencyTanks ?? 0;
     if (reserve !== this.previous.reserves) {
       put(this.item('dash-reserve-value'), `${reserve}/${EMERGENCY_TANK.limit}`);
-      const height = Math.round((141 * reserve) / EMERGENCY_TANK.limit);
-      attribute(this.item('dash-reserve-level'), 'y', String(370 - height));
-      attribute(this.item('dash-reserve-level'), 'height', String(height));
       this.previous.reserves = reserve;
     }
     const pulsePct = Math.round(clamp(1 - player.pulseCooldown / PULSE_SECONDS) * 100);
     if (pulsePct !== this.previous.pulse) {
-      attribute(this.item('dash-pulse-level'), 'width', String((336 * pulsePct) / 100));
+      attribute(this.item('dash-pulse-level'), 'width', String((149 * pulsePct) / 100));
       this.previous.pulse = pulsePct;
     }
     const status =
