@@ -145,63 +145,113 @@
           </footer>
           <details class="controls">
             <summary>Field controls</summary>
-            <dl class="keyboard-guide">
-              <div>
-                <dt><kbd>WASD</kbd></dt>
-                <dd>Move</dd>
-              </div>
-              <div>
-                <dt><kbd>Mouse</kbd></dt>
-                <dd>Aim</dd>
-              </div>
-              <div>
-                <dt><kbd>LMB</kbd></dt>
-                <dd>Spray</dd>
-              </div>
-              <div>
-                <dt><kbd>RMB</kbd></dt>
-                <dd>Hold and release Counterjet · strong shove</dd>
-              </div>
-              <div>
-                <dt><kbd>Q</kbd></dt>
-                <dd>Swap nozzles · edit during prep</dd>
-              </div>
-              <div>
-                <dt><kbd>Space</kbd></dt>
-                <dd>Radial Pulse</dd>
-              </div>
-              <div>
-                <dt><kbd>Shift</kbd></dt>
-                <dd>Hold to glide · release and steer back to Kickturn</dd>
-              </div>
-              <div>
-                <dt><kbd>E</kbd></dt>
-                <dd>Interact</dd>
-              </div>
-              <div>
-                <dt><kbd>R</kbd></dt>
-                <dd>Use an emergency tank</dd>
-              </div>
-              <div>
-                <dt><kbd>1–4</kbd></dt>
-                <dd>Build in prep</dd>
-              </div>
-              <div>
-                <dt><kbd>Esc</kbd></dt>
-                <dd>Pause</dd>
-              </div>
-            </dl>
-            <p class="touch-guide">
-              Use the left stick to move. Hold the street to aim and spray. Hold Counterjet to charge,
-              then release to shove enemies back. During prep, choose a tool and tap a tile twice to
-              build. Tap the nozzle to swap; edit both slots at the bench during prep. Tap Map for the
-              whole district. Hold Glide to power your thrusters. Release and steer back at speed for a 4
-              L Kickturn. Stop at a blue tap to refill automatically. Buy emergency tanks during prep,
-              then tap +40 L to use a reserve. Tap Use to ask the Clanker, collect, or repair.
-            </p>
+            <div class="controls-content" data-field-controls></div>
           </details>
         </div>
       </section>
+
+      <template id="field-controls-guide">
+        <dl class="keyboard-guide">
+          <div data-quick="Move">
+            <dt><kbd>WASD</kbd></dt>
+            <dd>Move (arrow keys also work)</dd>
+          </div>
+          <div>
+            <dt><kbd>Mouse</kbd></dt>
+            <dd>Aim</dd>
+          </div>
+          <div data-quick="Spray">
+            <dt><kbd>LMB</kbd></dt>
+            <dd>Hold to spray</dd>
+          </div>
+          <div data-quick="Counterjet">
+            <dt><kbd>RMB</kbd></dt>
+            <dd>Hold to charge Counterjet, release to shove</dd>
+          </div>
+          <div data-quick="Pulse">
+            <dt><kbd>Space</kbd></dt>
+            <dd>Fire radial Pulse</dd>
+          </div>
+          <div data-quick="Glide">
+            <dt><kbd>Shift</kbd></dt>
+            <dd>Hold to glide. Release and steer back at speed for a Kickturn.</dd>
+          </div>
+          <div data-quick="Swap nozzle">
+            <dt><kbd>Q</kbd></dt>
+            <dd>Swap equipped nozzles. Change fittings at the Bench in prep.</dd>
+          </div>
+          <div>
+            <dt><kbd>E</kbd></dt>
+            <dd>Interact</dd>
+          </div>
+          <div>
+            <dt><kbd>R</kbd></dt>
+            <dd>Use an emergency water tank</dd>
+          </div>
+          <div>
+            <dt><kbd>1–4</kbd></dt>
+            <dd>Select a Field Works tool in prep</dd>
+          </div>
+          <div>
+            <dt><kbd>1–3</kbd></dt>
+            <dd>Pick a card when offered an upgrade</dd>
+          </div>
+          <div>
+            <dt><kbd>Enter</kbd></dt>
+            <dd>End prep</dd>
+          </div>
+          <div>
+            <dt><kbd>Esc</kbd></dt>
+            <dd>Pause or resume the shift</dd>
+          </div>
+        </dl>
+        <dl class="touch-guide">
+          <div data-quick="Move">
+            <dt><b>Left stick</b></dt>
+            <dd>Move</dd>
+          </div>
+          <div data-quick="Spray">
+            <dt><b>Street</b></dt>
+            <dd>Hold and drag to aim and spray</dd>
+          </div>
+          <div data-quick="Hold, lift">
+            <dt><b>Counterjet</b></dt>
+            <dd>Hold to charge, then release to shove enemies</dd>
+          </div>
+          <div data-quick="Tap">
+            <dt><b>Pulse</b></dt>
+            <dd>Tap to fire radial Pulse</dd>
+          </div>
+          <div data-quick="Hold">
+            <dt><b>Glide</b></dt>
+            <dd>Hold to glide. Release and steer back at speed for a Kickturn.</dd>
+          </div>
+          <div data-quick="Swap">
+            <dt><b>Nozzle</b></dt>
+            <dd>Tap to swap. Change fittings at the Bench in prep.</dd>
+          </div>
+          <div>
+            <dt><b>Field Works</b></dt>
+            <dd>Choose a tool, then tap a tile twice in prep</dd>
+          </div>
+          <div>
+            <dt><b>Use</b></dt>
+            <dd>Tap to interact or repair</dd>
+          </div>
+          <div>
+            <dt><b>+40 L</b></dt>
+            <dd>Use an emergency water tank</dd>
+          </div>
+          <div>
+            <dt><b>Map</b></dt>
+            <dd>Show the whole district</dd>
+          </div>
+          <div>
+            <dt><b>Pause</b></dt>
+            <dd>Open the pause menu</dd>
+          </div>
+        </dl>
+      </template>
 
       <section id="hud" class="hud screen" aria-label="Shift status" hidden>
         <div id="scrap-chain" class="scrap-chain" hidden>
@@ -283,6 +333,16 @@
             </div>
           </div>
         </div>
+        <aside id="spawn-controls" aria-labelledby="spawn-controls-title" hidden>
+          <div class="spawn-controls-heading">
+            <h2 id="spawn-controls-title">Field controls</h2>
+            <button type="button" id="dismiss-spawn-controls" aria-label="Dismiss starting controls">
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
+          <div class="spawn-controls-list" data-field-controls="quick"></div>
+          <p>Full guide in Pause → Controls</p>
+        </aside>
         <section id="dashboard" class="dashboard" aria-label="Mech instruments">
           <button type="button" id="open-bench" aria-haspopup="dialog" aria-controls="bench" hidden>
             <svg
@@ -338,6 +398,10 @@
         >
           <h2 id="settings-title" tabindex="-1">Settings</h2>
           <p id="settings-caption" class="sheet-caption"></p>
+          <details id="pause-controls" class="controls" hidden>
+            <summary>Controls</summary>
+            <div class="controls-content" data-field-controls></div>
+          </details>
           <div class="settings-fields">
             <label class="range-row" for="volume"
               ><span>Volume</span><output id="volume-value" for="volume"></output

@@ -1,0 +1,163 @@
+.controls-content .touch-guide,
+.spawn-controls-list .touch-guide {
+  display: none;
+}
+.touch-play :is(.controls-content, .spawn-controls-list) .touch-guide {
+  display: grid;
+}
+.touch-play :is(.controls-content, .spawn-controls-list) .keyboard-guide {
+  display: none;
+}
+.controls-content .touch-guide b {
+  color: currentColor;
+  white-space: nowrap;
+}
+#pause-controls {
+  margin: 0 0 14px;
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+  background: #e7dcc1;
+}
+#pause-controls summary {
+  width: 100%;
+  min-height: 44px;
+  color: var(--ink-strong);
+}
+#pause-controls[open] .controls-content dl {
+  gap: 8px 14px;
+}
+#pause-controls .controls-content dd {
+  overflow-wrap: anywhere;
+}
+@media (min-width: 720px) {
+  #settings:has(#pause-controls[open]:not([hidden])) {
+    display: grid;
+    width: min(100%, 790px);
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    column-gap: 22px;
+  }
+  #settings:has(#pause-controls[open]) > :is(h2, .sheet-caption, .sheet-actions) {
+    grid-column: 1 / -1;
+  }
+  #settings:has(#pause-controls[open]) > .sheet-caption {
+    margin-bottom: 12px;
+  }
+  #settings:has(#pause-controls[open]) > .settings-fields {
+    align-self: start;
+  }
+  #pause-controls[open] {
+    align-self: start;
+    margin-bottom: 0;
+  }
+}
+@media (max-width: 360px) {
+  #pause-controls[open] .controls-content dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+#spawn-controls {
+  position: absolute;
+  top: 126px;
+  right: 0;
+  z-index: 1;
+  width: min(247px, calc(100vw - 2 * var(--edge)));
+  padding: 5px 9px 7px;
+  pointer-events: none;
+  color: #fff3d4;
+  background: #142835f5;
+  border: 1px solid #29505f;
+  border-inline-start: 3px solid #79cec9;
+  border-radius: 4px;
+  box-shadow: 2px 3px #101c2866;
+}
+.hud[data-dashboard='compact'] #spawn-controls {
+  top: 184px;
+}
+.touch-play .hud[data-dashboard] #spawn-controls {
+  top: calc(var(--hud-header-end, 147px) + 7px);
+}
+.spawn-controls-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.spawn-controls-heading h2 {
+  font-size: 0.8rem;
+}
+#dismiss-spawn-controls {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border: 1px solid #527a85;
+  border-radius: 3px;
+  color: #fff3d4;
+  background: #203b4a;
+  box-shadow: none;
+  font-size: 1rem;
+  line-height: 1;
+}
+#dismiss-spawn-controls:hover,
+#dismiss-spawn-controls:focus-visible {
+  outline: 2px solid #79cec9;
+  outline-offset: 1px;
+}
+.touch-play #dismiss-spawn-controls {
+  min-width: 44px;
+  min-height: 44px;
+}
+.spawn-controls-list dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 6px;
+  margin: 0;
+  font-size: 0.67rem;
+}
+.spawn-controls-list dl > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.spawn-controls-list kbd {
+  background: #224457;
+  color: #e6fcfa;
+  border-color: #487686;
+  border-radius: 2px;
+  font-size: 0.61rem;
+}
+#spawn-controls .touch-guide {
+  margin: 0;
+  font-size: 0.67rem;
+  line-height: 1.25;
+}
+.spawn-controls-list .touch-guide b {
+  color: #abefe9;
+}
+.spawn-controls-list .touch-guide > div {
+  display: block;
+}
+#spawn-controls p {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid #355160;
+  color: #c8dcd9;
+  font-size: 0.65rem;
+}
+@media (min-aspect-ratio: 4/3) and (max-height: 520px) {
+  .touch-play .hud[data-dashboard] #spawn-controls {
+    width: min(146px, 19.5vw);
+    padding-inline: 5px;
+  }
+  .touch-play .spawn-controls-heading h2 {
+    font-size: 0.72rem;
+  }
+  .touch-play #spawn-controls .touch-guide {
+    gap: 4px;
+    font-size: 0.61rem;
+  }
+}

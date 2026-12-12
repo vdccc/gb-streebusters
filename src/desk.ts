@@ -1,4 +1,5 @@
 import { stampUpgrade } from './upgrade-art';
+import { ControlsHelp } from './controls-help';
 import type { Dashboard } from './dashboard';
 import './streak.css';
 import { graphicsMode, type GraphicsMode } from './graphics';
@@ -497,6 +498,7 @@ export class Desk {
     summary: el('summary'),
   };
   private field: FieldHud;
+  private controlsHelp: ControlsHelp;
   private clanker: ClankerDesk;
   private report = new RunReport();
   private menuBest = label('menu-best', formatNumber);
@@ -510,6 +512,7 @@ export class Desk {
     dashboard: Dashboard,
   ) {
     this.field = new FieldHud(actions, dashboard);
+    this.controlsHelp = new ControlsHelp(() => this.street.focus({ preventScroll: true }));
     this.clanker = new ClankerDesk(actions.closeHelper);
     mountSettings(settings, actions.settings);
 
@@ -535,6 +538,7 @@ export class Desk {
     placement: BuildFeedback,
   ): void {
     const next = surfaceFor(game, paused, helper, this.configuring);
+    this.controlsHelp.drawSpawn(game, next === 'field');
     if (!game) this.menuBest(best);
     const entering = next !== this.surface;
     if (next === 'summary' && game) {
@@ -562,6 +566,7 @@ export class Desk {
   }
 
   private drawSettings(paused: boolean): void {
+    this.controlsHelp.drawPause(paused);
     text(el('settings-title'), paused ? 'Shift paused' : 'Settings');
     text(el('settings-caption'), 'Adjust audio, aim, effects and subtitles.');
     hide(el('settings-back'), paused);
@@ -623,18 +628,19 @@ export class Desk {
     }
     if (event.key !== 'Tab') return;
     const selectors =
-      'button:not([disabled]):not([hidden]), input:not([disabled]), select:not([disabled], [hidden], [hidden] *), a[href]:not([hidden])';
-    const stops = this.cover
-      .querySelector<HTMLElement>(':scope > :not([hidden])')
-      ?.querySelectorAll<HTMLElement>(selectors);
-    if (!stops?.length) {
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], details > summary';
+    const panel = this.cover.querySelector<HTMLElement>(':scope > :not([hidden])');
+    const stops = Array.from(panel?.querySelectorAll<HTMLElement>(selectors) ?? []).filter(
+      (control) => control.getClientRects().length > 0,
+    );
+    if (!stops.length) {
       event.preventDefault();
       return;
     }
     const first = stops[0];
     const last = stops[stops.length - 1];
     const active = document.activeElement as HTMLElement | null;
-    if (active && active.matches(selectors) && active !== (event.shiftKey ? first : last)) return;
+    if (active && stops.includes(active) && active !== (event.shiftKey ? first : last)) return;
     event.preventDefault();
     (event.shiftKey ? last : first).focus();
   }

@@ -556,7 +556,7 @@ export class Fight {
 
     // Low damage even at point blank; high pressure is for clearing space.
     const damage = 22 * force;
-    const push = 20 * force;
+    const push = 30 * force;
     const limit = this.trace(ux, uz, COUNTERJET_RANGE);
     this.washedProps.clear();
     this.trace(ux, uz, limit, 0.88, damage * (1 - limit / COUNTERJET_RANGE));

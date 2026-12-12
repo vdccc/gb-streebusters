@@ -81,11 +81,13 @@ Pick up salvage from defeated machines to earn three-choice upgrades during comb
 
 ## Controls
 
+A short controls card appears when you spawn in Luka District on wave one. Dismiss it any time or open **Pause → Controls** for the full guide. Touch screens show touch actions instead of keybinds.
+
 On a touchscreen, use the left pad to move. The camera follows you, and Map switches to the whole district. During prep, select a deployable to see nearby valid tiles, then tap a tile to preview. Tap the same tile again to build. In a fight, hold and drag on the map to aim and spray; Counterjet, Pulse and Glide are on the right. Hold Counterjet until ready, then release to fire. Hold Glide to use the thrusters. Tap Use to interact. Stop spraying and coasting beside a working tap to auto-refill.
 
 - **Q:** Swap between your two equipped hose fittings. The nozzle indicator does the same on touch. Edit slots and mutators at the Fitting Bench before a wave.
 - 👟 **WASD / arrows:** Move. 🎯 **Mouse:** Aim. ᕕ( ᐛ )ᕗ
-- 🚿 **Hold LMB:** Spray, clean, and soak machines. 💥 **Hold RMB, then release when ready:** Fire Counterjet (19 L). Its short fan hits for less the farther away a target is, but shoves hard and deflects up to three incoming bolts. Releasing too soon cancels it; you can’t spray while charging. A field upgrade pauses the charge. If you release during the choice, press again to resume it. ( •̀\_•́)ง💦
+- 🚿 **Hold LMB:** Spray, clean, and soak machines. 💥 **Hold RMB, then release when ready:** Fire Counterjet (19 L). Its short fan hits for less the farther away a target is, but delivers a strong shove and deflects up to three incoming bolts. Releasing too soon cancels it; you can’t spray while charging. A field upgrade pauses the charge. If you release during the choice, press again to resume it. ( •̀\_•́)ง💦
 - 🌀 **Space:** Fires radial Pulse (8 L, 5-second cooldown). The blast deals more damage and knockback up close and falls off with distance. ヽ(•̀ω•́ )ゝ
 - 🚰 **Active blue taps:** Stand in range with the hose and thrusters idle to refill your 300 L starting tank automatically. A weak trickle is still available when empty.
 - **Emergency tanks:** Buy a reserve in prep for 12 CP. Carry up to five, then press **R** or tap **+40 L** on the reserve rack to add up to 40 L. A full main tank does not consume a reserve. Reserves carry to the next wave.
