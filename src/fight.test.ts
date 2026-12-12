@@ -126,6 +126,7 @@ test('a drone crosses solid ground without a trail and drops sludge at its origi
 
 test('a developer bypasses a healthy square and converts a damaged property permanently', () => {
   const { game, fight, unit } = encounter('developer');
+  game.wave = 6; // Its player volley must not replace condemnation outside hunt range.
   Object.assign(game.player, farShore);
   const [west, , square] = game.map.objectives;
   west.hp = west.capacity * 0.5;
@@ -291,7 +292,7 @@ test('clustered sprinklers split supply pressure and their damage does not stack
       place(game, 'sprinkler', { x: 4.5, z: 2.5 });
     }
     tick(fight, 0.9);
-    expect(unit.target?.type).toBe('player');
+    expect(game.player.hp).toBeLessThan(100);
     expect(game.deployables.every((item) => item.hp === item.capacity)).toBe(true);
     return unit.capacity - unit.hp;
   }
@@ -376,9 +377,9 @@ test.each([
   ['developer', 'player'],
   ['replicator', 'player'],
   ['drone', 'area'],
-  ['permit', 'area'],
-  ['fund', 'area'],
-  ['market', 'area'],
+  ['permit', 'player'],
+  ['fund', 'player'],
+  ['market', 'player'],
 ] as const)('%s attacks the nearby player even beside a valid building', (kind, target) => {
   const { game, fight, unit } = encounter(kind);
   Object.assign(game.player, { x: 0.5, z: 4.65 });

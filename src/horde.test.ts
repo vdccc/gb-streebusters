@@ -95,7 +95,7 @@ function courierPursuit() {
   return { game, fight, courier, start };
 }
 
-test('a courier accelerates from rest, reaches 4.27 tiles/s, and slows when wet', () => {
+test('a courier reaches cruise speed, then sprints on a straight unless wet', () => {
   function run(wet: number) {
     const { fight, courier, start } = courierPursuit();
     const samples = [];
@@ -113,7 +113,7 @@ test('a courier accelerates from rest, reaches 4.27 tiles/s, and slows when wet'
   expect(dry.samples[0]).toBeLessThan(0.35);
   expect(dry.samples[11]).toBeGreaterThan(2.2);
   expect(dry.samples[19]).toBeCloseTo(4.27, 2);
-  expect(dry.samples.at(-1)).toBeCloseTo(4.27, 2);
+  expect(dry.samples.at(-1)).toBeCloseTo(4.27 * 1.5, 2);
   expect(dry.distance).toBeGreaterThan(3.55);
   const wet = run(1);
   expect(wet.samples.at(-1)).toBeLessThan(3.52);

@@ -82,6 +82,11 @@ export const UNITS = {
   { cost: number; hp: number; speed: number; radius: number; mass: number; reward: number; hit: number }
 >;
 
+// Keep the attack ring and the simulation's strike in agreement.
+export const MELEE_REACH_SCALE = 1.1;
+export const meleeWindup = (kind: EnemyKind) =>
+  kind === 'inspector' ? 0.72 : UNITS[kind].mass >= 4 ? 0.9 : 0.45;
+
 export const IMPACTS: Partial<Record<EnemyKind, { radius: number; windup: number }>> = {
   drone: { radius: 1.35, windup: 0.85 },
   developer: { radius: 2.1, windup: 1.55 },

@@ -13,8 +13,8 @@ const STAR = Array.from(
 );
 const HAULER = {
   offsets: [0],
-  reach: 3.9,
-  travel: 4.7,
+  reach: 5.25,
+  travel: 6.25,
   windup: 0.39,
   damage: 6,
   speed: 9,
@@ -23,19 +23,20 @@ const HAULER = {
 };
 const DOZER = {
   offsets: SPREAD,
-  reach: 4.65,
-  travel: 6.4,
+  reach: 7.5,
+  travel: 9,
   windup: 0.43,
   damage: 11,
   speed: 10.8,
   recharge: 1.28,
   turnRate: 0.87,
 };
+const DEVELOPER = { ...DOZER, offsets: [0] };
 const LATE_DOZER = { ...DOZER, offsets: CROSSFIRE, damage: 12, recharge: 0.7 };
 const REPLICATOR = {
   offsets: STAR,
-  reach: 4.4,
-  travel: 6.4,
+  reach: 7,
+  travel: 8.5,
   windup: 0.525,
   damage: 13,
   speed: 8.9,
@@ -46,6 +47,7 @@ const REPLICATOR = {
 export function threatPattern(kind: EnemyKind, wave: number) {
   if (wave === 1 && kind === 'sludge') return HAULER;
   if (wave >= 2 && kind === 'dozer') return wave < 6 ? DOZER : LATE_DOZER;
+  if (wave >= 6 && kind === 'developer') return DEVELOPER;
   return wave >= 7 && kind === 'replicator' ? REPLICATOR : undefined;
 }
 

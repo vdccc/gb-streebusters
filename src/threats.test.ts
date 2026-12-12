@@ -138,7 +138,8 @@ test('a full-size wave-one hauler spits one short, low-damage lane; escort haule
   unit.escort = false;
   fight.step(STEP, idle);
   expect(unit.threat?.rays).toHaveLength(1);
-  expect(unit.threat?.rays[0].length).toBeLessThan(4.8);
+  expect(unit.threat?.rays[0].length).toBeCloseTo(6.25);
+  expect(unit.threat!.rays[0].length).toBeLessThan(threatPattern('dozer', 2)!.travel);
   advance(fight, 1.5);
   expect(game.player.hp).toBe(94);
   expect(threatPattern('sludge', 2)).toBeUndefined();

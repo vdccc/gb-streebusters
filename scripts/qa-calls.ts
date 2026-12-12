@@ -3,6 +3,7 @@ import { BUILD } from '../src/content';
 import type { Input, Phase } from '../src/model';
 import { Game, STEP } from '../src/game';
 import { distance, cellAt } from '../src/world';
+import { defenseSteer } from './qa-drive';
 
 // Exercise the single-target siege fixture directly, without a browser launch mode.
 // Prefer upgrades that reward active hose play over passive fieldworks.
@@ -78,13 +79,8 @@ function shift(short: boolean, seed: number) {
       const me = game.player;
       if (me.water < 18) game.useEmergencyTank();
 
-      // Sidestep the telegraph, then return to the defended location.
-      const danger =
-        game.airdrops.find((d) => distance(d, me) < 1.8) ??
-        game.enemies.find((e) => e.impact && distance(e.impact, me) < 2.5)?.impact;
-      const step = danger
-        ? neutral(me.x < danger.x ? -1 : 1, 0)
-        : neutral((home.x - me.x) * 4, (home.z - me.z) * 4);
+      const { x, z } = defenseSteer(game, home);
+      const step = neutral(x, z);
       const target = game.enemies
         .filter((e) => e.hp > 0)
         .sort((a, b) => distance(a, me) - distance(b, me))[0];

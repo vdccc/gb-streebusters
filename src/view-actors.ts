@@ -1,7 +1,7 @@
 import { SCRAP_LIMIT } from './enemy-scrap';
 import { BUILD_MARK_LIMIT, type BuildFeedback } from './build-guide';
 import * as T from 'three';
-import { IMPACTS, MAX_ENEMIES as MAX_UNITS, UNITS } from './content';
+import { IMPACTS, MAX_ENEMIES as MAX_UNITS, MELEE_REACH_SCALE, meleeWindup, UNITS } from './content';
 import type { Enemy, GameView, Point } from './model';
 import { cabHeading, RescueMech } from './view-mech';
 import { cellAt, DEPTH, Flow, WIDTH } from './world';
@@ -157,7 +157,7 @@ class Telegraphs {
     const info = IMPACTS[enemy.kind];
     if (!info || !enemy.impact) {
       const { radius } = UNITS[enemy.kind];
-      this.ring(enemy.impact ?? enemy, radius + 0.76, enemy.kind === 'courier' ? 0xff8559 : gold);
+      this.ring(enemy, (radius + 0.76) * MELEE_REACH_SCALE, enemy.kind === 'courier' ? 0xff8559 : gold);
       return;
     }
 
@@ -239,9 +239,10 @@ class MachineTools {
 
   put(enemy: Enemy, y: number, heading: number, reduced: boolean, color: T.Color) {
     const { kind, windup, impact } = enemy;
-    const duration = IMPACTS[kind]?.windup;
-    if (!duration || kind === 'drone') return;
-    const charge = windup > 0 ? 1 - windup / duration : 0;
+    const setup = IMPACTS[kind];
+    if (!setup || kind === 'drone') return;
+    const duration = enemy.threat?.duration ?? (impact ? setup.windup : meleeWindup(kind));
+    const charge = windup > 0 ? Math.max(0, 1 - windup / duration) : 0;
     const lift = smooth(0, 0.7, charge);
     const strike = smooth(0.82, 1, charge);
     this.joint.rotation.set(0, heading, 0, 'YXZ');
