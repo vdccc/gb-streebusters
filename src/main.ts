@@ -183,14 +183,25 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   };
 
   const burstMeter = new BurstMeter(document.getElementById('hud')!);
+  let parkedBurstCharge = 0;
   function holdBurst() {
     if (game?.phase !== 'combat' || paused || helper || drafting()) return;
     sound.unlock();
+    if (parkedBurstCharge > 0) {
+      game.player.burstCharge = parkedBurstCharge;
+      parkedBurstCharge = 0;
+    }
     input.burst = true;
   }
   function releaseBurst(cancelled: boolean) {
     if (!input.burst) return;
     input.burst = false;
+    if (game && drafting()) {
+      // The modal may take touch capture. Keep the progress, never queue a shot.
+      parkedBurstCharge = game.player.burstCharge;
+      input.releaseBurst = false;
+      return;
+    }
     input.releaseBurst = !cancelled;
     if (cancelled && game) game.player.burstCharge = 0;
   }
@@ -231,14 +242,15 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     if (button.dataset.glide !== state) button.dataset.glide = state;
   }
 
-  function clearInput(switchingPhase = false) {
+  function clearInput(reason: 'all' | 'phase' | 'draft' = 'all') {
     keys.clear();
     clearTouchAim();
-    if (!switchingPhase) {
-      rig.reset();
-    }
+    if (reason !== 'phase') rig.reset();
     input.spray = false;
-    input.burst = false;
+    if (reason !== 'draft') {
+      input.burst = false;
+      parkedBurstCharge = 0;
+    }
     input.releaseBurst = false;
     input.pulse = false;
     input.glide = false;
@@ -247,7 +259,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     const active = game;
     if (active) {
       active.player.spraying = false;
-      active.player.burstCharge = 0;
+      if (reason !== 'draft') active.player.burstCharge = 0;
       active.player.thrusting = false;
       active.player.moving = false;
     }
@@ -441,7 +453,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       if (touchAim?.id === event.pointerId) clearTouchAim();
       else if (event.pointerType !== 'touch') {
         input.spray = false;
-        releaseBurst(true);
+        if (type !== 'lostpointercapture' || !drafting()) releaseBurst(true);
       }
     });
   }
@@ -551,16 +563,18 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       elapsed += dt;
       while (elapsed >= STEP) {
         const phase: Phase = game.phase;
+        // Switching back to the main hose abandons a parked Counterjet charge.
+        if (input.spray && !input.burst) parkedBurstCharge = 0;
         game.step(STEP, input);
         input.releaseBurst = false;
         input.pulse = false;
         elapsed -= STEP;
         if (drafting()) {
-          clearInput();
+          clearInput('draft');
           break;
         }
         if (phase !== game.phase) {
-          clearInput(true);
+          clearInput('phase');
           buildGuide.reset();
         }
       }
@@ -581,7 +595,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     const placement = buildGuide.draw(paused || helper ? null : game, isTouch());
     desk.draw(game, paused, helper, game?.short ? best.short : best.normal, placement);
     if (game) tankRack.draw(game);
-    burstMeter.draw(input.burst && game ? game.player : null, isTouch() ? null : pointer);
+    burstMeter.draw(input.burst && game && !drafting() ? game.player : null, isTouch() ? null : pointer);
     const reports: string[] = [];
     if (game?.phase === 'combat') {
       for (const craft of game.landings) {

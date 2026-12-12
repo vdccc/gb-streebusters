@@ -72,3 +72,27 @@ test('a dry trigger cannot bank a burst; release checks the remaining water agai
   expect(g.player.water).toBeGreaterThan(BURST_LITERS - 1);
   expect(g.events.some((event) => event.kind === 'burst')).toBe(false);
 });
+
+test('picking a field upgrade freezes a partial charge, then keeps charging from that point', () => {
+  const g = combat();
+  const water = g.player.water;
+  advance(g, 9);
+  g.survivors.xp = g.survivors.goal;
+  g.step(STEP, held);
+  expect(g.survivors.choices).not.toHaveLength(0);
+  const fraction = g.player.burstCharge;
+  const timer = g.timer;
+  expect(fraction).toBeCloseTo((10 * STEP) / BURST_SECONDS);
+  advance(g, ticks);
+  g.step(STEP, release);
+  expect(g.player.burstCharge).toBe(fraction);
+  expect(g.timer).toBe(timer);
+  expect(g.player.water).toBe(water);
+  expect(g.events.some((event) => event.kind === 'burst')).toBe(false);
+  expect(g.chooseFieldCard(g.survivors.choices[0])).toBe(true);
+  advance(g, ticks - 10);
+  expect(g.player.burstCharge).toBe(1);
+  g.step(STEP, release);
+  expect(g.events.filter((event) => event.kind === 'burst')).toHaveLength(1);
+  expect(g.player.water).toBe(water - BURST_LITERS);
+});

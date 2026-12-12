@@ -254,7 +254,6 @@ export class Game implements GameView {
       );
       if (this.survivors.choices.length) {
         this.player.spraying = false;
-        this.player.burstCharge = 0;
         this.player.thrusting = false;
         this.signal('upgrade', this.player);
         return;

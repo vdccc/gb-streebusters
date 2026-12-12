@@ -85,7 +85,7 @@ On a touchscreen, use the left pad to move. The camera follows you, and Map swit
 
 - **Q:** Swap between your two equipped hose fittings. The nozzle indicator does the same on touch. Edit slots and mutators at the Fitting Bench before a wave.
 - 👟 **WASD / arrows:** Move. 🎯 **Mouse:** Aim. ᕕ( ᐛ )ᕗ
-- 🚿 **Hold LMB:** Spray, clean, and soak machines. 💥 **Hold RMB, then release when ready:** Fire Counterjet (19 L). Its short fan hits for less the farther away a target is, but shoves hard and deflects up to three incoming bolts. Releasing too soon cancels it; you can’t spray while charging. ( •̀\_•́)ง💦
+- 🚿 **Hold LMB:** Spray, clean, and soak machines. 💥 **Hold RMB, then release when ready:** Fire Counterjet (19 L). Its short fan hits for less the farther away a target is, but shoves hard and deflects up to three incoming bolts. Releasing too soon cancels it; you can’t spray while charging. A field upgrade pauses the charge. If you release during the choice, press again to resume it. ( •̀\_•́)ง💦
 - 🌀 **Space:** Fires radial Pulse (8 L, 5-second cooldown). The blast deals more damage and knockback up close and falls off with distance. ヽ(•̀ω•́ )ゝ
 - 🚰 **Active blue taps:** Stand in range with the hose and thrusters idle to refill your 300 L starting tank automatically. A weak trickle is still available when empty.
 - **Emergency tanks:** Buy a reserve in prep for 12 CP. Carry up to five, then press **R** or tap **+40 L** on the reserve rack to add up to 40 L. A full main tank does not consume a reserve. Reserves carry to the next wave.
