@@ -1,7 +1,8 @@
 import * as T from 'three';
 import type { District, DistrictMap, GameView, Ground, Objective, Point, Tile } from './model';
 import { previewRoad, streetWidths, WIDTH } from './world';
-import { outsideTown, shoreDistance, shoreRadius } from './island';
+import { paintWharves } from './view-wharves';
+import { districtRadius, outsideTown, shoreDistance, shoreRadius } from './island';
 import { IslandCoast, paintSeamarks } from './view-coast';
 import { atlasBounds, roadChip, SurfaceAtlas, whiteChip } from './view-surface-atlas';
 import { expandedDistrict } from './district-preview';
@@ -189,15 +190,15 @@ function entrance(paint: Sculpt, gate: Point) {
   const sign = Math.sign(side ? gate.x : gate.z);
   const x = gate.x + (side ? sign * 0.37 : 0);
   const z = gate.z + (side ? 0 : sign * 0.37);
-  const width = side ? 3 : 2.67;
+  const width = 4.65;
   const angle = side ? (-sign * Math.PI) / 2 : sign > 0 ? Math.PI : 0;
   const tangentX = side ? 0 : 1;
   const tangentZ = side ? 1 : 0;
-  paint.part('box', x, 0.065, z, width, 0.13, 0.32, ink, 0, angle);
-  for (let i = -3; i <= 3; i++) {
+  paint.part('box', x, 0.011, z, width, 0.015, 0.32, ink, 0, angle);
+  for (let i = -6; i <= 6; i++) {
     const u = x + tangentX * i * 0.35;
     const v = z + tangentZ * i * 0.35;
-    paint.part('box', u, 0.136, v, 0.18, 0.018, 0.265, gold, 0, angle + 0.26);
+    paint.part('box', u, 0.022, v, 0.18, 0.005, 0.265, gold, 0, angle + 0.26);
   }
   for (const offset of [-width * 0.53, width * 0.53]) {
     const u = x + tangentX * offset;
@@ -404,7 +405,8 @@ function depot(paint: Sculpt, { x, z, w, d }: DistrictMap['buildings'][number]) 
 
 function environment(map: DistrictMap) {
   return sculpt((paint) => {
-    paintSeamarks(paint);
+    paintSeamarks(paint, map.district);
+    paintWharves(paint, map.district);
     if (map.district === 'croatia') harbor(paint);
     if (expandedDistrict) {
       districtLandmarks(paint);
@@ -416,7 +418,11 @@ function environment(map: DistrictMap) {
     } else {
       frame(paint, map.district);
     }
-    for (const gate of map.gates) entrance(paint, gate);
+    const quay = districtRadius(map.district) - 2.5;
+    for (const gate of map.gates) {
+      if (gate.x === quay || gate.z === quay) continue;
+      entrance(paint, gate);
+    }
     clanker(paint, map.helper);
   });
 }
@@ -471,8 +477,12 @@ class Terrain {
     for (let i = start; i < end; i++) {
       const tile = tiles[i];
       if (outsideTown(tile)) {
-        const beach = shoreDistance(tile);
+        const beach = shoreDistance(tile, district);
         if (beach < 0) continue;
+        if (tile.ground === 'rail' || (tile.ground === 'road' && beach > 4.1)) {
+          roadTile(paint, tile, palettes[district].road, district);
+          continue;
+        }
         const winter = district === 'canada';
         // Simple, low-poly outer terrain. Keep the busy atlas details in the streets.
         const rough = noise(tile.x, tile.z, 67);
@@ -621,7 +631,7 @@ export class DistrictScene {
     this.blocks = sculpt((paint) => {
       map.buildings.forEach((lot, index) => {
         if (expandedDistrict && lot.style === 3) depot(paint, lot);
-        else if (snow && lot.style !== 1) condo(paint, lot, index, snow);
+        else if (snow && lot.style !== 1 && lot.d > 1) condo(paint, lot, index, snow);
         else house(paint, lot, map.district);
       });
     });

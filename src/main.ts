@@ -132,6 +132,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   let overview = false;
   let touchGlide = false;
   const mapView = document.querySelector<HTMLButtonElement>('#map-view')!;
+  const landingAlert = document.querySelector<HTMLElement>('#landing-alert')!;
   const drafting = () => Boolean(game?.survivors.choices.length);
   const nozzleControls = [
     document.querySelector<HTMLSelectElement>('#hose-nozzle')!,
@@ -694,6 +695,17 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       isTouch(),
     );
     desk.draw(game, paused, helper, game?.short ? best.short : best.normal, placement);
+    const reports: string[] = [];
+    if (game?.phase === 'combat') {
+      for (const craft of game.landings) {
+        if (craft.phase === 'depart') continue;
+        const quay = craft.quay === 'south' ? 'South quay' : 'East quay';
+        reports.push(`${quay} · ${craft.phase === 'unload' ? 'Ramp down' : 'Ship inbound'}`);
+      }
+    }
+    landingAlert.hidden = reports.length === 0;
+    const harborReport = reports.join('\n');
+    if (landingAlert.textContent !== harborReport) landingAlert.textContent = harborReport;
     fieldKit.draw(game && !paused && !helper && !(expandedDistrict && overview) ? game : null);
     const follows = expandedDistrict || isTouch();
     const camera = training

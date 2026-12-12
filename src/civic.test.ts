@@ -301,3 +301,27 @@ test.each(['Neon', 'Hydrogen'])(
     expect(game.notice?.text).toBe(warning);
   },
 );
+
+test('all six favors work from accessible doorsteps on a real south-facing wall', () => {
+  const game = new Game(true);
+  for (const district of ['croatia', 'europe', 'canada'] as const) {
+    if (district !== 'croatia') for (let i = 0; i < 3; i++) nextShift(game);
+    expect(game.map.district).toBe(district);
+    checkReachable(game, ...game.residents, game.map.taps[0], game.map.helper);
+    for (const resident of game.residents) {
+      expect(
+        game.map.buildings.some(
+          (lot) => Math.abs(resident.x - lot.x) < lot.w / 2 && lot.z + lot.d / 2 === resident.z - 0.5,
+        ),
+      ).toBe(true);
+      expect(game.map.tiles[cellAt(resident.x, resident.z - 1)].solid).toBe(true);
+      pressAt(game, resident);
+      expect(resident.stage).toBe('pending');
+      pressAt(game, resident.service === 'meter' ? game.map.taps[0] : game.map.helper);
+      expect(resident.stage).toBe('recorded');
+      pressAt(game, resident);
+      expect(resident.helped).toBe(true);
+    }
+  }
+  expect(game.helped).toBe(6);
+});

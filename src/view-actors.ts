@@ -3,7 +3,8 @@ import { expandedDistrict } from './district-preview';
 import { BUILD_MARK_LIMIT, type BuildFeedback } from './build-guide';
 import * as T from 'three';
 import { IMPACTS, MAX_ENEMIES as MAX_UNITS, UNITS } from './content';
-import type { Enemy, GameView, Player, Point } from './model';
+import type { Enemy, GameView, Point } from './model';
+import { cabHeading, RescueMech } from './view-mech';
 import { cellAt, DEPTH, Flow, WIDTH } from './world';
 import {
   blue,
@@ -20,7 +21,6 @@ import {
   type Sculpt,
 } from './view-craft';
 import {
-  caretaker,
   craneCable,
   craneHook,
   developerBoom,
@@ -33,7 +33,6 @@ import {
   van,
   vanHatch,
   vanWheel,
-  workerLeg,
 } from './view-models';
 
 // Enamel washes multiply the original vertex colors, preserving each machine's identity.
@@ -121,15 +120,6 @@ class VitalSigns {
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
   }
-}
-
-export function nozzle(player: Player, at: T.Vector3) {
-  const dx = player.aim.x - player.x;
-  const dz = player.aim.z - player.z;
-  const len = Math.hypot(dx, dz);
-  const ux = len > 0.03 ? dx / len : 0;
-  const uz = len > 0.03 ? dz / len : -1;
-  at.set(player.x + 0.61 * ux + 0.2 * uz, 0.86, player.z + 0.61 * uz - 0.2 * ux);
 }
 
 function playerTag(facing: T.Quaternion) {
@@ -441,27 +431,21 @@ class Neighbors {
     this.labels = new ResidentLabels(facing);
   }
 
-  show(game: GameView, time: number, reduced: boolean) {
+  show(game: GameView) {
     for (const mesh of this.models) mesh.count = 0;
-    const { phase, player, residents } = game;
+    const { phase, residents } = game;
     const active = phase !== 'eviction' && phase !== 'defeat' && phase !== 'summary';
     this.labels.show(residents, active);
     const count = active ? Math.min(NEIGHBOR_CAPACITY, residents.length) : 0;
     for (let i = 0; i < count; i++) {
       const at = residents[i];
-      const lookX = player.x - at.x;
-      const lookZ = player.z - at.z;
-      const near = lookX * lookX + lookZ * lookZ < 12;
-      const turn = near ? Math.atan2(lookX, lookZ) : Math.atan2(-at.x, 1 - at.z);
-      const idle = reduced ? 0 : Math.sin(time * 2.2 + i * 2.1) * 0.018;
-      this.brush.position.set(at.x, 0, at.z);
-      this.brush.rotation.set(0, turn, idle);
+      // Interaction lives on the pavement, the lit window on the facade.
+      this.brush.position.set(at.x, 0, at.z - 0.5);
       this.brush.updateMatrix();
       const mesh = this.models[i % this.models.length];
       mesh.setMatrixAt(mesh.count++, this.brush.matrix);
     }
     for (const mesh of this.models) if (mesh.count) mesh.instanceMatrix.needsUpdate = true;
-    return count;
   }
 }
 
@@ -617,9 +601,8 @@ class MovingVan {
 
 export class Actors {
   readonly group = new T.Group();
-  private readonly worker = new T.Group();
-  private readonly body = sculpt(caretaker);
-  private readonly legs = [sculpt(workerLeg), sculpt(workerLeg)];
+  private readonly rig = new RescueMech();
+  private readonly worker = this.rig.group;
   private readonly badge: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
   private readonly transport = new MovingVan();
   private readonly perfume = sculpt((paint) => {
@@ -690,9 +673,6 @@ export class Actors {
     this.bars = new VitalSigns(facing);
     this.ghost = new T.Mesh(this.defenses.planter.geometry, this.ghostMaterial);
     this.ghost.renderOrder = 7;
-    this.worker.add(this.body, ...this.legs);
-    this.legs[0].position.set(-0.164, 0.445, 0);
-    this.legs[1].position.set(0.164, 0.445, 0);
     this.group.add(
       this.worker,
       this.badge,
@@ -713,27 +693,21 @@ export class Actors {
     const ride = this.transport;
     ride.update(game, reduced);
 
-    const dx = player.aim.x - player.x;
-    const dz = player.aim.z - player.z;
-    const moving = player.moving;
-    let stride = moving ? Math.sin(time * 21) : 0;
-    if (leaving && !reduced && !ride.aboard) stride = Math.sin(ride.travel * 8.5);
-    const lift = reduced ? 0 : Math.abs(stride) * 0.065;
+    let stride = player.moving ? Math.sin(time * 16) : 0;
+    if (leaving && !ride.aboard) stride = Math.sin(ride.travel * 7.5);
     if (leaving) {
       this.worker.position.copy(ride.passenger.position);
-      this.worker.position.y += lift;
       this.worker.rotation.y = ride.passenger.rotation.y;
     } else {
-      position(this.worker, player, lift);
-      this.worker.rotation.y = Math.hypot(dx, dz) > 0.03 ? Math.atan2(dx, dz) : Math.PI;
+      position(this.worker, player);
+      this.worker.rotation.y = cabHeading(player);
     }
     this.worker.rotation.x = !reduced && phase === 'defeat' ? 0.12 : 0;
     this.worker.visible = phase !== 'summary' && !ride.aboard;
     this.badge.visible = !leaving && this.worker.visible;
-    position(this.badge, player, 1.64 + lift);
+    position(this.badge, player, 1.88);
     this.badge.material.color.setHex(player.hurt > 0 ? 0xf6a989 : 0xafecff);
-    this.legs[0].rotation.x = stride * 0.55;
-    this.legs[1].rotation.x = -stride * 0.55;
+    this.rig.pose(player, stride, reduced, leaving);
   }
 
   private shapeEnemy(enemy: Enemy, time: number, reduced: boolean) {
@@ -783,7 +757,7 @@ export class Actors {
     let shadow = 0;
     if (this.worker.visible) {
       const { x, z } = this.worker.position;
-      this.shadows.at(shadow++, x, 0.051, z + 0.1, 0.91, 0.64, ink);
+      this.shadows.at(shadow++, x, 0.051, z + 0.1, 1.29, 0.925, ink);
     }
     if (this.transport.group.visible) {
       const {
@@ -792,11 +766,7 @@ export class Actors {
       } = this.transport.group;
       this.shadows.at(shadow++, x, 0.031, z, 1.55, 2.64, ink, y);
     }
-    const residentCount = this.neighbors.show(game, time, reduced);
-    for (let i = 0; i < residentCount; i++) {
-      const at = game.residents[i];
-      this.shadows.at(shadow++, at.x, 0.044, at.z + 0.07, 0.67, 0.46, ink);
-    }
+    this.neighbors.show(game);
     const combat = game.phase === 'combat';
     for (const enemy of game.enemies) {
       this.shapeEnemy(enemy, time, reduced || !combat);

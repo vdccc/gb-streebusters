@@ -1,9 +1,10 @@
 import type { Building, District, DistrictMap, Ground, Objective, Point, Tile } from './model';
 
 import { expandedDistrict } from './district-preview';
-import { coastGround, ISLAND_RADIUS, outsideTown, shoreDistance } from './island';
+import { canal, coastGround, districtRadius, outsideTown, shoreDistance } from './island';
 
-export const WIDTH = (ISLAND_RADIUS + 1) * 2;
+// Stable flow/occupancy indices across district changes; exterior cells are solid sea.
+export const WIDTH = (districtRadius('canada') + 1) * 2;
 export const DEPTH = WIDTH;
 const SIZE = WIDTH * DEPTH;
 export const NO_CELL = -1;
@@ -40,28 +41,25 @@ function property(
 
 const blocks = {
   croatia: () => [
-    structure(-10.5, -8, 5, 4, 0),
-    structure(-5, -9, 4, 4, 1),
-    structure(10.5, -8, 5, 4, 2),
-    structure(-9, 8, 4, 4, 2),
-    structure(-13, 6, 2, 3, 0),
+    structure(-10.5, -9.5, 5, 3, 0),
+    structure(-5, -10, 4, 2, 1),
+    structure(10.5, -9.5, 5, 3, 2),
+    structure(-10, 8.5, 2, 3, 2),
     structure(-11.5, 10.5, 3, 1, 1),
-    structure(7, 8, 4, 4, 0),
-    structure(12, 4.5, 2, 5, 1),
+    structure(9.5, 9.5, 5, 3, 0),
   ],
   europe: () => [
-    structure(-11, -7, 4, 4, 1),
+    structure(-11, -9, 4, 4, 1),
     structure(-5.5, -9, 3, 4, 2),
-    structure(10.5, -7, 5, 4, 0),
-    structure(-10, 8, 6, 4, 2),
-    structure(8.5, 8, 5, 4, 1),
-    structure(12, 3.5, 2, 3, 0),
+    structure(10.5, -9, 5, 4, 0),
+    structure(-11.5, 9.5, 3, 3, 2),
+    structure(9, 9.5, 4, 3, 1),
   ],
   canada: () => [
-    structure(-10, -8, 6, 4, 1),
-    structure(10, -8, 6, 4, 2),
-    structure(-10, 8, 4, 6, 0),
-    structure(10.5, 5.5, 5, 3, 0),
+    structure(-10, -9.5, 6, 3, 1),
+    structure(10, -9.5, 6, 3, 2),
+    structure(-11, 9.5, 4, 3, 0),
+    structure(11, 6, 4, 2, 0),
   ],
 };
 
@@ -110,9 +108,9 @@ const names = {
 };
 
 export const streetWidths = {
-  croatia: { avenue: 1, cross: 1 },
-  europe: { avenue: 2, cross: 2 },
-  canada: { avenue: 3, cross: 3 },
+  croatia: { avenue: 2, cross: 2 },
+  europe: { avenue: 3, cross: 2 },
+  canada: { avenue: 4, cross: 3 },
 };
 
 function snowbank({ x, z }: Point) {
@@ -144,6 +142,8 @@ function groundAt(district: District, at: Point, square: Objective): Ground {
   }
   if (district === 'europe' && at.z === -0.5) return 'rail';
   if (x < avenue || z < cross) return 'road';
+  // Keep the side approaches clear, even between the homes and the old town walls.
+  if ((at.z === -5.5 && x > 4) || (at.z >= 3 && at.z < 5 && x > 7)) return 'road';
   if (district === 'croatia' && at.z > 3 && at.x < -11 && at.x > -14) return 'paving';
   if (district === 'canada' && constructionYard(at)) return 'paving';
   return x > 9 && z > 3 ? 'garden' : 'paving';
@@ -158,12 +158,14 @@ function tileAt(
   const x = (index % WIDTH) - WIDTH / 2 + 0.5;
   const z = Math.floor(index / WIDTH) - DEPTH / 2 + 0.5;
   const tile: Tile = { x, z, ground: 'paving', solid: false, dirt: 0, wet: 0, claimed: false };
-  if (shoreDistance(tile) < 0) {
+  if (shoreDistance(tile, district) < 0) {
     tile.solid = true;
     return tile;
   }
   if (outsideTown(tile)) {
-    tile.ground = coastGround(tile);
+    tile.ground = coastGround(tile, district);
+    if (district === 'europe' && canal(tile) === 'water') tile.solid = true;
+    if (district === 'canada' && (z === 12.5 || z === 18.5) && x > 9 && x < 13) tile.solid = true;
     // The European tram sits on its siding rather than in the through street.
     if (!expandedDistrict && district === 'europe' && z === -2.5 && Math.abs(x - 16.8) < 1.35)
       tile.solid = true;
@@ -182,6 +184,8 @@ function tileAt(
 
 export function makeMap(district: District): DistrictMap {
   const buildings = blocks[district]();
+  // A low two-door walk-up. Both quest triggers sit on the south pavement.
+  buildings.push(structure(-6, 6.5, 4, 1, 0));
   if (expandedDistrict) buildings.push(...outerBlocks());
   const [west, east, square] = names[district];
   const objectives = [
@@ -210,7 +214,7 @@ export function makeMap(district: District): DistrictMap {
   if (!expandedDistrict && district === 'europe') gates.push({ x: -14.5, z: 4.5 }, { x: 14.5, z: -4.5 });
 
   // Keep the familiar gates close to the objectives, with a second route in from each beach.
-  const quay = ISLAND_RADIUS - 2.5;
+  const quay = districtRadius(district) - 2.5;
   gates.push({ x: -quay, z: -0.5 }, { x: quay, z: -0.5 }, { x: 0.5, z: -quay }, { x: 0.5, z: quay });
   return {
     district,

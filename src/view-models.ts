@@ -1,6 +1,6 @@
 import type { BuildKind, EnemyKind } from './model';
 import { tap } from './view-architecture';
-import { blue, gold, ink, paper, rust, Sculpt, shade, water } from './view-craft';
+import { blue, gold, ink, paper, rust, Sculpt, water } from './view-craft';
 
 const steel = 0x7d9694;
 const amber = 0xffc364;
@@ -278,33 +278,6 @@ export const equipment: Record<BuildKind, (paint: Sculpt) => void> = {
   tap: (paint) => tap(paint, { x: 0, z: 0 }),
 };
 
-export function caretaker(paint: Sculpt) {
-  paint.part('bevel', 0, 0.765, -0.035, 0.56, 0.48, 0.39, 0x2167a2);
-  paint.box(0, 0.631, 0.137, 0.5, 0.081, 0.092, 0x88aeb2);
-  paint.box(0, 0.858, 0.147, 0.39, 0.07, 0.081, gold);
-  paint.part('ball', 0, 1.085, 0.015, 0.42, 0.394, 0.37, 0xa76b53);
-  paint.part('bevel', 0, 1.23, 0.005, 0.492, 0.215, 0.44, 0xe7d889);
-  paint.part('bevel', 0, 1.147, 0.065, 0.548, 0.06, 0.508, gold);
-  paint.part('box', 0, 1.074, 0.146, 0.262, 0.12, 0.064, ink, -0.12);
-  paint.box(-0.289, 0.728, 0.073, 0.16, 0.343, 0.181, blue);
-  paint.box(0.297, 0.795, 0.168, 0.17, 0.17, 0.33, blue);
-  paint.box(0.223, 0.827, 0.387, 0.17, 0.16, 0.19, 0xab7256);
-  paint.part('tube', 0.2, 0.856, 0.449, 0.095, 0.32, 0.095, ink, AXLE);
-  paint.part('tube', 0.2, 0.856, 0.55, 0.157, 0.11, 0.157, steel, AXLE);
-  paint.part('tube', 0.2, 0.856, 0.606, 0.128, 0.045, 0.128, water, AXLE);
-  paint.box(0, 0.757, -0.29, 0.42, 0.52, 0.23, ink);
-  for (const x of [-0.107, 0.107]) paint.part('bevel', x, 0.791, -0.375, 0.225, 0.51, 0.245, 0x388aba);
-  paint.box(0, 0.938, -0.505, 0.33, 0.085, 0.027, paper);
-  paint.part('tube', 0, 0.621, -0.421, 0.37, 0.155, 0.37, ink, AXLE);
-  paint.part('tube', 0, 0.621, -0.515, 0.261, 0.048, 0.261, 0x5badcb, AXLE);
-}
-
-export function workerLeg(paint: Sculpt) {
-  paint.box(0, -0.131, 0, 0.183, 0.29, 0.211, 0x314d67);
-  paint.box(0, -0.34, 0.077, 0.212, 0.163, 0.32, 0x273b42);
-  paint.box(0, -0.397, 0.104, 0.228, 0.065, 0.315, shade(ink, 0.72));
-}
-
 const neighbors = [
   { coat: 0x7d596a, scarf: 0xf0bc68, skin: 0x9f6b51, hair: 0x302a31 },
   { coat: 0x397d75, scarf: 0xf0d6aa, skin: 0xd79c75, hair: 0x5e4937 },
@@ -313,20 +286,20 @@ const neighbors = [
 
 export function neighbor(paint: Sculpt, index: number) {
   const { coat, scarf, skin, hair } = neighbors[index % neighbors.length];
+  paint.box(0, 0.61, 0.06, 0.85, 0.82, 0.1, ink);
+  paint.box(0, 0.61, 0.12, 0.73, 0.72, 0.04, 0xffcf70);
+  paint.part('bevel', 0, 0.395, 0.17, 0.48, 0.29, 0.14, coat);
+  paint.part('tube', 0, 0.52, 0.19, 0.29, 0.08, 0.17, scarf);
+  paint.part('ball', 0, 0.676, 0.21, 0.337, 0.34, 0.2, skin);
+  paint.part('ball', 0, 0.785, 0.18, 0.35, 0.19, 0.22, hair);
   for (const side of [-1, 1]) {
-    const x = side * 0.12;
-    paint.box(x, 0.226, 0, 0.16, 0.39, 0.16, slate);
-    paint.part('bevel', x, 0.061, 0.06, 0.173, 0.118, 0.25, ink);
-    paint.part('box', side * 0.253, 0.62, 0.027, 0.126, 0.3, 0.16, coat, -0.12, 0, side * 0.13);
-    paint.part('ball', side * 0.273, 0.46, 0.065, 0.12, 0.143, 0.13, skin);
+    paint.box(side * 0.065, 0.668, 0.304, 0.04, 0.037, 0.021, ink);
+    paint.box(side * 0.325, 0.61, 0.18, 0.071, 0.73, 0.08, rust);
+    paint.part('ball', side * 0.21, 0.34, 0.29, 0.109, 0.097, 0.12, skin);
   }
-  paint.part('bevel', 0, 0.618, 0, 0.456, 0.467, 0.29, coat);
-  paint.part('tube', 0, 0.824, 0, 0.289, 0.106, 0.267, scarf);
-  paint.box(0.066, 0.729, 0.152, 0.103, 0.164, 0.041, scarf);
-  paint.part('ball', 0, 0.988, 0.013, 0.326, 0.345, 0.294, skin);
-  paint.part('ball', 0, 1.087, -0.033, 0.333, 0.205, 0.27, hair);
-  paint.box(-0.066, 0.993, 0.146, 0.037, 0.029, 0.014, hair);
-  paint.box(0.066, 0.993, 0.146, 0.037, 0.029, 0.014, hair);
+  paint.box(0, 0.252, 0.2, 0.93, 0.087, 0.38, paper);
+  paint.box(0, 0.014, 0.52, 0.87, 0.018, 0.43, coat);
+  paint.box(0, 0.025, 0.67, 0.7, 0.005, 0.038, gold);
 }
 
 export function van(paint: Sculpt) {

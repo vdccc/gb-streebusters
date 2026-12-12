@@ -5,7 +5,8 @@ import { BURST_LANE, THRUSTER_LANE, WaterStreamBank } from './view-water-jets';
 import { MistBank } from './view-water-mist';
 import { PavementFilm } from './view-water-film';
 import { WreckEffects } from './view-wreck';
-import { nozzle } from './view-actors';
+import { DRIVE, driveHeading, nozzle } from './view-mech';
+import { GLIDE_MAX_SPEED } from './movement';
 import { gold, groundRing, paper, rust, water } from './view-craft';
 
 const tau = Math.PI * 2;
@@ -307,8 +308,7 @@ export class Waterworks {
   private exhaustMistDebt = 0;
   private exhaustWakeDebt = 0;
   private exhaustSide = 0;
-  private exhaustX = 0;
-  private exhaustZ = -1;
+  private ignition = 0;
 
   constructor() {
     this.group.add(
@@ -354,6 +354,7 @@ export class Waterworks {
     const strength = player.water > 0 ? 1 : 0.44;
     for (let i = 0; i < lanes.length && i < BURST_LANE; i++) {
       const { from, at } = lanes[i];
+      nozzle(player, this.origin, i);
       const length = Math.hypot(at.x - from.x, at.z - from.z);
       // Pull the painted muzzle inside the clipped segment for point-blank impacts.
       const barrel = Math.min(1, length * 0.73);
@@ -381,7 +382,9 @@ export class Waterworks {
       const plume = this.mistDebt >= 1;
       if (plume) this.mistDebt--;
       else this.sprayDebt--;
-      const { at, width, from } = lanes[this.laneCursor++ % lanes.length];
+      const lane = this.laneCursor++ % lanes.length;
+      const { at, width, from } = lanes[lane];
+      nozzle(player, this.origin, lane);
       const dx = at.x - from.x,
         dz = at.z - from.z,
         len = Math.hypot(dx, dz);
@@ -433,13 +436,7 @@ export class Waterworks {
     const fewer = reduced ? 0.28 : 1;
     switch (kind) {
       case 'glide': {
-        if (event.from) {
-          const dx = at.x - event.from.x;
-          const dz = at.z - event.from.z;
-          const length = Math.hypot(dx, dz) || 1;
-          this.exhaustX = dx / length;
-          this.exhaustZ = dz / length;
-        }
+        this.ignition = 0;
         this.exhaustWakeDebt = 1;
         this.film.wet(at.x, at.z, 1.03, 0.93);
         this.ripples.add(at, 1.16, 0.28, PALE, 0.92);
@@ -526,34 +523,36 @@ export class Waterworks {
     }
   }
 
-  /** Twin jets propel the player opposite their exhaust; existing spray pools absorb the fallout. */
+  /** Burn cones and the rotating hip pods share a travel frame, independent of hose aim. */
   private thrusterWake(game: GameView, dt: number, reduced: boolean, mistLimit: number) {
     const { player } = game;
     if (!player.thrusting) {
-      this.exhaustWakeDebt = this.exhaustMistDebt = 0;
-      return; // Detached jet tails, droplets and windblown mist live out their own lifetimes.
+      this.exhaustWakeDebt = this.exhaustMistDebt = this.ignition = 0;
+      return;
     }
     const { x, z, glideVelocity } = player;
-    const speed = Math.hypot(glideVelocity.x, glideVelocity.z);
-    if (speed > 0.16) {
-      this.exhaustX = glideVelocity.x / speed;
-      this.exhaustZ = glideVelocity.z / speed;
-    }
-    const ux = this.exhaustX;
-    const uz = this.exhaustZ;
-    const momentum = Math.min(1, speed / 13);
-    const length = 1.16 + 1.24 * momentum;
+    const yaw = driveHeading(player);
+    const ux = Math.sin(yaw);
+    const uz = Math.cos(yaw);
+    const momentum = Math.min(1, Math.hypot(glideVelocity.x, glideVelocity.z) / GLIDE_MAX_SPEED);
+    this.ignition = Math.min(1, this.ignition + dt * 10);
+    const launch = reduced ? 1 : 0.35 + 0.65 * this.ignition;
+    const length = DRIVE.back + (1.14 + 0.74 * momentum) * launch;
     for (let side = -1; side <= 1; side += 2) {
-      this.exhaustMouth.set(x - ux * 0.31 + uz * 0.26 * side, 0.62, z - uz * 0.31 - ux * 0.26 * side);
-      this.exhaustTip.x = x - ux * length + uz * 0.63 * side;
-      this.exhaustTip.z = z - uz * length - ux * 0.63 * side;
+      this.exhaustMouth.set(
+        x - ux * DRIVE.back + uz * DRIVE.side * side,
+        DRIVE.height,
+        z - uz * DRIVE.back - ux * DRIVE.side * side,
+      );
+      this.exhaustTip.x = x - ux * length + uz * 0.395 * side;
+      this.exhaustTip.z = z - uz * length - ux * 0.395 * side;
       this.jets.feed(
         THRUSTER_LANE + Number(side === 1),
         this.exhaustMouth,
         this.exhaustTip,
         'thruster',
-        0.74 + momentum * 0.18,
-        0.9,
+        0.92 + momentum * 0.23,
+        0.98,
         dt,
         reduced,
       );
@@ -564,35 +563,18 @@ export class Waterworks {
     );
     while (this.exhaustWakeDebt >= 1) {
       this.exhaustWakeDebt--;
-      const bx = x - ux * (length - 0.14);
-      const bz = z - uz * (length - 0.14);
-      this.film.wet(bx, bz, 0.87, 0.7);
-      if (reduced) continue;
-      for (let side = -1; side <= 1; side += 2) {
-        const spread = side * (0.95 + 1.6 * Math.random());
-        const wash = 3.5 + 2.7 * Math.random();
-        this.droplets.add(
-          bx + uz * side * 0.54,
-          0.15,
-          bz - ux * side * 0.54,
-          -ux * wash + uz * spread,
-          1.3 + Math.random() * 1.55,
-          -uz * wash - ux * spread,
-          0.13,
-          0.29,
-          side > 0 ? PALE : SPRAY[1],
-        );
-      }
+      this.film.wet(x - ux * (length - 0.14), z - uz * (length - 0.14), 0.87, 0.7);
     }
+    // A soft steam wake shares the existing haze pool; no extra per-jet particle system.
     if (reduced) return;
-    this.exhaustMistDebt += dt * mistLimit * 0.31;
+    this.exhaustMistDebt += dt * mistLimit * 0.42;
     while (this.exhaustMistDebt >= 1) {
       this.exhaustMistDebt--;
       const side = this.exhaustSide++ % 2 ? 1 : -1;
       this.mist.add(
-        x - ux * length + uz * 0.45 * side,
-        0.16,
-        z - uz * length - ux * 0.45 * side,
+        x - ux * length + uz * 0.39 * side,
+        0.35,
+        z - uz * length - ux * 0.39 * side,
         -ux * 2.35,
         -uz * 2.35,
         true,
@@ -625,8 +607,7 @@ export class Waterworks {
     this.film.clear();
     this.wreck.clear();
     this.packets.clear();
-    this.exhaustX = 0;
-    this.exhaustZ = -1;
+    this.ignition = 0;
     this.exhaustSide =
       this.exhaustWakeDebt =
       this.exhaustMistDebt =

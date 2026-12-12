@@ -19,14 +19,14 @@ export const NEIGHBORS = {
   croatia: [
     {
       name: 'Marija',
-      near: { x: -7.5, z: 3.5 },
+      near: { x: -7.5, z: 7.5 },
       service: 'meter',
       request: 'Could you check the water meter? Our courtyard tap has been sputtering.',
       thanks: 'That reading is mine to take to the water board. Thanks.',
     },
     {
       name: 'Niko',
-      near: { x: -0.5, z: 7.5 },
+      near: { x: -4.5, z: 7.5 },
       service: 'filing',
       request: 'Can you file our petition to keep the market path open?',
       thanks: 'A receipt! Last time they said the path was a rounding error.',
@@ -35,14 +35,14 @@ export const NEIGHBORS = {
   europe: [
     {
       name: 'Irena',
-      near: { x: -7.5, z: 3.5 },
+      near: { x: -7.5, z: 7.5 },
       service: 'meter',
       request: 'Can you read the public meter? The tram crew is getting billed for a leak.',
       thanks: 'Good. Now we can dispute the bill before they send it to the tram.',
     },
     {
       name: 'Emil',
-      near: { x: -0.5, z: 7.5 },
+      near: { x: -4.5, z: 7.5 },
       service: 'filing',
       request: 'Please file our request for a crossing by the depot.',
       thanks: 'One day we might even be authorized to cross.',
@@ -51,14 +51,14 @@ export const NEIGHBORS = {
   canada: [
     {
       name: 'Amrita',
-      near: { x: -7.5, z: 3.5 },
+      near: { x: -7.5, z: 7.5 },
       service: 'meter',
       request: 'Can you check the west tap before we haul the hoses over? The east one froze.',
       thanks: 'Perfect. I can get the community garden watered before dark.',
     },
     {
       name: 'Mina',
-      near: { x: -0.5, z: 7.5 },
+      near: { x: -4.5, z: 7.5 },
       service: 'filing',
       request: 'Can you file our objections before they replace the library with lobby space?',
       thanks: 'A filing number is not a library, but it does give us a hearing.',

@@ -103,3 +103,29 @@
 .hud-left-stacked .build-button[data-kind='tap']::before {
   display: none;
 }
+
+.hud[data-phase='combat'] .shift-clock:has(.landing-alert:not([hidden])) {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.landing-alert {
+  flex: 0 0 100%;
+  padding: 3px 6px;
+  border-left: 2px solid #eac164;
+  background: #29444c;
+  box-shadow: 1px 2px 6px #0e222743;
+  color: #ffdd91;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.055em;
+  line-height: 1.13;
+  text-transform: uppercase;
+  white-space: pre-line;
+}
+.touch-play .landing-alert {
+  font-size: 0.59rem;
+}
+.expanded-district .landing-alert {
+  margin-top: 2px;
+  text-shadow: none;
+}

@@ -1,4 +1,6 @@
 import { DROP_COUNT, DROP_WARNING, landingSites } from './airdrop';
+import { districtRadius } from './island';
+import { berthFor, LandingFleet, type Berth, type Cargo, type LandingCraft } from './landing';
 import { ThreatRack, threatPattern } from './threats';
 import { CrowdGrid } from './crowd-grid';
 import { callBudget } from './calls';
@@ -33,6 +35,7 @@ type Unit = Enemy & {
   pursuingPlayer: boolean;
   ramCooldown?: number;
   directHit?: number;
+  ramFrom?: Point;
   target: Target | null;
 };
 
@@ -83,6 +86,7 @@ const ROSTER: readonly { kind: EnemyKind; from: number; weight: number }[] = [
 export class Fight {
   enemies: Unit[] = [];
   readonly airdrops: AirDrop[] = [];
+  readonly landings = new LandingFleet();
   readonly threats = new ThreatRack();
   private airdropClock = Infinity;
   private dropSerial = 0;
@@ -155,6 +159,23 @@ export class Fight {
       }
     }
     this.packSize = wave <= 2 ? 8 : wave <= 5 ? 10 : 12;
+    // Transfer existing escorts to sea without inflating the wave or moving the boss.
+    const trips = wave >= 4 ? 2 : 1;
+    const reserve = Math.min(this.queue.length, Math.ceil(this.packSize * (short ? 0.75 : 1)));
+    const radius = districtRadius(this.game.map.district);
+    const quick = duration < 32;
+    for (let trip = 0; trip < trips; trip++) {
+      const count = Math.min(reserve, Math.floor(this.queue.length / (short ? 4 : 3)));
+      const start = this.queue.length - count;
+      if (!count || (boss && this.queue.slice(start).includes(boss))) break;
+      const cargo = this.queue.splice(start).map((kind, i) => ({
+        kind,
+        escort: this.light.delete(start + i),
+      }));
+      const south = (wave + trip) % 2 === 1;
+      const wait = trip ? (quick ? 3.9 : 12) : quick ? 0.44 : 1.45;
+      this.landings.schedule(berthFor(radius, south ? 'south' : 'east'), cargo, wait);
+    }
     this.packInterval = Math.max(
       MIN_PACK_INTERVAL,
       (duration * (short ? 0.57 : 0.72)) / Math.ceil(this.queue.length / this.packSize),
@@ -171,6 +192,7 @@ export class Fight {
 
   clear() {
     this.cancelAirdrops();
+    this.landings.clear();
     this.threats.clear();
     this.enemies.length = 0;
     this.queue.length = 0;
@@ -195,6 +217,7 @@ export class Fight {
   step(dt: number, input: Input) {
     this.game.refreshRoutes();
     this.serviceAirdrops(dt);
+    this.landings.step(dt, this.game.short, this.landingEvents);
     this.threats.step(dt, this.game.player, this.game.blocked, this.boltHit);
     this.deploy(dt);
     this.tools(dt, input);
@@ -215,8 +238,13 @@ export class Fight {
       if (unit.hp > 0) this.moveUnit(unit, dt);
       else {
         this.threats.cancel(unit.id);
-        this.game.scrap.shatter(unit);
-        this.game.wreck(unit, unit.escort ? 1 : UNITS[unit.kind].reward, (unit.directHit ?? 0) > 0);
+        const streak = this.game.wreck(
+          unit,
+          unit.escort ? 1 : UNITS[unit.kind].reward,
+          (unit.directHit ?? 0) > 0,
+          unit.ramFrom,
+        );
+        this.game.scrap.shatter(unit, streak, unit.ramFrom);
         if (unit.replica) this.replicas--;
         this.enemies.splice(i, 1);
       }
@@ -263,6 +291,37 @@ export class Fight {
       });
       game.signal('flyover', { x, z }, DROP_WARNING);
     }
+  }
+
+  private readonly landingEvents = {
+    inbound: (craft: LandingCraft) => this.game.signal('foghorn', craft.berth.lip),
+    ramp: (craft: LandingCraft) => this.game.signal('landing-ramp', craft.berth.lip),
+    unload: (cargo: Cargo, berth: Berth, seat: number) => this.unload(cargo, berth, seat),
+    divert: (cargo: readonly Cargo[]) => {
+      for (const slot of cargo) {
+        if (slot.escort) this.light.add(this.queue.length);
+        this.queue.push(slot.kind);
+      }
+    },
+  };
+
+  private unload(cargo: Cargo, berth: Berth, seat: number) {
+    if (this.enemies.length >= this.groundCap) return false;
+    const { apron, outward } = berth;
+    const lateral = (seat % 3) - 1;
+    // Search only the narrow ramp and its inland fan, never the opposite shoreline.
+    for (const depth of [0, 1, 2, 3]) {
+      for (const offset of [lateral, 0, -lateral, -1, 1]) {
+        const at = {
+          x: apron.x - outward.x * depth + outward.z * offset,
+          z: apron.z - outward.z * depth - outward.x * offset,
+        };
+        if (!this.safeSpawn(cargo.kind, at, 1.7)) continue;
+        this.spawn(cargo.kind, at, false, cargo.escort, false, true);
+        return true;
+      }
+    }
+    return false;
   }
 
   private deploy(dt: number) {
@@ -343,10 +402,10 @@ export class Fight {
     return sites;
   }
 
-  private safeSpawn(kind: EnemyKind, at: Point) {
+  private safeSpawn(kind: EnemyKind, at: Point, clearance = SPAWN_CLEARANCE) {
     const game = this.game;
     const index = cellAt(at.x, at.z);
-    if (game.blocked(index) || distance(at, game.player) < SPAWN_CLEARANCE) return false;
+    if (game.blocked(index) || distance(at, game.player) < clearance) return false;
     if (kind !== 'drone' && game.navigation.distance[index] < 0) return false;
     const radius = UNITS[kind].radius;
     for (const unit of this.enemies) {
@@ -359,11 +418,19 @@ export class Fight {
     return true;
   }
 
-  private spawn(kind: EnemyKind, at: Point, replica = false, escort = false, airdropped = false) {
+  private spawn(
+    kind: EnemyKind,
+    at: Point,
+    replica = false,
+    escort = false,
+    airdropped = false,
+    landed = false,
+  ) {
     const hp = UNITS[kind].hp * (escort ? 0.56 : 1) * (1 + this.game.pressure * 0.038);
     this.enemies.push({
       id: ++this.nextId,
       airdropped,
+      landed,
       kind,
       x: at.x,
       z: at.z,
@@ -781,14 +848,21 @@ export class Fight {
       const separationSq = (unit.x - at.x) ** 2 + (unit.z - at.z) ** 2;
       if (separationSq > reach ** 2 || !this.clearLane(at, unit, Math.sqrt(separationSq))) continue;
       unit.ramCooldown = 0.5;
-      this.soak(unit, 3 + speed * 1.8, 0, true);
+      // A committed pass crushes baseline clankers even under late-wave pressure.
+      // Glancing contacts, heavy units and bosses still use momentum-scaled damage.
+      const crush = speed >= 11 && config.cost === 1;
+      this.soak(unit, crush ? Math.max(unit.hp, 3 + speed * 1.8) : 3 + speed * 1.8, 0, true);
       const shove = (speed * 0.77) / config.mass;
       unit.vx += ux * shove;
       unit.vz += uz * shove;
+      const ramFrom = { x: unit.x - ux, z: unit.z - uz };
+      if (unit.hp <= 0) unit.ramFrom = ramFrom;
       this.game.events.push({
         kind: 'ram',
         at: { x: unit.x, z: unit.z },
-        from: { x: unit.x - ux, z: unit.z - uz },
+        from: ramFrom,
+        lethalRam: unit.hp <= 0,
+        streak: this.game.streak.count,
         strength: Math.min(1, speed / 13),
       });
     }
@@ -980,6 +1054,21 @@ export class Fight {
     const route = this.pursuit;
     const breach = this.nearBreach(unit, player, route.distance[index] < 0);
     if (breach) return breach;
+    // Unattended pennants cut across a glide or fan out on the sides of their pack.
+    // Once soaked they lose their angle, not their windup. Never steer through cover.
+    if (
+      unit.kind === 'courier' &&
+      !unit.directHit &&
+      gap > 1.65 &&
+      gap <= 7 &&
+      (this.enemies.length > 1 || player.gliding)
+    ) {
+      const intercept = this.flank(unit, gap);
+      if (intercept) {
+        unit.waypoint = NO_CELL;
+        return { at: intercept };
+      }
+    }
     const next = unit.waypoint;
     if (
       next !== NO_CELL &&
@@ -991,6 +1080,21 @@ export class Fight {
     unit.waypoint = NO_CELL;
     // A unit cut off from the player won't turn to a property just because its route is blocked.
     return this.followRoute(unit, index, route) ?? { at: player };
+  }
+
+  private flank(unit: Unit, gap: number): Point | undefined {
+    const { player, blocked } = this.game;
+    const velocity = player.glideVelocity;
+    const speed = player.gliding ? Math.hypot(velocity.x, velocity.z) : 0;
+    const lead = speed > 1 ? Math.min(0.26, 2.45 / speed, (gap * 0.62) / speed) : 0;
+    // Ease back into melee reach instead of orbiting a stationary player.
+    const side = ((unit.id & 1 ? 1 : -1) * Math.min(1.95, (gap - 1.65) * 0.65)) / gap;
+    const at = {
+      x: player.x + velocity.x * lead - (player.z - unit.z) * side,
+      z: player.z + velocity.z * lead + (player.x - unit.x) * side,
+    };
+    if (blocked(cellAt(at.x, at.z)) || !this.clearLane(unit, at, distance(unit, at))) return;
+    return at;
   }
 
   private clearLane(from: Point, to: Point, gap: number) {

@@ -29,12 +29,13 @@ export class EnemyScrap {
     this.next = 0;
   }
 
-  shatter(e: Enemy & { vx?: number; vz?: number }) {
+  shatter(e: Enemy & { vx?: number; vz?: number }, streak = 0, ramFrom?: Point) {
     // Separate cosmetic entropy from the simulation's seeded wave/loot RNG.
     let seed = (e.livery ^ Math.imul(e.id, 0x45d9f3b)) >>> 0;
     const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
     const radius = UNITS[e.kind].radius;
-    const count = radius > 0.8 ? 9 : radius > 0.48 ? 6 : 4;
+    const base = radius > 0.8 ? 9 : radius > 0.48 ? 6 : 4;
+    const count = base + (streak >= 20 ? 2 : streak >= 3 ? 1 : 0);
     for (let i = 0; i < count; i++) {
       let p: ScrapPart;
       if (this.parts.length === SCRAP_LIMIT) {
@@ -44,7 +45,7 @@ export class EnemyScrap {
         this.parts.push(p);
       }
       const a = e.facing + ((i + rnd() * 0.4) * Math.PI * 2) / count;
-      p.shape = i % 3;
+      p.shape = i >= base ? 1 : i % 3;
       const panel = p.shape === 1;
       const speed = (panel ? 2 : 1.18) + rnd() * (panel ? 3.2 : 2);
       p.x = p.originX = e.x + Math.sin(a) * radius * 0.5;
@@ -54,6 +55,11 @@ export class EnemyScrap {
       const inherit = panel ? 0.31 : 0.18;
       p.vx = Math.sin(a) * speed + Math.max(-3, Math.min(3, (e.vx ?? 0) * inherit));
       p.vz = Math.cos(a) * speed + Math.max(-3, Math.min(3, (e.vz ?? 0) * inherit));
+      if (ramFrom) {
+        // The swept contact supplies a unit-length direction, independent of bot mass.
+        p.vx += (e.x - ramFrom.x) * 3.8;
+        p.vz += (e.z - ramFrom.z) * 3.8;
+      }
       p.vy = (panel ? 2.8 : 1.25) + rnd() * 2.9;
       p.spin = (rnd() < 0.5 ? -1 : 1) * (panel ? 10 : 4.7) * (0.58 + rnd());
       p.angle = a;

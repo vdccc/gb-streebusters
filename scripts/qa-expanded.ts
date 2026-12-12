@@ -104,8 +104,19 @@ try {
     await touch('touchEnd');
     const marker = await page.locator('#prototype-warning').boundingBox();
     const status = await page.locator('#call-status').boundingBox();
-    if (marker && status && marker.x < status.x + status.width && marker.x + marker.width > status.x)
-      assert(marker.y >= status.y + status.height, 'call direction marker covers the status or timer');
+    const clock = await page.locator('.shift-clock').boundingBox();
+    for (const control of [clock, status]) {
+      if (
+        marker &&
+        control &&
+        marker.x < control.x + control.width &&
+        marker.x + marker.width > control.x
+      )
+        assert(
+          marker.y >= control.y + control.height,
+          'call direction marker covers the clock or call status',
+        );
+    }
     if (process.env.QA_TOUCH_SCREENSHOTS) await page.screenshot({ path: '/tmp/sb-expanded-combat.png' });
     await tap('#pause-game');
     await page.getByRole('heading', { name: 'Shift paused' }).waitFor();

@@ -2,13 +2,13 @@ import type { BuildFeedback } from './build-guide';
 import * as T from 'three';
 import type { GameView, Point } from './model';
 import { AirDropView } from './view-airdrop';
+import { LandingView } from './view-landing';
 import { ThreatView } from './view-threats';
 import { Actors } from './view-actors';
 import { palettes } from './view-architecture';
 import { DistrictScene } from './view-streets';
 import { expandedDistrict } from './district-preview';
-import { DEPTH, WIDTH } from './world';
-import { ISLAND_RADIUS } from './island';
+import { districtRadius } from './island';
 import { DEPOT_FRAME } from './depot';
 import { makeDepotScenery } from './view-depot';
 import { Waterworks } from './view-water';
@@ -41,6 +41,7 @@ export class Streets {
   private readonly water = new Waterworks();
   private readonly rust = new RustStains();
   private readonly airdrop = new AirDropView();
+  private readonly landing = new LandingView();
   private readonly threats = new ThreatView();
   private readonly impact = new StreetImpact();
   private readonly motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -58,6 +59,7 @@ export class Streets {
   private mode: CameraMode = 'district';
   private focus: Point = { x: 0, z: 0 };
   private tracked: GameView['player'] | null = null;
+  private radius = districtRadius('croatia');
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new T.WebGLRenderer({
@@ -93,6 +95,7 @@ export class Streets {
       this.water.group,
       this.rust.mesh,
       this.airdrop.group,
+      this.landing.group,
       this.threats.group,
       this.debris.group,
       this.fieldKit.group,
@@ -106,7 +109,7 @@ export class Streets {
     const aspect = this.width / this.height;
     const horizontal =
       this.mode === 'district'
-        ? Math.max(ISLAND_RADIUS + 3, (ISLAND_RADIUS * Math.abs(this.up.z) + 2.2) * aspect)
+        ? Math.max(this.radius + 7.8, (this.radius * Math.abs(this.up.z) + 5.6) * aspect)
         : this.mode === 'field'
           ? Math.max(HALF_WIDTH, HALF_HEIGHT * aspect)
           : this.mode === 'depot'
@@ -190,7 +193,9 @@ export class Streets {
       this.impact.reset();
       this.airdrop.clear();
     }
-    const switched = this.mode !== mode;
+    const radius = districtRadius(game.map.district);
+    const switched = this.mode !== mode || this.radius !== radius;
+    this.radius = radius;
     this.mode = mode;
     this.resize();
     if (switched) {
@@ -198,8 +203,8 @@ export class Streets {
       this.canvas.dataset.camera = mode;
     }
     const follow = mode === 'follow';
-    const xLimit = Math.max(0, WIDTH / 2 - this.camera.right + 3);
-    const zLimit = Math.max(0, DEPTH / 2 - this.camera.top / Math.abs(this.up.z) + 3.5);
+    const xLimit = Math.max(0, this.radius - this.camera.right + 4);
+    const zLimit = Math.max(0, this.radius - this.camera.top / Math.abs(this.up.z) + 4);
     const isDepot = mode === 'depot';
     const field = mode === 'field';
     // Match the original street camera in town; drift only when walking out to the shore.
@@ -251,6 +256,12 @@ export class Streets {
     this.district.update(game, this.time, reduced, title || isDepot);
     this.actors.draw(game, this.time, reduced, placement, title || isDepot);
     const detail = graphicsProfiles[this.quality.tier].effects;
+    this.landing.draw(
+      game.phase === 'combat' && !title && !isDepot ? (game.landings ?? []) : [],
+      this.time,
+      reduced,
+      detail,
+    );
     if (game.phase === 'combat' && !title && !isDepot)
       this.airdrop.draw(game.airdrops, game.events, dt, reduced, detail);
     else if (this.airdrop.group.visible) this.airdrop.clear();

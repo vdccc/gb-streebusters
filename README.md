@@ -40,6 +40,16 @@ Append `?district=expanded` to the game URL. The expanded district starts at a p
 
 The camera follows you through the 64 × 48 district. Open **Map** to pause and see the whole district. Landscape is recommended on phones. During prep, select a deployable, tap a tile to preview it, then tap **Place** to build.
 
+## The Pier Run
+
+🚢 When the foghorn sounds, watch **South quay** or **East quay** on the HUD. A landing craft sweeps the pier with its light as it comes in from open water, carrying part of that wave. Clankers ride in on deck, walk down the ramp in rows, and head inland. The map shows the hull and landing point. From wave 4, watch for a second boat across the island. A blocked ramp diverts undelivered bots to the ground queue rather than clipping them through walls. The drone flyover still drops a separate five-bot squad from wave 2.
+
+🏘️ Wider avenues connect the plazas and the promenade without moving the objectives. Residents stay in their buildings; interact at the lit entrance to help them. Central Europe adds a freight apron and two bridge crossings. Canada adds long icy bypasses and a breakable lumber-yard route.
+
+🦾 The municipal mech carries a right-arm pressure cannon with five visible fittings and a left-side pulse unit. Shift powers twin jets, not the hose; releasing Shift cuts the exhaust while the mech coasts. Focus the hose to break common clankers quickly, but watch the other lanes. Dry Couriers fan out ahead of your glide, and shooters don't forget their committed charge after a knockback.
+
+⚡ Active kills and full-speed rams share the Scrap Streak. Extra sparks at 3×, electrical arcs at 10×, and core bursts at 20× are visual, not bonus damage. Graphics presets and Reduce shake and flashes still cap or simplify the effects.
+
 ## Island shifts
 
 The old town is now surrounded by a walkable island with a coastal promenade, beach approaches and extra spawn gates. The original property addresses, taps and routes are still where you know them. Use **Map** to see the entire island. The original campaign's field camera follows along when you leave the town center.

@@ -3,6 +3,7 @@ import type { GameEvent } from './model';
 
 const NOTES = {
   airdrop: [142, 31, 0.48, 0.38, 'triangle'],
+  'landing-ramp': [112, 42, 0.21, 0.24, 'triangle'],
   volley: [311, 99, 0.28, 0.16, 'sawtooth'],
   glide: [92, 178, 0.19, 0.19, 'triangle'],
   ram: [156, 58, 0.16, 0.25, 'square'],
@@ -80,6 +81,7 @@ export class Sound {
       if (kind === 'splash' || kind === 'spray' || heard.has(kind)) continue;
       heard.add(kind);
       if (kind === 'flyover') this.flyover(ac, this.output, strength ?? 1.65);
+      else if (kind === 'foghorn') this.foghorn(ac, this.output);
       else this.note(ac, this.output, NOTES[kind]);
     }
   }
@@ -176,6 +178,30 @@ export class Sound {
       };
       motor.start(now);
       motor.stop(end + 0.02);
+    }
+  }
+
+  private foghorn(ac: AudioContext, output: GainNode) {
+    const start = ac.currentTime;
+    const gain = ac.createGain();
+    gain.gain.setValueAtTime(0.001, start);
+    gain.gain.exponentialRampToValueAtTime(0.16, start + 0.16);
+    gain.gain.linearRampToValueAtTime(0.11, start + 0.82);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + 1.18);
+    gain.connect(output);
+    let remaining = 2;
+    for (const pitch of [81, 122]) {
+      const voice = ac.createOscillator();
+      voice.type = 'triangle';
+      voice.frequency.setValueAtTime(pitch * 0.96, start);
+      voice.frequency.linearRampToValueAtTime(pitch, start + 0.2);
+      voice.connect(gain);
+      voice.onended = () => {
+        voice.disconnect();
+        if (--remaining === 0) gain.disconnect();
+      };
+      voice.start(start);
+      voice.stop(start + 1.2);
     }
   }
 

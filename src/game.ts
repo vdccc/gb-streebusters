@@ -24,11 +24,13 @@ import { FieldKit, type FieldCard } from './survivors';
 import { StreetScenery } from './destruction';
 import { CALL_ORDER, MISSED_CALL_LIMIT } from './calls';
 import { expandedDistrict } from './district-preview';
+import { districtRadius, shoreDistance } from './island';
 import type {
   BuildKind,
   CallStatus,
   ContextAction,
   Deployable,
+  DistrictMap,
   GameEvent,
   GameView,
   Input,
@@ -79,8 +81,22 @@ const EMPTY_LEVELS: Record<UpgradeId, number> = {
   economy: 0,
 };
 
+/** Retain the old score footprint. The new piers and freight lanes give room
+ * to maneuver, not automatic points for an untouched outer ring of clean land. */
+function scoreFootprint(map: DistrictMap) {
+  const edge = districtRadius('croatia') + 1;
+  const report = expandedDistrict
+    ? map.tiles
+    : map.tiles.filter(({ x, z }) => Math.max(Math.abs(x), Math.abs(z)) < edge);
+  return {
+    report,
+    pavement: expandedDistrict ? report : report.filter((tile) => shoreDistance(tile) >= 0),
+  };
+}
+
 export class Game implements GameView {
   map = makeMap('croatia');
+  private scoring = scoreFootprint(this.map);
   readonly scrap = new EnemyScrap();
   readonly streak = new ScrapStreak();
   private scrapBlocked = (x: number, z: number) => this.blocked(cellAt(x, z));
@@ -166,6 +182,10 @@ export class Game implements GameView {
 
   get airdrops() {
     return this.fight.airdrops;
+  }
+
+  get landings() {
+    return this.fight.landings.vessels;
   }
 
   get enemies() {
@@ -479,13 +499,15 @@ export class Game implements GameView {
     this.signal('claim', item);
   }
 
-  wreck(at: Point, reward: number, direct = false) {
+  wreck(at: Point, reward: number, direct = false, ramFrom?: Point) {
     if (direct && this.phase === 'combat') this.streak.add();
     this.survivors.drop(at, reward);
     this.disabled++;
     this.points += reward;
     this.efficiencyCredit += reward * 3;
-    this.signal('shutdown', at);
+    const streak = direct && this.phase === 'combat' ? this.streak.count : 0;
+    this.events.push({ kind: 'shutdown', at: { x: at.x, z: at.z }, from: ramFrom, streak });
+    return streak;
   }
 
   clean(index: number, amount: number) {
@@ -569,8 +591,8 @@ export class Game implements GameView {
       ? (3 * lot.hp) / lot.capacity
       : this.map.objectives.reduce((sum, o) => sum + o.hp / o.capacity, 0);
     const cleaned =
-      this.map.tiles.reduce((sum, t) => sum + (1 - t.dirt) * (t.claimed ? 0.25 : 1), 0) /
-      this.map.tiles.length;
+      this.scoring.report.reduce((sum, t) => sum + (1 - t.dirt) * (t.claimed ? 0.25 : 1), 0) /
+      this.scoring.report.length;
     this.defenseScore += Math.round(42 * districtHealth);
     const income = missedCall ? 7 : 6 + Math.floor(4 * districtHealth + cleaned * 5);
     this.points += income + ECONOMY_BONUS * this.levels.economy;
@@ -612,6 +634,7 @@ export class Game implements GameView {
     if (this.map.district !== next) {
       this.survivors.clearDistrict();
       this.map = makeMap(next);
+      this.scoring = scoreFootprint(this.map);
       const { x, z } = this.map.start;
       Object.assign(this.player, { x, z, aim: { x, z: z - 1 }, streamEnd: { x, z } });
       this.deployables = [];
@@ -648,6 +671,7 @@ export class Game implements GameView {
 
   private finish(evicted: boolean) {
     this.fight.cancelAirdrops();
+    this.fight.landings.clear();
     this.fight.threats.clear();
     this.survivors.endWave();
     this.streak.end();
@@ -1062,10 +1086,12 @@ export class Game implements GameView {
     const elapsed = this.worldClock;
     this.worldClock = 0;
     let clean = 0;
-    for (const tile of this.map.tiles) {
-      tile.wet = Math.max(0, tile.wet - elapsed * 0.65);
-      if (!tile.solid && !tile.claimed) clean += 1 - tile.dirt;
+    for (const tile of this.map.tiles) tile.wet = Math.max(0, tile.wet - elapsed * 0.65);
+    if (this.phase === 'combat') {
+      for (const tile of this.scoring.pavement) {
+        if (!tile.solid && !tile.claimed) clean += 1 - tile.dirt;
+      }
+      this.cleanSeconds += (elapsed * clean) / 70;
     }
-    if (this.phase === 'combat') this.cleanSeconds += (elapsed * clean) / 70;
   }
 }

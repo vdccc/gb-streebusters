@@ -106,6 +106,7 @@ export interface ThreatBolt extends Point {
 
 export interface Enemy extends Point {
   airdropped?: boolean;
+  landed?: boolean;
   id: number;
   kind: EnemyKind;
   hp: number;
@@ -129,6 +130,8 @@ export interface Deployable extends Point {
 export type Signal =
   | 'flyover'
   | 'airdrop'
+  | 'foghorn'
+  | 'landing-ramp'
   | 'volley'
   | 'spray'
   | 'glide'
@@ -151,6 +154,9 @@ export type GameEvent = {
   at: Point;
   strength?: number;
   from?: Point;
+  /** Direct-chain count at this exact contact, even inside a multi-kill frame. */
+  streak?: number;
+  lethalRam?: boolean;
   lane?: number;
   nozzle?: NozzleId;
 };
@@ -192,6 +198,7 @@ export interface GameView {
   points: number;
   enemies: readonly Enemy[];
   readonly airdrops?: readonly AirDrop[];
+  readonly landings?: readonly import('./landing').LandingCraft[];
   readonly threats?: readonly ThreatBolt[];
   deployables: readonly Deployable[];
   residents: readonly (Point & { name: string; helped: boolean })[];

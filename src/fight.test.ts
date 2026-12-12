@@ -181,16 +181,16 @@ test('a dozer knocks down a planter but its first strikes leave a reinforced bar
 });
 
 test('a breach windup cannot strike through a solid corner', () => {
-  const { game, fight, unit } = encounter('clerk', { x: 10.5, z: -0.5 });
-  const prop = game.scenery.propAt(cellAt(11.5, -1.5))!;
-  Object.assign(game.player, { x: 12.5, z: -2.5 });
+  const { game, fight, unit } = encounter('clerk', { x: -12.5, z: -1.5 });
+  const prop = game.scenery.propAt(cellAt(-11.5, -2.5))!;
+  Object.assign(game.player, { x: -10.5, z: -3.5 });
   advanceUntil(fight, () => unit.target?.type === 'prop');
   // Block the attack after it commits and hold the clerk in place.
   for (const at of [
-    [10.5, -1.5],
-    [11.5, -0.5],
-    [9.5, -0.5],
-    [10.5, 0.5],
+    [-12.5, -2.5],
+    [-11.5, -1.5],
+    [-13.5, -1.5],
+    [-12.5, -0.5],
   ])
     game.map.tiles[cellAt(at[0], at[1])].solid = true;
   tick(fight, 2);
@@ -354,8 +354,8 @@ test('first-wave escort packs add bodies, not armor, and roll reproducible facto
 });
 
 test('courier follows open streets around an intervening solid building', () => {
-  const { game, fight, unit } = encounter('courier', { x: -9.5, z: -10.5 });
-  Object.assign(game.player, { x: -9.5, z: -5.5 });
+  const { game, fight, unit } = encounter('courier', { x: -9.5, z: -11.5 });
+  Object.assign(game.player, { x: -9.5, z: -6.5 });
   expect(game.blocked(cellAt(-9.5, -8.5))).toBe(true);
   for (let t = 0; t < 8 / STEP && unit.target?.type !== 'player'; t++) {
     fight.step(STEP, idle);
@@ -414,8 +414,8 @@ test('player-marked area attacks still miss buildings after the player glides aw
 });
 
 test('a pursuing clerk takes the street around a wall instead of hitting through it', () => {
-  const { game, fight, unit } = encounter('clerk', { x: -9.5, z: -10.5 });
-  Object.assign(game.player, { x: -9.5, z: -5.5 });
+  const { game, fight, unit } = encounter('clerk', { x: -9.5, z: -11.5 });
+  Object.assign(game.player, { x: -9.5, z: -6.5 });
   expect(game.blocked(cellAt(-9.5, -8.5))).toBe(true);
   advanceUntil(fight, () => unit.target?.type === 'player', 10);
   expect(game.blocked(cellAt(unit.x, unit.z))).toBe(false);

@@ -11,9 +11,10 @@ function encounter(wave = 2) {
   const game = new Game(true, 21, false);
   game.wave = wave;
   const fight = new Fight(game);
-  // Isolate the airborne dispatch from ordinary gate traffic.
+  // Isolate the airborne dispatch from the ground and naval schedules.
   game.map.gates = [];
   fight.begin(11);
+  fight.landings.clear();
   return { game, fight };
 }
 
@@ -71,6 +72,7 @@ test('capacity pressure postpones a dispatch; ordinary gates cannot consume the 
   const fight = new Fight(game);
   game.wave = 2;
   fight.begin(11);
+  fight.landings.clear();
   expect(advance(fight, () => fight.enemies.length > 0, 1)).toBe(true);
   const template = fight.enemies[0];
   // Park immobile units away from both the player and gate aprons.

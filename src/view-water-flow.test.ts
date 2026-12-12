@@ -28,7 +28,7 @@ test('five lanes use their actual collision tips in one draw; airborne tails lea
   expect(g.instanceCount).toBe(0);
 });
 
-test('thrusters share the hose batch without evicting any lanes and shed a tail on release', () => {
+test('thrusters share the hose batch but cut off instantly, even while the hose tail travels', () => {
   const jets = new WaterStreamBank();
   const origin = new Vector3(0, 0.62, 0);
   for (let i = 0; i < 5; i++) jets.feed(i, origin, { x: 4, z: i - 2 }, 'wide', 1, 0.9, 0.016, false);
@@ -40,9 +40,12 @@ test('thrusters share the hose batch without evicting any lanes and shed a tail 
   expect(g.instanceCount).toBe(8);
   expect(g.getAttribute('tip').getZ(THRUSTER_LANE)).toBe(-0.5);
   expect(g.getAttribute('tip').getZ(THRUSTER_LANE + 1)).toBe(0.5);
+  expect(g.getAttribute('stream').getW(THRUSTER_LANE)).toBe(1);
+  expect(g.getAttribute('stream').getW(0)).toBe(0);
+  expect(g.getAttribute('tip').getY(THRUSTER_LANE)).toBeCloseTo(0.475);
   jets.draw(0.016, false);
-  expect(g.instanceCount).toBe(8);
-  expect(g.getAttribute('stream').getX(THRUSTER_LANE)).toBeGreaterThan(0);
+  expect(g.instanceCount).toBe(6); // Five detached hose lanes and the timed burst, no burning engines.
+  expect(g.getAttribute('stream').getX(0)).toBeGreaterThan(0);
   jets.draw(0.16, false);
   expect(g.instanceCount).toBe(1); // Only the separate timed burst remains.
 });

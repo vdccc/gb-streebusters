@@ -61,7 +61,7 @@ export const MAX_ENEMIES = 192;
 
 export const UNITS = {
   courier: { cost: 1, hp: 18, speed: 3.05, radius: 0.34, mass: 0.77, reward: 2, hit: 8 },
-  clerk: { cost: 1, hp: 26, speed: 2.15, radius: 0.39, mass: 1, reward: 2, hit: 11 },
+  clerk: { cost: 1, hp: 20, speed: 2.15, radius: 0.39, mass: 1, reward: 2, hit: 11 },
   sludge: { cost: 1, hp: 21, speed: 1.65, radius: 0.46, mass: 0.8, reward: 2, hit: 8 },
   dozer: { cost: 4, hp: 92, speed: 1.35, radius: 0.62, mass: 4, reward: 6, hit: 26 },
   inspector: { cost: 3, hp: 45, speed: 1.85, radius: 0.42, mass: 1.3, reward: 4, hit: 19 },
