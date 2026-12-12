@@ -37,11 +37,13 @@
     <path class="dash-wing" d="M229 174L240 164H305L334 173H352L344 201H229Z M229 211H348L344 230L329 247H239L229 238Z" fill="#122738"/>
     <path class="dash-wing" d="M229 205H343" fill="none" stroke="#304758" stroke-width="1.5"/>
     <g id="dash-pulse">
-      <path d="M558 229L578 244H862L882 229L889 234L874 265L860 275H580L566 265L551 234Z" fill="#122738"/>
-      <use href="#dash-pulse-segments" fill="#263d50" transform="translate(0 11)"/>
-      <use href="#dash-pulse-segments" fill="#6ab7bd" clip-path="url(#dash-pulse-charge)" transform="translate(0 11)"/>
-      <path d="M580 232L571 244H578L575 254L587 240H580L582 232Z" class="dash-bolt" fill="#6ab7bd" transform="translate(0 11)"/>
-      <foreignObject id="dash-pulse-mount" x="553" y="232" width="334" height="48"/>
+      <path id="dash-pulse-recess" d="M558 229L578 244H862L882 229L889 234L874 265L860 275H580L566 265L551 234Z" fill="#122738"/>
+      <g id="dash-pulse-readout" transform="translate(0 16.5)">
+        <use href="#dash-pulse-segments" fill="#263d50"/>
+        <use href="#dash-pulse-segments" fill="#6ab7bd" clip-path="url(#dash-pulse-charge)"/>
+        <path d="M580 232L571 244H578L575 254L587 240H580L582 232Z" class="dash-bolt" fill="#6ab7bd"/>
+      </g>
+      <foreignObject id="dash-pulse-mount" x="553" y="236" width="334" height="47"/>
     </g>
     <g id="nozzle-1" class="dash-wing dash-nozzle-row" transform="translate(230 162)">
       <title id="dash-nozzle-0">Nozzle 1</title>

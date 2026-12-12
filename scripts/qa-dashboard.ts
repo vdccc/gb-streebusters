@@ -92,6 +92,20 @@ async function checkConnections(page: Page, wide: boolean) {
   }, wide);
   assert.deepEqual(gaps, [], 'gauges, Pulse, and the outer joins share a continuous frame');
   assert.deepEqual(tilted, [], 'side instruments should sit level');
+  const pulseOffset = await page.evaluate(() => {
+    const recess = document.querySelector<SVGPathElement>('#dash-pulse-recess')!;
+    const readout = document.querySelector<SVGGElement>('#dash-pulse-readout')!;
+    const midline = [];
+    // The recess has sloped ends; measure the vertical center of its straight run.
+    for (let y = 225; y <= 285; y += 0.5) {
+      if (recess.isPointInFill(new DOMPoint(720, y))) midline.push(y);
+    }
+    const mid = (midline[0] + midline[midline.length - 1]) / 2;
+    const target = new DOMPoint(720, mid).matrixTransform(recess.getScreenCTM()!);
+    const box = readout.getBoundingClientRect();
+    return Math.abs(box.y + box.height / 2 - target.y);
+  });
+  assert(pulseOffset < 0.5, 'the segments and bolt should center in the recess');
   if (wide) {
     const rack = await page.locator('.tank-rack').boundingBox();
     const tab = await page.locator('#dash-reserve-back').boundingBox();
