@@ -57,6 +57,10 @@ async function cluster(page: Page, width: number, height: number, wide: boolean)
   );
   assert.equal(await page.locator('#dashboard [id^="dash-build-"]').count(), 0);
   assert.equal(await page.locator('#build-buttons .build-button:visible').count(), 4);
+  const bench = await page.locator('#open-bench').boundingBox();
+  const pulse = await page.locator('#dash-pulse-readout').boundingBox();
+  assert(bench && pulse && bench.y >= 0 && bench.y + bench.height < pulse.y);
+  assert(Math.abs(bench.x + bench.width / 2 - width / 2) < 2);
 }
 
 async function checkConnections(page: Page, wide: boolean) {
@@ -261,7 +265,7 @@ try {
     await desktop.locator('#open-bench').click();
     await desktop.locator('#nozzle-a').selectOption('hammer');
     await visibleText(desktop, '#dash-nozzle-0', 'WATER HAMMER');
-    await desktop.locator('#resume-game').click();
+    await desktop.locator('#close-bench').click();
     await desktop.locator('#skip-prep').click();
 
     const fullTank = await desktop.locator('#water-liquid').getAttribute('d');
@@ -297,7 +301,7 @@ try {
     await visibleText(touch, '#water-value', '300');
     await touch.locator('#open-bench').tap();
     await touch.locator('#mutator-b').selectOption('saver');
-    await touch.locator('#resume-game').tap();
+    await touch.locator('#close-bench').tap();
     await touch.locator('#swap-nozzle').tap();
     await touch.locator('#swap-nozzle[data-mutator=saver]').waitFor();
     await touch.locator('#swap-nozzle[data-nozzle=wide]').waitFor();

@@ -119,11 +119,13 @@
   font-size: 0.75rem;
   line-height: 1.35;
 }
-#settings:has(#nozzle-loadout:not([hidden])) {
-  padding: clamp(12px, 3vw, 24px);
+.bench-sheet {
+  width: min(100%, 530px);
+  padding: clamp(14px, 3.5vw, 28px);
+  border-top: 4px solid #238a7d;
 }
-#nozzle-loadout:not([hidden]) + .settings-fields {
-  gap: 5px;
+.bench-sheet .sheet-actions {
+  justify-content: flex-end;
   margin-top: 14px;
 }
 @media (max-width: 420px) {

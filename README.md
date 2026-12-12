@@ -65,7 +65,7 @@ String together three or more hose, pulse, or glide takedowns to start a **Scrap
 
 ### Hose fittings
 
-Open **Fitting Bench** during preparation to equip two fittings and set a mutator on each slot. The bench is locked during combat, including in Pause. Press **Q** or tap the nozzle switch on the dashboard to swap between the two equipped fittings:
+Open **Fitting Bench** above the Pulse gauge during preparation to equip two fittings and set a mutator on each slot. The bench is locked during combat, including in Pause. Press **Q** or tap the nozzle switch on the dashboard to swap between the two equipped fittings:
 
 - **Needle**: a long, precise jet for targets lined up down a street.
 - **Trident**: three diverging jets to cover an approach.

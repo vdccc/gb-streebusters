@@ -78,7 +78,7 @@ try {
       await slotA.selectOption(id);
       const backup = await slotB.inputValue();
       assert.notEqual(id, backup);
-      await page.locator('#resume-game').click();
+      await page.locator('#close-bench').click();
       await page.getByRole('button', { name: 'End prep' }).click();
       await page.locator('#hud[data-phase=combat]:not([inert])').waitFor();
       assert.equal(await current(), id);

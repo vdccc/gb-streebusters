@@ -17,6 +17,7 @@ export type DeskActions = {
   start: (short: boolean) => void;
   resume: () => void;
   pause: () => void;
+  openBench: () => void;
   menu: () => void;
   restart: () => void;
   skip: () => void;
@@ -26,7 +27,8 @@ export type DeskActions = {
   closeHelper: () => void;
 };
 
-type Overlay = 'settings' | 'helper' | 'upgrade' | 'stamp' | 'evacuation' | 'summary';
+export type PausePanel = 'settings' | 'bench';
+type Overlay = PausePanel | 'helper' | 'upgrade' | 'stamp' | 'evacuation' | 'summary';
 type Surface = Overlay | 'dispatch' | 'field';
 
 const PHASE: Record<Phase, string> = {
@@ -176,6 +178,7 @@ function mountObjective(parent: HTMLElement, name: string): ObjectiveGauge {
 class FieldHud {
   private root = el('hud');
   private skip = el('prep-actions');
+  private bench = el('open-bench');
   private phase = label<Phase>('phase-name', (phase) => PHASE[phase]);
   private wave = label<number>('wave-number', (value) => `Wave ${value}`);
   private time = label('wave-clock', clock);
@@ -208,7 +211,7 @@ class FieldHud {
     const toolbar = el('build-buttons');
     this.tools = TOOLS.map((kind, index) => mountTool(toolbar, kind, index, actions.select));
     button('skip-prep', actions.skip);
-    button('open-bench', actions.pause);
+    button('open-bench', actions.openBench);
     button('pause-game', actions.pause);
     this.measureHudHeader();
     this.mountLeftRail();
@@ -267,6 +270,7 @@ class FieldHud {
     this.time(Math.max(0, Math.ceil(game.timer)));
     this.dashboard.draw(game);
     hide(this.skip, phase !== 'prep');
+    hide(this.bench, phase !== 'prep');
 
     this.drawChain(game);
 
@@ -465,7 +469,7 @@ class RunReport {
 
 function surfaceFor(
   game: GameView | null,
-  paused: boolean,
+  paused: PausePanel | null,
   helper: boolean,
   configuring: boolean,
 ): Surface {
@@ -473,7 +477,7 @@ function surfaceFor(
   if (game.phase === 'summary') return 'summary';
   if (game.phase === 'defeat') return 'evacuation';
   if (game.phase === 'eviction') return 'stamp';
-  if (paused) return 'settings';
+  if (paused) return paused;
   if (helper) return 'helper';
   return game.phase === 'upgrade' ? 'upgrade' : 'field';
 }
@@ -485,6 +489,7 @@ export class Desk {
   private cover = el('cover');
   private overlays: Record<Overlay, HTMLElement> = {
     settings: el('settings'),
+    bench: el('bench'),
     helper: el('helper'),
     upgrade: el('upgrade'),
     stamp: el('stamp'),
@@ -513,6 +518,7 @@ export class Desk {
     button('open-settings', () => this.configure(true));
     button('settings-back', () => this.configure(false));
     button('resume-game', actions.resume);
+    button('close-bench', actions.resume);
     button('pause-restart', actions.restart);
     button('pause-menu', actions.menu);
     button('evacuation-restart', actions.restart);
@@ -523,7 +529,7 @@ export class Desk {
 
   draw(
     game: GameView | null,
-    paused: boolean,
+    paused: PausePanel | null,
     helper: boolean,
     best: number,
     placement: BuildFeedback,
@@ -542,7 +548,7 @@ export class Desk {
       if (this.cover.dataset.departing !== departing) this.cover.dataset.departing = departing;
     }
     if (entering) {
-      if (next === 'settings') this.drawSettings(!!game, game?.phase === 'prep');
+      if (next === 'settings') this.drawSettings(!!game);
       if (game && next === 'helper') this.clanker.reset(game);
       if (game && next === 'upgrade') this.drawUpgrade(game);
     }
@@ -555,18 +561,11 @@ export class Desk {
     this.show(open ? 'settings' : 'dispatch', false);
   }
 
-  private drawSettings(paused: boolean, bench = false): void {
-    const heading = paused ? 'Shift paused' : 'Settings';
-    const caption = bench
-      ? 'Set up both hoses before the wave.'
-      : paused
-        ? 'Hoses locked until the next preparation phase.'
-        : 'Adjust audio, aim, effects and subtitles.';
-    text(el('settings-title'), heading);
-    text(el('settings-caption'), caption);
+  private drawSettings(paused: boolean): void {
+    text(el('settings-title'), paused ? 'Shift paused' : 'Settings');
+    text(el('settings-caption'), 'Adjust audio, aim, effects and subtitles.');
     hide(el('settings-back'), paused);
     hide(el('resume-game'), !paused);
-    hide(el('nozzle-loadout'), !bench);
     hide(el('pause-restart'), !paused);
     hide(el('pause-menu'), !paused);
   }

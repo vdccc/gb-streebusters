@@ -108,13 +108,6 @@
   display: flex;
   gap: 4px;
 }
-#open-bench {
-  background: #142838;
-  color: #8dffe7;
-}
-#open-bench:hover {
-  background: #24485d;
-}
 .touch-play .hud #prep-actions {
   grid-area: skip;
   justify-self: start;

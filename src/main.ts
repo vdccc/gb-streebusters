@@ -1,4 +1,4 @@
-import { Desk, type Settings } from './desk';
+import { Desk, type PausePanel, type Settings } from './desk';
 import { Dashboard } from './dashboard';
 import { Game, STEP } from './game';
 import { BurstMeter } from './burst-meter';
@@ -80,7 +80,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   streets.setGraphics(settings.graphics);
   const best = { normal: load('best', 0), short: load('shortBest', 0) };
   let game: Game | null = null;
-  let paused = false;
+  let paused: PausePanel | null = null;
   let helper = false;
   let endingRecorded = false;
   let lastShort = false;
@@ -142,7 +142,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   );
 
   function atBench() {
-    return paused && game?.phase === 'prep';
+    return paused === 'bench' && game?.phase === 'prep';
   }
 
   function applyHose(pair: NozzlePair) {
@@ -277,7 +277,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     aimAt = null;
     pointer = null;
     Object.assign(input.aim, game.player.aim);
-    paused = false;
+    paused = null;
     helper = false;
     lastShort = short;
     endingRecorded = false;
@@ -285,14 +285,15 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     focusStreet();
   }
 
-  function pause() {
-    if (!game || !LIVE[game.phase] || drafting()) return;
+  function pause(panel: PausePanel = 'settings') {
+    if (!game || !LIVE[game.phase] || paused || helper || drafting()) return;
+    if (panel === 'bench' && game.phase !== 'prep') return;
     clearInput();
-    paused = true;
+    paused = panel;
   }
 
   function resume() {
-    paused = false;
+    paused = null;
     sound.unlock();
     focusStreet();
   }
@@ -328,13 +329,14 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     {
       start: begin,
       resume,
-      pause,
+      pause: () => pause(),
+      openBench: () => pause('bench'),
       menu: () => {
         clearInput();
         game = null;
         setOverview(false);
         helper = false;
-        paused = false;
+        paused = null;
       },
       restart: () => begin(lastShort),
       skip,
@@ -466,7 +468,8 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     if (!game || drafting()) return;
     if (event.code === 'Escape' && !event.repeat) {
       event.preventDefault();
-      if (overview) setOverview(false);
+      if (paused === 'bench') resume();
+      else if (overview) setOverview(false);
       else if (helper) closeHelper();
       else if (paused) resume();
       else pause();

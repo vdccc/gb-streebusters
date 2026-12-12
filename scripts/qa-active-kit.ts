@@ -33,12 +33,30 @@ try {
       try {
         await page.goto(url);
         await press('#start-run');
+        const bench = await page.locator('#open-bench').boundingBox();
+        const pulse = await page.locator('#dash-pulse-readout').boundingBox();
+        assert(bench && pulse);
+        assert(Math.abs(bench.x + bench.width / 2 - page.viewportSize()!.width / 2) < 2);
+        assert(bench.y + bench.height < pulse.y, 'Bench should sit above Pulse');
+        assert.equal(await page.locator('#prep-actions #open-bench').count(), 0);
+
+        await press('#pause-game');
+        await page.getByRole('heading', { name: 'Shift paused' }).waitFor();
+        assert(await page.locator('#volume').isVisible());
+        assert(await page.locator('#nozzle-loadout').isHidden());
+        await press('#resume-game');
+
         await press('#open-bench');
-        await page.locator('#nozzle-loadout').waitFor();
+        await page.getByRole('dialog', { name: 'Fitting Bench' }).waitFor();
+        assert(await page.locator('#nozzle-loadout').isVisible());
+        assert(await page.locator('#volume').isHidden());
+        assert(await page.locator('#graphics-quality').isHidden());
+        await page.waitForFunction(() => document.activeElement?.id === 'bench-title');
         await page.locator('#mutator-a').selectOption('bank');
         await page.locator('#mutator-b').selectOption('saver');
         await page.locator('#pulse-mode').selectOption('counterjet');
-        await press('#resume-game');
+        if (touch) await press('#close-bench');
+        else await page.keyboard.press('Escape');
         await page.locator('#swap-nozzle[data-nozzle=narrow][data-mutator=bank]').waitFor();
         await press('#skip-prep');
         assert(await page.locator('#open-bench').isHidden());
@@ -80,7 +98,7 @@ try {
         assert.equal(await page.locator('#mutator-a').inputValue(), 'bank');
         assert.equal(await page.locator('#mutator-b').inputValue(), 'saver');
         console.log(
-          `PASS ${touch ? 'touch' : 'desktop'}: Bench, two persistent fittings, Counterjet, combat edit lock`,
+          `PASS ${touch ? 'touch' : 'desktop'}: centered dedicated Bench, persistent fittings, Counterjet, combat edit lock`,
         );
       } finally {
         await page.close();

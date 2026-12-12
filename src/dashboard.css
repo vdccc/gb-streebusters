@@ -19,6 +19,42 @@
   pointer-events: none;
   user-select: none;
 }
+#open-bench {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 35%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 5px 12px;
+  border: 1px solid #72b3b2;
+  border-radius: 5px;
+  color: #b6ffed;
+  background: #142838;
+  box-shadow: 0 2px 5px #0c192866;
+  font-size: 0.9rem;
+  font-weight: 780;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+#open-bench svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+#open-bench:hover {
+  background: #24485d;
+}
+.hud[data-dashboard='compact'] #open-bench {
+  top: -8px;
+  transform: translate(-50%, -100%);
+}
+.touch-play #open-bench {
+  min-height: 44px;
+}
 #dashboard-art {
   display: block;
   width: 100%;

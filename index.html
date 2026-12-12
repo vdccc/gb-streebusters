@@ -221,7 +221,6 @@
               <button type="button" id="skip-prep" class="skip-button">
                 End prep <svg aria-hidden="true"><use href="#arrow" /></svg>
               </button>
-              <button type="button" id="open-bench" class="skip-button">Bench</button>
             </div>
           </div>
 
@@ -285,6 +284,21 @@
           </div>
         </div>
         <section id="dashboard" class="dashboard" aria-label="Mech instruments">
+          <button type="button" id="open-bench" aria-haspopup="dialog" aria-controls="bench" hidden>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              aria-hidden="true"
+            >
+              <path
+                d="M14.4 5.2a5 5 0 0 0-5.8 6.6l-5 5a2.1 2.1 0 0 0 3 3l5-5a5 5 0 0 0 6.6-5.8l-3.1 3.1-2.8-2.8z"
+                stroke-linejoin="round"
+              />
+            </svg>
+            Fitting Bench
+          </button>
           <span id="pulse-status" class="sr-only"></span>
           <div id="dashboard-switch-home">
             <button type="button" class="field-loadout" id="swap-nozzle" aria-keyshortcuts="Q">
@@ -324,17 +338,6 @@
         >
           <h2 id="settings-title" tabindex="-1">Settings</h2>
           <p id="settings-caption" class="sheet-caption"></p>
-          <fieldset id="nozzle-loadout" hidden>
-            <legend>Hose bench</legend>
-            <label>Slot A<select id="nozzle-a" aria-label="Nozzle A"></select></label>
-            <label>Slot B<select id="nozzle-b" aria-label="Nozzle B"></select></label>
-            <label>Mutator A<select id="mutator-a" aria-label="Mutator A"></select></label>
-            <label>Mutator B<select id="mutator-b" aria-label="Mutator B"></select></label>
-            <p>
-              <b>Bank Shot</b> · Needle only. One wall bounce, −15% reach, +15% water.<br />
-              <b>Flow Saver</b> · −20% water use, −30% shove. Swap hoses with <kbd>Q</kbd> or tap.
-            </p>
-          </fieldset>
           <div class="settings-fields">
             <label class="range-row" for="volume"
               ><span>Volume</span><output id="volume-value" for="volume"></output
@@ -370,6 +373,35 @@
             <button type="button" id="resume-game" class="primary" hidden>Resume shift</button>
             <button type="button" id="pause-restart" class="secondary" hidden>Restart</button>
             <button type="button" id="pause-menu" class="text-button" hidden>Main menu</button>
+          </div>
+        </section>
+
+        <section
+          id="bench"
+          class="sheet modal bench-sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="bench-title"
+          aria-describedby="bench-caption"
+          hidden
+        >
+          <h2 id="bench-title" tabindex="-1">Fitting Bench</h2>
+          <p id="bench-caption" class="sheet-caption">
+            Set up two hoses and your Pulse module before the wave.
+          </p>
+          <fieldset id="nozzle-loadout">
+            <legend>Equipment</legend>
+            <label>Slot A<select id="nozzle-a" aria-label="Nozzle A"></select></label>
+            <label>Slot B<select id="nozzle-b" aria-label="Nozzle B"></select></label>
+            <label>Mutator A<select id="mutator-a" aria-label="Mutator A"></select></label>
+            <label>Mutator B<select id="mutator-b" aria-label="Mutator B"></select></label>
+            <p>
+              <b>Bank Shot</b> · Needle only. One wall bounce, −15% reach, +15% water.<br />
+              <b>Flow Saver</b> · −20% water use, −30% shove. Swap hoses with <kbd>Q</kbd> or tap.
+            </p>
+          </fieldset>
+          <div class="sheet-actions">
+            <button type="button" id="close-bench" class="primary">Back to prep</button>
           </div>
         </section>
 
