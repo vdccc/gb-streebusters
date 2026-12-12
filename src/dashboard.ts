@@ -120,7 +120,7 @@ export class Dashboard {
     attribute(fluid, 'd', `${crest}V311H${x - 98}Z`);
     attribute(edge, 'd', crest);
     attribute(edge, 'opacity', ratio <= 0.02 || ratio >= 0.99 ? '0' : '1');
-    for (const id of ['sweep-bloom', 'sweep-edge', 'sweep']) {
+    for (const id of ['sweep-edge', 'sweep']) {
       const curve = this.item(`${side}-${id}`);
       attribute(curve, 'stroke-dashoffset', String(Math.round((1 - ratio) * 100)));
       attribute(curve, 'opacity', ratio > 0 ? '1' : '0');

@@ -39,17 +39,34 @@ async function cluster(page: Page, width: number, height: number, wide: boolean)
 }
 
 async function checkContrast(page: Page) {
-  // Real rendered pixels, not just colors from the SVG. A light rim should
-  // separate the marks from asphalt, and the dark ink should survive paving.
+  // Check real pixels: the black ink should separate the marks from the world
+  // without pale keylines or a frosted layer inside either dial.
   const railNames = [
-    'water-rim-keyline',
-    'health-rim-keyline',
-    'dash-pulse-keyline',
-    'nozzle-1-keyline',
-    'nozzle-2-keyline',
-    'gadget-row-1-keyline',
-    'gadget-row-2-keyline',
+    'water-rail',
+    'health-rail',
+    'dash-pulse-rail',
+    'nozzle-1-rail',
+    'nozzle-2-rail',
+    'gadget-row-1-rail',
+    'gadget-row-2-rail',
   ];
+  assert.equal(
+    await page.locator('#dashboard-art linearGradient, #dashboard-art radialGradient').count(),
+    0,
+  );
+  for (const id of railNames)
+    assert.equal(
+      await page.locator('#' + id).evaluate((el) => getComputedStyle(el).stroke),
+      'rgb(0, 0, 0)',
+    );
+  assert.equal(
+    await page
+      .locator(
+        '#dashboard-art [stroke="#fff"], #dashboard-art [stroke="#ffffff"], #dashboard-art [filter]',
+      )
+      .count(),
+    0,
+  );
   for (const [name, hex, ground] of [
     ['asphalt', '#606862', [96, 104, 98]],
     ['paving', '#f4d893', [244, 216, 147]],
@@ -93,32 +110,64 @@ async function checkContrast(page: Page) {
             });
             results[id] = Math.min(...ratios);
           }
-          for (const [id, x] of [
-            ['water-value', 450],
-            ['health-value', 990],
-          ] as const) {
+          const dials = [
+            ['water-value', 450, [87, 176, 242]],
+            ['health-value', 990, [181, 0, 35]],
+          ] as const;
+          const fills: { id: string; top: number[]; bottom: number[]; expected: number[] }[] = [];
+          for (const [id, x, tint] of dials) {
             const text = document.getElementById(id) as unknown as SVGTextElement;
-            const p = new DOMPoint(x, 245).matrixTransform(text.getScreenCTM()!);
-            const glass = light(
-              Array.from(ctx.getImageData(Math.round(p.x), Math.round(p.y), 1, 1).data),
-            );
-            const ink = getComputedStyle(text).fill.match(/\d+/g)!.slice(0, 3).map(Number);
-            results[id] = contrast(glass, light(ink));
+            const m = text.getScreenCTM()!;
+            const reading = text.getBoundingClientRect();
+            const rgba = ctx.getImageData(
+              Math.floor(reading.left),
+              Math.floor(reading.top),
+              Math.ceil(reading.width),
+              Math.ceil(reading.height),
+            ).data;
+            let dark = 1;
+            let bright = 0;
+            for (let i = 0; i < rgba.length; i += 4) {
+              const pixel = light(Array.from(rgba.slice(i, i + 3)));
+              dark = Math.min(dark, pixel);
+              bright = Math.max(bright, pixel);
+            }
+            results[id] = contrast(dark, bright);
+            const rgbAt = (y: number) => {
+              const p = new DOMPoint(x - 37, y).matrixTransform(m);
+              return Array.from(ctx.getImageData(Math.round(p.x), Math.round(p.y), 1, 1).data).slice(
+                0,
+                3,
+              );
+            };
+            fills.push({
+              id,
+              top: rgbAt(156),
+              bottom: rgbAt(270),
+              expected: tint.map((c, i) => Math.round(c * 0.24 + ground[i] * 0.76)),
+            });
           }
-          return results;
+          return { results, fills };
         },
         { data: shot.toString('base64'), ground: [...ground], railNames },
       );
-      for (const [id, value] of Object.entries(samples)) {
+      for (const [id, value] of Object.entries(samples.results)) {
         const threshold = id.endsWith('-value') ? 4.5 : 3;
         assert(
           value >= threshold,
           `${id} is hard to distinguish from ${name} (contrast ${value.toFixed(2)})`,
         );
       }
+      for (const { id, top, bottom, expected } of samples.fills) {
+        assert.deepEqual(top, bottom, `${id} should have the same tint across the whole full dial`);
+        assert(
+          top.every((v, i) => Math.abs(v - expected[i]) <= 2),
+          `${id} should be flat sketch color over the world at 24% opacity: ${top} vs ${expected}`,
+        );
+      }
       console.log(
         `PASS cockpit contrast over ${name}`,
-        Object.fromEntries(Object.entries(samples).map(([id, value]) => [id, value.toFixed(2)])),
+        Object.fromEntries(Object.entries(samples.results).map(([id, value]) => [id, value.toFixed(2)])),
       );
     } finally {
       await backdrop.evaluate((node) => node.parentNode?.removeChild(node));
