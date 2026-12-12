@@ -1,4 +1,5 @@
 import { dispatchLoops } from './music';
+import { noTracks, OpusMusic, type MusicCue, type MusicTracks } from './opus-music';
 import type { GameEvent } from './model';
 
 const NOTES = {
@@ -29,6 +30,8 @@ export class Sound {
   private thruster?: GainNode;
   private lastThrust = false;
   private music?: GainNode;
+  private opus?: OpusMusic;
+  private cue: MusicCue = 'calm';
   private battle?: GainNode;
   private lastBattle = 0;
   private playingMusic = false;
@@ -36,9 +39,23 @@ export class Sound {
   private lastPressure = 0;
   private readonly heard = new Set<GameEvent['kind']>();
 
+  constructor(private readonly tracks: MusicTracks = noTracks) {
+    if (typeof document === 'undefined' || !(tracks.calm.length || tracks.game.length)) return;
+    // The title can play its soundtrack after the first click/tap or key.
+    const unlock = () => {
+      this.unlock();
+      document.removeEventListener('pointerup', unlock);
+      document.removeEventListener('keydown', unlock);
+    };
+    document.addEventListener('pointerup', unlock, { once: true });
+    document.addEventListener('keydown', unlock, { once: true });
+  }
+
   unlock() {
     if (!this.context) this.setup();
     if (this.context?.state === 'suspended') void this.context.resume().catch(() => undefined);
+    this.syncMusic();
+    this.opus?.retry();
   }
 
   render(
@@ -46,10 +63,11 @@ export class Sound {
     spraying: boolean,
     water: number,
     volume: number,
-    play: boolean,
+    cue: MusicCue,
     enemyCount = 0,
     thrusting = false,
   ) {
+    this.cue = cue;
     const ac = this.context;
     if (!ac || !this.hose || !this.output || !this.hiss) return;
     const now = ac.currentTime;
@@ -57,8 +75,8 @@ export class Sound {
       this.lastVolume = volume;
       this.output.gain.setTargetAtTime(volume * 0.48, now, 0.025);
     }
-    this.playMusic(play && !document.hidden);
-    const intensity = Math.min(1, Math.max(0, (enemyCount - 5) / 22));
+    this.syncMusic();
+    const intensity = cue === 'game' ? Math.min(1, Math.max(0, (enemyCount - 5) / 22)) : 0;
     if (intensity !== this.lastBattle) {
       this.lastBattle = intensity;
       this.battle?.gain.setTargetAtTime(intensity, now, 0.4);
@@ -86,6 +104,13 @@ export class Sound {
     }
   }
 
+  private syncMusic() {
+    if (!this.context) return;
+    const visible = !document.hidden;
+    const custom = this.opus?.select(this.cue, visible);
+    this.playMusic(visible && !custom);
+  }
+
   private playMusic(active: boolean) {
     if (active === this.playingMusic || !this.music || !this.context) return;
     this.playingMusic = active;
@@ -98,6 +123,13 @@ export class Sound {
     const output = ac.createGain();
     output.gain.value = 0;
     output.connect(ac.destination);
+    if (typeof Audio !== 'undefined' && (this.tracks.calm.length || this.tracks.game.length)) {
+      const media = new Audio();
+      const scoreGain = ac.createGain();
+      scoreGain.gain.value = 0.72;
+      ac.createMediaElementSource(media).connect(scoreGain).connect(output);
+      this.opus = new OpusMusic(media, this.tracks);
+    }
     const hiss = ac.createBiquadFilter();
     hiss.type = 'bandpass';
     hiss.Q.value = 0.83;
@@ -140,8 +172,8 @@ export class Sound {
     this.battle = battle;
     this.music = music;
     document.addEventListener('visibilitychange', () => {
+      this.syncMusic();
       if (document.hidden) {
-        this.playMusic(false);
         this.lastThrust = false;
         thruster.gain.setTargetAtTime(0, ac.currentTime, 0.045);
       }

@@ -6,6 +6,7 @@ import { expandedDistrict } from './district-preview';
 import { DistrictIndicators } from './district-indicators';
 import type { BuildKind, Input, Phase, Point, UpgradeId } from './model';
 import { Sound } from './sound';
+import { packagedMusic } from './music-assets';
 import { Streets } from './view';
 import { graphicsMode } from './graphics';
 import { NOZZLES, NOZZLE_ORDER, type NozzleId } from './nozzles';
@@ -73,7 +74,7 @@ function save(key: string, value: Settings | string | number | boolean) {
 }
 
 function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested: boolean) {
-  const sound = new Sound();
+  const sound = new Sound(packagedMusic);
   const fieldKit = new FieldKitHUD();
   if (expandedDistrict) {
     document.documentElement.classList.add('expanded-district');
@@ -747,7 +748,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
         training.player.spraying,
         training.player.water,
         settings.volume,
-        false,
+        'calm',
         0,
         openingSince === null && training.player.thrusting,
       );
@@ -760,17 +761,15 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
         !paused && !helper && !drafting() && game.player.spraying,
         game.player.water,
         settings.volume,
-        !paused &&
-          !helper &&
-          !drafting() &&
-          !(expandedDistrict && overview) &&
-          Boolean(LIVE[game.phase]),
+        !paused && !helper && !drafting() && !(expandedDistrict && overview) && game.phase === 'combat'
+          ? 'game'
+          : 'calm',
         game.enemies.length,
         !paused && !helper && !drafting() && !(expandedDistrict && overview) && game.player.thrusting,
       );
       game.events.length = 0;
     } else if (!training) {
-      sound.render(preview.events, false, preview.player.water, settings.volume, false);
+      sound.render(preview.events, false, preview.player.water, settings.volume, 'calm');
     }
     requestAnimationFrame(update);
   }
@@ -791,7 +790,7 @@ async function launch(street: HTMLCanvasElement): Promise<void> {
     // Load the separate challenge only when its mode is selected.
     if (query.get('bonglandia') === '1') {
       const { startBonglandia } = await import('./bonglandia');
-      startBonglandia(street);
+      startBonglandia(street, packagedMusic);
     } else {
       startStreet(street, new Streets(street), query.get('short') === '1');
     }

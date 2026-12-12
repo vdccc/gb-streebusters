@@ -26,6 +26,15 @@ bun test              # deterministic game simulation tests
 bun run format:check  # check formatting
 ```
 
+## Custom soundtrack
+
+Drop Ogg Opus tracks into the repo's `music/` directory, then build:
+
+- `music/calm_*.opus` plays in menus, prep, and between waves.
+- `music/game_*.opus` plays in active combat and in Bonglandia while working.
+
+The build automatically emits matching tracks as fingerprinted files in `dist/assets/`. Publish the whole `dist/` directory, not just `index.html`. Tracks play in filename order and repeat; a missing or unplayable playlist uses the built-in score. The browser enables music after the first click, tap, or key press. The repo ships without audio files.
+
 ## Agent checks
 
 🧪 Run `bun run qa` after `bun install --frozen-lockfile`. It runs the deterministic unit tests ✅, checks formatting 📐, and builds the game 📦. It does not need a browser.

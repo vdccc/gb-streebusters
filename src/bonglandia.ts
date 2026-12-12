@@ -2,6 +2,7 @@ import { TouchRig, touchLayout } from './touch';
 import { BonglandiaView } from './bonglandia-view';
 import type { GameEvent, Point } from './model';
 import { Sound } from './sound';
+import type { MusicTracks } from './opus-music';
 
 export const TICKS_PER_SECOND = 60;
 const TICKET_QUOTA = 4;
@@ -278,10 +279,10 @@ function loadSettings() {
   return defaults;
 }
 
-export function startBonglandia(canvas: HTMLCanvasElement): void {
+export function startBonglandia(canvas: HTMLCanvasElement, music: MusicTracks): void {
   const shift = new BoroughShift();
   const settings = loadSettings();
-  const sound = new Sound();
+  const sound = new Sound(music);
   const keys = new Set<string>();
   const input: BoroughInput = { x: 0, z: 0, service: false };
   let previous = performance.now();
@@ -374,7 +375,7 @@ export function startBonglandia(canvas: HTMLCanvasElement): void {
       carried = 0;
     }
     view.draw(shift, settings.reduced, isTouch() && !overview);
-    sound.render(shift.events, false, 0, settings.volume, shift.phase === 'work');
+    sound.render(shift.events, false, 0, settings.volume, shift.phase === 'work' ? 'game' : 'calm');
     shift.events.length = 0;
     requestAnimationFrame(frame);
   }
