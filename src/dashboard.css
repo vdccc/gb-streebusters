@@ -225,7 +225,9 @@
   fill: #112232;
 }
 #dashboard-art:not(:has(#gadget-row-1 .dash-gadget[data-empty='false'])) #dash-gadget-upper,
-#dashboard-art:not(:has(#gadget-row-2 .dash-gadget[data-empty='false'])) #dash-gadget-lower {
+#dashboard-art:not(:has(#gadget-row-2 .dash-gadget[data-empty='false'])) #dash-gadget-lower,
+#dashboard-art:not(:has(#gadget-2[data-empty='false'])) #dash-gadget-upper-extension,
+#dashboard-art:not(:has(#gadget-4[data-empty='false'])) #dash-gadget-lower-extension {
   display: none;
 }
 #dash-reserve-segments {

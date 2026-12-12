@@ -50,6 +50,11 @@ async function cluster(page: Page, width: number, height: number, wide: boolean)
   }
   assert.equal(await page.locator('#nozzle-1').isVisible(), wide);
   assert.equal(await page.locator('#dashboard .dash-gadget[data-empty=true]:visible').count(), 0);
+  assert.equal(
+    await page.locator('#dashboard-art [id^="dash-gadget-"].dash-wing:visible').count(),
+    0,
+    'an empty gadget dock should not paint backing',
+  );
   assert.equal(await page.locator('#dashboard [id^="dash-build-"]').count(), 0);
   assert.equal(await page.locator('#build-buttons .build-button:visible').count(), 4);
 }
@@ -72,6 +77,7 @@ async function checkConnections(page: Page, wide: boolean) {
       joints.push(
         [369, 205, 'dash-nozzle-dock', 'dash-structure'],
         [420, 302, 'dash-reserve-back', 'dash-structure'],
+        [369, 266, 'dash-reserve-back'],
         [1020, 302, 'dash-points-back', 'dash-structure'],
       );
     }

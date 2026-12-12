@@ -33,8 +33,8 @@
   <g id="dashboard-face" font-family="Bahnschrift, system-ui, sans-serif" font-weight="680" fill="#fff">
     <!-- One silhouette around both dials, with a lowered channel for Pulse. -->
     <path id="dash-structure" class="dash-back" d="M527 159L554 214L580 238H860L886 214L913 159A95 95 0 1 1 913 271L888 279L866 285H574L552 279L527 271A95 95 0 1 1 527 159Z"/>
-    <path id="dash-nozzle-dock" class="dash-back dash-wing" d="M218 171L235 154H313L368 173L394 192V244L353 259H235L218 244Z"/>
-    <path class="dash-wing" d="M229 174L240 164H305L334 173H352L344 201H229Z M229 211H348L344 230L329 247H239L229 238Z" fill="#122738"/>
+    <path id="dash-nozzle-dock" class="dash-back dash-wing" d="M218 171L235 154H308Q313 154 320 157L364 172Q371 175 377 180L394 192V235Q394 241 388 244L361 254Q351 259 340 259H235L218 244Z"/>
+    <path class="dash-wing" d="M229 174L240 164H304Q309 164 315 166L334 173H345Q351 173 349 180L343 201H229Z M229 211H342Q348 211 347 217L344 229Q343 232 340 235L331 245Q329 247 325 247H239L229 238Z" fill="#122738"/>
     <path class="dash-wing" d="M229 205H343" fill="none" stroke="#304758" stroke-width="1.5"/>
     <g id="dash-pulse">
       <path id="dash-pulse-recess" d="M558 229L578 244H862L882 229L889 234L874 265L860 275H580L566 265L551 234Z" fill="#122738"/>
@@ -64,12 +64,12 @@
       <foreignObject id="dash-nozzle-mount" x="0" y="-2" width="118" height="40"/>
     </g>
     <g id="reserve" class="dash-wing" aria-hidden="true">
-      <path id="dash-reserve-back" class="dash-back" d="M361 257L382 261Q404 299 472 302L460 331H407L371 310L350 283Z"/>
+      <path id="dash-reserve-back" class="dash-back" d="M372 247L392 255Q409 297 472 302L460 331H407L371 310Q358 294 351 281Z"/>
       <g id="dash-reserve-segments">
-        <path d="M360 279L368 290L363 294L355 284Z"/>
-        <path d="M371 294L380 305L375 309L366 298Z"/>
-        <path d="M384 307L395 313L392 319L380 312Z"/>
-        <path d="M399 315L411 322L407 328L395 321Z"/>
+        <path d="M370 260L377 274L371 279L363 265Z"/>
+        <path d="M380 279L388 291L382 296L374 284Z"/>
+        <path d="M391 295L400 304L394 311L385 301Z"/>
+        <path d="M402 307L413 315L408 322L397 314Z"/>
       </g>
       <path d="M420 312H428V315H430V327H418V315H420Z" transform="translate(-2 -2)" fill="#bf88d0"/>
       <text id="dash-reserve-value" x="445" y="321" font-size="20" text-anchor="middle">0/4</text>
@@ -79,8 +79,11 @@
       <path transform="translate(65 -2)" d="M969 312C965 312 961 314 961 316C961 319 976 319 976 316C976 314 973 312 969 312ZM961 318C963 321 974 321 976 318V321C973 324 964 324 961 321ZM961 323C964 326 973 326 976 323V325C973 328 964 328 961 325Z" fill="#ff8201"/>
       <text id="dash-points-value" x="1007" y="321" font-size="20" text-anchor="middle">36</text>
     </g>
-    <path id="dash-gadget-upper" class="dash-back dash-wing dash-gadget-root" d="M1041 185L1093 165H1123V202H1041Z"/>
-    <path id="dash-gadget-lower" class="dash-back dash-wing dash-gadget-root" d="M1041 206H1123V249H1093L1041 234Z"/>
+    <!-- The backing only extends under columns that have earned gadgets. -->
+    <path id="dash-gadget-upper" class="dash-back dash-wing" d="M1041 185L1089 163H1148L1157 172V209H1041Z"/>
+    <path id="dash-gadget-upper-extension" class="dash-back dash-wing" d="M1129 163H1211L1221 173V209H1129Z"/>
+    <path id="dash-gadget-lower" class="dash-back dash-wing" d="M1041 207H1157V244L1147 254H1089L1041 238Z"/>
+    <path id="dash-gadget-lower-extension" class="dash-back dash-wing" d="M1129 207H1221V244L1211 254H1129Z"/>
     <g id="gadget-row-1" class="dash-wing dash-gadget-row" transform="translate(1083 168)">
       <g id="gadget-1" class="dash-gadget" data-empty="true">
         <title id="dash-gadget-title-1">Empty gadget slot</title>
