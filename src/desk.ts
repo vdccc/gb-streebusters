@@ -3,6 +3,7 @@ import { ControlsHelp } from './controls-help';
 import type { Dashboard } from './dashboard';
 import './streak.css';
 import { graphicsMode, type GraphicsMode } from './graphics';
+import { MECH_REPAIR } from './game';
 import type { BuildFeedback } from './build-guide';
 import { BUILD, CLANKER, DISTRICTS, POLICY, UPGRADES } from './content';
 import type { BuildKind, GameView, Phase, UpgradeId } from './model';
@@ -24,6 +25,7 @@ export type DeskActions = {
   skip: () => void;
   select: (kind: BuildKind) => void;
   upgrade: (id: UpgradeId) => void;
+  repairMech: (site: 'bench' | 'upgrade') => void;
   settings: (patch: Partial<Settings>) => void;
   closeHelper: () => void;
 };
@@ -483,6 +485,32 @@ function surfaceFor(
   return game.phase === 'upgrade' ? 'upgrade' : 'field';
 }
 
+function mountMechService(site: 'bench' | 'upgrade', actions: DeskActions) {
+  const host = el(`${site}-service`);
+  host.append(el<HTMLTemplateElement>('mech-service').content.cloneNode(true));
+  const status = host.querySelector<HTMLElement>('[data-mech-service-status]')!;
+  const repair = host.querySelector<HTMLButtonElement>('[data-mech-repair]')!;
+  status.id = `${site}-repair-status`;
+  repair.setAttribute('aria-describedby', status.id);
+  repair.addEventListener('click', () => actions.repairMech(site));
+  return (game: GameView) => {
+    const hp = Math.floor(game.player.hp);
+    const gain = Math.ceil(game.mechRepairHealth);
+    const full = gain === 0;
+    text(status, `${hp}/${MECH_REPAIR.maxHealth} HP · ${game.points} CP available`);
+    text(repair, full ? 'Full health' : `+${gain} HP · ${MECH_REPAIR.price} CP`);
+    if (repair.disabled !== !game.canRepairMech) {
+      if (!game.canRepairMech && document.activeElement === repair)
+        status.focus({ preventScroll: true });
+      repair.disabled = !game.canRepairMech;
+    }
+    const name = full
+      ? 'Mech at full health'
+      : `Repair mech: restore ${gain} HP for ${MECH_REPAIR.price} CP`;
+    if (repair.getAttribute('aria-label') !== name) repair.setAttribute('aria-label', name);
+  };
+}
+
 export class Desk {
   private dispatch = el('dispatch');
   private hud = el('hud');
@@ -500,6 +528,7 @@ export class Desk {
   private field: FieldHud;
   private controlsHelp: ControlsHelp;
   private clanker: ClankerDesk;
+  private mechService: Record<'bench' | 'upgrade', (game: GameView) => void>;
   private report = new RunReport();
   private menuBest = label('menu-best', formatNumber);
   private summaryBest = label('summary-best', formatNumber);
@@ -514,6 +543,10 @@ export class Desk {
     this.field = new FieldHud(actions, dashboard);
     this.controlsHelp = new ControlsHelp(() => this.street.focus({ preventScroll: true }));
     this.clanker = new ClankerDesk(actions.closeHelper);
+    this.mechService = {
+      bench: mountMechService('bench', actions),
+      upgrade: mountMechService('upgrade', actions),
+    };
     mountSettings(settings, actions.settings);
 
     button('start-run', () => actions.start(false));
@@ -556,6 +589,7 @@ export class Desk {
       if (game && next === 'helper') this.clanker.reset(game);
       if (game && next === 'upgrade') this.drawUpgrade(game);
     }
+    if (game && (next === 'bench' || next === 'upgrade')) this.mechService[next](game);
     this.show(next, !!game);
   }
 

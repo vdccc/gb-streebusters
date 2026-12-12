@@ -387,6 +387,15 @@
         </section>
       </section>
 
+      <template id="mech-service">
+        <div class="mech-service">
+          <div class="mech-service-readout">
+            <strong>Mech repairs</strong>
+            <p data-mech-service-status role="status" tabindex="-1"></p>
+          </div>
+          <button type="button" class="secondary" data-mech-repair disabled>Repair mech</button>
+        </div>
+      </template>
       <div id="cover" class="cover" hidden>
         <section
           id="settings"
@@ -464,6 +473,7 @@
               <b>Flow Saver</b> · −20% water use, −30% shove. Swap hoses with <kbd>Q</kbd> or tap.
             </p>
           </fieldset>
+          <div id="bench-service"></div>
           <div class="sheet-actions">
             <button type="button" id="close-bench" class="primary">Back to prep</button>
           </div>
@@ -514,6 +524,7 @@
         >
           <h2 id="upgrade-title" tabindex="-1">Choose an upgrade</h2>
           <p id="upgrade-caption" class="sheet-caption"></p>
+          <div id="upgrade-service"></div>
           <div id="upgrade-choices" role="group" aria-label="Choose one upgrade"></div>
         </section>
 

@@ -62,7 +62,7 @@ type Blocked = (cell: number) => boolean;
 const HIT_RADIUS = 0.45;
 const GRAZE_RADIUS = HIT_RADIUS + 0.32;
 export const COUNTERJET_RANGE = 5;
-const JET_HALF_ANGLE = Math.PI / 5;
+const JET_HALF_ANGLE = (43.2 * Math.PI) / 180;
 export const COUNTERJET_COS = Math.cos(JET_HALF_ANGLE);
 
 // Cap terrain probes to small slices, including long headless-test ticks.

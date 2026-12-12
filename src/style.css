@@ -988,6 +988,34 @@ progress::-moz-progress-bar {
 .upgrade-sheet {
   width: min(100%, 518px);
 }
+.mech-service {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 12px;
+  margin-top: 12px;
+  padding: 6px 9px;
+  border-inline-start: 3px solid #a8424f;
+  background: var(--paper-light);
+}
+.mech-service-readout strong {
+  font-size: 0.81rem;
+}
+.mech-service-readout p {
+  color: var(--muted);
+  font-size: 0.73rem;
+  font-variant-numeric: tabular-nums;
+}
+.mech-service button {
+  min-height: 36px;
+  padding: 5px 8px;
+  white-space: nowrap;
+  font-size: 0.78rem;
+}
+.touch-play .mech-service button {
+  min-height: 44px;
+}
 #upgrade-choices {
   display: grid;
   gap: 7px;

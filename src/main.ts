@@ -342,6 +342,11 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       skip,
       select: pickTool,
       upgrade: chooseUpgrade,
+      repairMech: (site) => {
+        if (helper || drafting()) return;
+        if (site === 'bench' ? paused !== 'bench' : paused || game?.phase !== 'upgrade') return;
+        game?.repairMech();
+      },
       settings: (patch) => {
         Object.assign(settings, patch);
         if (patch.graphics) streets.setGraphics(patch.graphics);

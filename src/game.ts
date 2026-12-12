@@ -46,6 +46,7 @@ import { ScrapStreak } from './streak';
 
 export const STEP = 1 / 60;
 export const EMERGENCY_TANK = { price: 12, liters: 40, limit: 5 } as const;
+export const MECH_REPAIR = { price: 12, health: 25, maxHealth: 100 } as const;
 const LAPS = 10;
 const REPAIR = 10;
 const PERMIT_REPAIR = 4;
@@ -304,6 +305,28 @@ export class Game implements GameView {
     this.emergencyTanks--;
     this.player.water = Math.min(this.player.tank, this.player.water + EMERGENCY_TANK.liters);
     this.signal('refill', this.player);
+    return true;
+  }
+
+  get mechRepairHealth() {
+    return Math.max(0, Math.min(MECH_REPAIR.health, MECH_REPAIR.maxHealth - this.player.hp));
+  }
+
+  get canRepairMech() {
+    return (
+      (this.phase === 'prep' || this.phase === 'upgrade') &&
+      !this.survivors.choices.length &&
+      this.player.hp > 0 &&
+      this.mechRepairHealth > 0 &&
+      this.points >= MECH_REPAIR.price
+    );
+  }
+
+  repairMech() {
+    if (!this.canRepairMech) return false;
+    this.points -= MECH_REPAIR.price;
+    this.player.hp += this.mechRepairHealth;
+    this.signal('build', this.player);
     return true;
   }
 
@@ -625,6 +648,9 @@ export class Game implements GameView {
       return;
     }
 
+    // Apply the existing free recovery before quoting optional paid repairs.
+    if (this.call || this.wave >= 3)
+      this.player.hp = Math.min(MECH_REPAIR.maxHealth, this.player.hp + (this.call ? 32 : 10));
     this.timer = 0;
     this.phase = 'upgrade';
     const pool = UPGRADE_LIST.filter((id) => this.levels[id] < 3);
@@ -669,10 +695,7 @@ export class Game implements GameView {
       }
       this.layoutChanged = true;
       if (this.call.target !== was) this.stageCrew(this.map.objectives[this.call.target]);
-      this.player.hp = Math.min(100, this.player.hp + 32);
       this.player.water = this.player.tank;
-    } else if (this.wave >= 4) {
-      this.player.hp = Math.min(100, this.player.hp + 10);
     }
     this.placementKey = NO_CELL;
     const policy = POLICY[this.wave];

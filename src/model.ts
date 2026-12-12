@@ -202,6 +202,8 @@ export interface GameView {
   pressure: number;
   points: number;
   readonly emergencyTanks?: number;
+  readonly mechRepairHealth: number;
+  readonly canRepairMech: boolean;
   enemies: readonly Enemy[];
   readonly airdrops?: readonly AirDrop[];
   readonly landings?: readonly import('./landing').LandingCraft[];

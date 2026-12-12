@@ -146,3 +146,31 @@ test('right-click never soaks or shoves a host behind solid cover', () => {
   expect(bot.hp).toBe(92);
   expect(bot.vx).toBe(0);
 });
+
+test('Counterjet damage, deflection and visible fan agree at both 43.2° edges', () => {
+  const live = new Game(true, 67, false);
+  live.skip();
+  for (let n = 0; n < 300 && !live.enemies.length; n++) live.step(STEP, idle);
+  const { game, player, fight, bolt, charge } = setup();
+  charge();
+  const targets = [-43.3, -43.1, 43.1, 43.3].map((degrees, id) => {
+    const angle = (degrees * Math.PI) / 180;
+    const dx = Math.cos(angle);
+    const dz = Math.sin(angle);
+    const x = player.x - 2 * dx;
+    const z = player.z - 2 * dz;
+    const bot = { ...live.enemies[0], id, x, z, hp: 92, vx: 0, vz: 0 };
+    fight.enemies.push(bot);
+    return { bot, shot: bolt(x, z, dx, dz), inside: Math.abs(degrees) < 43.2 };
+  });
+  fight.step(0, trigger);
+  for (const { bot, shot, inside } of targets) {
+    expect(92 - bot.hp).toBeCloseTo(inside ? 13.2 : 0);
+    expect(fight.threats.bolts.includes(shot)).toBe(!inside);
+  }
+  const angles = game.events
+    .filter((e) => e.kind === 'counterjet')
+    .map(({ at }) => (Math.atan2(player.z - at.z, player.x - at.x) * 180) / Math.PI);
+  expect(Math.min(...angles)).toBeCloseTo(-43.2, 8);
+  expect(Math.max(...angles)).toBeCloseTo(43.2, 8);
+});
