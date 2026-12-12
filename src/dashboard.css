@@ -228,6 +228,12 @@
 #dashboard-art:not(:has(#gadget-row-2 .dash-gadget[data-empty='false'])) #dash-gadget-lower {
   display: none;
 }
+#dash-reserve-segments {
+  fill: #4b365f;
+}
+#dash-reserve-segments > [data-filled='true'] {
+  fill: #bf88d0;
+}
 .dash-face-value {
   font-variant-numeric: tabular-nums;
 }

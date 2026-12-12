@@ -176,6 +176,10 @@ export class Dashboard {
     const reserve = game.emergencyTanks ?? 0;
     if (reserve !== this.previous.reserves) {
       put(this.item('dash-reserve-value'), `${reserve}/${EMERGENCY_TANK.limit}`);
+      const segments = this.item('dash-reserve-segments').children;
+      for (let i = 0; i < segments.length; i++) {
+        attribute(segments[i], 'data-filled', String(i < reserve));
+      }
       this.previous.reserves = reserve;
     }
     const pulsePct = Math.round(clamp(1 - player.pulseCooldown / PULSE_SECONDS) * 100);

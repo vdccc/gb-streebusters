@@ -62,14 +62,18 @@
       <foreignObject id="dash-nozzle-mount" x="0" y="-2" width="118" height="40"/>
     </g>
     <g id="reserve" class="dash-wing" aria-hidden="true">
-      <path id="dash-reserve-back" class="dash-back" d="M361 257L382 261Q404 299 458 302L447 331H407L371 310L350 283Z"/>
-      <path d="M358 282L376 305L408 324L407 327L374 309L354 284Z" fill="#732e87"/>
-      <path d="M420 312H428V315H430V327H418V315H420Z" transform="translate(-26 -2)" fill="#bf88d0"/>
-      <text id="dash-reserve-value" x="428" y="321" font-size="20" text-anchor="middle">0/4</text>
+      <path id="dash-reserve-back" class="dash-back" d="M361 257L382 261Q404 299 472 302L460 331H407L371 310L350 283Z"/>
+      <g id="dash-reserve-segments">
+        <path d="M360 279L368 290L363 294L355 284Z"/>
+        <path d="M371 294L380 305L375 309L366 298Z"/>
+        <path d="M384 307L395 313L392 319L380 312Z"/>
+        <path d="M399 315L411 322L407 328L395 321Z"/>
+      </g>
+      <path d="M420 312H428V315H430V327H418V315H420Z" transform="translate(-2 -2)" fill="#bf88d0"/>
+      <text id="dash-reserve-value" x="445" y="321" font-size="20" text-anchor="middle">0/4</text>
     </g>
     <g id="civil-points" class="dash-wing" aria-hidden="true">
-      <path id="dash-points-back" class="dash-back" d="M361 257L382 261Q404 299 458 302L447 331H407L371 310L350 283Z" transform="translate(1440) scale(-1 1)"/>
-      <path d="M1082 282L1064 305L1032 324L1033 327L1066 309L1086 284Z" fill="#ff8201"/>
+      <path id="dash-points-back" class="dash-back" d="M972 294H1043L1053 302V322L1044 331H985L976 322Z"/>
       <path transform="translate(65 -2)" d="M969 312C965 312 961 314 961 316C961 319 976 319 976 316C976 314 973 312 969 312ZM961 318C963 321 974 321 976 318V321C973 324 964 324 961 321ZM961 323C964 326 973 326 976 323V325C973 328 964 328 961 325Z" fill="#ff8201"/>
       <text id="dash-points-value" x="1007" y="321" font-size="20" text-anchor="middle">36</text>
     </g>

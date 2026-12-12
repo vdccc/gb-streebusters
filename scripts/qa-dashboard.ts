@@ -18,6 +18,22 @@ async function visibleText(page: Page, selector: string, value: string) {
   );
 }
 
+async function reserveState(page: Page, count: number) {
+  await visibleText(page, '#dash-reserve-value', `${count}/4`);
+  const states = await page.locator('#dash-reserve-segments > path').evaluateAll((segments) =>
+    segments.map((segment) => ({
+      filled: segment.getAttribute('data-filled'),
+      color: getComputedStyle(segment).fill,
+    })),
+  );
+  assert.deepEqual(
+    states,
+    Array.from({ length: 4 }, (_, i) => ({
+      filled: String(i < count),
+      color: i < count ? 'rgb(191, 136, 208)' : 'rgb(75, 54, 95)',
+    })),
+  );
+}
 async function cluster(page: Page, width: number, height: number, wide: boolean) {
   const box = await page.locator('#dashboard-art').boundingBox();
   assert(box && box.width > 0 && box.height > 0);
@@ -198,14 +214,19 @@ try {
     await visibleText(desktop, '#water-value', '300');
     await visibleText(desktop, '#health-value', '100');
     await visibleText(desktop, '#dash-points-value', '36');
-    await visibleText(desktop, '#dash-reserve-value', '0/4');
+    assert.equal(
+      await desktop.locator('#civil-points [fill="#ff8201"]').count(),
+      1,
+      'only the coin icon uses orange',
+    );
+    await reserveState(desktop, 0);
     await visibleText(desktop, '#dash-nozzle-0', 'NEEDLE');
     await screenshot(desktop, 'desktop-prep');
     await checkBacking(desktop);
 
     await desktop.locator('#buy-tank').click();
     await visibleText(desktop, '#dash-points-value', '24');
-    await visibleText(desktop, '#dash-reserve-value', '1/4');
+    await reserveState(desktop, 1);
     await desktop.locator('#build-buttons [data-kind=sprinkler]').click();
     assert.equal(
       await desktop.locator('#build-buttons [data-kind=sprinkler]').getAttribute('aria-pressed'),
@@ -230,7 +251,7 @@ try {
     assert(await desktop.locator('#build-buttons [data-kind=sprinkler]').isDisabled());
     await desktop.locator('#use-tank').click();
     await visibleText(desktop, '#water-value', '300');
-    await visibleText(desktop, '#dash-reserve-value', '0/4');
+    await reserveState(desktop, 0);
     await desktop.keyboard.press('Escape');
     await desktop.locator('#nozzle-a').selectOption('hammer');
     await visibleText(desktop, '#dash-nozzle-0', 'WATER HAMMER');
