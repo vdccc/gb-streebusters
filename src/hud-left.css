@@ -16,7 +16,7 @@
   padding-block: 6px;
   margin-top: 3px;
 }
-.hud-left-stacked .hud-overview > .skip-button {
+.hud-left-stacked .hud-overview > #prep-actions {
   min-height: 28px;
   margin-top: 4px;
   padding-block: 4px;

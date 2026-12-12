@@ -49,7 +49,10 @@ try {
     assert(await slotA.evaluate((e) => e === document.activeElement));
     await page.keyboard.press('Tab');
     assert(await slotB.evaluate((e) => e === document.activeElement));
+    await page.locator('#mutator-a').selectOption('bank');
     await slotA.selectOption('wide');
+    assert.equal(await page.locator('#mutator-b').inputValue(), 'bank');
+    await page.locator('#mutator-a').selectOption('saver');
     assert.equal(await slotB.inputValue(), 'narrow', 'choosing the other fitting swaps slots');
     await slotB.selectOption('rotary');
     await page.locator('#resume-game').click();
@@ -68,14 +71,15 @@ try {
     }
     await page.getByRole('button', { name: 'Map', exact: true }).click();
     await page.locator('#street[data-camera=field]').waitFor();
-    await page.getByRole('button', { name: 'End prep' }).click();
+    assert.equal(await swap.getAttribute('data-mutator'), 'saver');
     for (const id of NOZZLE_ORDER) {
-      await page.keyboard.press('Escape');
+      await page.locator('#open-bench').click();
       await slotA.waitFor();
       await slotA.selectOption(id);
       const backup = await slotB.inputValue();
       assert.notEqual(id, backup);
       await page.locator('#resume-game').click();
+      await page.getByRole('button', { name: 'End prep' }).click();
       await page.locator('#hud[data-phase=combat]:not([inert])').waitFor();
       assert.equal(await current(), id);
       await page.keyboard.press('q');
@@ -93,6 +97,15 @@ try {
       } finally {
         await page.mouse.up();
       }
+      await page.keyboard.press('Escape');
+      await page.locator('#pause-restart').waitFor();
+      assert(await slotA.isHidden());
+      await slotA.evaluate((e: HTMLSelectElement) => {
+        e.value = 'wide';
+        e.dispatchEvent(new Event('change'));
+      });
+      assert.equal(await current(), id);
+      await page.locator('#pause-restart').click();
     }
     assert.deepEqual(errors, []);
     console.log('PASS island/horde smoke: full-island map, five firing nozzles, Q and saved loadout');

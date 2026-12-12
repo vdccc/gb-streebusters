@@ -236,3 +236,68 @@ test('sustained per-target pressure trades damage for coverage and accounts for 
   for (let i = 1; i < damage.length; i++) expect(damage[i]).toBeLessThan(damage[i - 1]);
   expect(damage.at(-1)).toBeCloseTo(21.12);
 });
+
+test('Bank Shot reflects off either wall face, clips the second leg to one hull and pushes away from the wall', () => {
+  for (const swap of [false, true]) {
+    const g = yard('narrow');
+    g.player.mutator = 'bank';
+    const point = (a: number, b: number) => (swap ? { x: b, z: a } : { x: a, z: b });
+    const wall = point(3.5, 1.5);
+    g.map.tiles[cellAt(wall.x, wall.z)].solid = true;
+    const front = point(1.5, 2.5);
+    const rear = point(0.5, 3);
+    const shield = target(g, front.x, front.z);
+    const behind = target(g, rear.x, rear.z);
+    ticks(g, 24, { ...spray, aim: point(10.5, 5.5) });
+    const [jet, bounce] = g.player.streamLanes;
+    expect(distance(jet.at, point(3, 1.75))).toBeLessThan(0.001);
+    expect(distance(jet.at, bounce.from)).toBeLessThan(0.001);
+    expect(g.player.streamEnd).toEqual(bounce.at);
+    expect(shield.hp).toBeLessThan(100);
+    expect(swap ? shield.vz : shield.vx).toBeLessThan(0);
+    expect(behind.hp).toBe(100);
+    expect(g.map.tiles[cellAt(2.5, 2.1)].wet).toBeGreaterThan(0);
+  }
+});
+
+test('Bank Shot cannot bounce off a bot, pierce a lethal hit or take a second bounce', () => {
+  const g = yard('narrow');
+  g.player.mutator = 'bank';
+  g.map.tiles[cellAt(3.5, 1.5)].solid = true;
+  g.map.tiles[cellAt(1.5, 2.5)].solid = true;
+  const input = { ...spray, aim: { x: 10.5, z: 5.5 } };
+  ticks(g, 24, input);
+  expect(g.player.streamLanes).toHaveLength(2);
+  expect(g.player.streamEnd.x).toBeCloseTo(2);
+  const unit = target(g, 1.5, 1);
+  unit.hp = 0.01;
+  ticks(g, 1, input);
+  expect(unit.hp).toBeLessThanOrEqual(0);
+  expect(g.player.streamLanes).toHaveLength(1);
+  expect(g.player.streamEnd.x).toBeLessThan(1.5);
+  ticks(g, 1, input);
+  expect(g.player.streamLanes).toHaveLength(2);
+  g.player.mutator = 'standard';
+  ticks(g, 1, input);
+  expect(g.player.streamLanes).toHaveLength(1);
+});
+
+test('Bank Shot trades reach and water for a turn; Flow Saver trades shove for water but not damage', () => {
+  function run(mod: Game['player']['mutator']) {
+    const g = yard('narrow');
+    g.player.mutator = mod;
+    ticks(g, 25);
+    const range = distance(g.player, g.player.streamEnd);
+    const unit = target(g, 3.5, 0.5);
+    ticks(g, 1);
+    return { range, water: g.liters, vx: unit.vx!, hp: unit.hp };
+  }
+  const base = run('standard'),
+    saver = run('saver'),
+    bank = run('bank');
+  expect(bank.range / base.range).toBeCloseTo(0.85);
+  expect(bank.water / base.water).toBeCloseTo(1.15);
+  expect(saver.water / base.water).toBeCloseTo(0.8);
+  expect(saver.vx / base.vx).toBeCloseTo(0.7);
+  expect(saver.hp).toBe(base.hp);
+});

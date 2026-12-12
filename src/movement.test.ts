@@ -211,3 +211,61 @@ test('engaging thrusters while walking adds to current actual momentum', () => {
   advance(game, 9, east);
   expect(p.glideVelocity.x).toBeGreaterThan(GLIDE_MAX_SPEED * 0.8);
 });
+
+const west = { ...idle, x: -1 };
+
+test('Kickturn banks momentum on release without a speed boost, teleport or invulnerability', () => {
+  const g = field();
+  const p = g.player;
+  advance(g, 36, east);
+  const { water, x, z, hp } = p;
+  const spent = g.liters;
+  advance(g, 1, { ...idle, x: -0.6, z: 0.6 });
+  const speed = Math.hypot(p.glideVelocity.x, p.glideVelocity.z);
+  expect(speed).toBeCloseTo(GLIDE_MAX_SPEED * 0.8 - 24 * STEP);
+  expect(p.glideVelocity.x).toBeCloseTo(-p.glideVelocity.z);
+  expect(p.x).toBeLessThan(x);
+  expect(p.z).toBeGreaterThan(z);
+  expect(Math.hypot(p.x - x, p.z - z)).toBeLessThan(GLIDE_MAX_SPEED * STEP);
+  expect(p.water).toBeCloseTo(water - 4);
+  expect(g.liters - spent).toBeCloseTo(4);
+  expect(p.hp).toBe(hp);
+  expect(p.hurt).toBe(0);
+  expect(p.thrusting).toBe(false);
+  expect(g.events.filter((e) => e.kind === 'glide')).toHaveLength(2);
+});
+
+test('Kickturn accepts late countersteer but cannot chain on a quick thrust re-tap', () => {
+  const g = field();
+  const p = g.player;
+  advance(g, 36, east);
+  advance(g, 8, idle);
+  advance(g, 1, west);
+  expect(p.glideVelocity.x).toBeLessThan(-8);
+  advance(g, 2, { ...west, glide: true });
+  const water = p.water;
+  advance(g, 1, { ...idle, x: 1 });
+  expect(p.water).toBe(water);
+  expect(p.glideVelocity.x).toBeLessThan(0);
+  advance(g, 60, idle);
+  advance(g, 36, east);
+  const rearmed = p.water;
+  advance(g, 1, west);
+  expect(p.water).toBeCloseTo(rearmed - 4);
+});
+
+test('late, pre-held, slow, weak or unaffordable reversals brake normally', () => {
+  for (const reason of ['late', 'pre-held', 'slow', 'weak', 'dry']) {
+    const g = field();
+    const p = g.player;
+    advance(g, reason === 'slow' ? 12 : 36, east);
+    if (reason === 'late') advance(g, 9, idle);
+    if (reason === 'pre-held') advance(g, 1, { ...west, glide: true });
+    if (reason === 'dry') p.water = 3.9;
+    const { water } = p;
+    const before = p.glideVelocity.x;
+    advance(g, 1, reason === 'weak' ? { ...idle, x: -0.2 } : west);
+    expect(p.glideVelocity.x).toBeCloseTo(before - GLIDE_REVERSE_BRAKE * STEP);
+    expect(p.water).toBe(water);
+  }
+});

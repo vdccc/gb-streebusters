@@ -102,7 +102,7 @@ export class FieldKitHUD {
         '  /  ' +
         (isRank
           ? 'RANK ' + (field.rank[card as keyof typeof field.rank] + 1) + '/3'
-          : card === 'wing' || card === 'surge'
+          : card === 'wing' || card === 'surge' || card === 'basin'
             ? 'EVOLUTION'
             : 'SUPPLY');
       title.textContent = KIT[card][0];

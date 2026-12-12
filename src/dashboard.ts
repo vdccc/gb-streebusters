@@ -5,6 +5,7 @@ import { EMERGENCY_TANK } from './game';
 import { PULSE_SECONDS, PULSE_LITERS } from './fight';
 import type { GameView, Player } from './model';
 import { NOZZLES } from './nozzles';
+import { readPulseMode } from './pulse-controls';
 import type { NozzlePair } from './nozzle-pair';
 
 const jets = {
@@ -100,6 +101,8 @@ export class Dashboard {
   nozzlePair(pair: NozzlePair) {
     for (const i of [0, 1] as const) {
       put(this.item(`dash-nozzle-${i}`), NOZZLES[pair.slots[i]].label.toUpperCase());
+      const mod = pair.mutators[i];
+      put(this.item(`dash-mod-${i}`), mod === 'bank' ? '↗' : mod === 'saver' ? 'S' : '');
       attribute(this.item(`nozzle-${i + 1}`), 'data-active', String(i === pair.active));
       attribute(this.item(`dash-jet-${i}`), 'd', jets[pair.slots[i]]);
     }
@@ -199,6 +202,11 @@ export class Dashboard {
       'data-state',
       status === 'READY' ? 'ready' : status === 'DRY' ? 'dry' : 'cooldown',
     );
+    const mode = readPulseMode(player.pulseMode);
+    const pulseAction = mode === 'counterjet' ? 'Fire Counterjet' : 'Fire water pulse';
+    attribute(this.item('dash-pulse'), 'data-mode', mode);
+    attribute(this.pulse, 'aria-label', pulseAction);
+    attribute(this.pulse, 'title', pulseAction);
     this.pulse.disabled = game.phase !== 'combat' || status !== 'READY';
     this.drawGadgets(game);
   }

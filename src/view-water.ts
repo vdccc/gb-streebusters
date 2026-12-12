@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { IMPACTS } from './content';
+import { PULSE_RADIUS } from './fight';
 import type { Enemy, GameEvent, GameView, Point } from './model';
 import { BURST_LANE, THRUSTER_LANE, WaterStreamBank } from './view-water-jets';
 import { MistBank } from './view-water-mist';
@@ -353,8 +354,9 @@ export class Waterworks {
     }
     const strength = player.water > 0 ? 1 : 0.44;
     for (let i = 0; i < lanes.length && i < BURST_LANE; i++) {
-      const { from, at } = lanes[i];
-      nozzle(player, this.origin, i);
+      const { from, at, reflected } = lanes[i];
+      if (reflected) this.origin.set(player.x, 0.095, player.z);
+      else nozzle(player, this.origin, i);
       const length = Math.hypot(at.x - from.x, at.z - from.z);
       // Pull the painted muzzle inside the clipped segment for point-blank impacts.
       const barrel = Math.min(1, length * 0.73);
@@ -384,7 +386,8 @@ export class Waterworks {
       else this.sprayDebt--;
       const lane = this.laneCursor++ % lanes.length;
       const { at, width, from } = lanes[lane];
-      nozzle(player, this.origin, lane);
+      if (lanes[lane].reflected) this.origin.set(player.x, 0.095, player.z);
+      else nozzle(player, this.origin, lane);
       const dx = at.x - from.x,
         dz = at.z - from.z,
         len = Math.hypot(dx, dz);
@@ -424,10 +427,10 @@ export class Waterworks {
       return;
     }
     this.scatter(at, reduced ? 11 : 38, 7.9, SPRAY, 0.28);
-    this.ripples.add(at, 3.8, 0.38, PALE, 0.97, 0.089);
-    this.ripples.add(at, 3.68, 0.47, water, 1, 0.105);
+    this.ripples.add(at, PULSE_RADIUS, 0.38, PALE, 0.97, 0.089);
+    this.ripples.add(at, PULSE_RADIUS - 0.12, 0.47, water, 1, 0.105);
     if (!reduced) {
-      this.ripples.add(at, 2.85, 0.42, water, 0.77, 0.119);
+      this.ripples.add(at, PULSE_RADIUS * 0.75, 0.42, water, 0.77, 0.119);
     }
   }
 
@@ -474,8 +477,22 @@ export class Waterworks {
         this.ripples.add(at, 1.93, 0.41, water);
         this.ripples.add(at, 1.49, 0.3, PALE, 1, 0.081);
         break;
+      case 'counterjet': {
+        const from = event.from;
+        if (!from) break;
+        // A short fan of water beads, clipped to the same streets as the guard.
+        const count = reduced ? 3 : 7;
+        for (let i = 1; i <= count; i++) {
+          const t = i / count;
+          const point = { x: T.MathUtils.lerp(from.x, at.x, t), z: T.MathUtils.lerp(from.z, at.z, t) };
+          this.film.wet(point.x, point.z, 0.31, 0.45);
+          this.scatter(point, reduced ? 1 : 2, 0.85, SPRAY, 0.22);
+        }
+        this.ripples.add(at, 0.29, 0.21, water, 0.91);
+        break;
+      }
       case 'pulse':
-        this.film.wet(at.x, at.z, strength ?? 3.8, 0.82);
+        this.film.wet(at.x, at.z, strength ?? PULSE_RADIUS, 0.82);
         this.showPulse(at, strength, reduced);
         break;
       case 'splash':

@@ -1,5 +1,5 @@
-import { NOZZLES, NOZZLE_ORDER, type NozzleId } from './nozzles';
-import { equip, type NozzlePair } from './nozzle-pair';
+import { MUTATORS, NOZZLES, NOZZLE_ORDER, type NozzleId } from './nozzles';
+import { equip, tune, type NozzlePair } from './nozzle-pair';
 
 // Side silhouettes of each jet pattern, inset against the blue hose ferrule.
 const jets: Record<NozzleId, string> = {
@@ -14,7 +14,7 @@ export function mountNozzles(
   pair: NozzlePair,
   onChange: (selection: NozzlePair) => void,
   inField: () => boolean,
-  paused: () => boolean,
+  atBench: () => boolean,
 ) {
   const switcher = document.querySelector<HTMLButtonElement>('#swap-nozzle')!;
   const active = switcher.querySelector('strong')!;
@@ -25,21 +25,28 @@ export function mountNozzles(
     document.querySelector<HTMLSelectElement>('#nozzle-b')!,
   ] as const;
 
+  const mods = [
+    document.querySelector<HTMLSelectElement>('#mutator-a')!,
+    document.querySelector<HTMLSelectElement>('#mutator-b')!,
+  ] as const;
+
   function show() {
     const id = pair.slots[pair.active];
     const other = pair.slots[pair.active === 0 ? 1 : 0];
-    active.textContent = NOZZLES[id].label;
+    const mod = pair.mutators[pair.active];
+    const label = NOZZLES[id].label + (mod === 'standard' ? '' : ' · ' + MUTATORS[mod].label);
+    active.textContent = label;
+    switcher.dataset.mutator = mod;
     standby.textContent = NOZZLES[other].label;
     spray.setAttribute('d', jets[id]);
     switcher.dataset.nozzle = id;
-    switcher.title = NOZZLES[id].description + ' Pause to edit your pair.';
-    switcher.setAttribute(
-      'aria-label',
-      NOZZLES[id].label + ' equipped. Switch to ' + NOZZLES[other].label,
-    );
+    switcher.title = label + ': ' + NOZZLES[id].description + ' Edit at the bench between waves.';
+    switcher.setAttribute('aria-label', label + ' equipped. Switch to ' + NOZZLES[other].label);
     for (const i of [0, 1] as const) {
       const fitting = pair.slots[i];
       selectors[i].value = fitting;
+      mods[i].value = pair.mutators[i];
+      mods[i].querySelector<HTMLOptionElement>('[value=bank]')!.disabled = fitting !== 'narrow';
       selectors[i].title = NOZZLES[fitting].description;
       selectors[i].parentElement!.dataset.active = String(i === pair.active);
     }
@@ -52,8 +59,16 @@ export function mountNozzles(
       option.title = NOZZLES[id].description;
       select.add(option);
     }
+    for (const [id, mod] of Object.entries(MUTATORS)) mods[slot].add(new Option(mod.label, id));
+    mods[slot].addEventListener('change', () => {
+      if (atBench()) {
+        pair = tune(pair, slot, mods[slot].value);
+        onChange(pair);
+      }
+      show();
+    });
     select.addEventListener('change', () => {
-      if (paused()) {
+      if (atBench()) {
         pair = equip(pair, slot, select.value);
         onChange(pair);
       }
@@ -69,5 +84,5 @@ export function mountNozzles(
   }
   switcher.addEventListener('click', swap);
   show();
-  return { swap, current: () => pair.slots[pair.active] };
+  return { swap, current: () => pair };
 }

@@ -5,7 +5,7 @@ import { KIT } from './survivors';
 const gear = ['rotor', 'ring', 'gate', 'coil', 'magnet'] as const;
 const fittings = ['width', 'reach', 'force', 'tank', 'refill', 'recycle'] as const;
 export const GADGET_SLOTS = 4;
-export const gadgetIds = [...gear, 'wing', 'surge', ...fittings] as const;
+export const gadgetIds = [...gear, 'wing', 'surge', 'basin', ...fittings] as const;
 type GadgetId = (typeof gadgetIds)[number];
 type Gadget = { id: GadgetId; name: string; rank: number; evolved: boolean };
 
@@ -17,8 +17,10 @@ export function equippedGadgets({ survivors, levels }: Pick<GameView, 'survivors
     for (const key of gear) {
       const rank = survivors.rank[key];
       if (!rank) continue;
-      const id =
-        key === 'rotor' && survivors.wing ? 'wing' : key === 'ring' && survivors.surge ? 'surge' : key;
+      let id: GadgetId = key;
+      if (key === 'rotor' && survivors.wing) id = 'wing';
+      if (key === 'ring' && survivors.surge) id = 'surge';
+      if (key === 'ring' && survivors.basin) id = 'basin';
       result.push({ id, name: KIT[id][0], rank, evolved: id !== key });
       if (result.length === GADGET_SLOTS) return result;
     }

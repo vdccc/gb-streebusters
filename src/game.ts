@@ -8,6 +8,8 @@ import {
   GLIDE_MAX_SPEED,
   GLIDE_MIN_SPEED,
   GLIDE_RAM_SPEED,
+  Kickturn,
+  KICKTURN_COST,
 } from './movement';
 import { FieldKit, type FieldCard } from './survivors';
 import { StreetScenery } from './destruction';
@@ -134,6 +136,7 @@ export class Game implements GameView {
   private efficiencyCredit = 0;
   private announcedWater = false;
   private glideHeld = false;
+  private readonly kickturn = new Kickturn();
   private hoseBusy = false;
   private layoutChanged = true;
   private rng: number;
@@ -563,6 +566,7 @@ export class Game implements GameView {
       spraying: false,
       streamEnd: { x, z },
       nozzle: 'narrow',
+      mutator: 'standard',
       streamLanes: [],
     };
   }
@@ -936,6 +940,15 @@ export class Game implements GameView {
     const cruising = Math.hypot(velocity.x, velocity.z) >= GLIDE_MIN_SPEED;
     const inGlide = thrustFor > 0 || p.gliding;
     this.glideHeld = !!input.glide;
+    if (this.kickturn.steer(p, input, stick, dt)) {
+      p.water -= KICKTURN_COST;
+      this.liters += KICKTURN_COST;
+      this.events.push({
+        kind: 'glide',
+        at: { x, z },
+        from: { x: x - input.x / stick, z: z - input.z / stick },
+      });
+    }
     p.thrusting = thrustFor > 0;
     if (p.thrusting) {
       // With the stick released, stay on the current heading instead of chasing the reticle.
@@ -986,6 +999,7 @@ export class Game implements GameView {
   }
 
   private stopGlide() {
+    this.kickturn.reset();
     this.player.thrusting = false;
     this.player.gliding = false;
     this.player.glideVelocity.x = this.player.glideVelocity.z = 0;

@@ -164,15 +164,15 @@
               </div>
               <div>
                 <dt><kbd>Q</kbd></dt>
-                <dd>Swap nozzles · edit in Pause</dd>
+                <dd>Swap nozzles · edit during prep</dd>
               </div>
               <div>
                 <dt><kbd>Space</kbd></dt>
-                <dd>Pulse</dd>
+                <dd>Pulse or Counterjet</dd>
               </div>
               <div>
                 <dt><kbd>Shift</kbd></dt>
-                <dd>Hold for water thrusters</dd>
+                <dd>Hold to glide · release and steer back to Kickturn</dd>
               </div>
               <div>
                 <dt><kbd>E</kbd></dt>
@@ -194,9 +194,10 @@
             <p class="touch-guide">
               Use the left stick to move. Hold the street to aim and spray. Hold Burst to charge, then
               release to fire. During prep, choose a tool and tap a tile twice to build. Tap the nozzle
-              to swap; edit both slots in Pause. Tap Map for the whole district. Hold Glide to power your
-              thrusters. Stop at a blue tap to refill automatically. Buy emergency tanks during prep,
-              then tap +40 L to use a reserve. Tap Use to ask the Clanker, collect, or repair.
+              to swap; edit both slots at the bench during prep. Tap Map for the whole district. Hold
+              Glide to power your thrusters. Release and steer back at speed for a 4 L Kickturn. Stop at
+              a blue tap to refill automatically. Buy emergency tanks during prep, then tap +40 L to use
+              a reserve. Tap Use to ask the Clanker, collect, or repair.
             </p>
           </details>
         </div>
@@ -216,9 +217,12 @@
               <time id="wave-clock" aria-label="Time remaining"></time>
               <small id="landing-alert" class="landing-alert" role="status" hidden></small>
             </div>
-            <button type="button" id="skip-prep" class="skip-button">
-              End prep <svg aria-hidden="true"><use href="#arrow" /></svg>
-            </button>
+            <div id="prep-actions">
+              <button type="button" id="skip-prep" class="skip-button">
+                End prep <svg aria-hidden="true"><use href="#arrow" /></svg>
+              </button>
+              <button type="button" id="open-bench" class="skip-button">Bench</button>
+            </div>
           </div>
 
           <section class="objectives" aria-labelledby="objective-title">
@@ -321,10 +325,15 @@
           <h2 id="settings-title" tabindex="-1">Settings</h2>
           <p id="settings-caption" class="sheet-caption"></p>
           <fieldset id="nozzle-loadout" hidden>
-            <legend>Nozzle pair</legend>
+            <legend>Hose bench</legend>
             <label>Slot A<select id="nozzle-a" aria-label="Nozzle A"></select></label>
             <label>Slot B<select id="nozzle-b" aria-label="Nozzle B"></select></label>
-            <p>Swap with <kbd>Q</kbd> or tap the nozzle switch on the dashboard.</p>
+            <label>Mutator A<select id="mutator-a" aria-label="Mutator A"></select></label>
+            <label>Mutator B<select id="mutator-b" aria-label="Mutator B"></select></label>
+            <p>
+              <b>Bank Shot</b> · Needle only. One wall bounce, −15% reach, +15% water.<br />
+              <b>Flow Saver</b> · −20% water use, −30% shove. Swap hoses with <kbd>Q</kbd> or tap.
+            </p>
           </fieldset>
           <div class="settings-fields">
             <label class="range-row" for="volume"

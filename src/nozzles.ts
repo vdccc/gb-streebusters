@@ -2,7 +2,13 @@ import type { Point } from './model';
 
 export const NOZZLE_ORDER = ['narrow', 'triple', 'wide', 'rotary', 'hammer'] as const;
 export type NozzleId = (typeof NOZZLE_ORDER)[number];
-export type HoseLane = { from: Point; at: Point; width: number };
+export type HoseLane = { from: Point; at: Point; width: number; reflected?: boolean };
+export const MUTATORS = {
+  standard: { label: 'Standard', reach: 1, consumption: 1, push: 1 },
+  bank: { label: 'Bank Shot', reach: 0.85, consumption: 1.15, push: 1 },
+  saver: { label: 'Flow Saver', reach: 1, consumption: 0.8, push: 0.7 },
+};
+export type Mutator = keyof typeof MUTATORS;
 
 interface Fitting {
   label: string;

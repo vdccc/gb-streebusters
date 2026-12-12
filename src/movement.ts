@@ -1,4 +1,4 @@
-import type { Point } from './model';
+import type { Input, Player, Point } from './model';
 
 /** Propulsion in liters per second and tile units per simulation second. */
 export const GLIDE_DRAIN = 19;
@@ -47,5 +47,46 @@ export function approachVelocity(
   } else {
     velocity.x += (dx / offset) * delta;
     velocity.z += (dz / offset) * delta;
+  }
+}
+
+export const KICKTURN_COST = 4;
+
+/** A fresh countersteer on release redirects existing speed; it never creates any. */
+export class Kickturn {
+  private window = 0;
+  private used = false;
+  private braking = false;
+
+  reset() {
+    this.window = 0;
+    this.used = this.braking = false;
+  }
+
+  steer(player: Player, input: Input, stick: number, dt: number) {
+    if (!player.gliding) this.reset();
+    if (this.used || !player.gliding) return false;
+
+    const v = player.glideVelocity;
+    const speed = Math.hypot(v.x, v.z);
+    const reverse = stick >= 0.5 && v.x * input.x + v.z * input.z < -0.5 * speed * stick;
+    if (input.glide) {
+      // Already braking while powered? Keep braking rather than spending water on release.
+      this.braking = reverse;
+      this.window = 0;
+      return false;
+    }
+    if (player.thrusting && !this.braking) this.window = 0.15;
+    if (this.window <= 1e-8) return false;
+    this.window = Math.max(0, this.window - dt);
+    if (!reverse) return false;
+    this.window = 0;
+    if (speed < 8 || player.water < KICKTURN_COST) return false;
+
+    const carry = (speed * 0.8) / stick;
+    v.x = input.x * carry;
+    v.z = input.z * carry;
+    this.used = true;
+    return true;
   }
 }

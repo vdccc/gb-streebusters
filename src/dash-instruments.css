@@ -104,9 +104,26 @@
 .touch-play .hud .shift-clock {
   min-height: 44px;
 }
-.touch-play .hud .skip-button {
-  position: static;
+#prep-actions {
+  display: flex;
+  gap: 4px;
+}
+#open-bench {
+  background: #142838;
+  color: #8dffe7;
+}
+#open-bench:hover {
+  background: #24485d;
+}
+.touch-play .hud #prep-actions {
   grid-area: skip;
+  justify-self: start;
+  align-self: center;
+}
+.touch-play .hud .skip-button {
+  padding-inline: 6px;
+  position: static;
+  white-space: nowrap;
   justify-self: start;
   align-self: center;
   max-width: none;
@@ -138,7 +155,7 @@
   grid-column: 1 / -1;
   justify-self: end;
   align-self: center;
-  width: min(68%, 236px);
+  width: min(calc(100% - 126px), 236px);
   align-items: center;
   flex-wrap: nowrap;
   padding: 1px;

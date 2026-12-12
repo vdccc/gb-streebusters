@@ -1,4 +1,4 @@
-import type { EnemyKind, Point, ThreatBolt, ThreatFan } from './model';
+import type { EnemyKind, GameEvent, Point, ThreatBolt, ThreatFan } from './model';
 import { cellAt } from './world';
 
 export const MAX_THREAT_BOLTS = 36;
@@ -52,9 +52,18 @@ export function threatPattern(kind: EnemyKind, wave: number) {
 }
 
 type Pattern = NonNullable<ReturnType<typeof threatPattern>>;
-type Body = ThreatBolt & { remaining: number; speed: number; damage: number };
+type Body = ThreatBolt & {
+  remaining: number;
+  speed: number;
+  damage: number;
+  pass: 'new' | 'approaching' | 'past';
+};
 type Blocked = (cell: number) => boolean;
 const HIT_RADIUS = 0.45;
+const GRAZE_RADIUS = HIT_RADIUS + 0.32;
+const JET_RANGE = 4;
+const JET_HALF_ANGLE = Math.PI / 5;
+const JET_COS = Math.cos(JET_HALF_ANGLE);
 
 // Cap terrain probes to small slices, including long headless-test ticks.
 function openDistance(blocked: Blocked, x: number, z: number, dx: number, dz: number, limit: number) {
@@ -73,6 +82,10 @@ export class ThreatRack {
   private readonly pool: Body[] = [];
   private owner: number | null = null;
   private recharge = 0;
+  private guardTime = 0;
+  private guardBudget = 0;
+  private guardX = 0;
+  private guardZ = 0;
 
   ready(lanes: number) {
     return this.owner === null && this.recharge <= 0 && this.bolts.length + lanes <= MAX_THREAT_BOLTS;
@@ -132,7 +145,17 @@ export class ThreatRack {
     this.recharge = pattern.recharge;
     for (const ray of fan.rays) {
       if (ray.length < 0.18 || this.bolts.length >= MAX_THREAT_BOLTS) continue;
-      const body = this.pool.pop() ?? { x: 0, z: 0, dx: 0, dz: 0, speed: 0, damage: 0, remaining: 0 };
+      const body = this.pool.pop() ?? {
+        x: 0,
+        z: 0,
+        dx: 0,
+        dz: 0,
+        speed: 0,
+        damage: 0,
+        remaining: 0,
+        pass: 'new',
+      };
+      body.pass = 'new';
       body.x = fan.from.x;
       body.z = fan.from.z;
       body.dx = ray.dx;
@@ -150,14 +173,61 @@ export class ThreatRack {
     this.recharge = 0.45;
   }
 
+  startCounterjet(player: Point, aim: Point, blocked: Blocked, events: GameEvent[]) {
+    const { x, z } = player;
+    const dx = aim.x - x;
+    const dz = aim.z - z;
+    const angle = Math.hypot(dx, dz) < 0.03 ? -Math.PI / 2 : Math.atan2(dz, dx);
+    this.guardTime = 0.2;
+    this.guardBudget = 3;
+    this.guardX = Math.cos(angle);
+    this.guardZ = Math.sin(angle);
+    const from = { x, z };
+    for (let i = -2; i <= 2; i++) {
+      const heading = angle + (i * JET_HALF_ANGLE) / 2;
+      const ux = Math.cos(heading);
+      const uz = Math.sin(heading);
+      const reach = openDistance(blocked, x, z, ux, uz, JET_RANGE);
+      if (reach > 0)
+        events.push({ kind: 'counterjet', from, at: { x: x + ux * reach, z: z + uz * reach } });
+    }
+  }
+
+  sweepCounterjet(dt: number, player: Point, blocked: Blocked, events: GameEvent[]) {
+    if (this.guardTime <= 1e-8) return;
+    this.guardTime -= dt;
+    // Spend the single cast budget nearest first, regardless of pool ordering.
+    while (this.guardBudget > 0) {
+      let nearest = -1;
+      let distance = JET_RANGE;
+      for (let i = 0; i < this.bolts.length; i++) {
+        const bolt = this.bolts[i];
+        const dx = bolt.x - player.x;
+        const dz = bolt.z - player.z;
+        if (dx * bolt.dx + dz * bolt.dz >= 0) continue;
+        const d = Math.hypot(dx, dz);
+        if (d > distance || dx * this.guardX + dz * this.guardZ < d * JET_COS) continue;
+        if (openDistance(blocked, player.x, player.z, dx / d, dz / d, d) < d) continue;
+        distance = d;
+        nearest = i;
+      }
+      if (nearest < 0) return;
+      const [bolt] = this.bolts.splice(nearest, 1);
+      events.push({ kind: 'splash', at: { x: bolt.x, z: bolt.z }, strength: 1.1 });
+      this.pool.push(bolt);
+      this.guardBudget--;
+    }
+  }
+
   clear() {
+    this.guardTime = 0;
     this.pool.push(...this.bolts);
     this.bolts.length = 0;
     this.owner = null;
     this.recharge = 0;
   }
 
-  step(dt: number, player: Point, blocked: Blocked, hit: (damage: number) => void) {
+  step(dt: number, player: Point, blocked: Blocked, hit: (damage: number) => void, graze?: () => void) {
     this.recharge = Math.max(0, this.recharge - dt);
     for (let index = this.bolts.length - 1; index >= 0; index--) {
       const bolt = this.bolts[index];
@@ -165,19 +235,36 @@ export class ThreatRack {
       const moved = openDistance(blocked, bolt.x, bolt.z, bolt.dx, bolt.dz, requested);
       const px = player.x - bolt.x;
       const pz = player.z - bolt.z;
-      const along = Math.max(0, Math.min(moved, px * bolt.dx + pz * bolt.dz));
+      const projection = px * bolt.dx + pz * bolt.dz;
+      const along = Math.max(0, Math.min(moved, projection));
       const hitX = bolt.x + along * bolt.dx;
       const hitZ = bolt.z + along * bolt.dz;
       const dx = player.x - hitX;
       const dz = player.z - hitZ;
-      const grazed =
-        dx * dx + dz * dz <= HIT_RADIUS * HIT_RADIUS &&
-        !blocked(cellAt(hitX + dx * 0.5, hitZ + dz * 0.5));
-      if (grazed) hit(bolt.damage);
+      const separation = dx * dx + dz * dz;
+      const struck =
+        separation <= HIT_RADIUS * HIT_RADIUS && !blocked(cellAt(hitX + dx * 0.5, hitZ + dz * 0.5));
+      if (struck) hit(bolt.damage);
+      // Wait until the closest pass: an approaching bolt can still score a direct hit.
+      // A fast glide can carry the player behind the bolt between consecutive steps.
+      else if (bolt.pass !== 'past' && moved > 0) {
+        if (projection > moved) bolt.pass = 'approaching';
+        else {
+          if (
+            graze &&
+            (projection >= 0 || bolt.pass === 'approaching') &&
+            separation > HIT_RADIUS * HIT_RADIUS &&
+            separation <= GRAZE_RADIUS * GRAZE_RADIUS &&
+            openDistance(blocked, hitX, hitZ, dx, dz, 1) === 1
+          )
+            graze();
+          bolt.pass = 'past';
+        }
+      }
       bolt.x += bolt.dx * moved;
       bolt.z += bolt.dz * moved;
       bolt.remaining -= moved;
-      if (grazed || moved < requested || bolt.remaining <= 1e-8) {
+      if (struck || moved < requested || bolt.remaining <= 1e-8) {
         this.pool.push(bolt);
         this.bolts[index] = this.bolts[this.bolts.length - 1];
         this.bolts.pop();

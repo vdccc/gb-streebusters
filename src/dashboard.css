@@ -258,10 +258,14 @@
 .dash-gadget[data-evolved='true'] .dash-gadget-sign {
   color: #bf88d0;
 }
-#dash-pulse[data-state='dry'] .dash-bolt {
+#dash-pulse:not([data-mode='counterjet']) .dash-counter-mark,
+#dash-pulse[data-mode='counterjet'] .dash-bolt {
+  display: none;
+}
+#dash-pulse[data-state='dry'] :is(.dash-bolt, .dash-counter-mark) {
   fill: #ff8201;
 }
-#dash-pulse[data-state='cooldown'] .dash-bolt {
+#dash-pulse[data-state='cooldown'] :is(.dash-bolt, .dash-counter-mark) {
   fill: #a7bacc;
 }
 #dashboard-switch-home .field-loadout {

@@ -9,6 +9,7 @@ const NOTES = {
   glide: [92, 178, 0.19, 0.19, 'triangle'],
   ram: [156, 58, 0.16, 0.25, 'square'],
   burst: [170, 55, 0.28, 0.31, 'triangle'],
+  counterjet: [320, 1060, 0.19, 0.17, 'triangle'],
   pulse: [410, 89, 0.43, 0.29, 'sine'],
   shutdown: [260, 37, 0.29, 0.25, 'square'],
   sludge: [116, 37, 0.29, 0.17, 'triangle'],

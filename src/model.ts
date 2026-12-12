@@ -1,4 +1,4 @@
-import type { HoseLane, NozzleId } from './nozzles';
+import type { HoseLane, Mutator, NozzleId } from './nozzles';
 
 export type Point = { x: number; z: number };
 export type District = 'croatia' | 'europe' | 'canada';
@@ -71,6 +71,7 @@ export interface Player extends Point {
   hp: number;
   water: number;
   tank: number;
+  pulseMode?: 'pulse' | 'counterjet';
   pulseCooldown: number;
   /** Fraction of the pressure reservoir charged by holding Burst. */
   burstCharge: number;
@@ -85,6 +86,7 @@ export interface Player extends Point {
   spraying: boolean;
   streamEnd: Point;
   nozzle: NozzleId;
+  mutator: Mutator;
   streamLanes: HoseLane[];
 }
 
@@ -142,6 +144,7 @@ export type Signal =
   | 'ram'
   | 'burst'
   | 'pulse'
+  | 'counterjet'
   | 'splash'
   | 'sludge'
   | 'shutdown'

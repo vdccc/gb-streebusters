@@ -258,6 +258,10 @@ try {
     assert(await desktop.locator('#nozzle-1 .dash-nozzle-active').isHidden());
     await desktop.keyboard.press('q');
     await desktop.locator('#nozzle-1[data-active=true]').waitFor();
+    await desktop.locator('#open-bench').click();
+    await desktop.locator('#nozzle-a').selectOption('hammer');
+    await visibleText(desktop, '#dash-nozzle-0', 'WATER HAMMER');
+    await desktop.locator('#resume-game').click();
     await desktop.locator('#skip-prep').click();
 
     const fullTank = await desktop.locator('#water-liquid').getAttribute('d');
@@ -273,7 +277,8 @@ try {
     await visibleText(desktop, '#water-value', '300');
     await reserveState(desktop, 0);
     await desktop.keyboard.press('Escape');
-    await desktop.locator('#nozzle-a').selectOption('hammer');
+    await desktop.locator('#resume-game').waitFor();
+    assert(await desktop.locator('#nozzle-loadout').isHidden());
     await visibleText(desktop, '#dash-nozzle-0', 'WATER HAMMER');
     await desktop.locator('#resume-game').click();
     await screenshot(desktop, 'desktop-defense');
@@ -290,7 +295,11 @@ try {
     await cluster(touch, 390, 740, false);
     await checkConnections(touch, false);
     await visibleText(touch, '#water-value', '300');
+    await touch.locator('#open-bench').tap();
+    await touch.locator('#mutator-b').selectOption('saver');
+    await touch.locator('#resume-game').tap();
     await touch.locator('#swap-nozzle').tap();
+    await touch.locator('#swap-nozzle[data-mutator=saver]').waitFor();
     await touch.locator('#swap-nozzle[data-nozzle=wide]').waitFor();
     await screenshot(touch, 'touch-portrait');
     await touch.setViewportSize({ width: 740, height: 390 });

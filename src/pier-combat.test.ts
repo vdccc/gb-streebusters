@@ -105,3 +105,22 @@ test('a full-speed sweep counts each kill once at its own streak tier and throws
   expect(game.streak.count).toBe(21);
   expect(game.events.filter((e) => e.kind === 'shutdown').at(-1)?.streak).toBe(0);
 });
+
+test('Pulse reaches beyond the old core, tapering damage and especially shove to zero', () => {
+  const { game, fight, add } = yard();
+  const start = game.player.water;
+  const bots = [0.8, 2.6, 4.2, 5.1, 5.2].map((r, i) => add('dozer', 0.5 + r, 0.5, i + 1));
+  fight.step(0, { ...idle, pulse: true });
+  const loss = bots.map((bot) => bot.capacity - bot.hp);
+  expect(loss[0]).toBeGreaterThan(22);
+  expect(loss[1]).toBeCloseTo(17.25);
+  expect(loss[2]).toBeGreaterThan(5);
+  expect(loss[2]).toBeLessThan(10);
+  expect(loss[3]).toBeGreaterThan(0);
+  expect(loss[3]).toBeLessThan(1);
+  expect(loss[4]).toBe(0);
+  expect(bots[0].vx).toBeGreaterThan(0);
+  expect(bots[2].vx).toBeLessThan(bots[0].vx * 0.25);
+  expect(game.player.water).toBe(start - 8);
+  expect(game.player.pulseCooldown).toBe(5);
+});

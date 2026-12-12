@@ -175,7 +175,7 @@ function mountObjective(parent: HTMLElement, name: string): ObjectiveGauge {
 
 class FieldHud {
   private root = el('hud');
-  private skip = el('skip-prep');
+  private skip = el('prep-actions');
   private phase = label<Phase>('phase-name', (phase) => PHASE[phase]);
   private wave = label<number>('wave-number', (value) => `Wave ${value}`);
   private time = label('wave-clock', clock);
@@ -208,6 +208,7 @@ class FieldHud {
     const toolbar = el('build-buttons');
     this.tools = TOOLS.map((kind, index) => mountTool(toolbar, kind, index, actions.select));
     button('skip-prep', actions.skip);
+    button('open-bench', actions.pause);
     button('pause-game', actions.pause);
     this.measureHudHeader();
     this.mountLeftRail();
@@ -541,7 +542,7 @@ export class Desk {
       if (this.cover.dataset.departing !== departing) this.cover.dataset.departing = departing;
     }
     if (entering) {
-      if (next === 'settings') this.drawSettings(!!game);
+      if (next === 'settings') this.drawSettings(!!game, game?.phase === 'prep');
       if (game && next === 'helper') this.clanker.reset(game);
       if (game && next === 'upgrade') this.drawUpgrade(game);
     }
@@ -554,14 +555,18 @@ export class Desk {
     this.show(open ? 'settings' : 'dispatch', false);
   }
 
-  private drawSettings(paused: boolean): void {
+  private drawSettings(paused: boolean, bench = false): void {
     const heading = paused ? 'Shift paused' : 'Settings';
-    const caption = paused ? 'Your work order is on hold.' : 'Adjust audio, aim, effects and subtitles.';
+    const caption = bench
+      ? 'Set up both hoses before the wave.'
+      : paused
+        ? 'Hoses locked until the next preparation phase.'
+        : 'Adjust audio, aim, effects and subtitles.';
     text(el('settings-title'), heading);
     text(el('settings-caption'), caption);
     hide(el('settings-back'), paused);
     hide(el('resume-game'), !paused);
-    hide(el('nozzle-loadout'), !paused);
+    hide(el('nozzle-loadout'), !bench);
     hide(el('pause-restart'), !paused);
     hide(el('pause-menu'), !paused);
   }

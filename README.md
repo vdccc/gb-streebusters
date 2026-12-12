@@ -65,7 +65,7 @@ String together three or more hose, pulse, or glide takedowns to start a **Scrap
 
 ### Hose fittings
 
-Equip two fittings in the pause menu. Press **Q** or tap the nozzle switch on the dashboard to switch between those two:
+Open **Fitting Bench** during preparation to equip two fittings and set a mutator on each slot. The bench is locked during combat, including in Pause. Press **Q** or tap the nozzle switch on the dashboard to swap between the two equipped fittings:
 
 - **Needle**: a long, precise jet for targets lined up down a street.
 - **Trident**: three diverging jets to cover an approach.
@@ -73,23 +73,23 @@ Equip two fittings in the pause menu. Press **Q** or tap the nozzle switch on th
 - **Twin Rotor**: two jets that sweep on their own.
 - **Water Hammer**: a pulsing heavy nozzle that knocks packs back.
 
-The spray bends as you turn, takes time to reach its target and leaves windblown mist. Each jet stops at terrain or the first living clanker in its lane. Wide fittings trade damage per jet for coverage across several lanes; use the pulse or a charged burst for groups. Rust from defeated bots is the only visible ground stain. Nearby marks blend together, and the hose rinses the part it hits.
+The spray bends as you turn, takes time to reach its target and leaves windblown mist. A standard jet stops at terrain or the first living clanker in its lane. **Bank Shot** trades direct reach for one readable rebound off hard terrain on the Needle, and still stops at the first living bot it hits. **Flow Saver** fits any nozzle and uses 20% less water for 30% less shove. **Standard** leaves the nozzle unchanged. Wide fittings trade damage per jet for coverage across several lanes; use the pulse or a charged burst for groups. Rust from defeated bots is the only visible ground stain. Nearby marks blend together, and the hose rinses the part it hits.
 
 ### Field kit
 
-Pick up salvage from defeated machines to earn three-choice upgrades during combat. The first pick costs eight salvage XP, and wave one gives you a few seconds of play between picks if you bank extra XP. The shift pauses while you choose. Equip a **Meter Wasp** drone or a **Drain Bell** for automatic support. From wave 4, a rank-III tool paired with its matching part can evolve into **Wasp Fleet** or **Gutter Surge**. Magnet drops pull in loose salvage; bosses drop richer caches. Each wave gives you one reroll.
+Pick up salvage from defeated machines to earn three-choice upgrades during combat. The first pick costs eight salvage XP, and wave one gives you a few seconds of play between picks if you bank extra XP. The shift pauses while you choose. Equip a **Meter Wasp** drone or a **Drain Bell** for automatic support. From wave 4, a rank-III tool paired with its matching part can evolve into **Wasp Fleet**, **Gutter Surge**, or **Catch Basin**. Drain Bell III plus Salvage Reel unlocks Catch Basin instead of Gutter Surge: a manual radial Pulse pulls in salvage and shoves soaked bots harder, without an extra damage ring. Magnet drops pull in loose salvage; bosses drop richer caches. Each wave gives you one reroll.
 
 ## Controls
 
 On a touchscreen, use the left pad to move. The camera follows you, and Map switches to the whole district. During prep, select a deployable to see nearby valid tiles, then tap a tile to preview. Tap the same tile again to build. In a fight, hold and drag on the map to aim and spray; Burst, Pulse and Glide are on the right. Hold Burst until ready, then release to fire. Hold Glide to use the thrusters. Tap Use to interact. Stop spraying and coasting beside a working tap to auto-refill.
 
-- **Q:** Swap between your two equipped hose fittings. The nozzle indicator does the same on touch. Edit either slot in Pause.
+- **Q:** Swap between your two equipped hose fittings. The nozzle indicator does the same on touch. Edit slots and mutators at the Fitting Bench before a wave.
 - 👟 **WASD / arrows:** Move. 🎯 **Mouse:** Aim. ᕕ( ᐛ )ᕗ
 - 🚿 **Hold LMB:** Spray, clean, and soak machines. 💥 **Hold RMB, then release when ready:** Charge a high-pressure burst (19 L). Releasing too soon cancels it; you can’t spray while charging. ( •̀\_•́)ง💦
-- 🌀 **Space:** Radial pulse (8 L, 5-second cooldown). ヽ(•̀ω•́ )ゝ
+- 🌀 **Space:** Activates your selected Pulse module (8 L, 5-second cooldown). Normal Pulse reaches farther and falls off with distance. **Counterjet**, selected at the Fitting Bench, trades the radial blast for a short forward projectile deflection. ヽ(•̀ω•́ )ゝ
 - 🚰 **Active blue taps:** Stand in range with the hose and thrusters idle to refill your 300 L starting tank automatically. A weak trickle is still available when empty.
 - **Emergency tanks:** Buy a reserve in prep for 12 CP. Carry up to four, then press **R** or tap **+40 L** on the reserve rack to add up to 40 L. A full main tank does not consume a reserve. Reserves carry to the next wave.
-- **Hold Shift / Glide:** Launch quickly in your movement direction (or along your aim from rest). The thrusters use 19 L per second, carry momentum through turns, and let you ram robots at speed. Press against your direction of travel to brake harder. Releasing Shift or running dry cuts thrust and smoothly blends into responsive walking.
+- **Hold Shift / Glide:** Launch quickly in your movement direction (or along your aim from rest). The thrusters use 19 L per second, carry momentum through turns, and let you ram robots at speed. Press against your direction of travel to brake harder. Releasing Shift or running dry cuts thrust and smoothly blends into responsive walking. **Kickturn:** release Glide at speed and steer back within 150 ms to redirect momentum for 4 L, once per glide. **Near Miss:** glide past a hostile bolt to knock a small, capped amount off Pulse's remaining recharge.
 - 🔧 **Press E near an interactable:** Ask the Clanker 🤖, collect a pickup 📦, or pay for a repair during prep.
 - 🪴 **1–4, then click a tile during prep:** Place a planter, barricade 🚧, sprinkler ⛲, or field tap 🚰. During the upgrade report, **1–3** choose an upgrade ⬆️.
 - ⏩ **Enter:** Start the wave during prep. Choosing equipment after a wave takes you straight to the next prep. ⏸️ **Esc:** Pause or close the Clanker terminal. (￣o￣) zzZ

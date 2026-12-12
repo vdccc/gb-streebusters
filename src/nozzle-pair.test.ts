@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { equip, readPair } from './nozzle-pair';
+import { equip, readPair, tune } from './nozzle-pair';
 import { NOZZLE_ORDER } from './nozzles';
 
 test('a new or corrupted loadout starts with focus and crowd control, preserving old fittings', () => {
@@ -12,7 +12,11 @@ test('a new or corrupted loadout starts with focus and crowd control, preserving
     { slots: ['new', 'wide'] },
     { slots: ['triple', 'triple'] },
   ]) {
-    expect(readPair(bad)).toEqual({ slots: ['narrow', 'wide'], active: 0 });
+    expect(readPair(bad)).toEqual({
+      slots: ['narrow', 'wide'],
+      mutators: ['standard', 'standard'],
+      active: 0,
+    });
   }
   expect(readPair(null, 'wide').slots).toEqual(['wide', 'narrow']);
   expect(readPair(null, 'hammer').slots).toEqual(['hammer', 'wide']);
@@ -33,4 +37,15 @@ test('both slots can equip all five nozzles, exchange without duplicates and res
   }
   expect(equip(pair, 0, 'narrow').slots).toEqual(['narrow', 'wide']);
   expect(pair.slots).toEqual(['wide', 'narrow']);
+});
+
+test('mutators migrate safely, exchange with their fittings and reject unknown or incompatible values', () => {
+  const pair = readPair({ slots: ['narrow', 'wide'], active: 1 });
+  expect(pair.mutators).toEqual(['standard', 'standard']);
+  const tuned = tune(tune(pair, 0, 'bank'), 1, 'saver');
+  expect(readPair(JSON.parse(JSON.stringify(tuned)))).toEqual(tuned);
+  expect(equip(tuned, 1, 'narrow').mutators).toEqual(['saver', 'bank']);
+  expect(equip(tuned, 0, 'hammer').mutators).toEqual(['standard', 'saver']);
+  expect(readPair({ ...pair, mutators: ['oops', 'bank'] })).toEqual(pair);
+  expect(tune(pair, 1, 'bank')).toEqual(pair);
 });
