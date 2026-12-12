@@ -4,6 +4,7 @@
   <defs>
     <clipPath id="water-clip"><circle cx="450" cy="215" r="79"/></clipPath>
     <clipPath id="health-clip"><circle cx="990" cy="215" r="79"/></clipPath>
+    <path id="dash-reserve-bottle" d="M5 0H11V4L15 7V22H1V7L5 4Z"/>
     <path id="dash-nozzle-body" d="M4 13H10V9H17V23H10V19H4Z"/>
     <path id="dash-gadget-back" d="M0 5L5 0H63L68 5V29L63 34H5L0 29Z"/>
     <path id="dash-dial-track" d="M-71 52 A88 88 0 1 1 71 52" pathLength="100"/>
@@ -67,15 +68,15 @@
       <foreignObject id="dash-nozzle-mount" x="0" y="-2" width="118" height="40"/>
     </g>
     <g id="reserve" class="dash-wing" aria-hidden="true">
-      <path id="dash-reserve-back" class="dash-back" d="M372 247L392 255Q409 297 472 302L460 331H407L371 310Q358 294 351 281Z"/>
-      <g id="dash-reserve-segments">
-        <path d="M370 260L377 274L371 279L363 265Z"/>
-        <path d="M380 279L388 291L382 296L374 284Z"/>
-        <path d="M391 295L400 304L394 311L385 301Z"/>
-        <path d="M402 307L413 315L408 322L397 314Z"/>
+      <path id="dash-reserve-back" class="dash-back" d="M372 294H393L408 286H488L512 300V321L504 331H365L351 320V307Z"/>
+      <g id="dash-reserve-segments" transform="translate(0 301)">
+        <use href="#dash-reserve-bottle" x="364"/>
+        <use href="#dash-reserve-bottle" x="386"/>
+        <use href="#dash-reserve-bottle" x="408"/>
+        <use href="#dash-reserve-bottle" x="430"/>
+        <use href="#dash-reserve-bottle" x="452"/>
       </g>
-      <path d="M420 312H428V315H430V327H418V315H420Z" transform="translate(-2 -2)" fill="#bf88d0"/>
-      <text id="dash-reserve-value" x="445" y="321" font-size="20" text-anchor="middle">0/4</text>
+      <text id="dash-reserve-value" x="490" y="321" font-size="20" text-anchor="middle">0/5</text>
     </g>
     <g id="civil-points" class="dash-wing" aria-hidden="true">
       <path id="dash-points-back" class="dash-back" d="M972 294H1043L1053 302V322L1044 331H985L976 322Z"/>

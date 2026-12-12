@@ -45,7 +45,7 @@ import {
 import { ScrapStreak } from './streak';
 
 export const STEP = 1 / 60;
-export const EMERGENCY_TANK = { price: 12, liters: 40, limit: 4 } as const;
+export const EMERGENCY_TANK = { price: 12, liters: 40, limit: 5 } as const;
 const LAPS = 10;
 const REPAIR = 10;
 const PERMIT_REPAIR = 4;

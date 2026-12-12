@@ -268,9 +268,13 @@
 }
 #dash-reserve-segments {
   fill: #4b365f;
+  stroke: #ad7dbd;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
 }
 #dash-reserve-segments > [data-filled='true'] {
   fill: #bf88d0;
+  stroke: #bf88d0;
 }
 .dash-face-value {
   font-variant-numeric: tabular-nums;

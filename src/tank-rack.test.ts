@@ -3,19 +3,20 @@ import { idle } from '../scripts/qa-drive';
 import { Game, STEP } from './game';
 
 describe('emergency water tanks', () => {
-  test('stock at full water without interfering with field works, up to four', () => {
+  test('stock at full water without interfering with field works, up to five', () => {
     const game = new Game();
     game.select('sprinkler');
     expect(game.emergencyTanks).toBe(0);
     for (let i = 0; i < 3; i++) expect(game.buyEmergencyTank()).toBe(true);
     expect(game.points).toBe(0);
     expect(game.buyEmergencyTank()).toBe(false);
-    game.points = 24;
+    game.points = 36;
+    expect(game.buyEmergencyTank()).toBe(true);
     expect(game.buyEmergencyTank()).toBe(true);
     expect(game.buyEmergencyTank()).toBe(false);
     expect(game.points).toBe(12);
     expect(game.useEmergencyTank()).toBe(false);
-    expect(game.emergencyTanks).toBe(4);
+    expect(game.emergencyTanks).toBe(5);
     expect(game.build).toBe('sprinkler');
     expect(game.deployables).toHaveLength(0);
   });

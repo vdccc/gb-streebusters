@@ -19,8 +19,8 @@ async function visibleText(page: Page, selector: string, value: string) {
 }
 
 async function reserveState(page: Page, count: number) {
-  await visibleText(page, '#dash-reserve-value', `${count}/4`);
-  const states = await page.locator('#dash-reserve-segments > path').evaluateAll((segments) =>
+  await visibleText(page, '#dash-reserve-value', `${count}/5`);
+  const states = await page.locator('#dash-reserve-segments > use').evaluateAll((segments) =>
     segments.map((segment) => ({
       filled: segment.getAttribute('data-filled'),
       color: getComputedStyle(segment).fill,
@@ -28,7 +28,7 @@ async function reserveState(page: Page, count: number) {
   );
   assert.deepEqual(
     states,
-    Array.from({ length: 4 }, (_, i) => ({
+    Array.from({ length: 5 }, (_, i) => ({
       filled: String(i < count),
       color: i < count ? 'rgb(191, 136, 208)' : 'rgb(75, 54, 95)',
     })),
@@ -81,7 +81,7 @@ async function checkConnections(page: Page, wide: boolean) {
       joints.push(
         [369, 205, 'dash-nozzle-dock', 'dash-structure'],
         [420, 302, 'dash-reserve-back', 'dash-structure'],
-        [369, 266, 'dash-reserve-back'],
+        [364, 313, 'dash-reserve-back'],
         [1020, 302, 'dash-points-back', 'dash-structure'],
       );
     }
@@ -120,6 +120,19 @@ async function checkConnections(page: Page, wide: boolean) {
     const rack = await page.locator('.tank-rack').boundingBox();
     const tab = await page.locator('#dash-reserve-back').boundingBox();
     assert(rack && tab && rack.x + rack.width < tab.x, 'reserve controls clear the shaped wing');
+    const slots = await page
+      .locator('#dash-reserve-segments > use')
+      .evaluateAll((bottles) => bottles.map((bottle) => bottle.getBoundingClientRect().toJSON()));
+    assert.equal(slots.length, 5);
+    const gap = slots[1].x - slots[0].right;
+    assert(gap >= 4, 'bottle silhouettes must not touch');
+    for (const [i, slot] of slots.entries()) {
+      assert(slot.width >= 9 && slot.height >= 14, 'bottles should read at gameplay size');
+      assert(Math.abs(slot.y - slots[0].y) < 0.1, 'bottles sit on one level shelf');
+      if (i > 0) assert(Math.abs(slot.x - slots[i - 1].right - gap) < 0.1);
+    }
+    const count = await page.locator('#dash-reserve-value').boundingBox();
+    assert(count && count.x - slots[4].right >= 4, 'count clears the fifth bottle');
   }
 }
 async function checkBacking(page: Page) {
@@ -251,6 +264,7 @@ try {
     await desktop.locator('#buy-tank').click();
     await visibleText(desktop, '#dash-points-value', '24');
     await reserveState(desktop, 1);
+    await screenshot(desktop, 'desktop-reserve');
     await desktop.locator('#build-buttons [data-kind=sprinkler]').click();
     assert.equal(
       await desktop.locator('#build-buttons [data-kind=sprinkler]').getAttribute('aria-pressed'),
@@ -299,6 +313,7 @@ try {
     await cluster(touch, 390, 740, false);
     await checkConnections(touch, false);
     await visibleText(touch, '#water-value', '300');
+    assert.equal(await touch.locator('.tank-rack > span').textContent(), 'Reserve 0/5');
     await touch.locator('#open-bench').tap();
     await touch.locator('#mutator-b').selectOption('saver');
     await touch.locator('#close-bench').tap();
