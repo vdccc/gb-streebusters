@@ -12,7 +12,11 @@ export class OpusMusic {
   private generation = 0;
   private pending = false;
   private readonly skip = new Set<string>();
-  private readonly cursor = { calm: 0, game: 0 };
+  private readonly cursor = {
+    calm: { index: 0, seconds: 0 },
+    game: { index: 0, seconds: 0 },
+  };
+  private restoring = false;
 
   constructor(
     private readonly audio: HTMLAudioElement,
@@ -20,7 +24,15 @@ export class OpusMusic {
   ) {
     audio.preload = 'none';
     audio.addEventListener('ended', () => {
-      if (this.active) this.next();
+      if (audio.ended) this.advance();
+    });
+    audio.addEventListener('loadedmetadata', () => {
+      // A quick menu toggle can cancel the load before its seek. Only
+      // restore the selected source, and never play its intro first.
+      if (!this.restoring || !this.cue || !audio.readyState) return;
+      audio.currentTime = this.cursor[this.cue].seconds;
+      this.restoring = false;
+      this.retry();
     });
     audio.addEventListener('error', () => {
       // A load cancelled during a phase change is not a corrupt track.
@@ -32,8 +44,11 @@ export class OpusMusic {
     const changed = this.active !== active;
     this.active = active;
     if (this.cue !== cue) {
+      if (this.cue && this.current && !this.restoring && !this.audio.seeking) {
+        this.cursor[this.cue].seconds = this.audio.currentTime;
+      }
       this.cue = cue;
-      this.next();
+      this.loadTrack();
     } else if (changed) {
       if (active) this.retry();
       else {
@@ -48,7 +63,7 @@ export class OpusMusic {
   /** Autoplay can be deferred by the browser. Retry on an actual gesture,
    * not every frame, and don't skip otherwise playable files. */
   retry() {
-    if (!this.active || !this.current || this.pending || !this.audio.paused) return;
+    if (!this.active || !this.current || this.restoring || this.pending || !this.audio.paused) return;
     this.pending = true;
     const generation = this.generation;
     void this.audio
@@ -66,10 +81,19 @@ export class OpusMusic {
   private failed() {
     if (!this.current) return;
     this.skip.add(this.current);
-    this.next();
+    this.advance();
   }
 
-  private next() {
+  private advance() {
+    if (!this.cue || !this.current) return;
+    const cursor = this.cursor[this.cue];
+    cursor.index = (cursor.index + 1) % this.tracks[this.cue].length;
+    cursor.seconds = 0;
+    this.loadTrack();
+  }
+
+  private loadTrack() {
+    this.restoring = false;
     this.generation++;
     this.pending = false;
     this.audio.pause();
@@ -86,13 +110,17 @@ export class OpusMusic {
       return;
     }
 
-    // Retain a separate cursor for calm and combat tracks.
-    let index = this.cursor[cue];
-    while (this.skip.has(tracks[index])) index = (index + 1) % tracks.length;
-    this.cursor[cue] = (index + 1) % tracks.length;
-    this.current = tracks[index];
+    const cursor = this.cursor[cue];
+    while (this.skip.has(tracks[cursor.index])) {
+      cursor.index = (cursor.index + 1) % tracks.length;
+      cursor.seconds = 0;
+    }
+    this.current = tracks[cursor.index];
+    this.restoring = cursor.seconds > 0;
+    this.audio.preload = this.restoring ? 'metadata' : 'none';
     this.audio.loop = available.length === 1;
     this.audio.src = this.current;
-    this.retry();
+    if (this.restoring) this.audio.load();
+    else this.retry();
   }
 }

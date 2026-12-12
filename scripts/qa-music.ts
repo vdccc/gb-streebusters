@@ -35,14 +35,15 @@ try {
       resolve(folder, name),
     ]);
   track('calm_01.opus', 220, 0.6); // Below Vite’s usual inline threshold.
-  track('calm_02.opus', 261, 20);
-  track('game_01_stage_1.opus', 392, 15);
+  track('calm_02.opus', 261, 90);
+  track('game_01_stage_1.opus', 392, 90);
+  track('game_02.opus', 523, 90);
   track('ignored_01.opus', 450, 0.4);
   await writeFile(resolve(folder, 'game_00_corrupt.opus'), 'not Opus');
   await writeFile(resolve(folder, 'game_wrong.wav'), 'not Opus');
   await build(config);
 
-  const expected = ['calm_01', 'calm_02', 'game_00_corrupt', 'game_01_stage_1'];
+  const expected = ['calm_01', 'calm_02', 'game_00_corrupt', 'game_01_stage_1', 'game_02'];
   const emitted = (await readdir(assets)).filter((name) => name.endsWith('.opus'));
   assert.equal(emitted.length, expected.length, 'only named Opus tracks are emitted');
   for (const name of expected) {
@@ -82,12 +83,24 @@ try {
       await expectTrack(page, '/assets/calm_02-');
       await page.locator('#skip-prep').click();
       await expectTrack(page, '/assets/game_01_stage_1-'); // Corrupt first track was skipped.
+      await page.waitForFunction(
+        () => (window as unknown as { notes: HTMLAudioElement[] }).notes[0].currentTime > 1,
+      );
+      const beforePause = await playhead(page);
       await page.locator('#pause-game').click();
-      await expectTrack(page, '/assets/calm_');
+      await expectTrack(page, '/assets/calm_02-');
       await page.locator('#resume-game').click();
       await expectTrack(page, '/assets/game_01_stage_1-');
+      const resumed = await playhead(page);
+      assert(resumed >= beforePause - 0.05, 'pause must not rewind the combat track');
       await page.locator('#upgrade').waitFor();
-      await expectTrack(page, '/assets/calm_');
+      await expectTrack(page, '/assets/calm_02-');
+      await page.locator('#upgrade-choices button').first().click();
+      await page.locator('#skip-prep').click();
+      await expectTrack(page, '/assets/game_01_stage_1-');
+      const nextWave = await playhead(page);
+      assert(nextWave > resumed + 1, 'next wave must continue beyond the earlier pause point');
+      console.log({ beforePause, resumed, nextWave });
       assert.deepEqual(errors, []);
       await page.close();
 
@@ -131,4 +144,12 @@ async function expectTrack(page: Page, thumb: string) {
       (audio) => !audio.paused && audio.currentTime > 0 && audio.currentSrc.includes('/playtest' + part),
     );
   }, thumb);
+}
+
+async function playhead(page: Page) {
+  return page.evaluate(() => {
+    const notes = (window as unknown as { notes: HTMLAudioElement[] }).notes;
+    if (notes.length !== 1) throw new Error('Expected a single music player');
+    return notes[0].currentTime;
+  });
 }

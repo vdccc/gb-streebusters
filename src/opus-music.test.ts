@@ -5,6 +5,18 @@ class AudioStub extends EventTarget {
   preload = '';
   paused = true;
   loop = false;
+  currentTime = 0;
+  readyState = 0;
+  ended = false;
+  seeking = false;
+  metadata() {
+    this.readyState = 1;
+    this.dispatchEvent(new Event('loadedmetadata'));
+  }
+  finish() {
+    this.ended = true;
+    this.dispatchEvent(new Event('ended'));
+  }
   error: MediaError | null = null;
   private source = '';
   plays: string[] = [];
@@ -14,6 +26,10 @@ class AudioStub extends EventTarget {
   }
   set src(value: string) {
     this.source = value;
+    this.ended = false;
+    this.readyState = 0;
+    this.currentTime = 0;
+    this.seeking = false;
     this.error = null;
   }
   play() {
@@ -54,12 +70,14 @@ test('plays one selected track at a time; phases pick their own playlist in orde
   expect(audio.loop).toBe(false);
   deck.select('calm', true);
   expect(audio.plays).toEqual(['/calm_a.opus']);
-  audio.dispatchEvent(new Event('ended'));
+  audio.finish();
   expect(audio.src).toBe('/calm_b.opus');
   deck.select('game', true);
   expect(audio.src).toBe('/game_a.opus');
   expect(audio.loop).toBe(true);
   deck.select('calm', true);
+  expect(audio.src).toBe('/calm_b.opus');
+  audio.finish();
   expect(audio.src).toBe('/calm_a.opus');
 });
 
@@ -98,4 +116,71 @@ test('autoplay rejection retains the track for a later gesture', async () => {
   audio.reject = undefined;
   deck.retry();
   expect(audio.plays).toEqual(['/calm_a.opus', '/calm_a.opus']);
+});
+
+test('pause, field draft and wave upgrades preserve both songs and playheads', () => {
+  const audio = new AudioStub();
+  const deck = new OpusMusic(audio as unknown as HTMLAudioElement, {
+    calm: ['menu', 'prep'],
+    game: ['first', 'second'],
+  });
+  deck.select('calm', true);
+  for (let n = 1; n <= 3; n++) {
+    audio.currentTime = n * 1.5;
+    deck.select('game', true);
+    audio.metadata();
+    expect(audio.src).toBe('first');
+    expect(audio.currentTime).toBe((n - 1) * 5);
+    audio.currentTime = n * 5;
+    deck.select('calm', true);
+    expect(audio.paused).toBe(true);
+    audio.metadata();
+    expect(audio.paused).toBe(false);
+    expect(audio.src).toBe('menu');
+    expect(audio.currentTime).toBe(n * 1.5);
+  }
+  deck.select('game', true);
+  audio.metadata();
+  audio.finish();
+  expect(audio.src).toBe('second');
+  expect(audio.currentTime).toBe(0);
+});
+
+test('rapid cue changes do not replace saved time with zero or seek the wrong source', () => {
+  const { audio, deck } = sample();
+  deck.select('game', true);
+  audio.currentTime = 11;
+  deck.select('calm', true);
+  audio.currentTime = 3;
+  deck.select('game', true);
+  deck.retry();
+  expect(audio.paused).toBe(true);
+  deck.select('calm', true);
+  audio.metadata();
+  expect(audio.currentTime).toBe(3);
+  deck.select('game', true);
+  audio.metadata();
+  expect(audio.currentTime).toBe(11);
+  audio.seeking = true;
+  audio.currentTime = 0;
+  deck.select('calm', true);
+  deck.select('game', false);
+  audio.metadata();
+  expect(audio.paused).toBe(true);
+  deck.select('game', true);
+  expect(audio.currentTime).toBe(11);
+  expect(audio.paused).toBe(false);
+});
+
+test('a failed restore skips the broken song without seeking its replacement', () => {
+  const { audio, deck } = sample();
+  deck.select('calm', true);
+  audio.currentTime = 7;
+  deck.select('game', true);
+  deck.select('calm', true);
+  audio.broken();
+  audio.metadata();
+  expect(audio.src).toBe('/calm_b.opus');
+  expect(audio.currentTime).toBe(0);
+  expect(audio.paused).toBe(false);
 });
