@@ -1,4 +1,4 @@
-/* Each live instrument has its own backing; gaps leave the world unobstructed. */
+/* Local dark backing joins instruments without covering the open space above and below. */
 .hud {
   --dash-back: #0c1928;
   --dash-width: min(1060px, 63vw, 113vh);
@@ -49,10 +49,10 @@
   display: inline;
 }
 .hud[data-dashboard='compact'] #dashboard-art #gadget-row-1 {
-  transform: translate(608px, 278px) scale(0.76);
+  transform: translate(621px, 252px) scale(0.76);
 }
 .hud[data-dashboard='compact'] #dashboard-art #gadget-row-2 {
-  transform: translate(723.52px, 278px) scale(0.76);
+  transform: translate(718.28px, 252px) scale(0.76);
 }
 #dashboard-art .dash-hit,
 #dashboard-art #swap-nozzle {

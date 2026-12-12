@@ -177,7 +177,7 @@ export class Dashboard {
     }
     const pulsePct = Math.round(clamp(1 - player.pulseCooldown / PULSE_SECONDS) * 100);
     if (pulsePct !== this.previous.pulse) {
-      attribute(this.item('dash-pulse-level'), 'width', String((149 * pulsePct) / 100));
+      attribute(this.item('dash-pulse-level'), 'width', String((262 * pulsePct) / 100));
       this.previous.pulse = pulsePct;
     }
     const status =

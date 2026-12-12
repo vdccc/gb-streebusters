@@ -38,6 +38,41 @@ async function cluster(page: Page, width: number, height: number, wide: boolean)
   assert.equal(await page.locator('#build-buttons .build-button:visible').count(), 4);
 }
 
+async function checkConnections(page: Page, wide: boolean) {
+  const { gaps, tilted } = await page.evaluate((wide) => {
+    const svg = document.querySelector<SVGSVGElement>('#dashboard-art')!;
+    const element = <T extends SVGGraphicsElement>(id: string) =>
+      document.getElementById(id) as unknown as T;
+    const joints: [string, string, number, number][] = [
+      ['dash-pulse-back', 'water-back', 526, 243],
+      ['dash-pulse-back', 'health-back', 914, 243],
+    ];
+    if (wide) {
+      joints.push(
+        ['nozzle-1-back', 'water-back', 374, 183],
+        ['nozzle-2-back', 'water-back', 369, 227],
+        ['dash-reserve-back', 'water-back', 450, 297],
+        ['dash-points-back', 'health-back', 990, 297],
+      );
+    }
+    const gaps = joints.filter(([a, b, x, y]) => {
+      const probe = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM()!);
+      return [a, b].some((id) => {
+        const node = element<SVGGeometryElement>(id);
+        return !node.isPointInFill(probe.matrixTransform(node.getScreenCTM()!.inverse()));
+      });
+    });
+    const tilted = wide
+      ? ['nozzle-1', 'nozzle-2', 'gadget-row-1', 'gadget-row-2'].filter((id) => {
+          const m = element(id).getCTM()!;
+          return Math.abs(m.b) > 0.0001 || Math.abs(m.c) > 0.0001;
+        })
+      : [];
+    return { gaps, tilted };
+  }, wide);
+  assert.deepEqual(gaps, [], 'each tab should overlap the face rather than leave a visible seam');
+  assert.deepEqual(tilted, [], 'side capsules should sit level');
+}
 async function checkBacking(page: Page) {
   // Read rendered pixels to make sure the backing stays local, opaque, and flat
   // on both a road and a bright plaza. The actual gauge values stay unoutlined.
@@ -144,6 +179,7 @@ try {
     await desktop.goto(url);
     await desktop.locator('#start-run').click();
     await cluster(desktop, 1366, 768, true);
+    await checkConnections(desktop, true);
     await visibleText(desktop, '#water-value', '300');
     await visibleText(desktop, '#health-value', '100');
     await visibleText(desktop, '#dash-points-value', '36');
@@ -168,10 +204,11 @@ try {
     await desktop.locator('#skip-prep').click();
 
     const fullTank = await desktop.locator('#water-liquid').getAttribute('d');
+    const pulseWidth = Number(await desktop.locator('#dash-pulse-level').getAttribute('width'));
     await desktop.locator('#dash-fire-pulse').click();
     await visibleText(desktop, '#water-value', '292');
     assert.notEqual(await desktop.locator('#water-liquid').getAttribute('d'), fullTank);
-    assert(Number(await desktop.locator('#dash-pulse-level').getAttribute('width')) < 149);
+    assert(Number(await desktop.locator('#dash-pulse-level').getAttribute('width')) < pulseWidth);
     assert.match((await desktop.locator('#pulse-status').textContent()) ?? '', /^[1-5]s$/);
     assert(await desktop.locator('#build-buttons [data-kind=sprinkler]').isDisabled());
     await desktop.locator('#use-tank').click();
@@ -193,12 +230,14 @@ try {
     await touch.goto(url);
     await touch.locator('#start-run').tap();
     await cluster(touch, 390, 740, false);
+    await checkConnections(touch, false);
     await visibleText(touch, '#water-value', '300');
     await touch.locator('#swap-nozzle').tap();
     await touch.locator('#swap-nozzle[data-nozzle=wide]').waitFor();
     await screenshot(touch, 'touch-portrait');
     await touch.setViewportSize({ width: 740, height: 390 });
     await cluster(touch, 740, 390, false);
+    await checkConnections(touch, false);
     await screenshot(touch, 'touch-landscape');
     await touch.locator('#skip-prep').tap();
     await touch.locator('#dash-fire-pulse').tap();

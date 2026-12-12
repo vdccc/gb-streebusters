@@ -8,6 +8,71 @@
     <rect id="dash-gadget-back" width="68" height="34" rx="17"/>
   </defs>
   <g id="dashboard-face" font-family="Bahnschrift, system-ui, sans-serif" font-weight="680" fill="#fff">
+    <g id="dash-pulse">
+      <rect id="dash-pulse-back" class="dash-back" x="520" y="225" width="400" height="36" rx="18"/>
+      <rect x="606" y="238" width="262" height="10" rx="5" fill="#263d50"/>
+      <rect id="dash-pulse-level" x="606" y="238" width="262" height="10" rx="5" fill="#6ab7bd"/>
+      <path d="M580 232L571 244H578L575 254L587 240H580L582 232Z" class="dash-bolt" fill="#6ab7bd"/>
+      <foreignObject id="dash-pulse-mount" x="548" y="217" width="344" height="52"/>
+    </g>
+    <g id="nozzle-1" class="dash-wing dash-nozzle-row" transform="translate(259 163)">
+      <title id="dash-nozzle-0">Nozzle 1</title>
+      <rect id="nozzle-1-back" class="dash-back" width="120" height="40" rx="20"/>
+      <g transform="translate(23 4)" class="dash-nozzle-sign">
+        <use href="#dash-nozzle-body"/>
+        <path id="dash-jet-0" transform="translate(7 4)" d="M12 12H34" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+      </g>
+      <circle class="dash-nozzle-active" cx="91" cy="20" r="3.5"/>
+    </g>
+    <g id="nozzle-2" class="dash-wing dash-nozzle-row" transform="translate(254 207)">
+      <title id="dash-nozzle-1">Nozzle 2</title>
+      <rect id="nozzle-2-back" class="dash-back" width="120" height="40" rx="20"/>
+      <g transform="translate(23 4)" class="dash-nozzle-sign">
+        <use href="#dash-nozzle-body"/>
+        <path id="dash-jet-1" transform="translate(7 4)" d="M12 12H34" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+      </g>
+      <text x="91" y="25" font-size="15" text-anchor="middle">Q</text>
+      <foreignObject id="dash-nozzle-mount" x="0" y="-2" width="108" height="44"/>
+    </g>
+    <g id="reserve" class="dash-wing" aria-hidden="true">
+      <rect id="dash-reserve-back" class="dash-back" x="404" y="294" width="92" height="39" rx="19.5"/>
+      <path d="M420 312H428V315H430V327H418V315H420Z" fill="#bf88d0"/>
+      <text id="dash-reserve-value" x="460" y="326" font-size="20" text-anchor="middle">0/4</text>
+    </g>
+    <g id="civil-points" class="dash-wing" aria-hidden="true">
+      <rect id="dash-points-back" class="dash-back" x="944" y="294" width="92" height="39" rx="19.5"/>
+      <path d="M969 312C965 312 961 314 961 316C961 319 976 319 976 316C976 314 973 312 969 312ZM961 318C963 321 974 321 976 318V321C973 324 964 324 961 321ZM961 323C964 326 973 326 976 323V325C973 328 964 328 961 325Z" fill="#ff8201"/>
+      <text id="dash-points-value" x="1001" y="326" font-size="20" text-anchor="middle">36</text>
+    </g>
+    <g id="gadget-row-1" class="dash-wing dash-gadget-row" transform="translate(1063 166)">
+      <g id="gadget-1" class="dash-gadget" data-empty="true">
+        <title id="dash-gadget-title-1">Empty gadget slot</title>
+        <use href="#dash-gadget-back" class="dash-back"/>
+        <use id="dash-gadget-icon-1" x="10" y="4" width="26" height="26" class="dash-gadget-sign"/>
+        <text id="dash-gadget-rank-1" x="50" y="23" font-size="17" text-anchor="middle"/>
+      </g>
+      <g id="gadget-2" class="dash-gadget" data-empty="true" transform="translate(64 0)">
+        <title id="dash-gadget-title-2">Empty gadget slot</title>
+        <use href="#dash-gadget-back" class="dash-back"/>
+        <use id="dash-gadget-icon-2" x="10" y="4" width="26" height="26" class="dash-gadget-sign"/>
+        <text id="dash-gadget-rank-2" x="50" y="23" font-size="17" text-anchor="middle"/>
+      </g>
+    </g>
+    <g id="gadget-row-2" class="dash-wing dash-gadget-row" transform="translate(1067 210)">
+      <g id="gadget-3" class="dash-gadget" data-empty="true">
+        <title id="dash-gadget-title-3">Empty gadget slot</title>
+        <use href="#dash-gadget-back" class="dash-back"/>
+        <use id="dash-gadget-icon-3" x="10" y="4" width="26" height="26" class="dash-gadget-sign"/>
+        <text id="dash-gadget-rank-3" x="50" y="23" font-size="17" text-anchor="middle"/>
+      </g>
+      <g id="gadget-4" class="dash-gadget" data-empty="true" transform="translate(64 0)">
+        <title id="dash-gadget-title-4">Empty gadget slot</title>
+        <use href="#dash-gadget-back" class="dash-back"/>
+        <use id="dash-gadget-icon-4" x="10" y="4" width="26" height="26" class="dash-gadget-sign"/>
+        <text id="dash-gadget-rank-4" x="50" y="23" font-size="17" text-anchor="middle"/>
+      </g>
+    </g>
+    <!-- Tabs overlap these faces; drawing them last preserves the circular edge. -->
     <g id="water" class="dash-water" aria-hidden="true">
       <g class="dash-dial-body">
         <circle id="water-back" class="dash-back" cx="450" cy="215" r="86"/>
@@ -31,70 +96,6 @@
       <path id="health-liquid" d="M892 198H1088V311H892Z" fill="#b50023" fill-opacity="0.88" clip-path="url(#health-clip)"/>
       <path d="M987.5 176H992.5V181.5H998V186.5H992.5V192H987.5V186.5H982V181.5H987.5Z"/>
       <text id="health-value" x="990" y="235" font-size="44" text-anchor="middle" class="dash-face-value">100</text>
-    </g>
-    <g id="dash-pulse">
-      <rect id="dash-pulse-back" class="dash-back" x="608" y="224" width="224" height="40" rx="20"/>
-      <rect x="661" y="239" width="149" height="10" rx="5" fill="#263d50"/>
-      <rect id="dash-pulse-level" x="661" y="239" width="149" height="10" rx="5" fill="#6ab7bd"/>
-      <path d="M638 233L629 245H636L633 255L645 241H638L640 233Z" class="dash-bolt" fill="#6ab7bd"/>
-      <foreignObject id="dash-pulse-mount" x="608" y="218" width="224" height="52"/>
-    </g>
-    <g id="nozzle-1" class="dash-wing dash-nozzle-row" transform="translate(214 145) rotate(9)">
-      <title id="dash-nozzle-0">Nozzle 1</title>
-      <rect id="nozzle-1-back" class="dash-back" width="120" height="40" rx="20"/>
-      <g transform="translate(23 4)" class="dash-nozzle-sign">
-        <use href="#dash-nozzle-body"/>
-        <path id="dash-jet-0" transform="translate(7 4)" d="M12 12H34" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
-      </g>
-      <circle class="dash-nozzle-active" cx="91" cy="20" r="3.5"/>
-    </g>
-    <g id="nozzle-2" class="dash-wing dash-nozzle-row" transform="translate(223 201) rotate(4)">
-      <title id="dash-nozzle-1">Nozzle 2</title>
-      <rect id="nozzle-2-back" class="dash-back" width="120" height="40" rx="20"/>
-      <g transform="translate(23 4)" class="dash-nozzle-sign">
-        <use href="#dash-nozzle-body"/>
-        <path id="dash-jet-1" transform="translate(7 4)" d="M12 12H34" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
-      </g>
-      <text x="91" y="25" font-size="15" text-anchor="middle">Q</text>
-      <foreignObject id="dash-nozzle-mount" x="0" y="-2" width="120" height="44"/>
-    </g>
-    <g id="reserve" class="dash-wing" aria-hidden="true">
-      <rect id="dash-reserve-back" class="dash-back" x="404" y="305" width="92" height="28" rx="14"/>
-      <path d="M420 312H428V315H430V327H418V315H420Z" fill="#bf88d0"/>
-      <text id="dash-reserve-value" x="460" y="326" font-size="20" text-anchor="middle">0/4</text>
-    </g>
-    <g id="civil-points" class="dash-wing" aria-hidden="true">
-      <rect id="dash-points-back" class="dash-back" x="944" y="305" width="92" height="28" rx="14"/>
-      <path d="M969 312C965 312 961 314 961 316C961 319 976 319 976 316C976 314 973 312 969 312ZM961 318C963 321 974 321 976 318V321C973 324 964 324 961 321ZM961 323C964 326 973 326 976 323V325C973 328 964 328 961 325Z" fill="#ff8201"/>
-      <text id="dash-points-value" x="1001" y="326" font-size="20" text-anchor="middle">36</text>
-    </g>
-    <g id="gadget-row-1" class="dash-wing dash-gadget-row" transform="translate(1100 168) rotate(-9)">
-      <g id="gadget-1" class="dash-gadget" data-empty="true">
-        <title id="dash-gadget-title-1">Empty gadget slot</title>
-        <use href="#dash-gadget-back" class="dash-back"/>
-        <use id="dash-gadget-icon-1" x="10" y="4" width="26" height="26" class="dash-gadget-sign"/>
-        <text id="dash-gadget-rank-1" x="50" y="23" font-size="17" text-anchor="middle"/>
-      </g>
-      <g id="gadget-2" class="dash-gadget" data-empty="true" transform="translate(76 0)">
-        <title id="dash-gadget-title-2">Empty gadget slot</title>
-        <use href="#dash-gadget-back" class="dash-back"/>
-        <use id="dash-gadget-icon-2" x="10" y="4" width="26" height="26" class="dash-gadget-sign"/>
-        <text id="dash-gadget-rank-2" x="50" y="23" font-size="17" text-anchor="middle"/>
-      </g>
-    </g>
-    <g id="gadget-row-2" class="dash-wing dash-gadget-row" transform="translate(1097 215) rotate(-4)">
-      <g id="gadget-3" class="dash-gadget" data-empty="true">
-        <title id="dash-gadget-title-3">Empty gadget slot</title>
-        <use href="#dash-gadget-back" class="dash-back"/>
-        <use id="dash-gadget-icon-3" x="10" y="4" width="26" height="26" class="dash-gadget-sign"/>
-        <text id="dash-gadget-rank-3" x="50" y="23" font-size="17" text-anchor="middle"/>
-      </g>
-      <g id="gadget-4" class="dash-gadget" data-empty="true" transform="translate(76 0)">
-        <title id="dash-gadget-title-4">Empty gadget slot</title>
-        <use href="#dash-gadget-back" class="dash-back"/>
-        <use id="dash-gadget-icon-4" x="10" y="4" width="26" height="26" class="dash-gadget-sign"/>
-        <text id="dash-gadget-rank-4" x="50" y="23" font-size="17" text-anchor="middle"/>
-      </g>
     </g>
   </g>
 </svg>
