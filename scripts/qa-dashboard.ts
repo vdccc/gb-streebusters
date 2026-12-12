@@ -180,6 +180,13 @@ try {
     await desktop.locator('#start-run').click();
     await cluster(desktop, 1366, 768, true);
     await checkConnections(desktop, true);
+    assert.equal(await desktop.locator('#dash-pulse-segments > path').count(), 14);
+    assert.equal(
+      await desktop.locator('#dashboard-art use[href="#dash-dial-ticks"]:visible').count(),
+      2,
+    );
+    assert(await desktop.locator('#nozzle-1 .dash-nozzle-active').isVisible());
+    assert(await desktop.locator('#nozzle-2 .dash-nozzle-active').isHidden());
     await visibleText(desktop, '#water-value', '300');
     await visibleText(desktop, '#health-value', '100');
     await visibleText(desktop, '#dash-points-value', '36');
@@ -198,7 +205,8 @@ try {
     );
     assert.equal(await desktop.locator('#dashboard [data-empty=true][id^=gadget-]').count(), 4);
     await desktop.locator('#swap-nozzle').click();
-    await desktop.locator('#nozzle-2[data-active=true]').waitFor();
+    await desktop.locator('#nozzle-2[data-active=true] .dash-nozzle-active').waitFor();
+    assert(await desktop.locator('#nozzle-1 .dash-nozzle-active').isHidden());
     await desktop.keyboard.press('q');
     await desktop.locator('#nozzle-1[data-active=true]').waitFor();
     await desktop.locator('#skip-prep').click();

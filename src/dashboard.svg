@@ -6,12 +6,34 @@
     <clipPath id="health-clip"><circle cx="990" cy="215" r="86"/></clipPath>
     <path id="dash-nozzle-body" d="M4 13H10V9H17V23H10V19H4Z"/>
     <rect id="dash-gadget-back" width="68" height="34" rx="17"/>
+    <g id="dash-dial-ticks" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M0 -77v9 M-37.3 -67.3l2.4 4.4 M37.3 -67.3l-2.4 4.4 M-63.8 -43.1l4.1 2.8 M63.8 -43.1l-4.1 2.8"/>
+    </g>
+    <g id="dash-pulse-segments">
+      <path d="M608 238h13l-2 10h-13Z"/>
+      <path d="M627 238h13l-2 10h-13Z"/>
+      <path d="M646 238h13l-2 10h-13Z"/>
+      <path d="M665 238h13l-2 10h-13Z"/>
+      <path d="M684 238h13l-2 10h-13Z"/>
+      <path d="M703 238h13l-2 10h-13Z"/>
+      <path d="M722 238h13l-2 10h-13Z"/>
+      <path d="M741 238h13l-2 10h-13Z"/>
+      <path d="M760 238h13l-2 10h-13Z"/>
+      <path d="M779 238h13l-2 10h-13Z"/>
+      <path d="M798 238h13l-2 10h-13Z"/>
+      <path d="M817 238h13l-2 10h-13Z"/>
+      <path d="M836 238h13l-2 10h-13Z"/>
+      <path d="M855 238h13l-2 10h-13Z"/>
+    </g>
+    <clipPath id="dash-pulse-charge">
+      <rect id="dash-pulse-level" x="606" y="238" width="262" height="10"/>
+    </clipPath>
   </defs>
   <g id="dashboard-face" font-family="Bahnschrift, system-ui, sans-serif" font-weight="680" fill="#fff">
     <g id="dash-pulse">
       <rect id="dash-pulse-back" class="dash-back" x="520" y="225" width="400" height="36" rx="18"/>
-      <rect x="606" y="238" width="262" height="10" rx="5" fill="#263d50"/>
-      <rect id="dash-pulse-level" x="606" y="238" width="262" height="10" rx="5" fill="#6ab7bd"/>
+      <use href="#dash-pulse-segments" fill="#263d50"/>
+      <use href="#dash-pulse-segments" fill="#6ab7bd" clip-path="url(#dash-pulse-charge)"/>
       <path d="M580 232L571 244H578L575 254L587 240H580L582 232Z" class="dash-bolt" fill="#6ab7bd"/>
       <foreignObject id="dash-pulse-mount" x="548" y="217" width="344" height="52"/>
     </g>
@@ -22,7 +44,7 @@
         <use href="#dash-nozzle-body"/>
         <path id="dash-jet-0" transform="translate(7 4)" d="M12 12H34" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
       </g>
-      <circle class="dash-nozzle-active" cx="91" cy="20" r="3.5"/>
+      <rect class="dash-nozzle-active" x="10" y="14" width="3" height="12" rx="1"/>
     </g>
     <g id="nozzle-2" class="dash-wing dash-nozzle-row" transform="translate(254 207)">
       <title id="dash-nozzle-1">Nozzle 2</title>
@@ -31,6 +53,7 @@
         <use href="#dash-nozzle-body"/>
         <path id="dash-jet-1" transform="translate(7 4)" d="M12 12H34" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
       </g>
+      <rect class="dash-nozzle-active" x="10" y="14" width="3" height="12" rx="1"/>
       <text x="91" y="25" font-size="15" text-anchor="middle">Q</text>
       <foreignObject id="dash-nozzle-mount" x="0" y="-2" width="108" height="44"/>
     </g>
@@ -77,6 +100,7 @@
       <g class="dash-dial-body">
         <circle id="water-back" class="dash-back" cx="450" cy="215" r="86"/>
         <path id="water-liquid" d="M352 198H548V311H352Z" fill="#57b0f2" fill-opacity="0.6" clip-path="url(#water-clip)"/>
+        <use href="#dash-dial-ticks" transform="translate(450 215)" color="#57b0f2" opacity="0.62"/>
         <path d="M450 174C448 179 443 183 443 187A7 7 0 0 0 457 187C457 183 452 179 450 174Z"/>
         <text id="water-value" x="450" y="235" font-size="44" text-anchor="middle" class="dash-face-value">300</text>
       </g>
@@ -94,6 +118,7 @@
     <g id="health" class="dash-health" aria-hidden="true">
       <circle id="health-back" class="dash-back" cx="990" cy="215" r="86"/>
       <path id="health-liquid" d="M892 198H1088V311H892Z" fill="#b50023" fill-opacity="0.88" clip-path="url(#health-clip)"/>
+      <use href="#dash-dial-ticks" transform="translate(990 215)" color="#e14b61" opacity="0.68"/>
       <path d="M987.5 176H992.5V181.5H998V186.5H992.5V192H987.5V186.5H982V181.5H987.5Z"/>
       <text id="health-value" x="990" y="235" font-size="44" text-anchor="middle" class="dash-face-value">100</text>
     </g>
