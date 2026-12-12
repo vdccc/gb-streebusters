@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test';
 import { Fight } from './fight';
 import { Game, STEP } from './game';
 import { MAX_ENEMIES, UNITS } from './content';
+import { berthFor } from './landing';
+import { districtRadius } from './island';
 import { SCRAP_LIMIT } from './enemy-scrap';
 import { cellAt, distance } from './world';
 
@@ -24,11 +26,14 @@ for (const [short, call, old] of [
   test(`opening live dispatch is four times old roster: short=${short} calls=${call}`, () => {
     const game = new Game(short, 19, call),
       fight = new Fight(game);
-    fight.begin(35);
+    const seconds = call ? (short ? 24 : 46) : short ? 11 : 90;
+    fight.begin(seconds);
     const seen = new Set<number>();
-    for (let i = 0; i < 35 / STEP; i++) {
+    for (let i = 0; i < seconds / STEP; i++) {
+      expect(fight.landings.vessels.length).toBeLessThanOrEqual(2);
       fight.step(STEP, idle);
       for (const unit of fight.enemies) {
+        expect(unit.landed).toBe(true);
         seen.add(unit.id);
         unit.hp = 0;
       }
@@ -38,47 +43,50 @@ for (const [short, call, old] of [
 }
 
 test.each([
-  { short: true, call: false, wave: 1, size: 8 },
-  { short: false, call: false, wave: 3, size: 10 },
-  { short: false, call: true, wave: 7, size: 12 },
-])(
-  'wave $wave dispatches a compact pack of $size, with a quiet interval',
-  ({ short, call, wave, size }) => {
-    const game = new Game(short, 19, call);
-    game.wave = wave;
-    const fight = new Fight(game);
-    fight.begin(35);
-    for (let i = 0; i < 2 / STEP && !fight.enemies.length; i++) fight.step(STEP, idle);
-    expect(fight.enemies).toHaveLength(size);
-    const gate = game.map.gates.find((point) => distance(fight.enemies[0], point) <= 0.1)!;
-    expect(gate).toBeDefined();
-    for (const [i, unit] of fight.enemies.entries()) {
-      expect(distance(unit, gate)).toBeLessThan(3.1);
-      expect(distance(unit, game.player)).toBeGreaterThan(4.2);
-      expect(game.blocked(cellAt(unit.x, unit.z))).toBe(false);
-      for (const other of fight.enemies.slice(i + 1))
-        expect(distance(unit, other)).toBeGreaterThan(
-          UNITS[unit.kind].radius + UNITS[other.kind].radius,
-        );
-    }
-    for (let n = 0; n < Math.floor(0.6 / STEP); n++) fight.step(STEP, idle);
-    expect(fight.enemies).toHaveLength(size);
-  },
-);
-
-test('a walled gate never scatters a pack through the wall when a roomy gate is open', () => {
-  const game = new Game(false, 19, false);
-  const [cramped, open] = game.map.gates;
-  game.map.gates = [cramped, open];
-  for (const tile of game.map.tiles) {
-    if (distance(tile, cramped) <= 3.1 && (tile.z !== cramped.z || tile.x < cramped.x))
-      tile.solid = true;
-  }
+  { short: true, call: false, wave: 1 },
+  { short: false, call: false, wave: 3 },
+  { short: false, call: true, wave: 7 },
+])('wave $wave dispatches a compact row, with a quiet interval', ({ short, call, wave }) => {
+  const game = new Game(short, 19, call);
+  game.wave = wave;
   const fight = new Fight(game);
-  fight.begin(35);
-  for (let n = 0; n < 1 / STEP && !fight.enemies.length; n++) fight.step(STEP, idle);
-  expect(fight.enemies).toHaveLength(8);
-  expect(fight.enemies.every((unit) => distance(unit, open) < 3.1)).toBe(true);
+  fight.begin(short ? 11 : 90);
+  for (let i = 0; i < 4 / STEP && !fight.enemies.length; i++) fight.step(STEP, idle);
+  expect(fight.enemies).toHaveLength(3);
+  const pier = berthFor(districtRadius(game.map.district), 'south');
+  for (const [i, unit] of fight.enemies.entries()) {
+    expect(unit.landed).toBe(true);
+    expect(distance(unit, pier.apron)).toBeLessThan(3.3);
+    expect(distance(unit, game.player)).toBeGreaterThan(4.2);
+    expect(game.blocked(cellAt(unit.x, unit.z))).toBe(false);
+    for (const other of fight.enemies.slice(i + 1))
+      expect(distance(unit, other)).toBeGreaterThan(UNITS[unit.kind].radius + UNITS[other.kind].radius);
+  }
+  for (let n = 0; n < Math.floor(0.15 / STEP); n++) fight.step(STEP, idle);
+  expect(fight.enemies).toHaveLength(3);
+  for (let n = 0; n < Math.floor(0.25 / STEP); n++) fight.step(STEP, idle);
+  expect(fight.enemies.length).toBeGreaterThan(3);
+});
+
+test('a sealed south pier redirects every pending seat, including one boss, to the east ship', () => {
+  const game = new Game(true, 19, false);
+  const south = berthFor(districtRadius('croatia'), 'south');
+  const east = berthFor(districtRadius('croatia'), 'east');
+  for (const tile of game.map.tiles) if (distance(tile, south.apron) <= 1) tile.solid = true;
+  const fight = new Fight(game);
+  fight.begin(11, 'market');
+  const arrivals = new Map<number, string>();
+  for (let n = 0; n < 11 / STEP; n++) {
+    fight.step(STEP, idle);
+    for (const unit of fight.enemies) {
+      expect(unit.landed).toBe(true);
+      expect(distance(unit, east.apron)).toBeLessThan(3.3);
+      arrivals.set(unit.id, unit.kind);
+      unit.hp = 0;
+    }
+  }
+  expect(arrivals.size).toBe(41);
+  expect([...arrivals.values()].filter((k) => k === 'market')).toHaveLength(1);
 });
 
 function courierPursuit() {
@@ -95,7 +103,7 @@ function courierPursuit() {
   return { game, fight, courier, start };
 }
 
-test('a courier accelerates from rest, reaches 4.27 tiles/s, and slows when wet', () => {
+test('a courier reaches cruise speed, then sprints on a straight unless wet', () => {
   function run(wet: number) {
     const { fight, courier, start } = courierPursuit();
     const samples = [];
@@ -113,7 +121,7 @@ test('a courier accelerates from rest, reaches 4.27 tiles/s, and slows when wet'
   expect(dry.samples[0]).toBeLessThan(0.35);
   expect(dry.samples[11]).toBeGreaterThan(2.2);
   expect(dry.samples[19]).toBeCloseTo(4.27, 2);
-  expect(dry.samples.at(-1)).toBeCloseTo(4.27, 2);
+  expect(dry.samples.at(-1)).toBeCloseTo(4.27 * 1.5, 2);
   expect(dry.distance).toBeGreaterThan(3.55);
   const wet = run(1);
   expect(wet.samples.at(-1)).toBeLessThan(3.52);

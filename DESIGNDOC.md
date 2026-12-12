@@ -6,7 +6,7 @@ Build a playable single-player 2.5D arcade survival / territory-defense roguelit
 
 The player is an underfunded street maintenance worker armed with a water hose, attempting to keep a neighborhood functional while increasingly ridiculous machines and institutions take it over. Winning individual waves makes the neighborhood more desirable, accelerating its eventual redevelopment.
 
-Keep the tone chaotic, irreverent, deadpan and occasionally fourth-wall-breaking. Hostile units are fictional robots, sludge creatures and corporate machinery, not ethnic groups. Human residents (including Indian residents, if depicted) can be background characters, neighbors or helpful NPCs, with no nationality-based combat rules.
+Keep the tone chaotic, irreverent, deadpan and occasionally fourth-wall-breaking. Hostile units are fictional robots, sludge creatures and corporate machinery, not ethnic groups. Human residents (including Indian residents, if depicted) appear only as background characters in windows, with no nationality-based combat rules.
 
 **Deliver a working game, not a framework or a design-only repository.** Make sensible implementation decisions independently. Prioritize game feel and a complete run over content quantity.
 
@@ -28,7 +28,7 @@ One run is approximately 20 minutes: ten waves, each consisting of 20 seconds of
 2. **Combat:** enemies enter from map edges and attempt to contaminate tiles, disable utilities or claim buildings. Hose them away, clear contamination, refill water and protect neighborhood objectives. Gain points from clean tiles, disabled machines and objectives saved.
 3. **Resolution:** reward performance, remove remaining temporary enemies, repair only what the player pays for, offer one of three upgrades and increase structural pressure. Permanent map changes persist.
 4. **Escalation:** higher pressure increases enemy budgets, closes utilities and converts tiles to construction zones. Good performance increases desirability and therefore pressure as well as income.
-5. **Finale:** wave ten ends with a scripted rezoning and eviction. Better performance affects score, residents helped and unlocks, not the inevitable outcome.
+5. **Finale:** wave ten ends with a scripted rezoning and eviction. Better performance affects score, not the inevitable outcome.
 
 A successful run should feel like a sequence of real local victories, not ten minutes of helplessness. The player can survive every normal wave. Do not fake random hits or silently invalidate upgrades to force the ending.
 
@@ -39,15 +39,17 @@ A successful run should feel like a sequence of real local victories, not ten mi
 | WASD | Move on the ground plane |
 | Mouse | Aim independently of movement |
 | LMB | Continuous water stream |
-| RMB | Expensive high-pressure burst |
+| Hold RMB, then release | Charge and fire an expensive high-pressure burst |
+| Shift | Glide on thrusters; steer against momentum to brake |
+| Q | Switch between the two nozzles equipped in Pause |
 | Space | Short cooldown radial water pulse / knockback |
-| E | Refill at a tap or interact with helper |
+| E | Interact with the Clanker, a pickup, or a repair |
 | 1–3 | Select/place owned deployables during prep |
 | Esc | Pause / settings |
 
-Water is the primary resource. Start with about 100 units; spraying costs 8–12 units/sec, with taps allowing quick refills. Treat those numbers as tuning defaults. No ammunition pickups required. Keep at least one refill option accessible until the final scripted sequence; an emergency low-flow trickle prevents a hard softlock.
+Water is the primary resource. Start with a 300 L tank. Nearby working taps refill automatically when the hose and thrusters are idle. Treat those numbers as tuning defaults. No ammunition pickups required. Keep at least one refill option accessible until the final scripted sequence; an emergency low-flow trickle prevents a hard softlock.
 
-Hose gameplay uses a swept line or cone, applying saturation, cleaning and knockback to valid targets. Saturated robots short-circuit and scatter into scrap. Heavy units resist displacement. Enemies telegraph their actions. Contact or hazards can damage the player; human NPCs are not combat targets.
+Each hose jet stops at the first living machine in its lane. Broad nozzles trade damage per jet for coverage. The charged burst trades time without spray for a heavier shot. Saturated robots short-circuit and scatter into scrap. Heavy units resist displacement. Enemies telegraph their actions. Contact or hazards can damage the player; human NPCs are not combat targets.
 
 Make the hose feel good: visible pressure changes, spray particles, wet tiles, splashes, satisfying robot shutdown sounds, mild screen shake and readable hit feedback. Keep camera movement restrained and offer a reduced-effects option.
 
@@ -75,7 +77,7 @@ Only Clerkbot, Sludge Hauler and Bulldozer are required in the first playable bu
 
 Track two distinct values:
 
-- **Civic points:** spendable currency earned from cleanliness, defense and helping neighbors.
+- **Civic points:** spendable currency earned from cleanliness, defense and field grants.
 - **Structural pressure:** monotonically increasing run difficulty. Advances every wave regardless of performance; extra desirability adds modest pressure, with a cap so good play is still rewarding.
 
 Starting spawn budget: approximately `12 * 1.35^(wave - 1)`, interpreted as unit-cost points, not necessarily simultaneous enemies. Increase unit diversity rather than relying exclusively on count or health. Reserve boss budgets separately.
@@ -88,7 +90,7 @@ Suggested permanent events:
 - Wave 9: barricade permit revoked; existing defenses degrade rather than vanish instantly.
 - Wave 10: final boss. Survive its attacks and hold remaining objectives until the clock expires. An enormous REZONED stamp lands, control ends, buildings become condos, and the player leaves in a moving van.
 
-Score rewards waves completed, clean tile-seconds, objectives preserved, neighbors helped and resource efficiency. Show the breakdown. Early defeat gets its own short evacuation ending; full-run eviction earns a completion distinction. No normal victory ending, but there is a clear high-score objective.
+Score rewards waves completed, clean tile-seconds, objectives preserved, scrap streaks and resource efficiency. Show the breakdown. Early defeat gets its own short evacuation ending; full-run eviction records a completed shift. No normal victory ending, but there is a clear high-score objective.
 
 ## 7. Campaign and secret level
 
@@ -97,7 +99,6 @@ Implement Croatia first, then reuse the systems for map variants. A standard ful
 - **Croatia (waves 1–3):** Adriatic stone streets, terracotta roofs, courtyards, fountains. Narrow lanes. Mini-boss: Permit Office.
 - **Central Europe (waves 4–6):** tram tracks, larger squares, more entrances. Mini-boss: Property Fund.
 - **Canada (waves 7–10):** condos, snow piles, frozen taps and wide roads. Final boss: The Housing Market, a giant municipal building with stamping machinery.
-- **Bonglandia (secret challenge):** rainy fictional UK-inspired district, terraced houses, broken drains. Reverse the roles: play a defective council robot trying to clear a maintenance-ticket quota while automatic sprinklers and rival machines disrupt you. Unlock after a completed run or through a debug shortcut. Optional; don't block the MVP on this mode.
 
 Map themes affect architecture, weather and mechanics, not the ethnicity of enemies or residents.
 
@@ -112,7 +113,7 @@ Use entirely local, scripted dialogue and simple rule-based helpers. No actual m
 | Hydrogen | Systems hint voice; explains economy, pressure and map events | "Technically, you increased the value of the property you are being evicted from." |
 | Claude Code Fragrance | Collectible cosmetic/perk: small temporary civic-point bonus or helper cooldown reduction | "Top notes of context window. Base notes of unresolved merge conflicts." |
 
-Add an **Ask a Clanker** interaction: a small menu of contextual questions such as "How does this shit work?", "Why is my water gone?", "Why are there more bots?", "Can I win?" and "Fix my build." Replies should give correct gameplay information first, then an absurd aside. Example: "Refill at a blue tap by pressing E. I have rewritten this answer in Rust for performance."
+Add an **Ask a Clanker** interaction: a small menu of contextual questions such as "How does this shit work?", "Why is my water gone?", "Why are there more bots?", "Can I win?" and "Fix my build." Replies should give correct gameplay information first, then an absurd aside. Example: "Stop spraying near a blue tap to refill. I have rewritten this answer in Rust for performance."
 
 Other pickup / upgrade names: Prompt Injection (extra sprinkler pulse), Context Window (larger water tank), Hallucinated Permit (one discounted repair), Token Economy (bonus civic points), Technical Debt (cheap temporary barrier), and AGI Soon™ (helper boost).
 
@@ -121,10 +122,10 @@ Ambient UI jokes: "Compiling municipal policy…", "Your eviction has been optim
 ## 9. Presentation and UX
 
 - Chunky, readable low-poly shapes; warm buildings, blue water, high-contrast machine silhouettes. Avoid expensive effects and photorealism.
-- HUD: wave/timer, water tank, health, points, pressure, neighborhood integrity and objective markers. Show warnings before structural events.
+- HUD: a bottom-center car-style cockpit with water and health dials, nozzle switch, Pulse cooldown, reserve, civic points, and field works. Keep pressure, wave/timer and neighborhood integrity separate. Show warnings before structural events.
 - Main menu, pause, upgrade selection, run summary, restart and basic settings (volume, sensitivity, screen shake/flash intensity).
 - Use simple synthesized or procedurally generated sound effects if assets are missing. No copyrighted audio or official brand assets required.
-- End screen: "YOU HAVE BEEN EVICTED" with score breakdown, waves completed, residents helped, robots disabled and liters consumed. Make restart immediate.
+- End screen: "YOU HAVE BEEN EVICTED" with score breakdown, waves completed, robots disabled and liters consumed. Make restart immediate.
 
 ## 10. Implementation order and definition of done
 

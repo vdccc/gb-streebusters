@@ -1,5 +1,5 @@
+import { stampUpgrade } from './upgrade-art';
 import type { Game } from './game';
-import { expandedDistrict } from './district-preview';
 import { KIT, type FieldCard } from './survivors';
 import './survivors.css';
 
@@ -17,7 +17,7 @@ export class FieldKitHUD {
     this.meter.className = 'kit-meter';
     this.bar.setAttribute('aria-label', 'Salvage experience');
     this.meter.append(this.label, this.bar);
-    document.querySelector(expandedDistrict ? '.shift-clock' : '.field-condition')?.append(this.meter);
+    document.querySelector('.mission-strip')?.append(this.meter);
     this.meter.title =
       'Walk over turquoise salvage to draft field gear. Violet reels and gold boss caches attract the whole street.';
     this.sheet.className = 'kit-draft';
@@ -93,6 +93,8 @@ export class FieldKitHUD {
         details = document.createElement('span');
       b.type = 'button';
       b.dataset.fieldCard = card;
+      b.setAttribute('aria-keyshortcuts', String(i + 1));
+      stampUpgrade(b, card);
       const isRank = card in field.rank;
       number.textContent =
         i +
@@ -100,7 +102,7 @@ export class FieldKitHUD {
         '  /  ' +
         (isRank
           ? 'RANK ' + (field.rank[card as keyof typeof field.rank] + 1) + '/3'
-          : card === 'wing' || card === 'surge'
+          : card === 'wing' || card === 'surge' || card === 'basin'
             ? 'EVOLUTION'
             : 'SUPPLY');
       title.textContent = KIT[card][0];

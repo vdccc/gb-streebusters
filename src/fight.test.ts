@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
+import { berthFor } from './landing';
+import { districtRadius } from './island';
 import { IMPACTS } from './content';
-import { Fight } from './fight';
+import { BURST_SECONDS, Fight } from './fight';
 import { Game, STEP } from './game';
 import type { BuildKind, EnemyKind, Input, Point } from './model';
 import { cellAt, distance, NO_CELL } from './world';
@@ -44,21 +46,24 @@ function place(game: Game, kind: BuildKind, at: Point) {
   expect(game.place(at)).toBe(true);
 }
 
-test('keeps scheduled enemies queued until a legal gate away from the player opens', () => {
+test('a blocked fleet holds its boss aboard until a legal ramp opens', () => {
   const game = new Game(true, 1);
   const fight = new Fight(game);
-  const farGate = game.map.gates[0];
-  const nearGate = { x: game.player.x, z: game.player.z };
-  game.map.gates = [nearGate, game.map.objectives[0]];
-
+  const east = berthFor(districtRadius('croatia'), 'east');
+  const south = berthFor(districtRadius('croatia'), 'south');
+  const entrances = game.map.tiles.filter(
+    (t) => distance(t, east.apron) <= 1 || distance(t, south.apron) <= 1,
+  );
+  for (const tile of entrances) tile.solid = true;
   fight.begin(11, 'permit');
-  tick(fight, 0.7);
+  tick(fight, 4);
   expect(fight.enemies).toEqual([]);
-
-  game.map.gates.push(farGate);
+  expect(fight.landings.vessels).toHaveLength(2);
+  for (const tile of entrances) if (distance(tile, south.apron) <= 1) tile.solid = false;
   advanceUntil(fight, () => fight.enemies.length > 0);
   expect(fight.enemies[0].kind).toBe('permit');
-  expect(distance(fight.enemies[0], farGate)).toBeLessThan(0.1);
+  expect(fight.enemies[0].landed).toBe(true);
+  expect(distance(fight.enemies[0], south.apron)).toBeLessThan(3.3);
 });
 
 test('sludge favors a dirty downhill branch and still reaches a property', () => {
@@ -126,6 +131,7 @@ test('a drone crosses solid ground without a trail and drops sludge at its origi
 
 test('a developer bypasses a healthy square and converts a damaged property permanently', () => {
   const { game, fight, unit } = encounter('developer');
+  game.wave = 6; // Its player volley must not replace condemnation outside hunt range.
   Object.assign(game.player, farShore);
   const [west, , square] = game.map.objectives;
   west.hp = west.capacity * 0.5;
@@ -181,16 +187,16 @@ test('a dozer knocks down a planter but its first strikes leave a reinforced bar
 });
 
 test('a breach windup cannot strike through a solid corner', () => {
-  const { game, fight, unit } = encounter('clerk', { x: 10.5, z: -0.5 });
-  const prop = game.scenery.propAt(cellAt(11.5, -1.5))!;
-  Object.assign(game.player, { x: 12.5, z: -2.5 });
+  const { game, fight, unit } = encounter('clerk', { x: -12.5, z: -1.5 });
+  const prop = game.scenery.propAt(cellAt(-11.5, -2.5))!;
+  Object.assign(game.player, { x: -10.5, z: -3.5 });
   advanceUntil(fight, () => unit.target?.type === 'prop');
   // Block the attack after it commits and hold the clerk in place.
   for (const at of [
-    [10.5, -1.5],
-    [11.5, -0.5],
-    [9.5, -0.5],
-    [10.5, 0.5],
+    [-12.5, -2.5],
+    [-11.5, -1.5],
+    [-13.5, -1.5],
+    [-12.5, -0.5],
   ])
     game.map.tiles[cellAt(at[0], at[1])].solid = true;
   tick(fight, 2);
@@ -219,12 +225,15 @@ test('replication waits until the player has room and cannot replenish forever',
   expect(offspring.size).toBe(3);
 });
 
-test('a concentrated burst interrupts the Permit Office filing at the player', () => {
+test('Counterjet alone will not stop a fresh filing, but follow-up damage interrupts it', () => {
   const { game, fight, unit } = encounter('permit');
   Object.assign(game.player, { x: 0.5, z: 6.5, aim: squareFront });
   advanceUntil(fight, () => unit.impact !== undefined);
 
-  tick(fight, STEP, burst);
+  tick(fight, BURST_SECONDS, burst);
+  tick(fight, STEP, { ...idle, releaseBurst: true });
+  expect(unit.impact).toBeDefined();
+  tick(fight, STEP, { ...idle, pulse: true });
   expect(unit.impact).toBeUndefined();
   const hp = game.player.hp;
   tick(fight, IMPACTS.permit!.windup);
@@ -252,14 +261,20 @@ test('the Housing Market exposes a vulnerable core while recovering from its sta
   Object.assign(game.player, { x: 0.5, z: 6.5, aim: squareFront });
   advanceUntil(fight, () => unit.impact !== undefined);
   const startingHp = unit.hp;
-  tick(fight, STEP, burst);
+  tick(fight, BURST_SECONDS, burst);
+  const contact = { x: unit.x, z: unit.z };
+  tick(fight, STEP, { ...idle, releaseBurst: true });
   const armoredHit = startingHp - unit.hp;
   expect(armoredHit).toBeGreaterThan(0);
 
   advanceUntil(fight, () => unit.open === true);
   const beforeCounter = unit.hp;
-  tick(fight, STEP, burst);
-  expect(beforeCounter - unit.hp).toBeGreaterThan(armoredHit * 2);
+  tick(fight, BURST_SECONDS, burst);
+  // Compare the same range: Counterjet now falls off, and the armored shot pushed it.
+  expect(unit.open).toBeTrue();
+  Object.assign(unit, contact);
+  tick(fight, STEP, { ...idle, releaseBurst: true });
+  expect(beforeCounter - unit.hp).toBeCloseTo(armoredHit / 0.45);
 });
 
 test('Prompt Injection adds a timed sprinkler pulse instead of just improving steady cleaning', () => {
@@ -288,7 +303,7 @@ test('clustered sprinklers split supply pressure and their damage does not stack
       place(game, 'sprinkler', { x: 4.5, z: 2.5 });
     }
     tick(fight, 0.9);
-    expect(unit.target?.type).toBe('player');
+    expect(game.player.hp).toBeLessThan(100);
     expect(game.deployables.every((item) => item.hp === item.capacity)).toBe(true);
     return unit.capacity - unit.hp;
   }
@@ -354,8 +369,8 @@ test('first-wave escort packs add bodies, not armor, and roll reproducible facto
 });
 
 test('courier follows open streets around an intervening solid building', () => {
-  const { game, fight, unit } = encounter('courier', { x: -9.5, z: -10.5 });
-  Object.assign(game.player, { x: -9.5, z: -5.5 });
+  const { game, fight, unit } = encounter('courier', { x: -9.5, z: -11.5 });
+  Object.assign(game.player, { x: -9.5, z: -6.5 });
   expect(game.blocked(cellAt(-9.5, -8.5))).toBe(true);
   for (let t = 0; t < 8 / STEP && unit.target?.type !== 'player'; t++) {
     fight.step(STEP, idle);
@@ -373,9 +388,9 @@ test.each([
   ['developer', 'player'],
   ['replicator', 'player'],
   ['drone', 'area'],
-  ['permit', 'area'],
-  ['fund', 'area'],
-  ['market', 'area'],
+  ['permit', 'player'],
+  ['fund', 'player'],
+  ['market', 'player'],
 ] as const)('%s attacks the nearby player even beside a valid building', (kind, target) => {
   const { game, fight, unit } = encounter(kind);
   Object.assign(game.player, { x: 0.5, z: 4.65 });
@@ -414,8 +429,8 @@ test('player-marked area attacks still miss buildings after the player glides aw
 });
 
 test('a pursuing clerk takes the street around a wall instead of hitting through it', () => {
-  const { game, fight, unit } = encounter('clerk', { x: -9.5, z: -10.5 });
-  Object.assign(game.player, { x: -9.5, z: -5.5 });
+  const { game, fight, unit } = encounter('clerk', { x: -9.5, z: -11.5 });
+  Object.assign(game.player, { x: -9.5, z: -6.5 });
   expect(game.blocked(cellAt(-9.5, -8.5))).toBe(true);
   advanceUntil(fight, () => unit.target?.type === 'player', 10);
   expect(game.blocked(cellAt(unit.x, unit.z))).toBe(false);

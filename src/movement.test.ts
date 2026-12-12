@@ -1,9 +1,15 @@
 import { expect, test } from 'bun:test';
-import { PracticeDepot, PRACTICE_TAP } from './depot';
 import { StreetScenery } from './destruction';
 import { Game, STEP } from './game';
 import type { Input } from './model';
-import { GLIDE_ACCEL, GLIDE_BRAKE, GLIDE_DRAIN, GLIDE_LAUNCH_ACCEL, GLIDE_MAX_SPEED } from './movement';
+import {
+  GLIDE_ACCEL,
+  GLIDE_BRAKE,
+  GLIDE_DRAIN,
+  GLIDE_LAUNCH_ACCEL,
+  GLIDE_MAX_SPEED,
+  GLIDE_REVERSE_BRAKE,
+} from './movement';
 import { cellAt } from './world';
 
 const idle: Input = { x: 0, z: 0, aim: { x: 0.5, z: 13 }, spray: false, burst: false, pulse: false };
@@ -31,15 +37,15 @@ test('a forward glide launches quickly, spends fuel continuously, and caps speed
   expect(p.gliding).toBe(true);
   expect(p.glideVelocity.x).toBeCloseTo(GLIDE_LAUNCH_ACCEL * STEP);
   expect(p.x - start.x).toBeLessThan(0.01);
-  expect(p.water).toBeCloseTo(100 - GLIDE_DRAIN * STEP);
+  expect(p.water).toBeCloseTo(p.tank - GLIDE_DRAIN * STEP);
   advance(game, 19, east);
   expect(p.glideVelocity.x).toBeGreaterThan(GLIDE_MAX_SPEED * 0.8);
   expect(p.glideVelocity.x).toBeLessThan(GLIDE_MAX_SPEED * 0.85);
   expect(p.z).toBe(start.z);
-  expect(p.water).toBeCloseTo(100 - GLIDE_DRAIN / 3);
+  expect(p.water).toBeCloseTo(p.tank - GLIDE_DRAIN / 3);
   advance(game, 70, east);
   expect(p.glideVelocity.x).toBeCloseTo(GLIDE_MAX_SPEED);
-  expect(p.water).toBeCloseTo(100 - GLIDE_DRAIN * 1.5);
+  expect(p.water).toBeCloseTo(p.tank - GLIDE_DRAIN * 1.5);
   expect(game.liters).toBeCloseTo(GLIDE_DRAIN * 1.5);
   expect(game.events.filter((e) => e.kind === 'glide')).toHaveLength(1);
 });
@@ -63,8 +69,7 @@ test('release cuts thrust and fuel use, but carries momentum for about a second'
   const p = game.player;
   advance(game, 66, east);
   const { water, x, z } = p;
-  // Walking input cannot snap the coasting direction or start strafing.
-  advance(game, 30, { ...idle, z: 1 });
+  advance(game, 30, idle);
   expect(p.thrusting).toBe(false);
   expect(p.gliding).toBe(true);
   expect(p.x).toBeGreaterThan(x + 4);
@@ -105,11 +110,11 @@ test('reversing held glide brakes first instead of turning on a dime', () => {
   const { x } = p;
   const initialSpeed = p.glideVelocity.x;
   const west = { ...east, x: -1 };
-  advance(game, 15, west);
+  advance(game, 6, west);
   expect(p.thrusting).toBe(true);
   expect(p.x).toBeGreaterThan(x);
-  expect(p.glideVelocity.x).toBeCloseTo(initialSpeed - GLIDE_ACCEL * 0.25);
-  advance(game, 31, west);
+  expect(p.glideVelocity.x).toBeCloseTo(initialSpeed - GLIDE_REVERSE_BRAKE * 0.1);
+  advance(game, 7, west);
   expect(p.glideVelocity.x).toBeLessThan(0);
 });
 
@@ -129,6 +134,7 @@ test('a long step cannot tunnel through a wall and only clears the blocked veloc
   const p = game.player;
   const { x, z } = p;
   for (let dz = -3; dz <= 10; dz++) game.map.tiles[cellAt(x + 1, z + dz)].solid = true;
+  p.gliding = true;
   Object.assign(p.glideVelocity, { x: 9, z: 9 });
   game.step(0.2, idle);
   expect(p.x).toBeGreaterThan(x);
@@ -142,9 +148,9 @@ test('a long step cannot tunnel through a wall and only clears the blocked veloc
 });
 
 test('empty tank auto-refills on release, stops outside range, and ignores a disabled tap', () => {
-  const { game } = new PracticeDepot();
+  const game = new Game();
   const p = game.player;
-  Object.assign(p, { x: PRACTICE_TAP.x, z: PRACTICE_TAP.z, water: 0 });
+  Object.assign(p, { x: game.map.taps[0].x, z: game.map.taps[0].z, water: 0 });
   game.stepPractice(STEP, { ...idle, spray: true });
   expect(p.water).toBe(0);
   expect(game.interaction?.label).toBe('Release spray to refill');
@@ -164,9 +170,9 @@ test('empty tank auto-refills on release, stops outside range, and ignores a dis
 });
 
 test('a tap never refills while thrusting or coasting, and a dry held engine cannot cycle fuel', () => {
-  const { game } = new PracticeDepot();
+  const game = new Game();
   const p = game.player;
-  Object.assign(p, { x: PRACTICE_TAP.x, z: PRACTICE_TAP.z, water: 5 });
+  Object.assign(p, { x: game.map.taps[0].x, z: game.map.taps[0].z, water: 5 });
   const west = { ...east, x: -1 };
   for (let i = 0; i < 10; i++) game.stepPractice(STEP, west);
   expect(p.thrusting).toBe(true);
@@ -194,6 +200,7 @@ test('a tap never refills while thrusting or coasting, and a dry held engine can
 test('engaging thrusters while walking adds to current actual momentum', () => {
   const game = field();
   const p = game.player;
+  advance(game, 3, { ...idle, x: 1 });
   const start = p.x;
   advance(game, 1, { ...idle, x: 1 });
   const walked = p.x - start;
@@ -203,4 +210,62 @@ test('engaging thrusters while walking adds to current actual momentum', () => {
   expect(p.x - before).toBeGreaterThan(walked);
   advance(game, 9, east);
   expect(p.glideVelocity.x).toBeGreaterThan(GLIDE_MAX_SPEED * 0.8);
+});
+
+const west = { ...idle, x: -1 };
+
+test('Kickturn banks momentum on release without a speed boost, teleport or invulnerability', () => {
+  const g = field();
+  const p = g.player;
+  advance(g, 36, east);
+  const { water, x, z, hp } = p;
+  const spent = g.liters;
+  advance(g, 1, { ...idle, x: -0.6, z: 0.6 });
+  const speed = Math.hypot(p.glideVelocity.x, p.glideVelocity.z);
+  expect(speed).toBeCloseTo(GLIDE_MAX_SPEED * 0.8 - 24 * STEP);
+  expect(p.glideVelocity.x).toBeCloseTo(-p.glideVelocity.z);
+  expect(p.x).toBeLessThan(x);
+  expect(p.z).toBeGreaterThan(z);
+  expect(Math.hypot(p.x - x, p.z - z)).toBeLessThan(GLIDE_MAX_SPEED * STEP);
+  expect(p.water).toBeCloseTo(water - 4);
+  expect(g.liters - spent).toBeCloseTo(4);
+  expect(p.hp).toBe(hp);
+  expect(p.hurt).toBe(0);
+  expect(p.thrusting).toBe(false);
+  expect(g.events.filter((e) => e.kind === 'glide')).toHaveLength(2);
+});
+
+test('Kickturn accepts late countersteer but cannot chain on a quick thrust re-tap', () => {
+  const g = field();
+  const p = g.player;
+  advance(g, 36, east);
+  advance(g, 8, idle);
+  advance(g, 1, west);
+  expect(p.glideVelocity.x).toBeLessThan(-8);
+  advance(g, 2, { ...west, glide: true });
+  const water = p.water;
+  advance(g, 1, { ...idle, x: 1 });
+  expect(p.water).toBe(water);
+  expect(p.glideVelocity.x).toBeLessThan(0);
+  advance(g, 60, idle);
+  advance(g, 36, east);
+  const rearmed = p.water;
+  advance(g, 1, west);
+  expect(p.water).toBeCloseTo(rearmed - 4);
+});
+
+test('late, pre-held, slow, weak or unaffordable reversals brake normally', () => {
+  for (const reason of ['late', 'pre-held', 'slow', 'weak', 'dry']) {
+    const g = field();
+    const p = g.player;
+    advance(g, reason === 'slow' ? 12 : 36, east);
+    if (reason === 'late') advance(g, 9, idle);
+    if (reason === 'pre-held') advance(g, 1, { ...west, glide: true });
+    if (reason === 'dry') p.water = 3.9;
+    const { water } = p;
+    const before = p.glideVelocity.x;
+    advance(g, 1, reason === 'weak' ? { ...idle, x: -0.2 } : west);
+    expect(p.glideVelocity.x).toBeCloseTo(before - GLIDE_REVERSE_BRAKE * STEP);
+    expect(p.water).toBe(water);
+  }
 });

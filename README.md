@@ -15,9 +15,9 @@ bun install
 bun run dev
 ```
 
-🌐 Open the URL Vite prints (usually `http://127.0.0.1:5173`). Pick **Start dispatch** 📋 for a roughly 20-minute run, or **Short shift** ⏱️ for the same ten-wave campaign with compressed timers and lighter spawn budgets. Append `?short=1` to launch a short shift directly. Scores are saved locally 💾 and kept separate by mode.
+🌐 Open the URL Vite prints (usually `http://127.0.0.1:5173`). Pick **Start game** 📋 for a roughly 20-minute run, or **Short shift** ⏱️ for the same ten-wave campaign with compressed timers and lighter spawn budgets. Append `?short=1` to launch a short shift directly. Scores are saved locally 💾 and kept separate by mode.
 
-🗺️ The campaign moves from Croatia 🇭🇷 to Central Europe 🚧 to Canada 🇨🇦. Either length unlocks **Bonglandia** 🔓 once you survive wave ten and reach the eviction. Help at least five of the six residents 🤝 in that same run to earn a **Neighbors’ Commendation** 🏅. The unlock and your best commendation stay in this browser. (ﾉ◕ヮ◕)ﾉ\*:･ﾟ✧
+🗺️ The campaign moves from Croatia 🇭🇷 to Central Europe 🚧 to Canada 🇨🇦. Keep at least one of the marked properties standing through wave ten.
 
 ```sh
 bun run build         # type-check and emit dist/
@@ -26,33 +26,46 @@ bun test              # deterministic game simulation tests
 bun run format:check  # check formatting
 ```
 
+## Custom soundtrack
+
+Drop Ogg Opus tracks into the repo's `music/` directory, then build:
+
+- `music/calm_*.opus` plays in menus, prep, and between waves.
+- `music/game_*.opus` plays in active combat.
+
+The build automatically emits matching tracks as fingerprinted files in `dist/assets/`. Publish the whole `dist/` directory, not just `index.html`. Each playlist resumes the same track where it left off when you switch between menus and combat. The calm and combat playlists shuffle independently. Each playable track plays once before that playlist reshuffles, without an immediate repeat unless it only has one track. Unplayable tracks are skipped; a missing or unplayable playlist uses the built-in score. The browser enables music after the first click, tap, or key press. The repo ships without audio files.
+
 ## Agent checks
 
 🧪 Run `bun run qa` after `bun install --frozen-lockfile`. It runs the deterministic unit tests ✅, checks formatting 📐, and builds the game 📦. It does not need a browser.
 
-🔬 Run `bun run qa:browser` for those checks plus headless Chromium. It tests the production build with real keyboard and mouse input, including placement 🪴, movement 👟, the terminal 💬, spraying 💦, refilling 🚰, pausing ⏸️, and a Bonglandia ticket 🎫. A separate dev-server check advances the normal simulation at fixed steps ⏩ to test both campaign endings, clean restarts, and a reward and unlock that survive reload 🔄. No screenshot assertions or real-time campaign playthrough are needed. (⌐■_■)
+🔬 Run `bun run qa:browser` for those checks plus headless Chromium. It tests the production build with real keyboard and mouse input, including placement 🪴, movement 👟, the terminal 💬, spraying 💦, refilling 🚰, pausing ⏸️, and retired bookmarks. A separate dev-server check advances the normal simulation at fixed steps ⏩ to test both campaign endings and clean restarts 🔄. No real-time campaign playthrough is needed. After building, `bun scripts/qa-charge.ts` checks Counterjet with mouse and touch. Run `bun scripts/qa-dashboard.ts` to check the live cockpit controls and layout. (⌐■_■)
 
 🌐 The browser check uses an installed Chromium/Chrome. If none is available, run `bunx playwright-core install chromium` once, or point `CHROMIUM_PATH` at a compatible executable.
 
-## Expanded district preview
+## The Pier Run
 
-Append `?district=expanded` to the game URL. The expanded district starts at a practice depot and tracks its own scores. Open the gate when you are ready, then defend one building per wave. Prep has no time limit; choose **Start wave** when you are set. You can miss two calls and still finish the shift.
+🚢 Every ground wave arrives by ship, bosses included. Listen for the foghorn and check **South quay** or **East quay** on the HUD. Watch the hull approach on the map, then intercept the rows of clankers as the ramp drops. If a ramp is blocked, the rest wait aboard or come through the other quay by ship. From wave 2, the drone flyover still drops a separate five-bot squad.
 
-The camera follows you through the 64 × 48 district. Open **Map** to pause and see the whole district. Landscape is recommended on phones. During prep, select a deployable, tap a tile to preview it, then tap **Place** to build.
+🏘️ Wider avenues connect the plazas and the promenade without moving the objectives. Residents stay in their buildings; there are no resident side quests. Central Europe adds a freight apron and two bridge crossings. Canada adds long icy bypasses and a breakable lumber-yard route.
+
+🦾 The municipal mech carries a right-arm pressure cannon with five visible fittings and a left-side pulse unit. Shift powers twin jets, not the hose. Countersteer to brake, or release Shift to coast smoothly back into walking. Focus the hose to break common clankers quickly, but watch the other lanes. Dry Couriers fan out ahead of your glide, and shooters don't forget their committed charge after a knockback.
+
+⚡ Active kills and full-speed rams share the Scrap Streak. Extra sparks at 3×, electrical arcs at 10×, and core bursts at 20× are visual, not bonus damage. Graphics presets and Reduce shake and flashes still cap or simplify the effects.
 
 ## Island shifts
 
-The old town is now surrounded by a walkable island with a coastal promenade, beach approaches and extra spawn gates. The original property addresses, taps and routes are still where you know them. Use **Map** to see the entire island. The original campaign's field camera follows along when you leave the town center.
+The old town is now surrounded by a walkable island with a coastal promenade, beach approaches and two landing piers. The original property addresses, taps and routes are still where you know them. Use **Map** to see the entire island. The original campaign's field camera follows along when you leave the town center.
 
 Waves dispatch about four times as many machines, not four times the health. Enemies break into loose panels, wheels and motors. The actual hose jets can push those pieces around before they fade. Starting in wave two, a drone sweeps overhead before dropping five small bots at your last position. Move or glide out of the landing zone; the impact leaves cracks, dust and bouncing chunks.
 
-Watch the amber lanes: a heavy bot slowly tracks you, then locks its aim just before firing. Step or glide between the lanes, duck behind cover, or take it out before it fires. Knocking it back won’t cancel the charge. Bots will break crates, drums and other light obstacles in their way; a reinforced barricade buys you more time.
+Watch the amber lanes: a heavy bot tracks you during a short charge, then locks its aim just before firing. Its charge is half as long and its projectiles travel twice as fast as before. Step or glide between the lanes, duck behind cover, or take it out before it fires. Knocking it back won’t cancel the charge. Bots will break crates, drums and other light obstacles in their way; a reinforced barricade buys you more time.
 
 String together three or more hose, pulse, or glide takedowns to start a **Scrap Streak** at the top center of the screen. Keep the chain alive for score bonuses. Unattended sprinkler and side-gear takedowns don't extend it.
 
 ### Hose fittings
 
-Choose a fitting in the HUD or in the practice depot, or press **Q** to cycle:
+Open **Fitting Bench** above the Pulse gauge during preparation to equip two fittings and set a mutator on each slot. The bench is locked during combat, including in Pause. Press **Q** or tap the nozzle switch on the dashboard to swap between the two equipped fittings:
 
 - **Needle**: a long, precise jet for targets lined up down a street.
 - **Trident**: three diverging jets to cover an approach.
@@ -60,29 +73,32 @@ Choose a fitting in the HUD or in the practice depot, or press **Q** to cycle:
 - **Twin Rotor**: two jets that sweep on their own.
 - **Water Hammer**: a pulsing heavy nozzle that knocks packs back.
 
-The spray bends as you turn, takes time to reach its target and leaves windblown mist. Buildings still block the stream. Rust from defeated bots is the only visible ground stain. Nearby marks blend together, and the hose rinses the part it hits.
+The spray bends as you turn, takes time to reach its target and leaves windblown mist. A standard jet stops at terrain or the first living clanker in its lane. **Bank Shot** trades direct reach for one readable rebound off hard terrain on the Needle, and still stops at the first living bot it hits. **Flow Saver** fits any nozzle and uses 20% less water for 30% less shove. **Standard** leaves the nozzle unchanged. Wide fittings trade damage per jet for coverage across several lanes; use the pulse for group damage or Counterjet to make space. Rust from defeated bots is the only visible ground stain. Nearby marks blend together, and the hose rinses the part it hits.
 
 ### Field kit
 
-Pick up salvage from defeated machines to earn three-choice upgrades during combat. The first pick costs eight salvage XP, and wave one gives you a few seconds of play between picks if you bank extra XP. The shift pauses while you choose. Equip a **Meter Wasp** drone or a **Drain Bell** for automatic support. From wave 4, a rank-III tool paired with its matching part can evolve into **Wasp Fleet** or **Gutter Surge**. Magnet drops pull in loose salvage; bosses drop richer caches. Each wave gives you one reroll.
+Pick up salvage from defeated machines to earn three-choice upgrades during combat. The first pick costs eight salvage XP, and wave one gives you a few seconds of play between picks if you bank extra XP. The shift pauses while you choose. Equip a **Meter Wasp** drone or a **Drain Bell** for automatic support. From wave 4, a rank-III tool paired with its matching part can evolve into **Wasp Fleet**, **Gutter Surge**, or **Catch Basin**. Drain Bell III plus Salvage Reel unlocks Catch Basin instead of Gutter Surge: a manual radial Pulse pulls in salvage and shoves soaked bots harder, without an extra damage ring. Magnet drops pull in loose salvage; bosses drop richer caches. Each wave gives you one reroll.
 
 ## Controls
 
-On a touchscreen, use the left pad to move. The camera follows you, and Map switches to the whole district. During prep, select a deployable to see nearby valid tiles, then tap a tile to preview. In the original campaign, tap the same tile again to build. In a fight, hold and drag on the map to aim and spray; Burst, Pulse and Glide are on the right. Hold Glide to use the thrusters. Tap Use to interact. Stop spraying and coasting beside a working tap to auto-refill. In Bonglandia, hold the service button by a numbered drain.
+A short controls card appears when you spawn in Luka District on wave one. Dismiss it any time or open **Pause → Controls** for the full guide. Touch screens show touch actions instead of keybinds.
 
-- **Q:** Cycle the five hose fittings. The HUD selector does the same on touch.
+On a touchscreen, use the left pad to move. The camera follows you, and Map switches to the whole district. During prep, select a deployable to see nearby valid tiles, then tap a tile to preview. Tap the same tile again to build. In a fight, hold and drag on the map to aim and spray; Counterjet, Pulse and Glide are on the right. Hold Counterjet until ready, then release to fire. Hold Glide to use the thrusters. Tap Use to interact. Stop spraying and coasting beside a working tap to auto-refill.
+
+- **Q:** Swap between your two equipped hose fittings. The nozzle indicator does the same on touch. Edit slots and mutators at the Fitting Bench before a wave.
 - 👟 **WASD / arrows:** Move. 🎯 **Mouse:** Aim. ᕕ( ᐛ )ᕗ
-- 🚿 **Hold LMB:** Spray, clean, and soak machines. 💥 **RMB:** High-pressure burst (19 L). ( •̀\_•́)ง💦
-- 🌀 **Space:** Radial pulse (8 L, 5-second cooldown). ヽ(•̀ω•́ )ゝ
-- 🚰 **Active blue taps:** Stand in range with the hose and thrusters idle to refill automatically. A weak trickle is still available when empty.
-- **Hold Shift / Glide:** Launch quickly in your movement direction (or along your aim from rest). The thrusters use 19 L per second, carry momentum through turns, and let you ram robots at speed. Releasing Shift or running dry cuts thrust, but you keep coasting until your momentum runs out.
-- 🤝 **Press E near an interactable:** Ask the Clanker 🤖, collect a pickup 📦, pay for a repair during prep 🔧, or help a neighbor 🏡. For a neighbor request, follow the prompt to the tap or terminal, then report back.
+- 🚿 **Hold LMB:** Spray, clean, and soak machines. 💥 **Hold RMB, then release when ready:** Fire Counterjet (19 L). Its short fan hits for less the farther away a target is, but delivers a strong shove and deflects up to three incoming bolts. Releasing too soon cancels it; you can’t spray while charging. A field upgrade pauses the charge. If you release during the choice, press again to resume it. ( •̀\_•́)ง💦
+- 🌀 **Space:** Fires radial Pulse (8 L, 5-second cooldown). The blast deals more damage and knockback up close and falls off with distance. ヽ(•̀ω•́ )ゝ
+- 🚰 **Active blue taps:** Stand in range with the hose and thrusters idle to refill your 300 L starting tank automatically. A weak trickle is still available when empty.
+- **Emergency tanks:** Buy a reserve in prep for 12 CP. Carry up to five, then press **R** or tap **+40 L** on the reserve rack to add up to 40 L. A full main tank does not consume a reserve. Reserves carry to the next wave.
+- **Hold Shift / Glide:** Launch quickly in your movement direction (or along your aim from rest). The thrusters use 19 L per second, carry momentum through turns, and let you ram robots at speed. Press against your direction of travel to brake harder. Releasing Shift or running dry cuts thrust and smoothly blends into responsive walking. **Kickturn:** release Glide at speed and steer back within 150 ms to redirect momentum for 4 L, once per glide. **Near Miss:** glide past a hostile bolt to knock a small, capped amount off Pulse's remaining recharge.
+- 🔧 **Press E near an interactable:** Ask the Clanker 🤖, collect a pickup 📦, or pay for a repair during prep.
 - 🪴 **1–4, then click a tile during prep:** Place a planter, barricade 🚧, sprinkler ⛲, or field tap 🚰. During the upgrade report, **1–3** choose an upgrade ⬆️.
 - ⏩ **Enter:** Start the wave during prep. Choosing equipment after a wave takes you straight to the next prep. ⏸️ **Esc:** Pause or close the Clanker terminal. (￣o￣) zzZ
 
-The tank dial rocks and throws a fan of spray under pressure. The HUD splashes don't cost water. In the classic campaign on a roomy desktop, building condition, build icons, and city bulletins sit under the clock. Pulse sits under the tank, opposite the health dial with Civic Points and Pressure below it.
+The tank dial rocks and throws a fan of spray under pressure, without costing water. The bottom-center cockpit puts water, your two nozzles and reserve tanks on the left, Pulse in the center, and health, Civic Points and up to four acquired mech upgrades on the right. Side gear and its evolutions take priority, followed by passive gear and hose or tank fittings. The small numbers show ranks. This display does not limit how many upgrades you can acquire. Field Works stays in its own prep toolbar. Pulse shows its live cooldown. Narrow and touch screens tuck earned upgrades beneath Pulse.
 
-⛲ A sprinkler buys time to refill, but bots can dismantle it if you leave it exposed. Spread sprinklers across approaches: nearby heads share water pressure, and overlapping spray doesn't deal extra damage. Bots pour through the gates in packs, speed up on straightaways, and carry momentum into turns. Catch the group with a wide nozzle or ram through it once your glide gets up to speed.
+⛲ A sprinkler buys time to refill, but bots can dismantle it if you leave it exposed. Spread sprinklers across approaches: nearby heads share water pressure, and overlapping spray doesn't deal extra damage. Bots pour off the ships in packs, speed up on straightaways, and carry momentum into turns. Catch the group with a wide nozzle or ram through it once your glide gets up to speed.
 
 🚚 District moves leave local buildings and deployables behind but carry your equipment 🧰, civic points 🏅, and structural pressure forward. ⚙️ Settings let you adjust volume 🔊 and aim sensitivity 🎯, reduce shake and flashes, and turn dialogue subtitles off without hiding policy warnings ⚠️.
 
@@ -93,11 +109,5 @@ Open **Settings → Graphics quality**. **Auto** starts with full effects and lo
 Only some street props can break. Spray them until they give way or catch several in a pulse to clear room. Nearby machines leave the buildings to chase you; they return to the properties once you get well clear. Red-pennant Couriers chase farther than the rest.
 
 Run `bun run build` then `CHROMIUM_PATH=/path/to/chromium bun scripts/qa-graphics.ts` to smoke-test the presets, their persistence, and water spray and to sample frame times. Set `QA_SCREENSHOTS` to an output directory to capture the spray and wet street. Run `bun scripts/qa-island-horde.ts` against the production build to check the island overview, nozzle controls, and firing all five fittings in Chromium. Headless results vary by renderer and are not a hardware FPS guarantee.
-
-## Bonglandia
-
-🤖 Select **Bonglandia** from dispatch after unlocking it 🔓, or append `?bonglandia=1` to try it without unlocking the menu entry. It's a separate challenge: clock in as a defective council robot 🦾, then clear four drain tickets 🎫 before the 42-second shift expires ⏳. (⊙_◎)
-
-🕹️ Move with **WASD / arrows**, stop beside a numbered drain 🔢, and **hold E** until the ticket clears ✅. Dodge the sprinklers ⛲ and the rival machine 🤖 when they telegraph an attack. 💦 ヽ(°〇°)ﾉ **Esc** opens the pause menu, where you can retry the shift 🔁 or return to dispatch 📋.
 
 🎨 The game uses procedural art and synthesized audio 🔉. An original metal score 🎶 layers in heavier percussion and lead guitar as hordes grow; the volume slider controls both music and effects. ♪(┌・。・)┌

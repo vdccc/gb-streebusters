@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { ISLAND_RADIUS, shoreDistance } from './island';
+import { districtRadius, ISLAND_RADIUS, shoreDistance } from './island';
 import type { GameEvent, GameView, Point } from './model';
 import { cellAt, DEPTH, WIDTH } from './world';
 
@@ -138,6 +138,7 @@ export class RustStains {
     for (const prop of game.deployables)
       if (prop.kind === 'planter' || prop.kind === 'barrier') this.barriers.add(cellAt(prop.x, prop.z));
     this.previous = game.map;
+    this.material.uniforms.islandRadius.value = districtRadius(game.map.district);
     this.previousScenery = game.scenery;
     this.previousRevision = rev;
     for (let i = 0; i < this.openTiles.length; i++) {
@@ -219,7 +220,10 @@ export class RustStains {
         const edge = 1 - Math.abs(dx * uz - dz * ux - curl) / half;
         if (edge < 0.09) continue;
         const source = t < 0.5 ? nearby : at;
-        if (!this.openSegment(source.x, source.z, px, pz) || shoreDistance({ x: px, z: pz }) <= 0.035)
+        if (
+          !this.openSegment(source.x, source.z, px, pz) ||
+          shoreDistance({ x: px, z: pz }, this.previous?.district) <= 0.035
+        )
           continue;
         const add = Math.round(edge * edge * (3 - 2 * edge) * (128 + 16 * Math.sin(t * 27 + wave)));
         this.deposit(z * W + x, add, nearby.expires);
@@ -238,7 +242,7 @@ export class RustStains {
         mz = (at.z + other.z) * 0.5;
       if (
         this.densityAt(mx, mz) > 89 ||
-        shoreDistance({ x: mx, z: mz }) <= 0.045 ||
+        shoreDistance({ x: mx, z: mz }, this.previous?.district) <= 0.045 ||
         !this.openSegment(other.x, other.z, at.x, at.z)
       )
         continue;
@@ -259,7 +263,7 @@ export class RustStains {
   }
 
   private leave(at: Point) {
-    if (!this.open(at.x, at.z) || shoreDistance(at) <= 0.045) return;
+    if (!this.open(at.x, at.z) || shoreDistance(at, this.previous?.district) <= 0.045) return;
     const i = this.serial++;
     const angle = i * 2.399;
     const c = Math.cos(angle),
@@ -269,7 +273,7 @@ export class RustStains {
     const cx = rasterX(at.x),
       cz = rasterZ(at.z);
     const expires = this.clock + LIFETIME;
-    const verifyShore = shoreDistance(at) < radius + 0.2;
+    const verifyShore = shoreDistance(at, this.previous?.district) < radius + 0.2;
     for (let z = Math.max(0, Math.ceil(cz - bound)); z <= Math.min(H - 1, cz + bound); z++) {
       for (let x = Math.max(0, Math.ceil(cx - bound)); x <= Math.min(W - 1, cx + bound); x++) {
         const dx = (x - cx) / RES,
@@ -286,7 +290,7 @@ export class RustStains {
           pz = worldZ(z);
         if (
           !this.openSegment(at.x, at.z, px, pz) ||
-          (verifyShore && shoreDistance({ x: px, z: pz }) <= 0.035)
+          (verifyShore && shoreDistance({ x: px, z: pz }, this.previous?.district) <= 0.035)
         )
           continue;
         this.deposit(z * W + x, add, expires);

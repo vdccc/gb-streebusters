@@ -11,9 +11,9 @@ function encounter(wave = 2) {
   const game = new Game(true, 21, false);
   game.wave = wave;
   const fight = new Fight(game);
-  // Isolate the airborne dispatch from ordinary gate traffic.
-  game.map.gates = [];
+  // Isolate the airborne dispatch from the naval schedule.
   fight.begin(11);
+  fight.landings.clear();
   return { game, fight };
 }
 
@@ -66,25 +66,27 @@ test('the first shift is quiet and a new wave clears any warning and reservation
   expect(game.events.find((e) => e.kind === 'airdrop')).toBeUndefined();
 });
 
-test('capacity pressure postpones a dispatch; ordinary gates cannot consume the five reserved seats', () => {
+test('capacity pressure postpones a dispatch; landing craft cannot consume the five reserved seats', () => {
   const game = new Game(true, 21, false);
   const fight = new Fight(game);
   game.wave = 2;
   fight.begin(11);
-  expect(advance(fight, () => fight.enemies.length > 0, 1)).toBe(true);
+  expect(advance(fight, () => fight.enemies.length > 0, 2)).toBe(true);
   const template = fight.enemies[0];
-  // Park immobile units away from both the player and gate aprons.
+  // Park immobile units away from both the player and ramp aprons.
   fight.enemies.length = 0;
   for (let i = 0; i < MAX_ENEMIES - 4; i++) {
     fight.enemies.push({ ...template, id: -i - 1, x: -9.5, z: -9.5, windup: 1000 });
   }
   expect(advance(fight, () => fight.airdrops.length > 0, 4)).toBe(false);
-  // Free seats with gates closed, then reopen the real road spawn path during the warning.
-  const gates = game.map.gates;
-  game.map.gates = [];
+  // Hold the ramps, free five seats, then reopen the ramps during the warning.
+  const entrances = game.map.tiles.filter((t) =>
+    fight.landings.vessels.some((v) => distance(t, v.berth.apron) <= 1),
+  );
+  for (const tile of entrances) tile.solid = true;
   fight.enemies.length = MAX_ENEMIES - DROP_COUNT;
   expect(advance(fight, () => fight.airdrops.length > 0, 1)).toBe(true);
-  game.map.gates = gates;
+  for (const tile of entrances) tile.solid = false;
   while (fight.airdrops.length) {
     fight.step(STEP, idle);
     if (fight.airdrops.length) expect(fight.enemies.length).toBe(MAX_ENEMIES - DROP_COUNT);

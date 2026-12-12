@@ -1,9 +1,9 @@
-import { WaterGauge } from './water-gauge';
-import { FieldCluster } from './field-cluster';
+import { stampUpgrade } from './upgrade-art';
+import { ControlsHelp } from './controls-help';
+import type { Dashboard } from './dashboard';
 import './streak.css';
 import { graphicsMode, type GraphicsMode } from './graphics';
 import type { BuildFeedback } from './build-guide';
-import { expandedDistrict } from './district-preview';
 import { BUILD, CLANKER, DISTRICTS, POLICY, UPGRADES } from './content';
 import type { BuildKind, GameView, Phase, UpgradeId } from './model';
 
@@ -18,18 +18,18 @@ export type DeskActions = {
   start: (short: boolean) => void;
   resume: () => void;
   pause: () => void;
+  openBench: () => void;
   menu: () => void;
   restart: () => void;
   skip: () => void;
   select: (kind: BuildKind) => void;
-  confirmPlacement: () => void;
-  cancelPlacement: () => void;
   upgrade: (id: UpgradeId) => void;
   settings: (patch: Partial<Settings>) => void;
   closeHelper: () => void;
 };
 
-type Overlay = 'settings' | 'helper' | 'upgrade' | 'stamp' | 'evacuation' | 'summary';
+export type PausePanel = 'settings' | 'bench';
+type Overlay = PausePanel | 'helper' | 'upgrade' | 'stamp' | 'evacuation' | 'summary';
 type Surface = Overlay | 'dispatch' | 'field';
 
 const PHASE: Record<Phase, string> = {
@@ -123,7 +123,7 @@ function mountTool(
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   const use = document.createElementNS(svg.namespaceURI, 'use');
   svg.setAttribute('aria-hidden', 'true');
-  use.setAttribute('href', expandedDistrict ? `#gear-${kind}` : `#${kind}-icon`);
+  use.setAttribute('href', `#${kind}-icon`);
   svg.append(use);
   choice.append(svg);
 
@@ -178,21 +178,13 @@ function mountObjective(parent: HTMLElement, name: string): ObjectiveGauge {
 
 class FieldHud {
   private root = el('hud');
-  private skip = el('skip-prep');
+  private skip = el('prep-actions');
+  private bench = el('open-bench');
   private phase = label<Phase>('phase-name', (phase) => PHASE[phase]);
   private wave = label<number>('wave-number', (value) => `Wave ${value}`);
   private time = label('wave-clock', clock);
-  private callStatus = el('call-status');
-  private callAddress = label('call-address');
-  private callHealth = el<HTMLProgressElement>('call-health');
-  private callMissed = label('call-missed');
-  private firstCall = el('first-call');
-  private combatStartedAt: number | null = null;
-  private readonly instruments = new FieldCluster();
-  private pulse = label<number>('pulse-status', (seconds) => (seconds ? `${seconds}s` : 'Ready'));
   private districtCode = label('district-code');
   private districtName = label('district-name');
-  private readonly water = new WaterGauge(el<HTMLProgressElement>('water-meter'));
   private readonly chain = el('scrap-chain');
   private readonly chainCount = label<number>('scrap-chain-count', (count) => `${count}×`);
   private readonly chainLabel = label('scrap-chain-label');
@@ -203,8 +195,6 @@ class FieldHud {
   private build = el('build-tools');
   private tools: ToolButton[];
   private hint = label('build-hint');
-  private placementActions = el('placement-actions');
-  private placementConfirm = el<HTMLButtonElement>('placement-confirm');
   private interaction = el('interaction');
   private interactionKey = el('interaction-key');
   private interactionLabel = label('interaction-label');
@@ -215,12 +205,14 @@ class FieldHud {
   private policy = el('policy-notice');
   private policyText = label('policy-text');
 
-  constructor(actions: DeskActions) {
+  constructor(
+    actions: DeskActions,
+    private readonly dashboard: Dashboard,
+  ) {
     const toolbar = el('build-buttons');
     this.tools = TOOLS.map((kind, index) => mountTool(toolbar, kind, index, actions.select));
-    button('placement-confirm', actions.confirmPlacement);
-    button('placement-cancel', actions.cancelPlacement);
     button('skip-prep', actions.skip);
+    button('open-bench', actions.openBench);
     button('pause-game', actions.pause);
     this.measureHudHeader();
     this.mountLeftRail();
@@ -237,7 +229,6 @@ class FieldHud {
   }
 
   private mountLeftRail() {
-    if (expandedDistrict) return;
     const rail = this.root.querySelector<HTMLElement>('.hud-overview');
     const objectives = this.objectives.closest<HTMLElement>('.objectives');
     if (!rail || !objectives) return;
@@ -248,13 +239,6 @@ class FieldHud {
       return { node, home };
     });
     let stacked = false;
-    const measure = () => {
-      if (stacked && !this.root.hidden) {
-        const end = rail.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top;
-        this.root.style.setProperty('--hud-rail-end', `${Math.ceil(end)}px`);
-      } else this.root.style.removeProperty('--hud-rail-end');
-    };
-    new ResizeObserver(measure).observe(rail);
     const arrange = () => {
       const swap = roomy.matches && !touchMode();
       if (swap === stacked) return;
@@ -265,7 +249,6 @@ class FieldHud {
         else home.after(node);
       }
       this.root.classList.toggle('hud-left-stacked', stacked);
-      measure();
       if (focus instanceof HTMLElement && document.activeElement !== focus && this.root.contains(focus))
         focus.focus({ preventScroll: true });
     };
@@ -278,42 +261,21 @@ class FieldHud {
   }
 
   draw(game: GameView, subtitles: boolean, placement: BuildFeedback): void {
-    const { phase, player } = game;
+    const { phase } = game;
     const district = DISTRICTS[game.map.district];
     if (this.root.dataset.phase !== phase) this.root.dataset.phase = phase;
     this.districtCode(district.code);
     this.districtName(district.site);
     this.phase(phase);
     this.wave(game.wave);
-    if (phase !== 'combat') this.combatStartedAt = null;
-    else if (this.combatStartedAt === null) this.combatStartedAt = game.timer;
-    hide(
-      this.firstCall,
-      Boolean(game.call) ||
-        phase !== 'combat' ||
-        game.wave !== 1 ||
-        this.combatStartedAt === null ||
-        this.combatStartedAt - game.timer >= 3,
-    );
     this.time(Math.max(0, Math.ceil(game.timer)));
-    hide(this.callStatus, !game.call);
-    hide(el('wave-clock'), Boolean(game.call) && phase === 'prep');
-    if (game.call) {
-      const lot = game.map.objectives[game.call.target];
-      this.callAddress(`Defend ${lot.name}`);
-      meter(this.callHealth, Math.ceil(lot.hp), lot.capacity);
-      this.callMissed(`${game.call.missed}/${game.call.limit} calls lost`);
-      const state = lot.hp <= 0 ? 'lost' : lot.hp / lot.capacity < 0.3 ? 'low' : 'safe';
-      if (this.callStatus.dataset.state !== state) this.callStatus.dataset.state = state;
-    }
-    this.instruments.draw(game);
+    this.dashboard.draw(game);
     hide(this.skip, phase !== 'prep');
+    hide(this.bench, phase !== 'prep');
 
-    this.water.draw(player);
     this.drawChain(game);
-    this.pulse(Math.max(0, Math.ceil(player.pulseCooldown)));
 
-    this.drawObjectives(game.map.objectives, game.call?.target);
+    this.drawObjectives(game.map.objectives);
     this.drawTools(game, placement);
     this.drawBulletins(game, subtitles);
   }
@@ -337,7 +299,7 @@ class FieldHud {
     hide(this.chain, false);
   }
 
-  private drawObjectives(objectives: GameView['map']['objectives'], active?: number): void {
+  private drawObjectives(objectives: GameView['map']['objectives']): void {
     if (this.trackedObjectives !== objectives) {
       this.trackedObjectives = objectives;
       this.objectives.replaceChildren();
@@ -348,7 +310,6 @@ class FieldHud {
       const gauge = this.gauges[i];
       const { row, value, bar } = gauge;
       const current = Math.max(0, Math.ceil(hp));
-      hide(row, active !== undefined && i !== active);
       if (gauge.shown === current && bar.max === capacity) continue;
       gauge.shown = current;
       const state = current === 0 ? 'lost' : current <= capacity * 0.25 ? 'low' : 'intact';
@@ -367,11 +328,6 @@ class FieldHud {
     const slots = String(placement.suggestions.length);
     if (this.build.dataset.options !== slots) this.build.dataset.options = slots;
     this.hint(placement.hint);
-    hide(this.placementActions, !(expandedDistrict && inPrep && game.build));
-    hide(this.placementConfirm, !touchMode());
-    const canConfirm =
-      placement.state === 'confirm' || placement.state === 'invalid' || placement.state === 'costly';
-    if (this.placementConfirm.disabled === canConfirm) this.placementConfirm.disabled = !canConfirm;
     for (const { choice, kind, cost } of this.tools) {
       const active = kind === game.build;
       const disabled = !inPrep || (!active && game.points < cost);
@@ -477,80 +433,44 @@ class ClankerDesk {
   }
 }
 
-function commendationFor(count: number): string {
-  return `Neighbors’ Commendation · ${formatNumber(count)} residents helped`;
-}
-
 class RunReport {
   private total = label('score-total', formatNumber);
   private wavePoints = label('score-waves', formatNumber);
   private clean = label('score-clean', formatNumber);
   private defense = label('score-defense', formatNumber);
-  private assistance = label('score-helped', formatNumber);
   private efficiency = label('score-efficiency', formatNumber);
   private chain = label('score-chain', formatNumber);
   private waves = label('record-waves', formatNumber);
-  private helped = label('record-helped', formatNumber);
   private disabled = label('record-disabled', formatNumber);
   private longest = label('record-chain', formatNumber);
   private water = label<number>('record-liters', (value) => `${formatNumber(value)} L`);
   private title = label('summary-title');
   private caption = label('summary-caption');
-  private commendation = label('summary-distinction');
 
-  draw(game: GameView, commendationTarget: number): void {
+  draw(game: GameView): void {
     const { score } = game;
-    this.title(
-      game.call
-        ? game.evicted
-          ? 'SHIFT COMPLETE'
-          : game.call.missed >= game.call.limit
-            ? 'THREE CALLS LOST'
-            : 'EMERGENCY EVACUATION'
-        : game.evicted
-          ? 'YOU HAVE BEEN EVICTED'
-          : 'EMERGENCY EVACUATION',
-    );
-    const missed = game.call ? `${game.completed} of ${game.wave} calls held.` : '';
+    this.title(game.evicted ? 'YOU HAVE BEEN EVICTED' : 'EMERGENCY EVACUATION');
     this.caption(
-      game.call
-        ? missed
-        : game.evicted
-          ? 'Shift complete. The city has rezoned the block. Your lease was outside the context window.'
-          : 'The work order closed before the shift was complete.',
+      game.evicted
+        ? 'Shift complete. The city has rezoned the block. Your lease was outside the context window.'
+        : 'The work order closed before the shift was complete.',
     );
     this.total(score.total);
     this.wavePoints(score.waves);
     this.clean(score.clean);
     this.defense(score.defense);
-    this.assistance(score.helped);
     this.efficiency(score.efficiency);
     this.chain(score.chain);
     this.waves(game.completed);
-    this.helped(game.helped);
     this.disabled(game.disabled);
     this.longest(game.streak?.best ?? 0);
     this.water(game.liters);
-    this.commendation(
-      game.evicted && game.helped >= commendationTarget
-        ? commendationFor(game.helped)
-        : `Help at least ${commendationTarget} residents and finish the shift to earn a Neighbors’ Commendation.`,
-    );
   }
-}
-
-function mountDispatchAvailability(): (unlocked: boolean) => void {
-  const challenge = el<HTMLButtonElement>('start-bonglandia');
-  const status = label('bonglandia-status');
-  return (unlocked) => {
-    challenge.disabled = !unlocked;
-    status(unlocked ? 'Clear four drains in 42 seconds' : 'Unlocks after 10 waves');
-  };
 }
 
 function surfaceFor(
   game: GameView | null,
-  paused: boolean,
+  paused: PausePanel | null,
   helper: boolean,
   configuring: boolean,
 ): Surface {
@@ -558,7 +478,7 @@ function surfaceFor(
   if (game.phase === 'summary') return 'summary';
   if (game.phase === 'defeat') return 'evacuation';
   if (game.phase === 'eviction') return 'stamp';
-  if (paused) return 'settings';
+  if (paused) return paused;
   if (helper) return 'helper';
   return game.phase === 'upgrade' ? 'upgrade' : 'field';
 }
@@ -570,6 +490,7 @@ export class Desk {
   private cover = el('cover');
   private overlays: Record<Overlay, HTMLElement> = {
     settings: el('settings'),
+    bench: el('bench'),
     helper: el('helper'),
     upgrade: el('upgrade'),
     stamp: el('stamp'),
@@ -577,31 +498,30 @@ export class Desk {
     summary: el('summary'),
   };
   private field: FieldHud;
+  private controlsHelp: ControlsHelp;
   private clanker: ClankerDesk;
   private report = new RunReport();
   private menuBest = label('menu-best', formatNumber);
   private summaryBest = label('summary-best', formatNumber);
-  private menuCommendation = el('menu-distinction');
-  private challengeLink = el<HTMLAnchorElement>('summary-bonglandia');
-  private updateChallenge = mountDispatchAvailability();
   private surface: Surface = 'dispatch';
   private configuring = false;
 
   constructor(
     private actions: DeskActions,
     private settings: Settings,
-    private commendationTarget: number,
+    dashboard: Dashboard,
   ) {
-    this.field = new FieldHud(actions);
+    this.field = new FieldHud(actions, dashboard);
+    this.controlsHelp = new ControlsHelp(() => this.street.focus({ preventScroll: true }));
     this.clanker = new ClankerDesk(actions.closeHelper);
     mountSettings(settings, actions.settings);
 
     button('start-run', () => actions.start(false));
     button('start-short', () => actions.start(true));
-    button('start-bonglandia', () => location.assign(this.challengeLink.href));
     button('open-settings', () => this.configure(true));
     button('settings-back', () => this.configure(false));
     button('resume-game', actions.resume);
+    button('close-bench', actions.resume);
     button('pause-restart', actions.restart);
     button('pause-menu', actions.menu);
     button('evacuation-restart', actions.restart);
@@ -610,25 +530,19 @@ export class Desk {
     document.addEventListener('keydown', (event) => this.modalKeys(event));
   }
 
-  drawProgress(challengeUnlocked: boolean, commendation: number): void {
-    this.updateChallenge(challengeUnlocked);
-    hide(this.challengeLink, !challengeUnlocked);
-    if (commendation) text(this.menuCommendation, commendationFor(commendation));
-    hide(this.menuCommendation, !commendation);
-  }
-
   draw(
     game: GameView | null,
-    paused: boolean,
+    paused: PausePanel | null,
     helper: boolean,
     best: number,
     placement: BuildFeedback,
   ): void {
     const next = surfaceFor(game, paused, helper, this.configuring);
+    this.controlsHelp.drawSpawn(game, next === 'field');
     if (!game) this.menuBest(best);
     const entering = next !== this.surface;
     if (next === 'summary' && game) {
-      if (entering) this.report.draw(game, this.commendationTarget);
+      if (entering) this.report.draw(game);
       this.summaryBest(best);
     } else if (game && (next === 'field' || entering)) {
       this.field.draw(game, this.settings.subtitles, placement);
@@ -639,11 +553,6 @@ export class Desk {
     }
     if (entering) {
       if (next === 'settings') this.drawSettings(!!game);
-      if (game && next === 'evacuation')
-        text(
-          el('evacuation-title'),
-          game.call && game.call.missed >= game.call.limit ? 'Three calls lost' : 'Emergency evacuation',
-        );
       if (game && next === 'helper') this.clanker.reset(game);
       if (game && next === 'upgrade') this.drawUpgrade(game);
     }
@@ -657,10 +566,9 @@ export class Desk {
   }
 
   private drawSettings(paused: boolean): void {
-    const heading = paused ? 'Shift paused' : 'Settings';
-    const caption = paused ? 'Your work order is on hold.' : 'Adjust audio, aim, effects and subtitles.';
-    text(el('settings-title'), heading);
-    text(el('settings-caption'), caption);
+    this.controlsHelp.drawPause(paused);
+    text(el('settings-title'), paused ? 'Shift paused' : 'Settings');
+    text(el('settings-caption'), 'Adjust audio, aim, effects and subtitles.');
     hide(el('settings-back'), paused);
     hide(el('resume-game'), !paused);
     hide(el('pause-restart'), !paused);
@@ -668,13 +576,7 @@ export class Desk {
   }
 
   private drawUpgrade(game: GameView): void {
-    const lost = game.call && game.map.objectives[game.call.target].hp <= 0;
-    text(
-      el('upgrade-caption'),
-      lost
-        ? 'Call lost. Pick an upgrade and regroup at the next address.'
-        : `Wave ${game.wave} cleared. Pick one to continue.`,
-    );
+    text(el('upgrade-caption'), `Wave ${game.wave} cleared. Pick one to continue.`);
     const list = el('upgrade-choices');
     list.replaceChildren();
     for (const [index, id] of game.choices.entries()) this.mountUpgrade(list, game, id, index);
@@ -685,9 +587,10 @@ export class Desk {
     const choice = createButton(parent, 'upgrade-choice');
     const key = String(index + 1);
     choice.setAttribute('aria-keyshortcuts', key);
+    stampUpgrade(choice, id);
     addText(choice, 'strong', upgrade.name);
     addText(choice, 'span', upgrade.description, 'upgrade-description');
-    const level = addText(choice, 'span', `Level ${game.levels[id] + 1}`, 'upgrade-level');
+    const level = addText(choice, 'span', `Level ${game.levels[id] + 1}/3`, 'upgrade-level');
     addText(level, 'kbd', key).setAttribute('aria-hidden', 'true');
     choice.addEventListener('click', () => this.actions.upgrade(id));
   }
@@ -725,18 +628,19 @@ export class Desk {
     }
     if (event.key !== 'Tab') return;
     const selectors =
-      'button:not([disabled]):not([hidden]), input:not([disabled]), a[href]:not([hidden])';
-    const stops = this.cover
-      .querySelector<HTMLElement>(':scope > :not([hidden])')
-      ?.querySelectorAll<HTMLElement>(selectors);
-    if (!stops?.length) {
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], details > summary';
+    const panel = this.cover.querySelector<HTMLElement>(':scope > :not([hidden])');
+    const stops = Array.from(panel?.querySelectorAll<HTMLElement>(selectors) ?? []).filter(
+      (control) => control.getClientRects().length > 0,
+    );
+    if (!stops.length) {
       event.preventDefault();
       return;
     }
     const first = stops[0];
     const last = stops[stops.length - 1];
     const active = document.activeElement as HTMLElement | null;
-    if (active && active.matches(selectors) && active !== (event.shiftKey ? first : last)) return;
+    if (active && stops.includes(active) && active !== (event.shiftKey ? first : last)) return;
     event.preventDefault();
     (event.shiftKey ? last : first).focus();
   }

@@ -1,0 +1,342 @@
+/* Local dark backing joins instruments without covering the open space above and below. */
+.hud {
+  --dash-back: #0c1928;
+  --dash-width: min(1060px, 63vw, 113vh);
+  --dash-bottom: calc(max(8px, env(safe-area-inset-bottom)) - var(--edge));
+  --dash-height: calc(var(--dash-width) * 0.2218);
+}
+.hud[data-dashboard='compact'] {
+  --dash-width: min(455px, calc(100vw - 2 * var(--edge)), 94vh);
+  --dash-height: calc(var(--dash-width) * 0.2917);
+}
+.hud .dashboard {
+  position: absolute;
+  left: 50%;
+  bottom: var(--dash-bottom);
+  z-index: 1;
+  width: var(--dash-width);
+  transform: translateX(-50%);
+  pointer-events: none;
+  user-select: none;
+}
+#open-bench {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 35%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 5px 12px;
+  border: 1px solid #72b3b2;
+  border-radius: 5px;
+  color: #b6ffed;
+  background: #142838;
+  box-shadow: 0 2px 5px #0c192866;
+  font-size: 0.9rem;
+  font-weight: 780;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+#open-bench svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+#open-bench:hover {
+  background: #24485d;
+}
+.hud[data-dashboard='compact'] #open-bench {
+  top: -8px;
+  transform: translate(-50%, -100%);
+}
+.touch-play #open-bench {
+  min-height: 44px;
+}
+#dashboard-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  pointer-events: none;
+}
+#dashboard-switch-home:empty {
+  display: none;
+}
+#dashboard-switch-home {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  z-index: 2;
+  width: min(147px, 40%);
+}
+#dashboard-switch-home .field-loadout {
+  width: 100%;
+  min-height: 37px;
+}
+.hud[data-dashboard='compact'] #dashboard-art .dash-wing {
+  display: none;
+}
+/* Under Pulse on compact screens, earned upgrades need no extra touch targets. */
+.hud[data-dashboard='compact'] #dashboard-art .dash-gadget-row:has(.dash-gadget[data-empty='false']) {
+  display: inline;
+}
+.hud[data-dashboard='compact'] #dashboard-art #gadget-row-1 {
+  transform: translate(621px, 273px) scale(0.76);
+}
+.hud[data-dashboard='compact'] #dashboard-art #gadget-row-2 {
+  transform: translate(718.28px, 273px) scale(0.76);
+}
+#dashboard-art .dash-hit,
+#dashboard-art #swap-nozzle {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  pointer-events: auto;
+  box-shadow: none;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+#dashboard-art #swap-nozzle > * {
+  display: none;
+}
+#dashboard-art .dash-hit:disabled {
+  pointer-events: none;
+}
+#dashboard-art :is(.dash-hit, #swap-nozzle):enabled:hover {
+  background: #4d8b9626;
+}
+#dashboard-art :is(.dash-hit, #swap-nozzle):focus-visible {
+  outline: 2px solid #57b0f2;
+  outline-offset: -4px;
+}
+#dashboard-art foreignObject {
+  pointer-events: none;
+}
+.dash-water .dash-dial-body {
+  transform-origin: 450px 215px;
+  transition: transform 170ms ease-out;
+}
+.dash-water:is([data-pressure='hose'], [data-pressure='jet'], [data-pressure='dual']) .dash-dial-body {
+  animation: dash-ratchet 320ms ease-in-out infinite;
+}
+#dash-splashes {
+  fill: #57b0f2;
+  display: none;
+}
+.dash-water:is([data-pressure='hose'], [data-pressure='jet'], [data-pressure='dual']) #dash-splashes {
+  display: block;
+}
+#dash-splashes circle {
+  animation: dash-leak 450ms ease-out var(--splash-delay) infinite both;
+}
+@keyframes dash-ratchet {
+  0%,
+  100% {
+    transform: none;
+  }
+  31% {
+    transform: translate(-1px, -1.5px) rotate(-1deg) scale(1.016);
+  }
+  61% {
+    transform: translate(0, 0) rotate(0.7deg);
+  }
+}
+@keyframes dash-leak {
+  from {
+    transform: translate(9px, 5px);
+    opacity: 0.94;
+  }
+  to {
+    transform: translate(-20px, 12px);
+    opacity: 0;
+  }
+}
+:root[data-reduced='true'] :is(.dash-dial-body, #dash-splashes circle) {
+  animation: none !important;
+  transition: none;
+}
+:root[data-reduced='true'] #dash-splashes {
+  display: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dash-dial-body,
+  #dash-splashes circle {
+    animation: none !important;
+    transition: none;
+  }
+  #dash-splashes {
+    display: none !important;
+  }
+}
+
+/* Leave the control gutter free below the dash; move transitory messages above it. */
+.hud .hud-bottom {
+  position: absolute;
+  inset: auto 0 calc(var(--dash-height) + var(--dash-bottom) + 7px);
+}
+.hud[data-dashboard='wide'] :is(.status-civic, .tank-rack > span) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+:root:not(.touch-play) .hud[data-dashboard='wide'] .tank-rack {
+  top: auto;
+  right: auto;
+  bottom: var(--dash-bottom);
+  left: calc(50% - var(--dash-width) * 0.347);
+  transform: translateX(-50%);
+  width: min(140px, var(--dash-width) * 0.12);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.hud[data-dashboard='wide'] .mission-strip .status-readouts {
+  grid-template-columns: minmax(0, 1fr);
+}
+:root:not(.touch-play) .hud .mission-strip {
+  position: absolute;
+  inset: 49px 0 auto auto;
+}
+.hud[data-dashboard='wide'] .build-heading {
+  margin-bottom: 0;
+}
+.hud[data-dashboard='wide']:not(.hud-left-stacked) .hud-bottom #build-tools {
+  justify-self: start;
+}
+:root .hud .hud-bottom .bulletins {
+  justify-self: end;
+}
+.touch-play .hud[data-dashboard='compact'] {
+  --dash-width: min(410px, calc(100vw - 2 * var(--edge)), 87vw);
+  --dash-bottom: 118px;
+  --dash-height: calc(var(--dash-width) * 0.2917);
+}
+.touch-play .hud .hud-bottom {
+  padding-bottom: 0;
+}
+.touch-play #dashboard-switch-home .field-loadout {
+  min-height: 44px;
+}
+.touch-play #dashboard-switch-home {
+  top: -2px;
+}
+@media (min-aspect-ratio: 4/3) {
+  .touch-play .hud[data-dashboard='compact'] {
+    --dash-width: min(445px, 47vw);
+    --dash-bottom: 0px;
+  }
+}
+
+.touch-play .hud .hud-bottom .bulletins {
+  width: min(162px, 43vw);
+}
+@media (min-aspect-ratio: 4/3) {
+  .touch-play .hud .hud-bottom .bulletins {
+    width: min(190px, 42vw);
+    margin-right: clamp(32px, 9vw, 78px);
+  }
+  .touch-play .hud .build-button {
+    min-height: 45px;
+  }
+}
+
+.dash-back {
+  fill: var(--dash-back);
+}
+.dash-dial-face,
+.dash-module {
+  fill: #112232;
+}
+#dashboard-art:not(:has(#gadget-row-1 .dash-gadget[data-empty='false'])) #dash-gadget-upper,
+#dashboard-art:not(:has(#gadget-row-2 .dash-gadget[data-empty='false'])) #dash-gadget-lower,
+#dashboard-art:not(:has(#gadget-2[data-empty='false'])) #dash-gadget-upper-extension,
+#dashboard-art:not(:has(#gadget-4[data-empty='false'])) #dash-gadget-lower-extension {
+  display: none;
+}
+#dash-reserve-segments {
+  fill: #4b365f;
+  stroke: #ad7dbd;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+#dash-reserve-segments > [data-filled='true'] {
+  fill: #bf88d0;
+  stroke: #bf88d0;
+}
+.dash-face-value {
+  font-variant-numeric: tabular-nums;
+}
+.dash-nozzle-sign {
+  fill: currentColor;
+  color: #a7bacc;
+}
+.dash-nozzle-row[data-active='true'] .dash-nozzle-sign,
+.dash-nozzle-active {
+  fill: #57b0f2;
+  color: #57b0f2;
+}
+.dash-nozzle-row:not([data-active='true']) .dash-nozzle-active,
+.dash-gadget[data-empty='true'] {
+  display: none;
+}
+.dash-gadget-sign {
+  color: #6ab7bd;
+}
+.dash-gadget[data-evolved='true'] .dash-gadget-sign {
+  color: #bf88d0;
+}
+#dash-pulse[data-state='dry'] .dash-bolt {
+  fill: #ff8201;
+}
+#dash-pulse[data-state='cooldown'] .dash-bolt {
+  fill: #a7bacc;
+}
+#dashboard-switch-home .field-loadout {
+  border: 0;
+  border-radius: 5px;
+  padding-inline: 8px;
+  padding-block: 1px;
+  background: var(--dash-back);
+  box-shadow: none;
+  color: #fff;
+}
+#dashboard-switch-home .field-loadout:is(:hover, :focus-visible) {
+  background: #263d50;
+}
+#dashboard-switch-home .field-loadout span,
+#dashboard-switch-home .field-loadout b,
+#dashboard-switch-home .field-loadout svg {
+  color: #fff;
+}
+:root:not(.touch-play) .hud[data-dashboard='wide'] .tank-rack :is(button, #buy-tank) {
+  min-height: 28px;
+  padding-inline: 3px;
+  white-space: nowrap;
+  border-radius: 5px;
+  border: 0;
+  box-shadow: none;
+  background: var(--dash-back);
+  color: #d3b1de;
+}
+:root:not(.touch-play) .hud[data-dashboard='wide'] .tank-rack button:disabled {
+  opacity: 1;
+  color: #a7bacc;
+}
+:root:not(.touch-play) .hud[data-dashboard='wide'] .tank-rack kbd {
+  background: transparent;
+  border: 0;
+  color: inherit;
+}

@@ -8,8 +8,15 @@ export const KIT = {
   ],
   gate: ['Pressure Gate', 'Adds 12% side-gear impact per rank. Pair with Drain Bell III from wave 4.'],
   coil: ['Return Coil', 'Gear recharges 12% faster per rank. Pair with Meter Wasp III from wave 4.'],
-  magnet: ['Salvage Reel', 'Pulls scrap from another 1.4 metres away per rank.'],
-  surge: ['Gutter Surge', 'Evolution: a lighter pressure echo reaches machines beyond the inner ring.'],
+  magnet: ['Salvage Reel', 'Adds 1.4 m of pickup range per rank. Pair with Drain Bell III from wave 4.'],
+  surge: [
+    'Gutter Surge',
+    'Drain Bell fork: an automatic echo hits beyond the ring. Locks out Catch Basin.',
+  ],
+  basin: [
+    'Catch Basin',
+    'Drain Bell fork: manual Pulse reels in salvage and pushes wet bots 50% harder. Locks out Gutter Surge.',
+  ],
   wing: ['Wasp Fleet', 'Evolution: Meter Wasp clips a second machine for half damage per volley.'],
   patch: ['Pit Stop', 'Restore 25 crew health immediately.'],
   flush: ['Tank Flush', 'Restore 40 litres of hose water immediately.'],
@@ -35,6 +42,7 @@ export class FieldKit {
   drops: Salvage[] = [];
   rank = { rotor: 0, ring: 0, gate: 0, coil: 0, magnet: 0 };
   surge = false;
+  basin = false;
   wing = false;
   xp = 0;
   level = 1;
@@ -68,7 +76,10 @@ export class FieldKit {
     const pool: FieldCard[] = combinations.filter((k) => this.rank[k] < 3);
     const recipes: FieldCard[] = [];
     if (this.wavesStarted >= EVOLUTION_WAVE) {
-      if (!this.surge && this.rank.ring === 3 && this.rank.gate) recipes.push('surge');
+      if (!this.surge && !this.basin && this.rank.ring === 3) {
+        if (this.rank.gate) recipes.push('surge');
+        if (this.rank.magnet) recipes.push('basin');
+      }
       if (!this.wing && this.rank.rotor === 3 && this.rank.coil) recipes.push('wing');
     }
     const shuffled = pool
@@ -78,7 +89,7 @@ export class FieldKit {
     // Always surface a newly assembled evolution; never bury it in a long roll.
     const options = [...recipes, ...shuffled];
     const spares: FieldCard[] = ['patch', 'flush', 'voucher'];
-    if (this.level >= 3 && this.level % 2 === 1) {
+    if (recipes.length < 3 && this.level >= 3 && this.level % 2 === 1) {
       // Give crews a regular chance to trade a permanent upgrade for immediate survival.
       const offset = ((this.level - 3) / 2) % spares.length;
       const bonus = spares
@@ -131,6 +142,7 @@ export class FieldKit {
   choose(card: FieldCard) {
     if (!this.choices.includes(card)) return false;
     if (card === 'surge') this.surge = true;
+    else if (card === 'basin') this.basin = true;
     else if (card === 'wing') this.wing = true;
     else if (card in this.rank) this.rank[card as Rank]++;
     this.choices = [];
@@ -175,8 +187,19 @@ export class FieldKit {
     this.ringClock = 0;
     this.echoClock = -1;
   }
+  private get pickupReach() {
+    return 2.2 + 1.4 * this.rank.magnet;
+  }
+  catchBasin(p: Point, pulseRadius: number) {
+    if (!this.basin) return;
+    // Extend the Reel for this instant only. Pickups still travel and resolve normally.
+    const reach2 = (this.pickupReach + pulseRadius) ** 2;
+    for (const drop of this.drops) {
+      if ((drop.x - p.x) ** 2 + (drop.z - p.z) ** 2 <= reach2) drop.pulling = true;
+    }
+  }
   private pickup(dt: number, p: Point) {
-    const reach = 2.2 + 1.4 * this.rank.magnet;
+    const reach = this.pickupReach;
     for (let i = this.drops.length - 1; i >= 0; i--) {
       const coin = this.drops[i],
         dx = p.x - coin.x,

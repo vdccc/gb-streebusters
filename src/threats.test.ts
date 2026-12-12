@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { Fight } from './fight';
+import { BURST_SECONDS, Fight } from './fight';
 import { Game, STEP } from './game';
 import { MAX_THREAT_BOLTS, ThreatRack, threatPattern } from './threats';
 import { cellAt } from './world';
@@ -25,6 +25,30 @@ function advance(fight: Fight, seconds: number) {
   for (let i = 0; i < Math.round(seconds / STEP); i++) fight.step(STEP, idle);
 }
 
+test('all ranged volleys charge in half the time and travel twice the distance per tick', () => {
+  for (const [kind, wave, duration, speed] of [
+    ['sludge', 1, 0.39, 9],
+    ['dozer', 2, 0.43, 10.8],
+    ['dozer', 6, 0.43, 10.8],
+    ['replicator', 7, 0.525, 8.9],
+  ] as const) {
+    const { game, fight, unit } = encounter(wave, kind);
+    game.player.x = -0.5;
+    fight.step(STEP, idle);
+    expect(unit.threat?.duration).toBe(duration);
+    advance(fight, (Math.ceil(duration / STEP) - 1) * STEP);
+    expect(fight.threats.bolts).toHaveLength(0);
+    fight.step(STEP, idle);
+    const bolts = fight.threats.bolts;
+    expect(bolts).toHaveLength(threatPattern(kind, wave)!.offsets.length);
+    const starts = bolts.map(({ x, z }) => ({ x, z }));
+    fight.step(STEP, idle);
+    for (const [i, b] of bolts.entries()) {
+      expect(Math.hypot(b.x - starts[i].x, b.z - starts[i].z)).toBeCloseTo(speed * STEP, 8);
+    }
+  }
+});
+
 test('a charging dozer turns slowly, then locks its three visible lanes in time to dodge', () => {
   const { game, fight, unit } = encounter();
   fight.step(STEP, idle);
@@ -38,9 +62,9 @@ test('a charging dozer turns slowly, then locks its three visible lanes in time 
   expect(mark.heading).toBeCloseTo(-0.174);
   expect(unit.facing).toBeCloseTo(Math.PI / 2 - mark.heading);
   expect(fight.threats.bolts).toHaveLength(0);
-  advance(fight, 0.46);
+  expect(unit.windup).toBeCloseTo(0.23);
+  fight.step(STEP, idle);
   const locked = mark.heading;
-  expect(locked).toBeLessThan(-0.45);
   game.player.z = -0.5;
   advance(fight, 0.1);
   expect(mark.heading).toBe(locked);
@@ -67,16 +91,20 @@ test('standing in a pressure lane takes a single player hit, not damage to a pro
 
 test('a nonlethal burst and hard shove move the shooter and its rails without stopping the volley', () => {
   const { game, fight, unit } = encounter();
+  // Start charging before the much faster shooter acquires us.
+  fight.enemies.pop();
+  for (let i = 0; i < Math.ceil(BURST_SECONDS / STEP); i++) fight.step(STEP, { ...idle, burst: true });
+  fight.enemies.push(unit);
   game.player.x = -0.1; // Inside the pulse radius, outside melee.
-  fight.step(STEP, idle);
+  fight.step(STEP, { ...idle, burst: true });
   const mark = unit.threat!;
   expect(mark).toBeDefined();
   const originalX = mark.from.x;
-  fight.step(STEP, { ...idle, burst: true, pulse: true });
+  fight.step(STEP, { ...idle, releaseBurst: true, pulse: true });
   expect(unit.hp).toBeGreaterThan(0);
   expect(unit.hp).toBeLessThan(unit.capacity - 14);
   expect(unit.threat).toBe(mark);
-  advance(fight, 0.65);
+  advance(fight, 0.38);
   expect(unit.threat).toBe(mark);
   expect(mark.from.x).toBeCloseTo(unit.x);
   expect(mark.from.x).toBeLessThan(originalX - 0.6);
@@ -110,7 +138,8 @@ test('a full-size wave-one hauler spits one short, low-damage lane; escort haule
   unit.escort = false;
   fight.step(STEP, idle);
   expect(unit.threat?.rays).toHaveLength(1);
-  expect(unit.threat?.rays[0].length).toBeLessThan(4.8);
+  expect(unit.threat?.rays[0].length).toBeCloseTo(6.25);
+  expect(unit.threat!.rays[0].length).toBeLessThan(threatPattern('dozer', 2)!.travel);
   advance(fight, 1.5);
   expect(game.player.hp).toBe(94);
   expect(threatPattern('sludge', 2)).toBeUndefined();
@@ -175,7 +204,7 @@ test('fight reset clears both active bolts and any reserved windup', () => {
   fight.step(STEP, idle);
   expect(unit.threat).toBeDefined();
   expect(fight.threats.ready(3)).toBe(false);
-  advance(fight, 0.9);
+  advance(fight, 0.45);
   expect(fight.threats.bolts).toHaveLength(3);
   fight.clear();
   expect(fight.threats.bolts).toHaveLength(0);

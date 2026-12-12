@@ -1,9 +1,9 @@
 import { SCRAP_LIMIT } from './enemy-scrap';
-import { expandedDistrict } from './district-preview';
 import { BUILD_MARK_LIMIT, type BuildFeedback } from './build-guide';
 import * as T from 'three';
-import { IMPACTS, MAX_ENEMIES as MAX_UNITS, UNITS } from './content';
-import type { Enemy, GameView, Player, Point } from './model';
+import { IMPACTS, MAX_ENEMIES as MAX_UNITS, MELEE_REACH_SCALE, meleeWindup, UNITS } from './content';
+import type { Enemy, GameView, Point } from './model';
+import { cabHeading, RescueMech } from './view-mech';
 import { cellAt, DEPTH, Flow, WIDTH } from './world';
 import {
   blue,
@@ -20,7 +20,6 @@ import {
   type Sculpt,
 } from './view-craft';
 import {
-  caretaker,
   craneCable,
   craneHook,
   developerBoom,
@@ -28,17 +27,14 @@ import {
   fundVault,
   machines,
   marketStamp,
-  neighbor,
   permitStamp,
   van,
   vanHatch,
   vanWheel,
-  workerLeg,
 } from './view-models';
 
 // Enamel washes multiply the original vertex colors, preserving each machine's identity.
 const ENAMELS = [0xffe6d3, 0xafe4df, 0xffc7ba, 0xcac9ff, 0xffeba5, 0xb9d7ff, 0xffffff, 0xe7c2d7];
-const NEIGHBOR_CAPACITY = 8;
 const contact = groundRing(0, 0.5, 16);
 const wire = groundRing(0.453, 0.5, 32);
 const point = groundRing(0, 0.5, 4);
@@ -123,15 +119,6 @@ class VitalSigns {
   }
 }
 
-export function nozzle(player: Player, at: T.Vector3) {
-  const dx = player.aim.x - player.x;
-  const dz = player.aim.z - player.z;
-  const len = Math.hypot(dx, dz);
-  const ux = len > 0.03 ? dx / len : 0;
-  const uz = len > 0.03 ? dz / len : -1;
-  at.set(player.x + 0.61 * ux + 0.2 * uz, 0.86, player.z + 0.61 * uz - 0.2 * ux);
-}
-
 function playerTag(facing: T.Quaternion) {
   const vertices = new T.Float32BufferAttribute(
     [0, -0.18, 0, 0.21, 0.03, 0, -0.21, 0.03, 0, -0.15, 0.12, 0, 0.15, 0.12, 0, 0, -0.025, 0],
@@ -170,7 +157,7 @@ class Telegraphs {
     const info = IMPACTS[enemy.kind];
     if (!info || !enemy.impact) {
       const { radius } = UNITS[enemy.kind];
-      this.ring(enemy.impact ?? enemy, radius + 0.76, enemy.kind === 'courier' ? 0xff8559 : gold);
+      this.ring(enemy, (radius + 0.76) * MELEE_REACH_SCALE, enemy.kind === 'courier' ? 0xff8559 : gold);
       return;
     }
 
@@ -252,9 +239,10 @@ class MachineTools {
 
   put(enemy: Enemy, y: number, heading: number, reduced: boolean, color: T.Color) {
     const { kind, windup, impact } = enemy;
-    const duration = IMPACTS[kind]?.windup;
-    if (!duration || kind === 'drone') return;
-    const charge = windup > 0 ? 1 - windup / duration : 0;
+    const setup = IMPACTS[kind];
+    if (!setup || kind === 'drone') return;
+    const duration = enemy.threat?.duration ?? (impact ? setup.windup : meleeWindup(kind));
+    const charge = windup > 0 ? Math.max(0, 1 - windup / duration) : 0;
     const lift = smooth(0, 0.7, charge);
     const strike = smooth(0.82, 1, charge);
     this.joint.rotation.set(0, heading, 0, 'YXZ');
@@ -320,148 +308,6 @@ class MachineTools {
     this.joint.updateMatrix();
     mesh.setMatrixAt(index, this.joint.matrix);
     mesh.setColorAt(index, color);
-  }
-}
-
-type Resident = GameView['residents'][number];
-const LABEL_WIDTH = 192;
-const LABEL_HEIGHT = 72;
-
-class ResidentLabels {
-  readonly mesh: T.Mesh;
-  private readonly canvas = document.createElement('canvas');
-  private readonly ctx: CanvasRenderingContext2D;
-  private readonly texture: T.CanvasTexture;
-  private readonly positions = new T.BufferAttribute(new Float32Array(NEIGHBOR_CAPACITY * 12), 3);
-  private readonly cards: (Resident | undefined)[] = new Array(NEIGHBOR_CAPACITY);
-  private readonly styles: (boolean | undefined)[] = new Array(NEIGHBOR_CAPACITY);
-  private readonly corners: T.Vector3[];
-
-  constructor(facing: T.Quaternion) {
-    this.canvas.width = LABEL_WIDTH;
-    this.canvas.height = LABEL_HEIGHT * NEIGHBOR_CAPACITY;
-    this.ctx = this.canvas.getContext('2d')!;
-    this.texture = new T.CanvasTexture(this.canvas);
-    this.texture.colorSpace = T.SRGBColorSpace;
-    this.texture.generateMipmaps = false;
-    this.texture.minFilter = T.LinearFilter;
-    this.corners = [
-      new T.Vector3(-1.26, -0.41, 0),
-      new T.Vector3(1.26, -0.41, 0),
-      new T.Vector3(1.26, 0.41, 0),
-      new T.Vector3(-1.26, 0.41, 0),
-    ];
-    for (const corner of this.corners) corner.applyQuaternion(facing);
-
-    const uv = [];
-    const indices = [];
-    for (let i = 0; i < NEIGHBOR_CAPACITY; i++) {
-      const base = i * 4;
-      const top = 1 - i / NEIGHBOR_CAPACITY;
-      const bottom = 1 - (i + 1) / NEIGHBOR_CAPACITY;
-      uv.push(0, bottom, 1, bottom, 1, top, 0, top);
-      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    }
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute('position', this.positions.setUsage(T.DynamicDrawUsage));
-    geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-    geometry.setIndex(indices);
-    const material = new T.MeshBasicMaterial({
-      map: this.texture,
-      transparent: true,
-      depthWrite: false,
-    });
-    this.mesh = new T.Mesh(geometry, material);
-    this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 8;
-  }
-
-  show(residents: readonly Resident[], visible: boolean) {
-    this.mesh.visible = visible && residents.length > 0;
-    if (!this.mesh.visible) return;
-    let updated = false;
-    let moved = false;
-    const count = Math.min(NEIGHBOR_CAPACITY, residents.length);
-    for (let i = 0; i < count; i++) {
-      const resident = residents[i];
-      const old = this.cards[i];
-      if (old?.name !== resident.name || this.styles[i] !== resident.helped) {
-        this.paint(resident, i * LABEL_HEIGHT);
-        updated = true;
-      }
-      if (old !== resident) {
-        this.place(i, resident);
-        moved = true;
-      }
-      this.cards[i] = resident;
-      this.styles[i] = resident.helped;
-    }
-    if (updated) this.texture.needsUpdate = true;
-    if (moved) this.positions.needsUpdate = true;
-    this.mesh.geometry.setDrawRange(0, count * 6);
-  }
-
-  private place(index: number, at: Point) {
-    for (let j = 0; j < this.corners.length; j++) {
-      const corner = this.corners[j];
-      this.positions.setXYZ(index * 4 + j, at.x + corner.x, 1.84 + corner.y, at.z + corner.z);
-    }
-  }
-
-  private paint({ name, helped }: Resident, top: number) {
-    const ctx = this.ctx;
-    ctx.clearRect(0, top, LABEL_WIDTH, LABEL_HEIGHT);
-    ctx.fillStyle = '#294148';
-    ctx.fillRect(6, top + 2, LABEL_WIDTH - 12, 59);
-    ctx.beginPath();
-    ctx.moveTo(84, top + 59);
-    ctx.lineTo(108, top + 59);
-    ctx.lineTo(96, top + 71);
-    ctx.fill();
-
-    ctx.fillStyle = helped ? '#a9dbb6' : '#f6e1af';
-    ctx.fillRect(8, top + 4, LABEL_WIDTH - 16, 2);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = 'bold 31px sans-serif';
-    ctx.fillText(name, 96, top + 24, 166);
-    ctx.font = 'bold 22px sans-serif';
-    ctx.fillText(helped ? 'HELPED' : 'NEEDS HELP', 96, top + 48);
-  }
-}
-
-class Neighbors {
-  readonly labels: ResidentLabels;
-  readonly models = [0, 1, 2].map((index) =>
-    instancedSculpt((paint) => neighbor(paint, index), NEIGHBOR_CAPACITY),
-  );
-  private readonly brush = new T.Object3D();
-
-  constructor(facing: T.Quaternion) {
-    this.labels = new ResidentLabels(facing);
-  }
-
-  show(game: GameView, time: number, reduced: boolean) {
-    for (const mesh of this.models) mesh.count = 0;
-    const { phase, player, residents } = game;
-    const active = phase !== 'eviction' && phase !== 'defeat' && phase !== 'summary';
-    this.labels.show(residents, active);
-    const count = active ? Math.min(NEIGHBOR_CAPACITY, residents.length) : 0;
-    for (let i = 0; i < count; i++) {
-      const at = residents[i];
-      const lookX = player.x - at.x;
-      const lookZ = player.z - at.z;
-      const near = lookX * lookX + lookZ * lookZ < 12;
-      const turn = near ? Math.atan2(lookX, lookZ) : Math.atan2(-at.x, 1 - at.z);
-      const idle = reduced ? 0 : Math.sin(time * 2.2 + i * 2.1) * 0.018;
-      this.brush.position.set(at.x, 0, at.z);
-      this.brush.rotation.set(0, turn, idle);
-      this.brush.updateMatrix();
-      const mesh = this.models[i % this.models.length];
-      mesh.setMatrixAt(mesh.count++, this.brush.matrix);
-    }
-    for (const mesh of this.models) if (mesh.count) mesh.instanceMatrix.needsUpdate = true;
-    return count;
   }
 }
 
@@ -617,9 +463,8 @@ class MovingVan {
 
 export class Actors {
   readonly group = new T.Group();
-  private readonly worker = new T.Group();
-  private readonly body = sculpt(caretaker);
-  private readonly legs = [sculpt(workerLeg), sculpt(workerLeg)];
+  private readonly rig = new RescueMech();
+  private readonly worker = this.rig.group;
   private readonly badge: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
   private readonly transport = new MovingVan();
   private readonly perfume = sculpt((paint) => {
@@ -667,12 +512,11 @@ export class Actors {
     this.fins,
   ];
   private readonly tools = new MachineTools();
-  private readonly neighbors: Neighbors;
   private readonly brush = new T.Object3D();
   private readonly shade = new T.Color();
   private readonly damp = new T.Color(water);
   private readonly bars: VitalSigns;
-  private readonly shadows = new GroundBatch(MAX_UNITS + NEIGHBOR_CAPACITY + 2, 0.28, 1, contact);
+  private readonly shadows = new GroundBatch(MAX_UNITS + 2, 0.28, 1, contact);
   private readonly danger = new Telegraphs();
   private readonly cursor = new GroundBatch(15, 0.86, 5);
   private readonly symbols = new GroundBatch(4, 0.94, 6, point);
@@ -686,13 +530,9 @@ export class Actors {
 
   constructor(facing: T.Quaternion) {
     this.badge = playerTag(facing);
-    this.neighbors = new Neighbors(facing);
     this.bars = new VitalSigns(facing);
     this.ghost = new T.Mesh(this.defenses.planter.geometry, this.ghostMaterial);
     this.ghost.renderOrder = 7;
-    this.worker.add(this.body, ...this.legs);
-    this.legs[0].position.set(-0.164, 0.445, 0);
-    this.legs[1].position.set(0.164, 0.445, 0);
     this.group.add(
       this.worker,
       this.badge,
@@ -703,7 +543,6 @@ export class Actors {
     );
     this.group.add(this.cursor.mesh, this.symbols.mesh, this.shadows.mesh, this.buildMarks.mesh);
     this.group.add(this.danger.rings.mesh, this.danger.marks.mesh);
-    this.group.add(this.neighbors.labels.mesh, ...this.neighbors.models);
     this.group.add(...this.instances, ...this.tools.meshes, ...this.scrap);
   }
 
@@ -713,27 +552,21 @@ export class Actors {
     const ride = this.transport;
     ride.update(game, reduced);
 
-    const dx = player.aim.x - player.x;
-    const dz = player.aim.z - player.z;
-    const moving = player.moving;
-    let stride = moving ? Math.sin(time * 21) : 0;
-    if (leaving && !reduced && !ride.aboard) stride = Math.sin(ride.travel * 8.5);
-    const lift = reduced ? 0 : Math.abs(stride) * 0.065;
+    let stride = player.moving ? Math.sin(time * 16) : 0;
+    if (leaving && !ride.aboard) stride = Math.sin(ride.travel * 7.5);
     if (leaving) {
       this.worker.position.copy(ride.passenger.position);
-      this.worker.position.y += lift;
       this.worker.rotation.y = ride.passenger.rotation.y;
     } else {
-      position(this.worker, player, lift);
-      this.worker.rotation.y = Math.hypot(dx, dz) > 0.03 ? Math.atan2(dx, dz) : Math.PI;
+      position(this.worker, player);
+      this.worker.rotation.y = cabHeading(player);
     }
     this.worker.rotation.x = !reduced && phase === 'defeat' ? 0.12 : 0;
     this.worker.visible = phase !== 'summary' && !ride.aboard;
     this.badge.visible = !leaving && this.worker.visible;
-    position(this.badge, player, 1.64 + lift);
+    position(this.badge, player, 1.88);
     this.badge.material.color.setHex(player.hurt > 0 ? 0xf6a989 : 0xafecff);
-    this.legs[0].rotation.x = stride * 0.55;
-    this.legs[1].rotation.x = -stride * 0.55;
+    this.rig.pose(player, stride, reduced, leaving);
   }
 
   private shapeEnemy(enemy: Enemy, time: number, reduced: boolean) {
@@ -783,7 +616,7 @@ export class Actors {
     let shadow = 0;
     if (this.worker.visible) {
       const { x, z } = this.worker.position;
-      this.shadows.at(shadow++, x, 0.051, z + 0.1, 0.91, 0.64, ink);
+      this.shadows.at(shadow++, x, 0.051, z + 0.1, 1.29, 0.925, ink);
     }
     if (this.transport.group.visible) {
       const {
@@ -791,11 +624,6 @@ export class Actors {
         rotation: { y },
       } = this.transport.group;
       this.shadows.at(shadow++, x, 0.031, z, 1.55, 2.64, ink, y);
-    }
-    const residentCount = this.neighbors.show(game, time, reduced);
-    for (let i = 0; i < residentCount; i++) {
-      const at = game.residents[i];
-      this.shadows.at(shadow++, at.x, 0.044, at.z + 0.07, 0.67, 0.46, ink);
     }
     const combat = game.phase === 'combat';
     for (const enemy of game.enemies) {
@@ -855,17 +683,8 @@ export class Actors {
     let available = 0;
     for (const point of guide?.suggestions ?? []) {
       if (placement?.at.x === point.x && placement.at.z === point.z) continue;
-      const size = expandedDistrict ? 0.32 : 0.56;
-      this.buildMarks.at(
-        available++,
-        point.x,
-        0.06,
-        point.z,
-        size,
-        size,
-        expandedDistrict ? 0x366e62 : 0x278e68,
-        Math.PI / 4,
-      );
+      const size = 0.56;
+      this.buildMarks.at(available++, point.x, 0.06, point.z, size, size, 0x278e68, Math.PI / 4);
     }
     this.buildMarks.show(available);
     let n = 0;
@@ -883,7 +702,7 @@ export class Actors {
     if (placement && build) {
       const { x, z } = placement.at;
       const hue = placement.valid ? 0x94e4a9 : 0xed6e64;
-      this.ghost.visible = placement.valid || !expandedDistrict;
+      this.ghost.visible = true;
       this.ghost.geometry = this.defenses[build].geometry;
       this.ghostMaterial.color.setHex(hue);
       this.ghostMaterial.depthTest = placement.valid;
@@ -927,7 +746,7 @@ export class Actors {
     this.symbols.show(marks);
   }
 
-  draw(game: GameView, time: number, reduced: boolean, guide?: BuildFeedback, title = false) {
+  draw(game: GameView, time: number, reduced: boolean, guide?: BuildFeedback) {
     this.animateWorker(game, time, reduced);
     this.drawFleet(game, time, reduced);
     for (const mesh of this.scrap) mesh.count = 0;
@@ -949,7 +768,6 @@ export class Actors {
       mesh.setColorAt(n, this.shade.setHex(p.color));
     }
     this.uploadFleet(this.scrap);
-    this.neighbors.labels.mesh.visible = !title;
     this.feedback(game, time, reduced, guide);
   }
 }

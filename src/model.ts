@@ -1,4 +1,4 @@
-import type { HoseLane, NozzleId } from './nozzles';
+import type { HoseLane, Mutator, NozzleId } from './nozzles';
 
 export type Point = { x: number; z: number };
 export type District = 'croatia' | 'europe' | 'canada';
@@ -42,6 +42,7 @@ export interface Building extends Point {
   w: number;
   d: number;
   style: number;
+  inhabited?: boolean;
 }
 
 export interface Objective extends Building {
@@ -71,6 +72,9 @@ export interface Player extends Point {
   water: number;
   tank: number;
   pulseCooldown: number;
+  /** Fraction of the pressure reservoir charged by holding Burst. */
+  burstCharge: number;
+  /** Shared ground velocity; walking, thrust and coasting never exchange or reset it. */
   glideVelocity: Point;
   thrusting: boolean;
   gliding: boolean;
@@ -81,6 +85,7 @@ export interface Player extends Point {
   spraying: boolean;
   streamEnd: Point;
   nozzle: NozzleId;
+  mutator: Mutator;
   streamLanes: HoseLane[];
 }
 
@@ -106,6 +111,7 @@ export interface ThreatBolt extends Point {
 
 export interface Enemy extends Point {
   airdropped?: boolean;
+  landed?: boolean;
   id: number;
   kind: EnemyKind;
   hp: number;
@@ -129,12 +135,15 @@ export interface Deployable extends Point {
 export type Signal =
   | 'flyover'
   | 'airdrop'
+  | 'foghorn'
+  | 'landing-ramp'
   | 'volley'
   | 'spray'
   | 'glide'
   | 'ram'
   | 'burst'
   | 'pulse'
+  | 'counterjet'
   | 'splash'
   | 'sludge'
   | 'shutdown'
@@ -151,12 +160,15 @@ export type GameEvent = {
   at: Point;
   strength?: number;
   from?: Point;
+  /** Direct-chain count at this exact contact, even inside a multi-kill frame. */
+  streak?: number;
+  lethalRam?: boolean;
   lane?: number;
   nozzle?: NozzleId;
 };
 export type Notice = { speaker: string; text: string; subtitle?: boolean; grant?: true };
 export type ContextAction = {
-  kind: 'refill' | 'repair' | 'helper' | 'pickup' | 'neighbor';
+  kind: 'refill' | 'repair' | 'helper' | 'pickup';
   label: string;
 };
 
@@ -165,7 +177,6 @@ export interface Score {
   waves: number;
   clean: number;
   defense: number;
-  helped: number;
   efficiency: number;
   chain: number;
 }
@@ -190,11 +201,12 @@ export interface GameView {
   short: boolean;
   pressure: number;
   points: number;
+  readonly emergencyTanks?: number;
   enemies: readonly Enemy[];
   readonly airdrops?: readonly AirDrop[];
+  readonly landings?: readonly import('./landing').LandingCraft[];
   readonly threats?: readonly ThreatBolt[];
   deployables: readonly Deployable[];
-  residents: readonly (Point & { name: string; helped: boolean })[];
   forecast: string;
   events: readonly GameEvent[];
   notice: Notice | null;
@@ -208,7 +220,6 @@ export interface GameView {
   evicted: boolean;
   score: Score;
   disabled: number;
-  helped: number;
   liters: number;
   completed: number;
 }
@@ -221,6 +232,8 @@ export type Input = {
   /** Legacy input; taps refill automatically. */
   refill?: boolean;
   glide?: boolean;
+  /** Held trigger. Only an explicit release may fire; cancellation never does. */
   burst: boolean;
+  releaseBurst?: boolean;
   pulse: boolean;
 };

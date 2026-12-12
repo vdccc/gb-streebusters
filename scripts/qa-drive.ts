@@ -56,18 +56,6 @@ function walk(game: Game, destination: Point, step: StepInput) {
 
 export function prepareShortWave(game: Game, step: StepInput) {
   const tap = game.map.taps[0];
-  // Start with the resident nearest dispatch and finish by the west tap.
-  for (let i = game.residents.length - 1; i >= 0; i--) {
-    const resident = game.residents[i];
-    if (resident.helped) continue;
-    walk(game, resident, step);
-    game.interact();
-    walk(game, resident.service === 'meter' ? tap : game.map.helper, step);
-    game.interact();
-    walk(game, resident, step);
-    game.interact();
-    if (!resident.helped) throw new Error(`Could not fulfill ${resident.name}'s request`);
-  }
   walk(game, tap, step);
 
   if (game.build !== 'sprinkler') game.select('sprinkler');
@@ -75,6 +63,71 @@ export function prepareShortWave(game: Game, step: StepInput) {
     if (game.points < BUILD.sprinkler.cost) break;
     if (!game.deployables.some((item) => distance(item, site) < 0.5)) game.place(site);
   }
+}
+
+const dodgeDirections = [
+  { x: 0, z: 0 },
+  ...Array.from({ length: 8 }, (_, i) => {
+    const angle = (i * Math.PI) / 4;
+    return { x: Math.cos(angle), z: Math.sin(angle) };
+  }),
+];
+
+export function defenseSteer(game: Game, home: Point): Point {
+  const { player } = game;
+  const disks: { at: Point; radius: number }[] = [];
+  const lanes: { from: Point; dx: number; dz: number; length: number }[] = [];
+  for (const drop of game.airdrops) {
+    if (distance(drop, player) < 3.65) disks.push({ at: drop, radius: 1.8 });
+  }
+  for (const enemy of game.enemies) {
+    if (enemy.impact) {
+      const radius = (IMPACTS[enemy.kind]?.radius ?? 0) + 0.45;
+      if (distance(enemy.impact, player) < radius + 1.9) disks.push({ at: enemy.impact, radius });
+    }
+    for (const ray of enemy.threat?.rays ?? []) lanes.push({ ...ray, from: enemy.threat!.from });
+  }
+  for (const bolt of game.threats) {
+    if (distance(bolt, player) < 5) lanes.push({ ...bolt, from: bolt, length: 4.2 });
+  }
+  const penalty = (at: Point) => {
+    let bad = 0;
+    for (const { at: center, radius } of disks) {
+      bad += 24 * Math.max(0, radius - distance(at, center));
+    }
+    for (const { from, dx, dz, length } of lanes) {
+      const along = Math.max(0, Math.min(length, (at.x - from.x) * dx + (at.z - from.z) * dz));
+      const miss = Math.hypot(at.x - from.x - dx * along, at.z - from.z - dz * along);
+      bad += 30 * Math.max(0, 0.79 - miss);
+    }
+    return bad;
+  };
+  const walkHome = { x: (home.x - player.x) * 4, z: (home.z - player.z) * 4 };
+  if (!disks.length && !lanes.length) return walkHome;
+  // The driver only reacts to marks and shots visible to the player. It retreats
+  // outside the actual impact radius rather than zigzagging into larger blasts.
+  const length = Math.max(1, Math.hypot(walkHome.x, walkHome.z));
+  const lead = (dir: Point, amount: number) => ({
+    x: player.x + dir.x * amount,
+    z: player.z + dir.z * amount,
+  });
+  const forward = { x: walkHome.x / length, z: walkHome.z / length };
+  if (!penalty(player) && !penalty(lead(forward, 1))) return walkHome;
+  let best = dodgeDirections[0];
+  let low = Infinity;
+  for (const dir of dodgeDirections) {
+    const probe = { x: player.x, z: player.z };
+    let mid = 0;
+    for (let n = 0; n < 6; n++) {
+      game.slide(probe, dir.x * 0.25, dir.z * 0.25, 0.25);
+      if (n === 2) mid = penalty(probe);
+    }
+    const score = penalty(probe) + mid * 0.26 + distance(probe, home);
+    if (score >= low) continue;
+    best = dir;
+    low = score;
+  }
+  return best;
 }
 
 export function defenseInput(game: Game): Input {
@@ -90,23 +143,14 @@ export function defenseInput(game: Game): Input {
     target = enemy;
     range = meters;
   }
-  const danger =
-    game.airdrops.find((drop) => distance(player, drop) < 1.8) ??
-    game.enemies.find(
-      (enemy) =>
-        enemy.impact && distance(player, enemy.impact) < (IMPACTS[enemy.kind]?.radius ?? 0) + 0.6,
-    )?.impact;
   const tap = game.map.taps[0];
-  const x = danger ? (player.x < danger.x ? -1 : 1) : (tap.x - player.x) * 4;
-  const z = danger ? 0 : (tap.z - player.z) * 4;
-
   return {
     ...idle,
-    x,
-    z,
+    ...defenseSteer(game, tap),
     aim: target,
     spray: range < 7.5 + game.levels.reach * 1.5,
-    burst: range < 3,
+    burst: player.water >= 19 && player.burstCharge < 1 && (player.burstCharge > 0 || range < 3),
+    releaseBurst: player.burstCharge === 1,
     pulse: range < 2.5,
   };
 }

@@ -35,15 +35,16 @@ describe('street fixtures', () => {
 
   test('clankers break a crate in the opening wave without any player fire', () => {
     const game = new Game(false, 17, false);
-    const crate = game.scenery.propAt(cellAt(-11.5, -2.5))!;
+    // Stand just inland of a crate on the south-quay approach.
+    const crate = game.scenery.propAt(cellAt(-4.5, 9.5))!;
     const building = game.map.buildings[0];
     const foundation = cellAt(building.x, building.z);
-    const aim = { x: 2.5, z: 10.1 };
+    const aim = { x: crate.x, z: crate.z - 1 };
     Object.assign(game.player, aim);
     game.skip();
     expect(crate.kind).toBe('crate');
     expect(game.blocked(crate.cell)).toBe(true);
-    for (let i = 0; i < 300 && crate.stage !== 2; i++) {
+    for (let i = 0; i < 10 / STEP && crate.stage !== 2; i++) {
       game.step(STEP, { x: 0, z: 0, aim, spray: false, burst: false, pulse: false });
     }
     expect(game.wave).toBe(1);
@@ -62,7 +63,7 @@ describe('street fixtures', () => {
     route.clear();
     route.seed(cellAt(game.player.x, game.player.z));
     route.fill(game.blocked);
-    for (const p of [...game.map.taps, ...game.map.gates, ...game.residents, game.map.helper])
+    for (const p of [...game.map.taps, ...game.map.gates, game.map.helper])
       expect(route.distance[cellAt(p.x, p.z)]).toBeGreaterThanOrEqual(0);
     game.scenery.impact(props[0], 1, 100);
     expect(props[0].hp).toBe(0);
