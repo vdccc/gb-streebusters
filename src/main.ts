@@ -513,7 +513,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       if (inField()) keys.add(code);
       return;
     }
-    if (code === 'KeyU') {
+    if (code === 'KeyF') {
       event.preventDefault();
       openFieldDraft();
       return;

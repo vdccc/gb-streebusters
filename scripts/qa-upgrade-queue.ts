@@ -34,7 +34,32 @@ async function installSalvageFixture(page: Page) {
 async function clickable(button: Locator, width: number, height: number, touch: boolean) {
   const box = await button.boundingBox();
   assert(box && box.x >= 0 && box.y > 0 && box.x + box.width <= width && box.y + box.height <= height);
-  if (touch) assert(box.height >= 44 && box.width >= 44, 'adequate touch target');
+  assert(box.height >= 44 && box.width >= 44, 'adequate touch target');
+  assert(await button.locator(touch ? 'small' : 'kbd').isVisible());
+  assert.equal(await button.locator('span').textContent(), '2');
+  const page = button.page();
+  const pulse = await page.locator('#dash-fire-pulse').boundingBox();
+  assert(
+    pulse && box.y + box.height <= pulse.y && box.y > 0.55 * height,
+    'above Pulse in the lower HUD',
+  );
+  const center = box.x + box.width / 2;
+  if ((await page.locator('#hud').getAttribute('data-dashboard')) === 'wide') {
+    assert(Math.abs(center - width / 2) < 1, 'aligned with the cockpit centerline');
+  } else {
+    assert(center > pulse.x && center < pulse.x + pulse.width, 'inside the compact cockpit');
+  }
+  for (const id of ['swap-nozzle', 'open-bench', 'repair-mech']) {
+    const other = await page.locator('#' + id).boundingBox();
+    if (!other) continue;
+    assert(
+      box.x >= other.x + other.width ||
+        box.x + box.width <= other.x ||
+        box.y >= other.y + other.height ||
+        box.y + box.height <= other.y,
+      'clear of ' + id,
+    );
+  }
   assert(
     await button.evaluate((element) => {
       const { x, y, width, height } = element.getBoundingClientRect();
@@ -83,8 +108,14 @@ try {
         assert(await sheet.isHidden(), 'a growing queue never opens the menu');
         assert.equal(await page.locator('#hud').getAttribute('data-phase'), 'combat');
         await clickable(cue, width, height, touch);
-        if (touch) await act(cue);
-        else await page.keyboard.press('u');
+        if (touch) {
+          const nozzle = page.locator('#swap-nozzle');
+          const initial = await nozzle.getAttribute('data-nozzle');
+          await act(nozzle);
+          assert.notEqual(await nozzle.getAttribute('data-nozzle'), initial);
+          assert(await sheet.isHidden(), 'switching nozzles next to the cue stays in combat');
+          await act(cue);
+        } else await page.keyboard.press('f');
         await sheet.waitFor();
         const cards = sheet.locator('[data-field-card]');
         const original = await cards.evaluateAll((items) =>

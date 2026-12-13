@@ -73,6 +73,9 @@ try {
       await clock(),
     );
     await page.keyboard.press('u');
+    assert(await sheet.isHidden(), 'the former U binding is inactive');
+    assert.equal(await ready.getAttribute('aria-keyshortcuts'), 'F');
+    await page.keyboard.press('f');
     await sheet.waitFor();
     assert.equal(await sheet.locator('[data-field-card]').count(), 3);
     const frozenTime = await clock();
@@ -91,7 +94,7 @@ try {
     assert(await sheet.getByRole('button', { name: 'Redraw spent this wave' }).isDisabled());
     await sheet.getByRole('button', { name: 'Later' }).click();
     await ready.waitFor();
-    await page.keyboard.press('u');
+    await page.keyboard.press('f');
     await sheet.waitFor();
     assert.deepEqual(await sheet.locator('[data-field-card]').allTextContents(), held);
     await page.keyboard.press('2');
@@ -100,7 +103,7 @@ try {
     assert.match(await page.locator('.kit-meter').innerText(), /KIT 2/);
     assert(await page.locator('#street').evaluate((e) => e === document.activeElement));
     console.log(
-      'PASS browser: eight salvage banks a choice without pausing. U, click, Escape, Later, redraw and pick verified.',
+      'PASS browser: eight salvage banks a choice without pausing. F, click, Escape, Later, redraw and pick verified.',
     );
     await page.close();
 
@@ -152,7 +155,7 @@ try {
       assert(await dlg.isHidden(), 'an award alone must not open the draft');
       assert(await charge.isVisible(), 'Counterjet keeps charging while a choice is banked');
       // Deliberately open while holding the mouse or touch control.
-      await chargePage.keyboard.press('u');
+      await chargePage.keyboard.press('f');
       await dlg.waitFor();
       await charge.waitFor({ state: 'hidden' });
       const frozen = Number(await chargePage.locator('html').getAttribute('data-qa-draft-charge'));

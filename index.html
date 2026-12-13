@@ -193,7 +193,7 @@
             <dd>Select a Field Works tool in prep</dd>
           </div>
           <div>
-            <dt><kbd>U</kbd></dt>
+            <dt><kbd>F</kbd></dt>
             <dd>Open queued upgrades. Esc saves the choice for later.</dd>
           </div>
           <div>
@@ -236,7 +236,7 @@
           </div>
           <div>
             <dt><b>Upgrades</b></dt>
-            <dd>Tap the yellow sign to pick one. Later saves your choices.</dd>
+            <dd>Tap the yellow triangle to pick one. Later saves your choices.</dd>
           </div>
           <div>
             <dt><b>Field Works</b></dt>
@@ -298,15 +298,6 @@
                 <dd id="structural-pressure">0.0</dd>
               </div>
             </dl>
-            <button
-              type="button"
-              id="field-upgrades"
-              aria-keyshortcuts="U"
-              aria-haspopup="dialog"
-              hidden
-            >
-              <kbd>U</kbd><small>Tap</small><span></span>
-            </button>
           </div>
           <div class="hud-right">
             <button
@@ -361,6 +352,20 @@
           <p>Full guide in Pause → Controls</p>
         </aside>
         <section id="dashboard" class="dashboard" aria-label="Mech instruments">
+          <button
+            type="button"
+            id="field-upgrades"
+            aria-keyshortcuts="F"
+            aria-haspopup="dialog"
+            title="Choose an upgrade"
+            hidden
+          >
+            <svg viewBox="0 0 56 48" aria-hidden="true" stroke-linejoin="round">
+              <path d="M28 4 52 44H4Z" fill="#0c1928" stroke="#0c1928" stroke-width="7" />
+              <path d="M28 4 52 44H4Z" fill="none" stroke="currentColor" stroke-width="3" />
+            </svg>
+            <kbd>F</kbd><small>Tap</small><span></span>
+          </button>
           <button type="button" id="open-bench" aria-haspopup="dialog" aria-controls="bench" hidden>
             <svg
               viewBox="0 0 24 24"

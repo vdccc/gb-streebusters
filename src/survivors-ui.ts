@@ -20,7 +20,7 @@ export class FieldKitHUD {
     this.meter.className = 'kit-meter';
     this.bar.setAttribute('aria-label', 'Salvage experience');
     this.meter.append(this.label, this.bar);
-    this.queue.before(this.meter);
+    document.querySelector('.mission-strip')!.append(this.meter);
     this.meter.title =
       'Collect turquoise salvage to bank upgrades. Violet reels and gold boss caches attract the whole street.';
     this.sheet.className = 'kit-draft';
@@ -102,9 +102,9 @@ export class FieldKitHUD {
     const pending = field && !this.meter.hidden && !field.choices.length ? field.pending : 0;
     if (this.queue.hidden !== !pending) this.queue.hidden = !pending;
     if (pending) {
-      const label = pending + (pending === 1 ? ' upgrade' : ' upgrades');
-      if (this.count.textContent !== label) {
-        this.count.textContent = label;
+      if (this.count.textContent !== String(pending)) {
+        this.count.textContent = String(pending);
+        const label = pending + (pending === 1 ? ' upgrade' : ' upgrades');
         this.queue.setAttribute('aria-label', label + ' ready');
       }
     }
