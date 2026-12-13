@@ -12,7 +12,7 @@ export const ARRIVAL = {
   5: 'Drones fly over barricades and foul the ground. Keep a lane clear to the west tap.',
   6: 'Developers convert damaged buildings. Bait the Property Fund’s marked attack away from homes.',
   7: 'Replicators print clerks. Hit the printers first or budget for a lot of paper.',
-  9: 'Pressure Echo equipped? Finish a heavy bot with Pulse to blast its pack.',
+  9: 'Pressure Echo equipped? Finish a heavy bot in the inner ⅔ of Pulse to blast its pack.',
   10: 'The Housing Market opens its shutters after stamping. Spray then, and hold one property.',
 } as Partial<Record<number, string>>;
 

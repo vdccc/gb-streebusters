@@ -9,7 +9,7 @@ export const KIT = {
   ],
   echo: [
     'Pressure Echo',
-    'Manual Pulse kills start up to 5 weakening blasts. First 3 hops stun. II: wave 4+ · III: wave 7+.',
+    'Manual Pulse kills in the inner ⅔ start up to 5 fading blasts. First 3 stun. II: wave 4+ · III: wave 7+.',
   ],
   gate: ['Pressure Gate', 'Adds 12% side-gear impact per rank. Pair with Drain Bell III from wave 4.'],
   coil: ['Return Coil', 'Gear recharges 12% faster per rank. Pair with Meter Wasp III from wave 4.'],

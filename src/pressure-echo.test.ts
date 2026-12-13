@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { idle } from '../scripts/qa-drive';
+import { PULSE_RADIUS } from './fight';
 import { equippedGadgets } from './gadgets';
 import { Game, STEP } from './game';
 import type { EnemyKind } from './model';
@@ -21,6 +22,24 @@ function district(wave = 9, rank = 3) {
 }
 
 test.each([
+  [(PULSE_RADIUS * 2) / 3 - 0.001, true],
+  [(PULSE_RADIUS * 2) / 3, true],
+  [(PULSE_RADIUS * 2) / 3 + 0.001, false],
+  [PULSE_RADIUS - 0.1, false],
+] as const)(
+  'a Pulse kill at %f m only starts an echo in the inclusive inner two-thirds',
+  (offset, qualifies) => {
+    const { game, bot, echoes } = district();
+    game.skip();
+    const target = bot('clerk', game.player.x - offset);
+    game.step(STEP, { ...idle, pulse: true });
+    expect(game.disabled).toBe(1);
+    expect(target.hp).toBeCloseTo(1 - 23 * 1.2 * (1 - (offset / PULSE_RADIUS) ** 2));
+    expect(echoes()).toHaveLength(qualifies ? 1 : 0);
+  },
+);
+
+test.each([
   [1, 'clerk', 1.6, 3],
   [2, 'clerk', 2.5, 10],
   [3, 'clerk', 3.2, 15],
@@ -33,19 +52,26 @@ test.each([
 ] as const)(
   'rank %i: one %s wreck emits one size-scaled echo with no shove, soak or rust',
   (rank, kind, radius, damage) => {
-    const { game, bot, echoes } = district(9, rank);
-    game.survivors.rank.rust = 1;
-    game.skip();
-    bot(kind, -4.4);
-    const near = bot('dozer', -4.4 - radius + 0.1, -0.5, 90);
-    const far = bot('dozer', -4.4 - 0.6 * (radius + 0.1), -0.5 + 0.8 * (radius + 0.1), 90);
-    game.step(STEP, { ...idle, pulse: true });
+    // Small echoes fit entirely inside Pulse. Compare to the same Pulse
+    // without Echo so its own falloff, shove and soak are accounted for.
+    function hit(equipped: number) {
+      const { game, bot, echoes } = district(9, equipped);
+      game.survivors.rank.rust = 1;
+      game.skip();
+      bot(kind, -2.9);
+      const near = bot('dozer', -2.9 - radius + 0.1, -0.5, 90);
+      const far = bot('dozer', -2.9 - 0.6 * (radius + 0.1), -0.5 + 0.8 * (radius + 0.1), 90);
+      game.step(STEP, { ...idle, pulse: true });
+      return { near, far, echoes };
+    }
+    const baseline = hit(0);
+    const { near, far, echoes } = hit(rank);
     expect(echoes().map((e) => e.strength)).toEqual([radius]);
-    expect(near.hp).toBe(90 - damage);
-    expect(near.vx).toBe(0);
-    expect(near.wet).toBe(0);
+    expect(near.hp).toBeCloseTo(baseline.near.hp - damage);
+    expect(near.vx).toBe(baseline.near.vx);
+    expect(near.wet).toBe(baseline.near.wet);
     expect(near.corrosion).toBeUndefined();
-    expect(far.hp).toBe(90);
+    expect(far.hp).toBe(baseline.far.hp);
   },
 );
 
@@ -53,8 +79,8 @@ test('same-hop overlap takes only the strongest hit; each relay emits once and e
   const { game, bot, fight, echoes } = district();
   game.skip();
   fight.landings.clear();
-  bot('clerk', -3.5);
-  bot('dozer', -3.5, 0.5);
+  bot('clerk', -2.8);
+  bot('dozer', -2.8, 0.5);
   const secondary = bot('clerk', -5.5, -0.5, 22);
   const last = bot('clerk', -8.5);
   game.step(STEP, { ...idle, pulse: true, spray: true, aim });
@@ -73,8 +99,8 @@ test('same-hop overlap takes only the strongest hit; each relay emits once and e
 test('five hops decay, first three stun, and the final kill cannot keep relaying', () => {
   const { game, bot, echoes } = district();
   game.skip();
-  const line = Array.from({ length: 7 }, (_, i) => bot('clerk', -4.5 - i * 3));
-  const witnesses = line.slice(0, 5).map((u) => bot('dozer', u.x, 1.1, 90));
+  const line = Array.from({ length: 7 }, (_, i) => bot('clerk', -2.9 - i * 3));
+  const witnesses = line.slice(0, 5).map((u) => bot('dozer', u.x - 1, 2.5, 90));
   game.step(STEP, { ...idle, pulse: true });
   expect(echoes().map((e) => e.echoHop)).toEqual([1, 2, 3, 4, 5]);
   for (const [i, witness] of witnesses.entries()) {
@@ -89,9 +115,9 @@ test('five hops decay, first three stun, and the final kill cannot keep relaying
 test('a small wreck killing a boss expands reach without increasing damage', () => {
   const { game, bot, echoes } = district();
   game.skip();
-  bot('clerk', -4.5);
-  bot('permit', -7);
-  const far = bot('dozer', -13, -0.5, 90);
+  bot('clerk', -2.9);
+  bot('permit', -5.5);
+  const far = bot('dozer', -11.5, -0.5, 90);
   game.step(STEP, { ...idle, pulse: true });
   expect(echoes().map((e) => e.strength)).toEqual([3.2, 7.5]);
   expect(far.hp).toBeCloseTo(90 - 15 * 0.65);
@@ -101,18 +127,18 @@ test('a small wreck killing a boss expands reach without increasing damage', () 
 test('an overlapping relay never extends the stun; drive pauses for 18 ticks then resumes', () => {
   const { game, bot } = district();
   game.skip();
-  bot('clerk', -4.5);
-  bot('clerk', -7.5);
-  const survivor = bot('clerk', -6, -0.5, 40);
+  bot('clerk', -2.9);
+  bot('clerk', -6);
+  const survivor = bot('clerk', -5, -0.5, 40);
   survivor.travelX = 1;
   game.step(STEP, { ...idle, pulse: true });
   expect(survivor.hp).toBeCloseTo(40 - 15 - 15 * 0.65);
   expect(survivor.stun).toBeCloseTo(0.3 - STEP);
   for (let i = 1; i < 18; i++) game.step(STEP, idle);
   expect(survivor.stun).toBe(0);
-  expect(survivor.x).toBe(-6);
+  expect(survivor.x).toBe(-5);
   game.step(STEP, idle);
-  expect(survivor.x).toBeGreaterThan(-6);
+  expect(survivor.x).toBeGreaterThan(-5);
 });
 
 test('windup and tracking pause while shove still moves the shooter and its rails; fired bolts keep flying', () => {
@@ -125,7 +151,7 @@ test('windup and tracking pause while shove still moves the shooter and its rail
   expect(fan).toBeDefined();
   const heading = fan.heading;
   game.player.z += 0.5;
-  bot('clerk', -3.5, 0.75);
+  bot('clerk', -2.8, 0.75);
   game.step(STEP, { ...idle, pulse: true });
   expect(shooter.stun).toBeGreaterThan(0);
   for (let i = 1; i < 18; i++) game.step(STEP, idle);
@@ -292,9 +318,10 @@ test('a barricade shields a nearby bot from the echo and takes no collateral dam
   expect(game.place({ x: -5.5, z: -0.5 })).toBe(true);
   const wall = game.deployables[0];
   game.skip();
+  game.player.x = -1.1;
   bot('clerk', -4.5);
   const shielded = bot('clerk', -6.5);
-  const clear = bot('clerk', -4.5, 1.55, 20);
+  const clear = bot('clerk', -5.35, 2.55, 20);
   game.step(STEP, { ...idle, pulse: true });
   expect(echoes()).toHaveLength(1);
   expect(shielded.hp).toBe(1);

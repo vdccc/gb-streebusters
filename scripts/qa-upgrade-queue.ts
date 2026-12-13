@@ -17,14 +17,16 @@ async function installSalvageFixture(page: Page) {
       QueueGame.prototype.step = function(dt, input) {
         if (this.wave === 2 && this.phase === 'combat' && input.pulse) {
           Object.assign(this.player, { x: 0.5, z: -0.5 });
-          for (const x of [-4.5,-5.9,-7.3]) {
+          // The 4 m kill must not seed. The 3.4 m kill relays through the
+          // 4.9 m survivor and stuns the last bot beyond the 5.2 m Pulse.
+          for (const [x, hp] of [[4.5,1],[-2.9,1],[-4.4,4],[-5.9,20]]) {
             this.fight.spawn('clerk', { x, z: -0.5 });
-            this.enemies.at(-1).hp = x === -7.3 ? 20 : 1;
+            this.enemies.at(-1).hp = hp;
           }
-          const target = this.enemies.at(-1);
+          const outer = this.enemies.at(-4), target = this.enemies.at(-1);
           step.call(this, dt, input);
           const chain = this.events.filter(e => e.kind === 'echo').map(e => e.echoHop);
-          if (target.stun && target.hp < 20) document.body.dataset.echoChain = chain.join(',');
+          if (outer.hp <= 0 && target.stun && target.hp < 20) document.body.dataset.echoChain = chain.join(',');
           return;
         }
         if (this.phase !== 'combat' || this.wave !== 1) return step.call(this, dt, input);
@@ -158,7 +160,7 @@ try {
         );
         const echo = sheet.locator('[data-field-card="echo"]');
         assert.match(await echo.innerText(), /RANK 1\/3/);
-        assert.match(await echo.innerText(), /manual Pulse/i);
+        assert.match(await echo.innerText(), /manual Pulse.*⅔/i);
         await act(echo);
         await sheet.waitFor({ state: 'hidden' });
         await page

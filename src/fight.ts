@@ -82,6 +82,7 @@ export const BURST_SECONDS = 0.7;
 export const PULSE_LITERS = 8;
 export const PULSE_SECONDS = 5;
 export const PULSE_RADIUS = 5.2;
+const ECHO_START_RADIUS = (PULSE_RADIUS * 2) / 3;
 const ECHO_HOPS = 5;
 const ECHO_RETAINED = 0.65;
 const ECHO_STUN = 0.3;
@@ -515,8 +516,8 @@ export class Fight {
         const shove = Math.min(1, (PULSE_RADIUS - offset) / (PULSE_RADIUS - 3.5));
         const basinPush = game.survivors.basin && unit.wet > 0 ? 1.5 : 1;
         this.soak(unit, 23 * pulseForce * falloff, 7.3 * pulseForce * shove ** 3 * basinPush, true);
-        // Only a lethal manual Pulse counts, never a later finisher or assist.
-        if (unit.hp <= 0 && game.survivors.rank.echo) {
+        // Only the inner two-thirds can start a chain. Relay range belongs to each wreck.
+        if (unit.hp <= 0 && game.survivors.rank.echo && offset <= ECHO_START_RADIUS) {
           this.echoSources.push(pressureEcho(unit, game.survivors.rank.echo, 1));
         }
       }
