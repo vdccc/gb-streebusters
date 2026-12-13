@@ -17,7 +17,7 @@ bun run dev
 
 🌐 Open the URL Vite prints (usually `http://127.0.0.1:5173`). Pick **Start game** 📋 for a roughly 20-minute run, or **Short shift** ⏱️ for the same ten-wave campaign with compressed timers and lighter spawn budgets. Append `?short=1` to launch a short shift directly. Scores are saved locally 💾 and kept separate by mode.
 
-🗺️ The campaign moves from Croatia 🇭🇷 to Central Europe 🚧 to Canada 🇨🇦. Keep at least one of the marked properties standing through wave ten.
+🗺️ The campaign moves from Croatia 🇭🇷 to Central Europe 🚧 to Canada 🇨🇦. Keep at least one of the marked properties standing through wave ten. Survive until the timer runs out or clear every shipment and announced airdrop to finish early. Drones reinforce the invasion, never an empty street after the last kill.
 
 ```sh
 bun run build         # type-check and emit dist/
@@ -45,7 +45,7 @@ The build automatically emits matching tracks as fingerprinted files in `dist/as
 
 ## The Pier Run
 
-🚢 Every ground wave arrives by ship, bosses included. Listen for the foghorn and check **South quay** or **East quay** on the HUD. Watch the hull approach on the map, then intercept the rows of clankers as the ramp drops. If a ramp is blocked, the rest wait aboard or come through the other quay by ship. From wave 2, the drone flyover still drops a separate five-bot squad.
+🚢 Every ground wave arrives by ship, bosses included. Listen for the foghorn and check **South quay**, **East quay** or **West quay** on the HUD. Watch the hull approach on the map, then intercept the rows of clankers as the ramp drops. If a ramp is blocked, the rest wait aboard or come through another quay by ship. From wave 2, the drone flyover still drops a separate five-bot squad.
 
 🏘️ Wider avenues connect the plazas and the promenade without moving the objectives. Residents stay in their buildings; there are no resident side quests. Central Europe adds a freight apron and two bridge crossings. Canada adds long icy bypasses and a breakable lumber-yard route.
 
@@ -55,7 +55,7 @@ The build automatically emits matching tracks as fingerprinted files in `dist/as
 
 ## Island shifts
 
-The old town is now surrounded by a walkable island with a coastal promenade, beach approaches and two landing piers. The original property addresses, taps and routes are still where you know them. Use **Map** to see the entire island. The original campaign's field camera follows along when you leave the town center.
+The old town is now surrounded by a walkable island with a coastal promenade, beach approaches and three landing piers. The original property addresses, taps and routes are still where you know them. Use **Map** to see the entire island. The original campaign's field camera follows along when you leave the town center.
 
 Waves dispatch about four times as many machines, not four times the health. Enemies break into loose panels, wheels and motors. The actual hose jets can push those pieces around before they fade. Starting in wave two, a drone sweeps overhead before dropping five small bots at your last position. Move or glide out of the landing zone; the impact leaves cracks, dust and bouncing chunks.
 
@@ -89,7 +89,7 @@ On a touchscreen, use the left pad to move. The camera follows you, and Map swit
 - 👟 **WASD / arrows:** Move. 🎯 **Mouse:** Aim. ᕕ( ᐛ )ᕗ
 - 🚿 **Hold LMB:** Spray, clean, and soak machines. 💥 **Hold RMB, then release when ready:** Fire Counterjet (19 L). Its short fan hits for less the farther away a target is, but delivers a strong shove and deflects up to three incoming bolts. Releasing too soon cancels it; you can’t spray while charging. A field upgrade pauses the charge. If you release during the choice, press again to resume it. ( •̀\_•́)ง💦
 - 🌀 **Space:** Fires radial Pulse (8 L, 5-second cooldown). The blast deals more damage and knockback up close and falls off with distance. ヽ(•̀ω•́ )ゝ
-- 🚰 **Active blue taps:** Stand in range with the hose and thrusters idle to refill your 300 L starting tank automatically. A weak trickle is still available when empty.
+- 🚰 **Active blue taps:** Stand in range with the hose and thrusters idle to refill your 300 L starting tank automatically. Stay at the same tap for two seconds to double the flow from 48 to 96 L/s. Leaving or using the hose or thrusters resets the flow. A weak trickle is still available when empty.
 - **Emergency tanks:** Buy a reserve in prep for 12 CP. Carry up to five, then press **R** or tap **+40 L** on the reserve rack to add up to 40 L. A full main tank does not consume a reserve. Reserves carry to the next wave.
 - **Mech repairs:** Spend 12 CP to restore up to 25 HP on the between-wave upgrade screen or with **Repair** above the health gauge during prep. Repairs are unavailable in combat and don't change building health.
 - **Hold Shift / Glide:** Launch quickly in your movement direction (or along your aim from rest). The thrusters use 19 L per second, carry momentum through turns, and let you ram robots at speed. Press against your direction of travel to brake harder. Releasing Shift or running dry cuts thrust and smoothly blends into responsive walking. **Kickturn:** release Glide at speed and steer back within 150 ms to redirect momentum for 4 L, once per glide. **Near Miss:** glide past a hostile bolt to knock a small, capped amount off Pulse's remaining recharge.

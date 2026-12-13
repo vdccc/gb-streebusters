@@ -1,12 +1,14 @@
 import { districtRadius } from './island';
+import { QUAYS, type Quay } from './landing';
 import type { District } from './model';
 import { gold, ink, noise, paper, rust, type Sculpt } from './view-craft';
 
 // Local coordinates: u across the ramp, v inwards from the waterline.
 // Deck, paint and bollards are baked into the existing scenery batch.
-function berth(p: Sculpt, radius: number, east: boolean) {
+function berth(p: Sculpt, radius: number, quay: Quay) {
+  const side = quay === 'west' ? -1 : 1;
   function box(u: number, y: number, v: number, w: number, h: number, d: number, color: number) {
-    if (east) p.box(radius - v, y, u - 0.5, d, h, w, color);
+    if (quay !== 'south') p.box(side * (radius - v), y, u - 0.5, d, h, w, color);
     else p.box(u + 0.5, y, radius - v, w, h, d, color);
   }
   box(0, -0.238, 2.2, 4.2, 0.496, 4.6, 0x40525a);
@@ -84,8 +86,7 @@ function timberMill(p: Sculpt) {
 
 export function paintWharves(p: Sculpt, district: District) {
   const radius = districtRadius(district);
-  berth(p, radius, false);
-  berth(p, radius, true);
+  for (const quay of QUAYS) berth(p, radius, quay);
   if (district === 'europe') freightCanal(p);
   if (district === 'canada') timberMill(p);
 }

@@ -30,6 +30,7 @@ import type {
   Player,
   Point,
   Signal,
+  Tap,
   UpgradeId,
 } from './model';
 import {
@@ -55,6 +56,8 @@ const REZONING = 4.4;
 const ECONOMY_BONUS = 2;
 const PLAYER_RADIUS = 0.25;
 const WALK_SPEED = 5.4;
+const TAP_FLOW = 48; // L/s, doubling after two seconds at the same tap.
+const TAP_RAMP_SECONDS = 2;
 const GENERAL_THREAT = 'Protect the marked properties. Keep an open lane to a tap.';
 const TIMINGS = { normal: [20, 90], short: [9, 11] } as const;
 const CALL_TIMINGS = { normal: [20, 46], short: [9, 24] } as const;
@@ -139,6 +142,8 @@ export class Game implements GameView {
   private glideHeld = false;
   private readonly kickturn = new Kickturn();
   private hoseBusy = false;
+  private refillTap?: Tap | Deployable;
+  private refillSeconds = 0;
   private layoutChanged = true;
   private rng: number;
 
@@ -250,9 +255,7 @@ export class Game implements GameView {
       return;
     }
     if (this.phase === 'combat') {
-      this.survivors.tick(dt, this.player, this.fight.enemies, (unit, damage) =>
-        this.fight.sideHit(unit, damage),
-      );
+      this.fight.stepGear(dt);
       if (this.survivors.choices.length) {
         this.player.spraying = false;
         this.player.thrusting = false;
@@ -261,7 +264,8 @@ export class Game implements GameView {
       }
     }
     this.timer = Math.max(0, this.timer - dt);
-    if (this.timer <= 1e-8) this.advance();
+    // The timer is a survival limit, not a mandatory wait after the last kill.
+    if (this.timer <= 1e-8 || (this.phase === 'combat' && this.fight.cleared)) this.advance();
   }
 
   // Exercise the real controls in simulation tests without advancing a shift.
@@ -393,6 +397,7 @@ export class Game implements GameView {
     if (card === 'flush') this.player.water = Math.min(this.player.tank, this.player.water + 40);
     if (card === 'voucher') this.points += 12;
     this.signal('stamp', this.player);
+    if (!this.survivors.choices.length && this.fight.cleared) this.resolve();
     return true;
   }
 
@@ -620,7 +625,7 @@ export class Game implements GameView {
     this.fight.clear();
     this.player.moving = false;
     this.player.spraying = false;
-    this.player.refilling = false;
+    this.stopRefill();
     this.stopGlide();
     for (let i = this.deployables.length - 1; i >= 0; i--) {
       const item = this.deployables[i];
@@ -715,7 +720,7 @@ export class Game implements GameView {
     this.evicted = evicted;
     this.player.burstCharge = 0;
     this.player.spraying = false;
-    this.player.refilling = false;
+    this.stopRefill();
     this.stopGlide();
     this.player.moving = false;
     this.build = null;
@@ -1004,12 +1009,9 @@ export class Game implements GameView {
     p.pulseCooldown = Math.max(0, p.pulseCooldown - dt);
     p.hurt = Math.max(0, p.hurt - dt);
     this.hoseBusy = input.spray || input.burst || !!input.releaseBurst || input.pulse;
-    p.refilling = false;
-    if (!this.hoseBusy && !this.glideHeld && !inGlide && p.water < p.tank && this.closestTap()) {
-      p.water = Math.min(p.tank, p.water + dt * 48 * (1 + 0.4 * this.levels.refill));
-      p.refilling = p.water < p.tank;
-      if (this.runningClock % 0.25 < dt) this.signal('refill', p);
-    }
+    const tap = !this.hoseBusy && !this.glideHeld && !inGlide && p.water < p.tank && this.closestTap();
+    if (tap) this.refill(dt, tap);
+    else this.stopRefill();
     if (this.phase === 'combat' && p.water < p.tank * 0.15 && !this.announcedWater) {
       this.announcedWater = true;
       this.say(
@@ -1018,6 +1020,27 @@ export class Game implements GameView {
       );
     }
     if (p.water > p.tank * 0.45) this.announcedWater = false;
+  }
+
+  private refill(dt: number, tap: Tap | Deployable) {
+    const p = this.player;
+    const start = tap === this.refillTap ? this.refillSeconds : 0;
+    this.refillTap = tap;
+    // Integrate the linear rise and any time spent at full pressure separately.
+    const rising = Math.min(dt, TAP_RAMP_SECONDS - start);
+    this.refillSeconds = start + rising;
+    const meanFlow = 1 + (start + this.refillSeconds) / (2 * TAP_RAMP_SECONDS);
+    const liters = TAP_FLOW * (meanFlow * rising + 2 * (dt - rising));
+    p.water = Math.min(p.tank, p.water + liters * (1 + 0.4 * this.levels.refill));
+    p.refilling = p.water < p.tank;
+    if (!p.refilling) this.stopRefill();
+    if (this.runningClock % 0.25 < dt) this.signal('refill', p);
+  }
+
+  private stopRefill() {
+    this.refillTap = undefined;
+    this.refillSeconds = 0;
+    this.player.refilling = false;
   }
 
   private stopGlide() {

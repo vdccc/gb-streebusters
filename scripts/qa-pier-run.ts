@@ -41,6 +41,8 @@ try {
         const inbound = await alert.boundingBox();
         assert(inbound && inbound.x >= 0 && inbound.x + inbound.width <= page.viewportSize()!.width);
         await alert.filter({ hasText: 'South quay · Ramp down' }).waitFor();
+        await alert.filter({ hasText: 'West quay · Ship inbound' }).waitFor();
+        await alert.filter({ hasText: 'West quay · Ramp down' }).waitFor();
         if (!touch && process.env.QA_LANDING_SCREENSHOT)
           await page.screenshot({ path: process.env.QA_LANDING_SCREENSHOT });
         await alert.waitFor({ state: 'hidden' });
@@ -50,7 +52,7 @@ try {
     }
     assert.deepEqual(errors, []);
     console.log(
-      'PASS desktop and touch: production ship approach, readable dock warning and ramp down.',
+      'PASS desktop and touch: production ship approach, readable dock warning and west ramp down.',
     );
   } finally {
     await browser.close();

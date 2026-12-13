@@ -140,14 +140,24 @@ for (const seed of [1, 17, 542]) {
   const second = slots.find((tile) => distance(tile, slots[0]) > 1);
   assert(second && support.place(second, false));
   support.skip();
+  const landed = new Set<number>();
   for (let i = 0; i < 4000 && support.phase === 'combat'; i++) {
     const card = support.survivors.choices[0];
     if (card) support.chooseFieldCard(card);
     support.step(STEP, neutral());
+    for (const bot of support.enemies) if (bot.landed) landed.add(bot.id);
     support.events.length = 0;
   }
   assert.equal(support.completed, 0, 'upgraded support alone should not win the first normal call');
-  assert(support.disabled < 10, 'support should chip the pack, not replace the hose');
+  assert(
+    support.phase === 'defeat' || support.call?.missed === 1,
+    'the unattended call must resolve as a loss',
+  );
+  // Count opponents that actually reached shore before defeat, not future manifests.
+  assert(
+    support.disabled < landed.size * 0.3,
+    `support neutralized ${support.disabled}/${landed.size} arrivals; it should stop less than 30%`,
+  );
 }
 console.log('PASS three normal openings: upgraded Wasp and two upgraded sprinklers cannot AFK-clear.');
 

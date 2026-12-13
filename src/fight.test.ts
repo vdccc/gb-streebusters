@@ -51,14 +51,15 @@ test('a blocked fleet holds its boss aboard until a legal ramp opens', () => {
   const fight = new Fight(game);
   const east = berthFor(districtRadius('croatia'), 'east');
   const south = berthFor(districtRadius('croatia'), 'south');
+  const west = berthFor(districtRadius('croatia'), 'west');
   const entrances = game.map.tiles.filter(
-    (t) => distance(t, east.apron) <= 1 || distance(t, south.apron) <= 1,
+    (t) => distance(t, east.apron) <= 1 || distance(t, south.apron) <= 1 || distance(t, west.apron) <= 1,
   );
   for (const tile of entrances) tile.solid = true;
   fight.begin(11, 'permit');
   tick(fight, 4);
   expect(fight.enemies).toEqual([]);
-  expect(fight.landings.vessels).toHaveLength(2);
+  expect(fight.landings.vessels).toHaveLength(3);
   for (const tile of entrances) if (distance(tile, south.apron) <= 1) tile.solid = false;
   advanceUntil(fight, () => fight.enemies.length > 0);
   expect(fight.enemies[0].kind).toBe('permit');

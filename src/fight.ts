@@ -1,6 +1,6 @@
 import { DROP_COUNT, DROP_WARNING, landingSites } from './airdrop';
 import { canal, districtRadius, shoreDistance } from './island';
-import { berthFor, LandingFleet, type Berth, type Cargo, type LandingCraft } from './landing';
+import { berthFor, LandingFleet, QUAYS, type Berth, type Cargo, type LandingCraft } from './landing';
 import { COUNTERJET_COS, COUNTERJET_RANGE, ThreatRack, threatPattern } from './threats';
 import { CrowdGrid } from './crowd-grid';
 import { callBudget } from './calls';
@@ -172,13 +172,16 @@ export class Fight {
         { kind: i % 2 ? 'courier' : 'clerk', escort: true },
       );
     }
-    // Alternate convoys. Short Shift overlaps the two approaches so the
-    // opening pack has time to cross the island before the 11-second bell.
-    const trips = Math.min(Math.ceil(roster.length / 2), Math.max(2, Math.floor(duration / 8)));
+    // Share the existing manifest across all three piers. Stagger Short Shift
+    // approaches closely enough for even the last pack to get inland.
+    const trips = Math.min(
+      Math.ceil(roster.length / 2),
+      Math.max(QUAYS.length, Math.floor(duration / 8)),
+    );
     const spacing = duration <= 11 ? 0.65 : (duration * 0.7) / trips;
     const radius = districtRadius(this.game.map.district);
     for (let trip = 0; trip < trips; trip++) {
-      const quay = (wave + trip) % 2 === 1 ? 'south' : 'east';
+      const quay = QUAYS[(trip + (wave % 2 === 1 ? 0 : 1)) % QUAYS.length];
       const count = Math.ceil(manifest.length / (trips - trip));
       this.landings.schedule(berthFor(radius, quay), manifest.splice(0, count), trip * spacing);
     }
@@ -235,19 +238,40 @@ export class Fight {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const unit = this.enemies[i];
       if (unit.hp > 0) this.moveUnit(unit, dt);
-      else {
-        this.threats.cancel(unit.id);
-        const streak = this.game.wreck(
-          unit,
-          unit.escort ? 1 : UNITS[unit.kind].reward,
-          (unit.directHit ?? 0) > 0,
-          unit.ramFrom,
-        );
-        this.game.scrap.shatter(unit, streak, unit.ramFrom);
-        if (unit.replica) this.replicas--;
-        this.enemies.splice(i, 1);
-      }
+      else this.wreckUnit(i);
     }
+  }
+
+  private wreckUnit(i: number) {
+    const unit = this.enemies[i];
+    this.threats.cancel(unit.id);
+    const streak = this.game.wreck(
+      unit,
+      unit.escort ? 1 : UNITS[unit.kind].reward,
+      (unit.directHit ?? 0) > 0,
+      unit.ramFrom,
+    );
+    this.game.scrap.shatter(unit, streak, unit.ramFrom);
+    if (unit.replica) this.replicas--;
+    this.enemies.splice(i, 1);
+    if (!this.enemies.length && !this.airdrops.length) this.landings.callNext();
+  }
+
+  stepGear(dt: number) {
+    // Don't splice while the Bell is iterating. Settle its kills on this tick,
+    // before either a draft or the wave report can interrupt the simulation.
+    let killed = false;
+    this.game.survivors.tick(dt, this.game.player, this.enemies, (unit, damage) => {
+      this.sideHit(unit, damage);
+      if (unit.hp <= 0) killed = true;
+    });
+    if (killed) {
+      for (let i = this.enemies.length - 1; i >= 0; i--) if (this.enemies[i].hp <= 0) this.wreckUnit(i);
+    }
+  }
+
+  get cleared() {
+    return !this.enemies.length && !this.airdrops.length && !this.landings.pendingCargo;
   }
 
   // Landing craft and replicators share this cap so a promised pack never loses its seats.
@@ -277,6 +301,13 @@ export class Fight {
     this.airdropClock = 0.6;
     if (this.enemies.length > MAX_ENEMIES - DROP_COUNT) return;
     if (game.phase === 'combat' && game.timer <= DROP_WARNING + dt) return;
+    // Reinforce the invasion, not a cleared street or a lone straggler.
+    // Once the flyover is visible, the committed pack always gets its warning.
+    if (
+      !this.landings.pendingCargo &&
+      this.enemies.filter((unit) => unit.hp > 0 && !unit.airdropped).length < DROP_COUNT
+    )
+      return;
     const { x, z } = game.player;
     const sites = landingSites(game, this.enemies, { x, z });
     if (sites) {
@@ -299,11 +330,14 @@ export class Fight {
     divert: (cargo: Cargo[], berth: Berth) => {
       // A full crowd is not a blocked quay. Hold on deck until there is room.
       if (this.enemies.length >= this.groundCap) return false;
-      const other = berth.quay === 'south' ? 'east' : 'south';
-      const destination = berthFor(districtRadius(this.game.map.district), other);
-      if (!this.landingSpot(cargo[0], destination, 0)) return false;
-      this.landings.redirect(destination, cargo);
-      return true;
+      for (const other of QUAYS) {
+        if (other === berth.quay) continue;
+        const destination = berthFor(districtRadius(this.game.map.district), other);
+        if (!this.landingSpot(cargo[0], destination, 0)) continue;
+        this.landings.redirect(destination, cargo);
+        return true;
+      }
+      return false;
     },
   };
 

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { Fight } from './fight';
 import { Game, STEP } from './game';
 import { districtRadius } from './island';
-import { berthFor, LandingFleet, type Cargo } from './landing';
+import { berthFor, LandingFleet, QUAYS, type Cargo } from './landing';
 import { cellAt, distance } from './world';
 
 const crate: Cargo[] = Array.from({ length: 8 }, (_, i) => ({
@@ -76,8 +76,7 @@ test('blocked ramps divert only pending seats and clean up their craft', () => {
 test('an actual opening wave lands cargo on dry, navigable quay cells', () => {
   const game = new Game(true, 19, false);
   const fight = new Fight(game);
-  const south = berthFor(districtRadius('croatia'), 'south');
-  const east = berthFor(districtRadius('croatia'), 'east');
+  const piers = QUAYS.map((quay) => berthFor(districtRadius('croatia'), quay));
   const docks = new Set<string>();
   fight.begin(11);
   const saw = new Set<number>();
@@ -101,8 +100,8 @@ test('an actual opening wave lands cargo on dry, navigable quay cells', () => {
       const cell = cellAt(unit.x, unit.z);
       expect(game.blocked(cell)).toBe(false);
       expect(game.navigation.distance[cell]).toBeGreaterThanOrEqual(0);
-      const pier = distance(unit, south.apron) < 3.3 ? south : east;
-      expect(distance(unit, pier.apron)).toBeLessThan(3.3);
+      const pier = piers.find((p) => distance(unit, p.apron) < 3.3)!;
+      expect(pier).toBeDefined();
       docks.add(pier.quay);
       const carrier = fight.landings.vessels.find((v) => v.quay === pier.quay);
       expect(carrier?.ramp).toBe(1);
@@ -110,10 +109,51 @@ test('an actual opening wave lands cargo on dry, navigable quay cells', () => {
     }
   }
   expect(saw.size).toBe(40);
-  expect(docks.size).toBe(2);
+  expect(docks).toEqual(new Set(['south', 'east', 'west']));
   expect(signals.has('foghorn')).toBe(true);
   expect(signals.has('landing-ramp')).toBe(true);
 });
+
+for (const short of [false, true]) {
+  test.each([1, 4, 7])(`wave %i sends a west crew inland (short=${short})`, (wave) => {
+    const game = new Game(short, 19);
+    const idle = { x: 0, z: 0, aim: game.player.aim, spray: false, burst: false, pulse: false };
+    if (wave > 1) {
+      // Load each district using the campaign transition and its real scenery.
+      game.wave = wave - 1;
+      game.skip();
+      game.timer = STEP;
+      game.step(STEP, idle);
+      expect(game.buyUpgrade(game.choices[0])).toBe(true);
+    }
+    const west = berthFor(districtRadius(game.map.district), 'west');
+    expect(west.apron.x).toBeLessThan(0);
+    expect(game.map.gates).toContainEqual(west.apron);
+    game.skip();
+    const crew = new Set<number>();
+    let inland = false;
+    for (let i = 0; i < (short ? 7 : 20) / STEP && !inland; i++) {
+      game.step(STEP, idle);
+      if (game.survivors.choices.length) game.chooseFieldCard(game.survivors.choices[0]);
+      const ship = game.landings.find((craft) => craft.quay === 'west');
+      for (const bot of game.enemies) {
+        if (crew.has(bot.id)) {
+          if (bot.x > west.apron.x + 4) inland = true;
+        } else if (bot.landed && distance(bot, west.apron) < 3.3) {
+          expect(ship?.ramp).toBe(1);
+          expect(ship!.x).toBeLessThan(west.lip.x);
+          expect(Math.sin(ship!.berth.yaw)).toBeCloseTo(1);
+          const cell = cellAt(bot.x, bot.z);
+          expect(game.blocked(cell)).toBe(false);
+          expect(game.navigation.distance[cell]).toBeGreaterThanOrEqual(0);
+          crew.add(bot.id);
+        }
+      }
+    }
+    expect(crew.size).toBeGreaterThanOrEqual(3);
+    expect(inland).toBe(true);
+  });
+}
 
 test('clearing combat also clears vessels, cues, and scheduled second arrivals', () => {
   const fleet = new LandingFleet();

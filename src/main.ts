@@ -605,7 +605,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     if (game?.phase === 'combat') {
       for (const craft of game.landings) {
         if (craft.phase === 'depart') continue;
-        const quay = craft.quay === 'south' ? 'South quay' : 'East quay';
+        const quay = craft.quay[0].toUpperCase() + craft.quay.slice(1) + ' quay';
         reports.push(`${quay} · ${craft.phase === 'unload' ? 'Ramp down' : 'Ship inbound'}`);
       }
     }
