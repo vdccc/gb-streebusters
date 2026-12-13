@@ -4,7 +4,9 @@ import type { GameEvent } from './model';
 const SPARKS = 144;
 const CORES = 12;
 const PUFFS = 29;
-const CAP = SPARKS + CORES + PUFFS;
+const ARCS = 24;
+const RINGS = 8;
+const CAP = SPARKS + CORES + PUFFS + ARCS + RINGS;
 const TAU = Math.PI * 2;
 const X = new T.Vector3(1, 0, 0);
 const quad = new T.PlaneGeometry(1, 1);
@@ -18,9 +20,11 @@ const material = new T.ShaderMaterial({
     void main() {
       vec4 center = modelViewMatrix * instanceMatrix[3];
       vec3 velocity = (modelViewMatrix * vec4(instanceMatrix[0].xyz, 0.)).xyz;
-      vec2 right = wreckFx.x < .5 ? normalize(velocity.xy + vec2(.0001,0.)) : vec2(1.,0.);
+      bool arc = wreckFx.x > 2.5 && wreckFx.x < 3.5;
+      vec2 right = wreckFx.x < .5 || arc ? normalize(velocity.xy + vec2(.0001,0.)) : vec2(1.,0.);
       vec2 up = vec2(-right.y, right.x);
-      center.xy += position.x * right * length(instanceMatrix[0].xyz)
+      float span = arc ? length(velocity.xy) : length(instanceMatrix[0].xyz);
+      center.xy += position.x * right * span
                 + position.y * up * length(instanceMatrix[1].xyz);
       vLocal = uv * 2. - 1.;
       vFx = wreckFx;
@@ -46,11 +50,32 @@ const material = new T.ShaderMaterial({
         float glow = (1.-smoothstep(.09,.92,r))*.62;
         alpha = max(star,glow);
         tint = mix(vec3(1.,.26,.035),vec3(1.,.91,.56),1.-smoothstep(.08,.72,r));
-      } else {
+      } else if(vFx.x < 2.5) {
         float lobes = .055 * sin(p.x*11.+p.y*9.+vFx.w*6.28) + .043 * sin(p.y*18.-p.x*7.);
         float edge = r + lobes;
         alpha = 1. - smoothstep(.09,.98,edge);
         tint = mix(vec3(.20,.17,.16), vec3(.50,.40,.31),smoothstep(.06,.9,edge));
+      } else if(vFx.x < 3.5) {
+        // Piecewise angular folds make a compact, forked electric arc. The
+        // endpoints are fixed to two world-space contacts, not random UV jitter.
+        float phase = vFx.w * 19. + floor(vFx.z * 3.);
+        float u = p.x * 4.6 + phase;
+        float tooth = abs(fract(u) * 2. - 1.) - .5;
+        float bend = (tooth * .81 + .17 * sin(u * 3.9)) * (1.-p.x*p.x);
+        float d = abs(p.y - bend);
+        float branch = abs(p.y - bend + .44*(p.x+.45));
+        float wire = 1.-smoothstep(.035,.145,d);
+        float fringe = 1.-smoothstep(.10,.52,d);
+        float fork = (1.-smoothstep(.03,.13,branch)) * smoothstep(-.46,-.2,p.x)
+                   * (1.-smoothstep(.36,.86,p.x));
+        alpha = (1.-smoothstep(.89,1.,abs(p.x))) * max(max(wire,fringe*.51),fork*.7);
+        tint = mix(vec3(.04,.44,1.),vec3(.69,1.,1.),wire);
+      } else {
+        float edge = r + .042*sin(atan(p.y,p.x)*10. + vFx.w*6.28);
+        float shell = 1.-smoothstep(.045,.18,abs(edge-.71));
+        float boil = (1.-smoothstep(.1,.69,edge)) * (1.-vFx.z);
+        alpha = max(shell,boil*.8);
+        tint = mix(vec3(.93,.07,.012),vec3(1.,.55,.18),shell);
       }
       gl_FragColor = vec4(tint, alpha * vFx.y);
       #include <tonemapping_fragment>
@@ -75,6 +100,10 @@ export class WreckEffects {
   private readonly sparks = Array.from({ length: SPARKS }, () => particle(0));
   private readonly cores = Array.from({ length: CORES }, () => particle(1));
   private readonly smoke = Array.from({ length: PUFFS }, () => particle(2));
+  private readonly arcs = Array.from({ length: ARCS }, () => particle(3));
+  private readonly rings = Array.from({ length: RINGS }, () => particle(4));
+  private arc = 0;
+  private ring = 0;
   private spark = 0;
   private core = 0;
   private puff = 0;
@@ -120,23 +149,81 @@ export class WreckEffects {
     m.seed = this.roll();
   }
 
+  private discharge(event: GameEvent, y: number, course: number, detail: number, overload: boolean) {
+    const { at } = event;
+    // Prefer a nearby recent wreck, but stop short of drawing long lines across
+    // the playfield. An isolated kill still discharges into its own flying scrap.
+    let other: Piece | undefined;
+    let nearestSq = 2.9 ** 2;
+    for (const core of this.cores) {
+      if (core.age >= core.life) continue;
+      const d = (at.x - core.x) ** 2 + (at.z - core.z) ** 2;
+      if (d < nearestSq && d > 0.4 ** 2) {
+        nearestSq = d;
+        other = core;
+      }
+    }
+    const branches = 1 + Number(detail >= 0.55) + Number(overload && detail >= 0.8);
+    const bearing = event.from ? course : this.roll() * TAU;
+    for (let i = 0; i < branches; i++) {
+      const bridge = i === 0 && other;
+      const angle = bearing + (event.from ? (this.roll() - 0.5) * 2.2 : (i * TAU) / branches);
+      const reach = 0.8 + this.roll() * (overload ? 1.1 : 0.68);
+      const dx = bridge ? bridge.x - at.x : Math.cos(angle) * reach;
+      const dy = bridge ? bridge.y - y : this.roll() * 0.89 - 0.26;
+      const dz = bridge ? bridge.z - at.z : Math.sin(angle) * reach;
+      this.fill(
+        this.arcs[this.arc++ % Math.round(4 + (ARCS - 4) * detail)],
+        at.x + dx / 2,
+        y + dy / 2,
+        at.z + dz / 2,
+        0.2 + this.roll() * 0.08,
+        0.54 + reach * 0.14,
+        dx,
+        dy,
+        dz,
+      );
+    }
+    if (overload)
+      this.fill(
+        this.rings[this.ring++ % Math.round(2 + (RINGS - 2) * detail)],
+        at.x,
+        y,
+        at.z,
+        0.29,
+        1.85 + detail * 0.52,
+      );
+  }
+
   private burst(event: GameEvent, detail: number, reduced: boolean) {
     const { at, kind, from, strength } = event;
     const slam = kind === 'stamp';
-    const ram = kind === 'ram';
+    const ram = kind === 'ram' || (kind === 'shutdown' && !!from);
+    const streak = event.streak ?? 0;
+    const tier = streak >= 20 ? 3 : streak >= 10 ? 2 : streak >= 3 ? 1 : 0;
     const force = slam ? 1.32 : ram ? 0.88 + (strength ?? 1) * 0.32 : 1;
     const y = slam ? 0.19 : ram ? 0.46 : 0.55;
     const course = from ? Math.atan2(at.z - from.z, at.x - from.x) : 0;
     if (!reduced) {
-      this.fill(this.cores[this.core++ % Math.round(6 + 6 * detail)], at.x, y, at.z, 0.14, 0.95 * force);
-      const n = Math.round((ram || slam ? 8 : 5) + (ram || slam ? 10 : 9) * detail);
+      if (tier >= 2) this.discharge(event, y, course, detail, tier === 3);
+      this.fill(
+        this.cores[this.core++ % Math.round(6 + 6 * detail)],
+        at.x,
+        y,
+        at.z,
+        0.14,
+        (0.95 + tier * 0.22) * force,
+      );
+      const n = Math.round(
+        (ram || slam ? 8 : 5) + (ram || slam ? 10 : 9) * detail + tier * (1 + 4 * detail),
+      );
       const offset = this.roll() * TAU;
       for (let i = 0; i < n; i++) {
         const a =
           ram && from
             ? course + (this.roll() - 0.5) * 1.95
             : offset + (TAU * (i + this.roll() * 0.63)) / n;
-        const speed = force * (2.5 + this.roll() * 5.6);
+        const speed = force * (2.5 + tier * 0.52 + this.roll() * 5.6);
         const vx = Math.cos(a) * speed,
           vz = Math.sin(a) * speed;
         this.fill(
@@ -181,13 +268,18 @@ export class WreckEffects {
       // Preserve direct contact feedback before eating the frame budget on a mass shutdown.
       for (const event of events) {
         if (heavy >= 3) break;
+        // The shutdown event owns the lethal hit, including this kill's chain
+        // count and ram direction. Never render a second burst for that contact.
+        if (event.lethalRam) continue;
         if (event.kind !== 'ram' && !(event.kind === 'stamp' && event.strength !== undefined)) continue;
         this.burst(event, detail, reduced);
         heavy++;
       }
       const limit = Math.round(3 + detail * 4);
-      for (const event of events) {
-        if (kills >= limit) break;
+      // A dense sweep can cross a new milestone in one update. Keep its newest
+      // kills rather than spending the budget on the first uncharged contacts.
+      for (let i = events.length - 1; i >= 0 && kills < limit; i--) {
+        const event = events[i];
         if (event.kind !== 'shutdown') continue;
         this.burst(event, detail, reduced);
         kills++;
@@ -198,7 +290,9 @@ export class WreckEffects {
     const step = Math.min(dt, 0.07);
     this.advance(this.smoke, dt, step, reduced);
     if (!reduced) {
+      this.advance(this.rings, dt, step, false);
       this.advance(this.cores, dt, step, false);
+      this.advance(this.arcs, dt, step, false);
       this.advance(this.sparks, dt, step, false);
     }
     this.active = this.mesh.visible = this.mesh.count > 0;
@@ -211,9 +305,11 @@ export class WreckEffects {
       if ((p.age += dt) >= p.life) continue;
       const t = p.age / p.life;
       if (p.type === 0) p.vy -= step * 12.2;
-      p.x += p.vx * step;
-      p.y += p.vy * step;
-      p.z += p.vz * step;
+      if (p.type !== 3) {
+        p.x += p.vx * step;
+        p.y += p.vy * step;
+        p.z += p.vz * step;
+      }
       if (p.type === 0 && p.y < 0.055) {
         p.y = 0.055;
         p.vy = Math.abs(p.vy) * 0.38;
@@ -235,6 +331,15 @@ export class WreckEffects {
         w *= 0.89 + 0.42 * t;
         h = w;
         opacity = 0.76 * (1 - t) ** 1.28;
+      } else if (p.type === 3) {
+        this.axis.set(p.vx, p.vy, p.vz);
+        w = this.axis.length();
+        this.brush.quaternion.setFromUnitVectors(X, this.axis.normalize());
+        opacity = 0.95 * (1 - t * t);
+      } else if (p.type === 4) {
+        w *= 0.3 + 0.95 * Math.sqrt(t);
+        h = w * 0.84;
+        opacity = 0.85 * (1 - t) ** 1.3;
       } else {
         w *= reduced ? 1.1 : 0.86 + 1.35 * t;
         h = w * 0.8;
@@ -253,7 +358,9 @@ export class WreckEffects {
     for (const p of this.sparks) p.life = 0;
     for (const p of this.cores) p.life = 0;
     for (const p of this.smoke) p.life = 0;
-    this.spark = this.core = this.puff = 0;
+    for (const p of this.arcs) p.life = 0;
+    for (const p of this.rings) p.life = 0;
+    this.spark = this.core = this.puff = this.arc = this.ring = 0;
     this.active = this.mesh.visible = false;
     this.mesh.count = 0;
   }

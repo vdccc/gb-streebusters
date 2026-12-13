@@ -22,22 +22,48 @@ try {
     page.on('console', (m) => {
       if (m.type() === 'error' && /three|webgl|shader/i.test(m.text())) errors.push(m.text());
     });
-    const short = `http://127.0.0.1:${address.port}/?short=1`;
-    await page.goto(short);
+    await page.goto(`http://127.0.0.1:${address.port}/`);
+    await page.locator('#start-run').click();
     const street = page.locator('#street');
-    const select = page.locator('#hose-nozzle');
-    await select.waitFor();
-    assert.deepEqual(
-      await select.locator('option').allTextContents(),
-      NOZZLE_ORDER.map((id) => NOZZLES[id].label),
-    );
-    await street.focus();
+    const swap = page.locator('#swap-nozzle');
+    const slotA = page.locator('#nozzle-a');
+    const slotB = page.locator('#nozzle-b');
+    const current = () => swap.getAttribute('data-nozzle');
+    await swap.waitFor();
+    assert.equal(await page.locator('#hud select').count(), 0);
+    assert.equal(await current(), 'narrow');
+    await swap.click();
+    assert.equal(await current(), 'wide');
+    assert(await street.evaluate((el) => el === document.activeElement));
     await page.keyboard.press('q');
-    assert.equal(await select.inputValue(), 'triple');
-    await select.selectOption('wide');
+    assert.equal(await current(), 'narrow');
+    await page.keyboard.press('Escape');
+    await slotA.waitFor();
+    for (const slot of [slotA, slotB]) {
+      assert.deepEqual(
+        await slot.locator('option').allTextContents(),
+        NOZZLE_ORDER.map((id) => NOZZLES[id].label),
+      );
+    }
+    await page.keyboard.press('Tab');
+    assert(await slotA.evaluate((e) => e === document.activeElement));
+    await page.keyboard.press('Tab');
+    assert(await slotB.evaluate((e) => e === document.activeElement));
+    await page.locator('#mutator-a').selectOption('bank');
+    await slotA.selectOption('wide');
+    assert.equal(await page.locator('#mutator-b').inputValue(), 'bank');
+    await page.locator('#mutator-a').selectOption('saver');
+    assert.equal(await slotB.inputValue(), 'narrow', 'choosing the other fitting swaps slots');
+    await slotB.selectOption('rotary');
+    await page.locator('#resume-game').click();
+    await page.keyboard.press('q');
+    assert.equal(await current(), 'rotary');
     await page.reload();
-    await select.waitFor();
-    assert.equal(await select.inputValue(), 'wide');
+    await page.locator('#start-run').click();
+    await swap.waitFor();
+    assert.equal(await current(), 'rotary');
+    await page.keyboard.press('q');
+    assert.equal(await current(), 'wide');
     await page.getByRole('button', { name: 'Map', exact: true }).click();
     await page.locator('#street[data-camera=district]').waitFor();
     if (process.env.QA_ISLAND_SCREENSHOT) {
@@ -45,9 +71,21 @@ try {
     }
     await page.getByRole('button', { name: 'Map', exact: true }).click();
     await page.locator('#street[data-camera=field]').waitFor();
-    await page.getByRole('button', { name: 'End prep' }).click();
+    assert.equal(await swap.getAttribute('data-mutator'), 'saver');
     for (const id of NOZZLE_ORDER) {
-      await select.selectOption(id);
+      await page.locator('#open-bench').click();
+      await slotA.waitFor();
+      await slotA.selectOption(id);
+      const backup = await slotB.inputValue();
+      assert.notEqual(id, backup);
+      await page.locator('#close-bench').click();
+      await page.getByRole('button', { name: 'End prep' }).click();
+      await page.locator('#hud[data-phase=combat]:not([inert])').waitFor();
+      assert.equal(await current(), id);
+      await page.keyboard.press('q');
+      assert.equal(await current(), backup);
+      await page.keyboard.press('q');
+      assert.equal(await current(), id);
       const before = await page.locator('#water-meter').evaluate((e: HTMLProgressElement) => e.value);
       await page.mouse.move(512, 252);
       await page.mouse.down();
@@ -59,6 +97,15 @@ try {
       } finally {
         await page.mouse.up();
       }
+      await page.keyboard.press('Escape');
+      await page.locator('#pause-restart').waitFor();
+      assert(await slotA.isHidden());
+      await slotA.evaluate((e: HTMLSelectElement) => {
+        e.value = 'wide';
+        e.dispatchEvent(new Event('change'));
+      });
+      assert.equal(await current(), id);
+      await page.locator('#pause-restart').click();
     }
     assert.deepEqual(errors, []);
     console.log('PASS island/horde smoke: full-island map, five firing nozzles, Q and saved loadout');

@@ -1,78 +1,136 @@
-.hose-loadout {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 5px;
-  min-height: 32px;
-  padding: 3px 7px;
-  color: #f2e7cb;
-  background: #15292fee;
-  border-top: 1px solid #5b7369;
-  font-size: 0.7rem;
-  font-weight: 750;
-}
-.hose-loadout select {
-  max-width: 100%;
-  min-width: 70px;
-  min-height: 28px;
-  padding: 2px 3px;
-  border: 1px solid #607c7b;
-  border-radius: 2px;
-  background: #223b43;
-  color: #fff3d3;
-  font: inherit;
-  pointer-events: auto;
-  cursor: pointer;
-}
-.hose-loadout select:focus-visible {
-  outline: 2px solid #ffca79;
-  outline-offset: 2px;
-}
-.hose-loadout kbd {
-  padding: 0 3px;
-  font-size: 0.6rem;
-}
+/* One large target shows the active fitting and what the next press equips. */
 .field-loadout {
-  grid-column: 1 / -1;
-}
-:root:not(.touch-play):not(.expanded-district) .hud-right {
-  grid-template-columns: auto auto auto;
-}
-:root:not(.touch-play):not(.expanded-district) .hud .view-button {
   display: grid;
-  place-items: center;
-  min-width: 40px;
-  padding: 0 5px;
-  background: #2a414b;
-  color: #f2e7cb;
-  font-size: 0.7rem;
-  font-weight: 750;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 3px;
+  min-height: 49px;
+  padding: 4px 5px;
+  color: #fff3d4;
+  font-weight: 850;
+  font-size: clamp(12px, 0.96vw, 16px);
+  line-height: 1.1;
+  background: linear-gradient(110deg, #27404a, #192831);
+  border: 2px solid #131821;
+  border-radius: 6px 2px;
+  box-shadow:
+    inset 0 2px #76eee0,
+    2px 3px #1018229f;
 }
-.hud #map-view[aria-pressed='true'] {
-  background: #f9c373;
-  color: #182b34;
+.field-loadout svg {
+  color: #8dffe7;
+  width: clamp(21px, 2.4vw, 35px);
+  height: 23px;
 }
-.depot-loadout {
-  position: absolute;
-  top: max(64px, calc(env(safe-area-inset-top) + 52px));
-  right: max(16px, env(safe-area-inset-right));
+.field-loadout strong {
+  text-align: left;
 }
-.expanded-district .field-loadout {
-  position: absolute;
-  top: 50px;
-  right: 0;
+.field-loadout span {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  color: #c1d9d4;
 }
-.touch-play .hose-loadout kbd {
+.field-loadout small {
+  font-size: max(10px, 0.82em);
+  font-weight: 650;
+}
+.field-loadout b {
+  font-size: 15px;
+  color: #f4cb73;
+}
+.field-loadout kbd,
+#nozzle-loadout kbd {
+  padding: 1px 4px;
+  font-size: 10px;
+}
+.field-loadout:focus-visible,
+.field-loadout:hover {
+  border-color: #ffcb71;
+}
+.field-loadout:active {
+  background: #355a62;
+  box-shadow: inset 0 2px #101822;
+}
+.touch-play .field-loadout kbd {
   display: none;
 }
-.touch-play .hose-loadout select {
-  min-height: 31px;
-  font-size: 0.79rem;
+#nozzle-loadout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+  gap: 6px 12px;
+  padding: 10px;
+  margin: 15px 0 0;
+  color: var(--ink);
+  border: 1px solid #b2ac93;
+  background: #fff7df;
 }
-
-@media (max-width: 520px) and (orientation: portrait) {
-  /* In the close-up island HUD, keep the nozzle off the live call address. */
-  .expanded-district .field-loadout {
-    top: 108px;
+#nozzle-loadout legend {
+  padding: 0 4px;
+  font-size: 0.86rem;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+#nozzle-loadout label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px;
+  min-width: 0;
+  font-size: 0.77rem;
+  font-weight: 750;
+}
+#nozzle-loadout [data-active='true']::before {
+  content: 'Active';
+  grid-area: 1 / 2;
+  justify-self: end;
+  align-self: center;
+  font-size: 0.66rem;
+  letter-spacing: 0.06em;
+  color: #1b6b61;
+  text-transform: uppercase;
+}
+#nozzle-loadout select {
+  grid-column: 1 / -1;
+  min-width: 0;
+  width: 100%;
+  min-height: 40px;
+  padding: 2px 4px;
+  border: 2px solid transparent;
+  border-radius: 3px;
+  color: #fff3d4;
+  background: #20363f;
+  font: inherit;
+  font-size: clamp(12px, 3.2vw, 15px);
+}
+#nozzle-loadout [data-active='true'] select {
+  border-color: #238a7d;
+}
+#nozzle-loadout select:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+#nozzle-loadout p {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+.bench-sheet {
+  width: min(100%, 530px);
+  padding: clamp(14px, 3.5vw, 28px);
+  border-top: 4px solid #238a7d;
+}
+.bench-sheet .sheet-actions {
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+@media (max-width: 420px) {
+  #nozzle-loadout {
+    gap: 6px;
+    padding: 6px;
   }
 }

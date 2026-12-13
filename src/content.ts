@@ -33,11 +33,17 @@ export const BUILD = {
   },
 } satisfies Record<BuildKind, { name: string; cost: number; hp: number; description: string }>;
 
+export const TANK_CAPACITY = 300;
+export const TANK_UPGRADE = TANK_CAPACITY / 4;
+
 export const UPGRADES = {
   width: { name: 'Mist Conduct', description: 'Widen the hose stream by 25%.' },
   reach: { name: 'Extended Jurisdiction', description: 'Spray 1.5 m farther.' },
   force: { name: 'Water Under Pressure', description: 'Increase knockback and saturation.' },
-  tank: { name: 'Context Window', description: 'Add 25 L to your tank and refill the extra space.' },
+  tank: {
+    name: 'Context Window',
+    description: `Add ${TANK_UPGRADE} L to your tank and refill the extra space.`,
+  },
   refill: { name: 'Constitutional Plumbing', description: 'Refill 40% faster.' },
   recycle: { name: 'Prompt Caching', description: 'Use 12% less water per second of spraying.' },
   sprinkler: {
@@ -52,7 +58,7 @@ export const UPGRADES = {
   permit: { name: 'Hallucinated Permit', description: 'Your next repair costs 4 CP instead of 10 CP.' },
   economy: {
     name: 'Token Economy',
-    description: 'Earn 2 extra CP from neighbor requests and end-of-wave grants.',
+    description: 'Earn 2 extra CP at the end of each wave.',
   },
 } satisfies Record<UpgradeId, { name: string; description: string }>;
 
@@ -61,7 +67,7 @@ export const MAX_ENEMIES = 192;
 
 export const UNITS = {
   courier: { cost: 1, hp: 18, speed: 3.05, radius: 0.34, mass: 0.77, reward: 2, hit: 8 },
-  clerk: { cost: 1, hp: 26, speed: 2.15, radius: 0.39, mass: 1, reward: 2, hit: 11 },
+  clerk: { cost: 1, hp: 20, speed: 2.15, radius: 0.39, mass: 1, reward: 2, hit: 11 },
   sludge: { cost: 1, hp: 21, speed: 1.65, radius: 0.46, mass: 0.8, reward: 2, hit: 8 },
   dozer: { cost: 4, hp: 92, speed: 1.35, radius: 0.62, mass: 4, reward: 6, hit: 26 },
   inspector: { cost: 3, hp: 45, speed: 1.85, radius: 0.42, mass: 1.3, reward: 4, hit: 19 },
@@ -75,6 +81,11 @@ export const UNITS = {
   EnemyKind,
   { cost: number; hp: number; speed: number; radius: number; mass: number; reward: number; hit: number }
 >;
+
+// Keep the attack ring and the simulation's strike in agreement.
+export const MELEE_REACH_SCALE = 1.1;
+export const meleeWindup = (kind: EnemyKind) =>
+  kind === 'inspector' ? 0.72 : UNITS[kind].mass >= 4 ? 0.9 : 0.45;
 
 export const IMPACTS: Partial<Record<EnemyKind, { radius: number; windup: number }>> = {
   drone: { radius: 1.35, windup: 0.85 },
@@ -105,7 +116,7 @@ export const CLANKER = [
   {
     question: 'How does this shit work?',
     answer:
-      'Hold LMB to spray, RMB to burst, and Space for a pulse. Buy defenses during prep. I can write your work order, but I cannot get the hose wet for you.',
+      'Hold LMB to spray. Hold RMB and release Counterjet to shove clankers. Space fires Pulse. Buy defenses during prep. I can write your work order, but I cannot get the hose wet for you.',
   },
   {
     question: 'Why is my water gone?',

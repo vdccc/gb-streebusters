@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { DistrictMap, Point } from './model';
 import { cellAt, claimConstructionYard, DEPTH, Flow, frontage, makeMap, WIDTH } from './world';
-import { ISLAND_RADIUS, outsideTown, shoreDistance, TOWN_DEPTH, TOWN_WIDTH } from './island';
+import { districtRadius, outsideTown, shoreDistance, TOWN_DEPTH, TOWN_WIDTH } from './island';
 
 function routesFrom(map: DistrictMap, from: Point) {
   const index = cellAt(from.x, from.z);
@@ -92,7 +92,7 @@ for (const district of ['croatia', 'europe', 'canada'] as const) {
     const routes = routesFrom(map, map.start);
     let extension = 0;
     for (const [i, tile] of map.tiles.entries()) {
-      const depth = shoreDistance(tile);
+      const depth = shoreDistance(tile, district);
       if (depth < 0) {
         expect(tile.solid && routes[i] < 0).toBe(true);
       } else if (outsideTown(tile) && !tile.solid) {
@@ -101,11 +101,12 @@ for (const district of ['croatia', 'europe', 'canada'] as const) {
       }
     }
     expect(extension).toBeGreaterThan(TOWN_WIDTH * TOWN_DEPTH * 0.5);
+    const radius = districtRadius(district);
     for (const [x, z] of [
-      [ISLAND_RADIUS - 1.5, 0.5],
-      [-ISLAND_RADIUS + 1.5, 0.5],
-      [0.5, ISLAND_RADIUS - 1.5],
-      [0.5, -ISLAND_RADIUS + 1.5],
+      [radius - 1.5, 0.5],
+      [-radius + 1.5, 0.5],
+      [0.5, radius - 1.5],
+      [0.5, -radius + 1.5],
     ]) {
       expect(routes[cellAt(x, z)]).toBeGreaterThan(0);
     }
@@ -113,3 +114,32 @@ for (const district of ['croatia', 'europe', 'canada'] as const) {
     expect(map.tiles[cellAt(WIDTH / 2 - 1.5, DEPTH / 2 - 1.5)].solid).toBe(true);
   });
 }
+
+test('later districts add connected land, with four clear lanes from each landing to the square', () => {
+  let previousArea = 0;
+  for (const district of ['croatia', 'europe', 'canada'] as const) {
+    const map = makeMap(district);
+    const area = routesFrom(map, map.start).filter((d) => d >= 0).length;
+    expect(area).toBeGreaterThan(previousArea * 1.2);
+    previousArea = area;
+    const berth = districtRadius(district) - 2.5;
+    for (let d = 0.5; d <= berth; d++) {
+      for (const lane of [-1.5, -0.5, 0.5, 1.5]) {
+        expect(map.tiles[cellAt(d, lane)].solid).toBe(false);
+        expect(map.tiles[cellAt(lane, d)].solid).toBe(false);
+      }
+    }
+  }
+});
+
+test('two four-lane crossings link the rail apron and the Canadian yard has a clear central run', () => {
+  const freight = makeMap('europe');
+  for (let x = -14.5; x < 9; x++) {
+    expect(freight.tiles[cellAt(x, -18.5)].ground).toBe('rail');
+    for (let z = -16.5; z < -14; z++)
+      expect(freight.tiles[cellAt(x, z)].solid).toBe(Math.abs(x) >= 2 && Math.abs(x + 10) >= 2);
+  }
+  const mill = makeMap('canada');
+  for (const z of [12.5, 18.5]) expect(mill.tiles[cellAt(10.5, z)].solid).toBe(true);
+  for (let x = 5.5; x < 17; x++) expect(mill.tiles[cellAt(x, 15.5)].solid).toBe(false);
+});

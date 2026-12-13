@@ -1,0 +1,40 @@
+#burst-charge {
+  --signal: #75ffeb;
+  position: fixed;
+  pointer-events: none;
+  z-index: 4;
+  transform: translate(-50%, -50%) skewX(-5deg);
+  margin: 0;
+  width: 100px;
+  padding: 3px 4px 7px;
+  overflow: hidden;
+  color: var(--signal);
+  border: 2px solid currentColor;
+  background: #101c28;
+  box-shadow: 2px 3px #101c28ae;
+  text-align: center;
+  font:
+    900 12px / 1.15 system-ui,
+    sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+#burst-charge::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  transform: scaleX(var(--charge));
+  transform-origin: left;
+  background: var(--signal);
+}
+
+#burst-charge[data-state='ready'] {
+  --signal: #142330;
+  background: #ffcd51;
+}
+
+#burst-charge[data-state='dry'] {
+  --signal: #ff9174;
+}

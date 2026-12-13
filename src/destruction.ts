@@ -13,7 +13,7 @@ export type StreetProp = Point & {
 
 // Keep street centers, depot practice, and property entrances clear. All sites
 // have an open 8-cell ring, so placing an obstacle cannot sever a passage.
-const sites = [
+const sites: [number, number, Kind?][] = [
   [2.5, 8.5],
   [-5.5, -0.5],
   [-9.5, 2.5],
@@ -22,7 +22,7 @@ const sites = [
   [-2.5, -5.5],
   [-4.5, 9.5],
   [11.5, -1.5],
-  [-11.5, -2.5],
+  [-11.5, -2.5, 'crate'],
   [4.5, 10.5],
   // Additional corners of the expanded map.
   [-15.5, -4.5],
@@ -33,6 +33,17 @@ const sites = [
   [-22.5, 2.5],
   [22.5, -2.5],
   [3.5, -13.5],
+  // Breakable market cut-through and the approach to the freight yard.
+  [4.5, 7.5],
+  [-9.5, -6.5],
+  [9.5, -6.5],
+  [7.5, -12.5],
+  [-7.5, -12.5],
+  // Cross the sawmill diagonally instead of following the perimeter road.
+  [6.5, 13.5],
+  [9.5, 15.5],
+  [12.5, 17.5],
+  [14.5, 14.5],
 ];
 const kinds: readonly Kind[] = ['sawhorse', 'crate', 'drum'];
 const hp = { sawhorse: 12, crate: 19, drum: 30 };
@@ -45,7 +56,7 @@ export class StreetScenery {
   constructor(private readonly opened: () => void) {}
 
   populate(map: DistrictMap, protect: readonly Point[]) {
-    for (const [j, [x, z]] of sites.entries()) {
+    for (const [j, [x, z, fixed]] of sites.entries()) {
       if (protect.some((p) => Math.hypot(p.x - x, p.z - z) < 1.7)) continue;
       if (
         map.objectives.some((p) => Math.abs(x - p.x) <= p.w / 2 + 1 && Math.abs(z - p.z) <= p.d / 2 + 1)
@@ -61,7 +72,7 @@ export class StreetScenery {
           if (!map.tiles[next] || map.tiles[next].solid || this.cells.has(next)) clear = false;
         }
       if (!clear) continue;
-      const kind = kinds[this.props.length % kinds.length];
+      const kind = fixed ?? kinds[this.props.length % kinds.length];
       const prop = {
         x,
         z,

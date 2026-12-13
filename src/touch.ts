@@ -17,7 +17,7 @@ export function touchLayout() {
   return () => root.classList.contains('touch-play');
 }
 
-type Action = { label: string; press: () => void; release?: () => void };
+type Action = { label: string; press: () => void; release?: (cancelled: boolean) => void };
 
 export class TouchRig {
   readonly root = document.createElement('div');
@@ -74,16 +74,16 @@ export class TouchRig {
           button.classList.add('is-held');
           action.press();
         },
-        () => {
+        (cancelled) => {
           button.classList.remove('is-held');
-          action.release?.();
+          action.release?.(cancelled);
         },
       );
       // Keyboard- and accessibility-generated clicks don't have a pointer sequence.
       button.addEventListener('click', (event) => {
         if (event.detail !== 0 || this.root.hidden) return;
         action.press();
-        action.release?.();
+        action.release?.(false);
       });
       buttons.append(button);
     }
@@ -94,16 +94,16 @@ export class TouchRig {
   private bind(
     node: HTMLElement,
     press: (event: PointerEvent) => void,
-    unpress: () => void,
+    unpress: (cancelled: boolean) => void,
     move?: (event: PointerEvent) => void,
   ) {
     let owner: number | null = null;
-    const release = () => {
+    const release = (cancelled = true) => {
       if (owner === null) return;
       const id = owner;
       owner = null;
       if (node.hasPointerCapture(id)) node.releasePointerCapture(id);
-      unpress();
+      unpress(cancelled);
     };
     this.releases.push(release);
     node.addEventListener('pointerdown', (event) => {
@@ -119,7 +119,7 @@ export class TouchRig {
       });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
       node.addEventListener(type, (event) => {
-        if (event.pointerId === owner) release();
+        if (event.pointerId === owner) release(type !== 'pointerup');
       });
     }
   }

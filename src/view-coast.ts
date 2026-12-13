@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type { District } from './model';
-import { ISLAND_RADIUS, shoreRadius } from './island';
+import { districtRadius, shoreRadius } from './island';
 import { ink, noise, paper, rust, Sculpt, shade } from './view-craft';
 
 const N = 112;
@@ -8,7 +8,7 @@ const TAU = Math.PI * 2;
 type Band = readonly [offset: number, y: number, color: number];
 
 /** One indexed strip mesh per material, independent of playable tile count. */
-function bands(rings: Band[], material: T.Material) {
+function bands(rings: Band[], material: T.Material, district: District) {
   const pos: number[] = [],
     colors: number[] = [],
     indices: number[] = [];
@@ -16,7 +16,7 @@ function bands(rings: Band[], material: T.Material) {
   for (const [k, [offset, y, hex]] of rings.entries()) {
     for (let j = 0; j < N; j++) {
       const angle = (j * TAU) / N;
-      const r = Math.max(0, shoreRadius(angle) + offset);
+      const r = Math.max(0, shoreRadius(angle, district) + offset);
       pos.push(r * Math.cos(angle), y, r * Math.sin(angle));
       color.setHex(hex).multiplyScalar(0.94 + 0.06 * noise(j, k, 24));
       colors.push(color.r, color.g, color.b);
@@ -45,14 +45,15 @@ export class IslandCoast {
   private readonly sea;
 
   constructor(district: District) {
+    const radius = districtRadius(district);
     const winter = district === 'canada';
     this.beach = bands(
       [
-        [-ISLAND_RADIUS - 1, -0.07, 0x9c9b82],
-        [-2.87, -0.055, winter ? 0xb5c4ba : 0xa5ad87],
-        [-2.78, 0.006, winter ? 0x8eaaa8 : 0xb5a180],
-        [-2.68, 0.007, winter ? 0xa2b4ad : 0xc6b18c],
-        [-1.4, 0.007, winter ? 0xacbab3 : 0xcab792],
+        [-radius - 1, -0.07, 0x9c9b82],
+        [-4.42, -0.055, winter ? 0xb5c4ba : 0xa5ad87],
+        [-4.3, 0.006, winter ? 0x8eaaa8 : 0xb5a180],
+        [-4.16, 0.007, winter ? 0x88a2aa : 0x647074],
+        [-1.4, 0.007, winter ? 0x788f98 : 0x4c5f65],
         [-1.28, 0.008, winter ? 0xbdc9c4 : 0xe2cfa5],
         [-0.48, 0.008, winter ? 0xc3cbc3 : 0xe7d2a3],
         [0.74, -0.075, winter ? 0xbecac8 : 0xdcc89f],
@@ -60,7 +61,9 @@ export class IslandCoast {
         [1.85, -0.65, winter ? 0x819d9c : 0x929e83],
       ],
       beachMaterial,
+      district,
     );
+    this.seaMaterial.customProgramCacheKey = () => `sea-${radius}`;
     this.seaMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.uSurfClock = this.time;
       shader.vertexShader =
@@ -75,7 +78,7 @@ export class IslandCoast {
           '#include <color_fragment>',
           `#include <color_fragment>
          float a = atan(vSea.y,vSea.x);
-         float edge = length(vSea) - (${ISLAND_RADIUS.toFixed(1)} + .43*sin(3.*a+.58) + .26*cos(5.*a-.8));
+         float edge = length(vSea) - (${radius.toFixed(1)} + .43*sin(3.*a+.58) + .26*cos(5.*a-.8));
          float crest = sin(edge*5.2 + uSurfClock*1.35 + .35*sin(a*22.+uSurfClock*.5));
          float shoal = smoothstep(.3,1.3,edge)*(1.-smoothstep(2.,5.,edge));
          float breaks = smoothstep(-.45,.35,sin(a*16.+edge)+.68*sin(a*41.-uSurfClock*.35));
@@ -94,6 +97,7 @@ export class IslandCoast {
         [155, -0.49, winter ? 0x456b7d : 0x365f74],
       ],
       this.seaMaterial,
+      district,
     );
     this.group.add(this.sea, this.beach);
   }
@@ -107,10 +111,23 @@ export class IslandCoast {
   }
 }
 
-export function paintSeamarks(p: Sculpt) {
+export function paintSeamarks(p: Sculpt, district: District) {
+  const marks = districtRadius(district) * 2;
+  for (let i = 0; i < marks; i++) {
+    const a = (TAU * (i + 0.5)) / marks;
+    const r = shoreRadius(a, district) - 2.8;
+    const x = r * Math.cos(a),
+      z = r * Math.sin(a);
+    if (
+      Math.min(Math.abs(x), Math.abs(z)) < 2.8 ||
+      (district === 'europe' && z < -12 && Math.abs(x) < 15)
+    )
+      continue;
+    p.part('box', x, 0.014, z, 0.88, 0.008, 0.075, 0xffdb94, 0, -a - Math.PI / 2);
+  }
   // Low wooden benches along the promenade, all tangent to the sea.
   for (const a of [0.48, 1.17, 2.15, 2.82, 3.64, 4.13, 5.09, 5.76]) {
-    const radius = shoreRadius(a) - 2.61,
+    const radius = shoreRadius(a, district) - 0.86,
       x = radius * Math.cos(a),
       z = radius * Math.sin(a);
     const yaw = -a - Math.PI / 2;
@@ -134,7 +151,7 @@ export function paintSeamarks(p: Sculpt) {
   }
   // A red lantern tower stands on a detached skerry, clear of the playable beach.
   const a = -0.81,
-    r = shoreRadius(a) + 2.85,
+    r = shoreRadius(a, district) + 2.85,
     x = Math.cos(a) * r,
     z = Math.sin(a) * r;
   p.part('rock', x, -0.43, z, 2.9, 1.33, 2.4, 0x7d8174, 0, 0.3);
@@ -148,7 +165,12 @@ export function paintSeamarks(p: Sculpt) {
   p.part('tube', x, 2.95, z, 0.05, 0.32, 0.05, ink);
   for (let i = 0; i < 34; i++) {
     const angle = (TAU * (i + noise(i, 5, 12) * 0.46)) / 34;
-    const dist = shoreRadius(angle) + 0.48 + noise(i, 3, 7) * 1.95;
+    const dist = shoreRadius(angle, district) + 0.48 + noise(i, 3, 7) * 1.95;
+    if (
+      (Math.cos(angle) > 0 && Math.abs(Math.sin(angle) * dist + 0.5) < 3.3) ||
+      (Math.sin(angle) > 0 && Math.abs(Math.cos(angle) * dist - 0.5) < 3.3)
+    )
+      continue;
     const s = 0.26 + noise(i, 5, 22) * 0.71;
     p.part(
       'rock',

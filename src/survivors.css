@@ -94,6 +94,7 @@
   font-size: 0.82rem;
   line-height: 1.25;
 }
+.kit-options [data-field-card='basin'],
 .kit-options [data-field-card='wing'],
 .kit-options [data-field-card='surge'] {
   border-left-color: #d39622;

@@ -16,7 +16,7 @@ const profiles: Record<StreamStyle, readonly [number, number, number, number]> =
   rotary: [1.01, 0.9, 1.1, 0.53],
   hammer: [2.28, 1, 0.36, 1],
   burst: [2.35, 1, 0.6, 0.88],
-  thruster: [1.32, 0.68, 0.48, 1.0],
+  thruster: [1.06, 1, 0, 0],
 };
 
 const material = new T.ShaderMaterial({
@@ -29,23 +29,30 @@ const material = new T.ShaderMaterial({
     attribute vec2 sweep;
     varying vec3 vNormal, vWorld;
     varying vec2 vJet;
+    varying float vDrive;
     varying vec3 vTint;
     void main(){
       float t=mix(stream.x,stream.y,uv.x), theta=uv.y*6.2831853;
       float flow=stream.z;
+      vDrive=stream.w;
       vec3 delta=tip.xyz-mouth.xyz;
-      vec3 axis=normalize(vec3(delta.x,2.*delta.y*t+.48*(1.-2.*t),delta.z));
+      vec3 axis=normalize(vec3(delta.x,mix(2.*delta.y*t+.48*(1.-2.*t),delta.y,vDrive),delta.z));
       vec3 side=normalize(vec3(-axis.z,0.,axis.x));
       vec3 crown=normalize(cross(side,axis));
       float arch=t*(1.-t);
       float spiral=t*26.-flow*19.;
       vec3 center=mix(mouth.xyz,tip.xyz,t);
-      center.y=mouth.y+delta.y*t*t+.48*arch;
+      center.y=mix(mouth.y+delta.y*t*t+.48*arch,center.y,vDrive);
       center.xz+=sweep*arch;
       center+=style.z*arch*(.23*sin(spiral)*side+.13*cos(spiral)*crown);
       vNormal=cos(theta)*side+sin(theta)*crown;
       float width=style.x*mouth.w*(.065+.068*t+.044*t*t);
       width*=1.+(.085+.045*style.z)*sin(spiral+theta*2.)+.07*sin(spiral*1.6-theta*3.);
+      if (vDrive>.5) {
+        // Straight, tightly tapered propulsion cone; small compression cells instead of hose curl.
+        float cell=sin(t*22.-flow*15.);
+        width=mouth.w*(.115+.025*sin(t*3.14))*(1.-pow(t,1.3))*(1.+.055*cell);
+      }
       // A fan has a flatter ribbon, the hammer a thick knuckled pressure slug.
       vWorld=center+width*(cos(theta)*side/style.y+sin(theta)*crown*style.y);
       vJet=vec2(t,uv.y);
@@ -55,6 +62,7 @@ const material = new T.ShaderMaterial({
   fragmentShader: `
     varying vec3 vNormal,vWorld,vTint;
     varying vec2 vJet;
+    varying float vDrive;
     void main(){
       vec3 eye=normalize(cameraPosition-vWorld);
       vec3 n=normalize(vNormal);
@@ -64,6 +72,14 @@ const material = new T.ShaderMaterial({
       float foam=smoothstep(.72,1.,veins)*smoothstep(.15,.95,vJet.x)*vTint.z;
       vec3 color=mix(vec3(.015,.39,.62),vec3(.69,.98,1.),clamp(.19+rim*.59+flash*.73+foam*.51,0.,1.));
       gl_FragColor=vec4(color,vTint.y*(.69+.24*rim));
+      if (vDrive>.5) {
+        float t=vJet.x;
+        float center=pow(abs(dot(eye,n)),1.6);
+        float cell=.15*sin(t*22.-vTint.x*15.);
+        float core=smoothstep(.22,.62,center-.42*t+cell);
+        vec3 plume=mix(vec3(.012,.33,1.),vec3(.11,.9,1.),center);
+        gl_FragColor=vec4(mix(plume,vec3(.91,.995,1.),core),vTint.y*(1.-smoothstep(.72,1.,t)));
+      }
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -163,7 +179,7 @@ export class WaterStreamBank {
       l.lastX = dx;
       l.lastZ = dz;
     }
-    const ease = reduced ? 1 : -Math.expm1(-dt * 12.5);
+    const ease = reduced || mode === 'thruster' ? 1 : -Math.expm1(-dt * 12.5);
     l.lastX += (dx - l.lastX) * ease;
     l.lastZ += (dz - l.lastZ) * ease;
     const lx = l.lastX - dx,
@@ -175,7 +191,7 @@ export class WaterStreamBank {
     l.y = from.y;
     l.z = from.z;
     l.ex = to.x;
-    l.ey = 0.095;
+    l.ey = mode === 'thruster' ? from.y - 0.145 : 0.095;
     l.ez = to.z;
     l.mode = mode;
     l.width = width;
@@ -194,7 +210,8 @@ export class WaterStreamBank {
       l.seen = false;
       // The simulation already advances the hose front; only the separate burst needs a visual lead.
       l.front = i !== BURST_LANE || reduced ? 1 : Math.min(1, l.front + dt / l.travel);
-      if (!pouring) l.tail = reduced ? 1 : Math.min(1, l.tail + dt / l.travel);
+      // Steam can drift after cut-off, but a glowing jet would falsely indicate water use.
+      if (!pouring) l.tail = reduced || l.mode === 'thruster' ? 1 : Math.min(1, l.tail + dt / l.travel);
       if (l.tail >= l.front) {
         l.alive = false;
         continue;
@@ -202,7 +219,7 @@ export class WaterStreamBank {
       if (!reduced) l.flow = (l.flow + dt) % 1024;
       this.mouths.setXYZW(n, l.x, l.y, l.z, l.width);
       this.tips.setXYZW(n, l.ex, l.ey, l.ez, l.alpha * (1 - 0.58 * l.tail));
-      this.streams.setXYZW(n, l.tail, l.front, l.flow, 0);
+      this.streams.setXYZW(n, l.tail, l.front, l.flow, Number(l.mode === 'thruster'));
       this.styles.setXYZW(n, ...profiles[l.mode]);
       this.sweeps.setXY(n++, l.lagX, l.lagZ);
     }

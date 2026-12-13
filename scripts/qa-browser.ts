@@ -38,7 +38,7 @@ async function walkToTap(page: Page) {
   await page.locator('#helper').waitFor({ state: 'hidden' });
 
   // Stop on the first rendered in-range frame. Sending key-up after a separate
-  // Playwright wait can let inertia-free walking overshoot under software WebGL.
+  // Playwright wait can let walking overshoot under software WebGL.
   await page.evaluate(
     () =>
       new Promise<void>((resolve, reject) => {
@@ -73,29 +73,23 @@ async function checkHose(page: Page) {
   await page.locator('#build-tools').waitFor({ state: 'hidden' });
   await page.mouse.move(405, 190);
   await page.mouse.down();
-  const pressure = page.locator('#hud .pump-dial[data-pressure="hose"]');
+  const pressure = page.locator('#hud .dash-water[data-pressure="hose"]');
   await pressure.waitFor();
+  assert(await pressure.locator('#dash-splashes').isHidden(), 'no spray animations in reduced mode');
   assert.equal(
-    await pressure
-      .locator('.pump-crank-handle')
-      .evaluate((node) => getComputedStyle(node).animationName),
-    'none',
-    'reduced motion should show pressure without cranking',
-  );
-  assert.equal(
-    await pressure.locator('.pump-unit').evaluate((node) => getComputedStyle(node).animationName),
+    await pressure.locator('.dash-dial-body').evaluate((node) => getComputedStyle(node).animationName),
     'none',
     'reduced motion should also suppress the whole dial kick',
   );
   await page.waitForFunction(
-    () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 95,
+    () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 295,
   );
   await page.mouse.up();
-  await page.locator('#hud .pump-dial[data-pressure="idle"]').waitFor();
+  await page.locator('#hud .dash-water[data-pressure="idle"]').waitFor();
 
   // No key or button is pressed; stopping the spray within range refills the tank.
   await page.waitForFunction(
-    () => document.querySelector<HTMLProgressElement>('#water-meter')!.value === 100,
+    () => document.querySelector<HTMLProgressElement>('#water-meter')!.value === 300,
   );
 }
 
@@ -106,16 +100,13 @@ async function checkFreshShift(page: Page) {
   await page.waitForFunction(() =>
     ['#water-meter', '#health-meter'].every((selector) => {
       const meter = document.querySelector<HTMLProgressElement>(selector)!;
-      return meter.value === 100 && meter.max === 100;
+      return meter.value === meter.max && meter.max === (selector === '#water-meter' ? 300 : 100);
     }),
   );
 }
 
 async function smoke(page: Page, url: string) {
   await page.goto(url);
-  const borough = page.locator('#start-bonglandia');
-  await borough.waitFor();
-  assert(await borough.isDisabled(), 'Bonglandia should be locked on a fresh profile');
   const controls = page.locator('.controls');
   assert.equal(await controls.getAttribute('open'), null);
   const controlToggle = page.getByText('Field controls', { exact: true });
@@ -144,14 +135,14 @@ async function smoke(page: Page, url: string) {
   await checkFreshShift(page);
   await page.keyboard.down('Shift');
   try {
-    await page.locator('#hud .pump-dial[data-jet="thrust"][data-pressure="jet"]').waitFor();
+    await page.locator('#hud .dash-water[data-jet="thrust"][data-pressure="jet"]').waitFor();
     await page.waitForFunction(
-      () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 87,
+      () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 287,
     );
   } finally {
     await page.keyboard.up('Shift');
   }
-  await page.locator('#hud .pump-dial[data-jet="coast"][data-pressure="idle"]').waitFor();
+  await page.locator('#hud .dash-water[data-jet="coast"][data-pressure="idle"]').waitFor();
   console.log('PASS browser: pause, restart, Shift thrust drains water and release coasts');
 }
 
@@ -179,10 +170,6 @@ async function checkTouchPlay(browser: Browser, url: string) {
     const rect = await page.locator(selector).boundingBox();
     assert(rect, `Missing ${selector}`);
     return rect;
-  };
-  const hold = async (selector: string, id: number) => {
-    const rect = await box(selector);
-    await down(id, rect.x + rect.width / 2, rect.y + rect.height / 2);
   };
   try {
     await page.goto(url);
@@ -247,34 +234,26 @@ async function checkTouchPlay(browser: Browser, url: string) {
     const combatPad = await box('#hud .touch-pad');
     await down(1, combatPad.x + combatPad.width / 2, combatPad.y + combatPad.height / 2);
     await down(2, map.x + map.width * 0.6, map.y + map.height * 0.4);
-    const activeGauge = page.locator('#hud .pump-dial[data-pressure="hose"]');
+    const activeGauge = page.locator('#hud .dash-water[data-pressure="hose"]');
     await activeGauge.waitFor();
     assert.notEqual(
-      await activeGauge.locator('.pump-unit').evaluate((node) => getComputedStyle(node).animationName),
+      await activeGauge
+        .locator('.dash-dial-body')
+        .evaluate((node) => getComputedStyle(node).animationName),
       'none',
       'active hose should crank the whole dial',
     );
     assert(
-      await activeGauge.evaluate((node) => {
-        const splash = node.querySelector('.pump-spatter');
-        // Check the fan's designed reach, not a random frame while it pulses.
-        return splash && parseFloat(getComputedStyle(splash).width) > node.clientWidth * 0.44;
-      }),
-      'the inked spray should extend well beyond the gauge housing',
+      await activeGauge.locator('#dash-splashes').isVisible(),
+      'spray should be visible under pressure',
     );
-    const firstDrop = activeGauge.locator('.pump-leaks i').first();
-    assert.equal(
-      await firstDrop.evaluate((node) => getComputedStyle(node).animationPlayState),
-      'running',
-    );
-    assert.equal(await firstDrop.evaluate((node) => getComputedStyle(node).pointerEvents), 'none');
     await page.waitForFunction(
-      () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 95,
+      () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 295,
     );
     // Cancel both contacts as a mobile browser would on interruption.
     contacts.clear();
     await send('touchCancel');
-    await page.locator('#hud .pump-dial[data-pressure="idle"]').waitFor();
+    await page.locator('#hud .dash-water[data-pressure="idle"]').waitFor();
     assert.equal(
       await page
         .locator('#hud .touch-pad span')
@@ -282,7 +261,7 @@ async function checkTouchPlay(browser: Browser, url: string) {
       '',
     );
     await page.waitForFunction(
-      () => document.querySelector<HTMLProgressElement>('#water-meter')!.value === 100,
+      () => document.querySelector<HTMLProgressElement>('#water-meter')!.value === 300,
     );
     if (process.env.QA_TOUCH_SCREENSHOTS) await page.screenshot({ path: '/tmp/sb-arcade-portrait.png' });
 
@@ -307,53 +286,12 @@ async function checkTouchPlay(browser: Browser, url: string) {
     assert(await page.locator('[data-action="glide"]').isVisible());
     if (process.env.QA_TOUCH_SCREENSHOTS)
       await page.screenshot({ path: '/tmp/sb-arcade-landscape.png' });
-
-    await page.setViewportSize({ width: 360, height: 740 });
-    await page.goto(new URL('?bonglandia=1', url).href);
-    await page.locator('#bonglandia-start').tap();
-    await page.locator('.bonglandia .touch-pad').waitFor();
-    await page.locator('#street[data-camera=follow]').waitFor();
-    await page.locator('#bonglandia-map').tap();
-    await page.locator('#street[data-camera=district]').waitFor();
-    await page.locator('#bonglandia-map').tap();
-    await page.locator('#street[data-camera=follow]').waitFor();
-
-    await hold('[data-action="service"]', 1);
-    await checkText(page, '#bonglandia-quota', '1 / 4');
-    await up(1);
-    await page.locator('#bonglandia-pause').tap();
-    await page.locator('#bonglandia-resume').tap();
-    await page.locator('[data-action="service"]').waitFor();
-    if (process.env.QA_TOUCH_SCREENSHOTS) await page.screenshot({ path: '/tmp/sb-arcade-borough.png' });
   } catch (error) {
     if (process.env.QA_TOUCH_SCREENSHOTS) await page.screenshot({ path: '/tmp/sb-arcade-failure.png' });
     throw error;
   } finally {
     await page.close();
   }
-}
-
-async function checkBorough(page: Page, url: string) {
-  await page.locator('#bonglandia-start').click();
-  await checkText(page, '#bonglandia-quota', '0 / 4');
-  await page.keyboard.down('e');
-  try {
-    await checkText(page, '#bonglandia-quota', '1 / 4');
-  } finally {
-    await page.keyboard.up('e');
-  }
-  const firstTicket = page.locator('#bonglandia-tickets li:first-child');
-  await firstTicket.and(page.locator('[data-state="complete"]')).waitFor();
-
-  await page.keyboard.press('Escape');
-  await page.locator('#bonglandia-resume').waitFor();
-  await page.locator('#bonglandia-retry').click();
-  await checkText(page, '#bonglandia-quota', '0 / 4');
-  assert.notEqual(await firstTicket.getAttribute('data-state'), 'complete');
-  await page.keyboard.press('Escape');
-  await page.locator('#bonglandia-return:visible').click();
-  await page.waitForURL(url);
-  await page.locator('#start-short').waitFor();
 }
 
 async function setDrive(page: Page, mode: CampaignDrive) {
@@ -408,10 +346,7 @@ async function checkEarlyDefeat(page: Page) {
   await checkFreshShift(page);
   await page.keyboard.press('Escape');
   await page.locator('#pause-menu').click();
-  const borough = page.locator('#start-bonglandia');
-  await borough.waitFor();
-  assert(await borough.isDisabled(), 'Evacuation must not unlock Bonglandia');
-  await page.locator('#menu-distinction').waitFor({ state: 'hidden' });
+  await page.locator('#start-short').waitFor();
   console.log('PASS browser: early defeat and clean restart');
 }
 
@@ -425,49 +360,29 @@ async function checkDockedHud(page: Page) {
     return rect;
   };
   try {
-    const [build, policy, tank, pulse, crew, health, points, pressure, pause, map, nozzle] =
-      await Promise.all(
-        [
-          '#build-tools',
-          '#policy-notice',
-          '#hud .pump-dial',
-          '#hud .pulse',
-          '#field-cluster',
-          '#field-cluster .status-dial',
-          '#field-cluster .status-civic',
-          '#field-cluster .status-pressure',
-          '#pause-game',
-          '#map-view',
-          '.field-loadout',
-        ].map(box),
-      );
+    const [build, policy, dash, water, health, pulse, points] = await Promise.all(
+      [
+        '#build-tools',
+        '#policy-notice',
+        '#dashboard-art',
+        '#water',
+        '#health',
+        '#dash-pulse',
+        '#dash-points-value',
+      ].map(box),
+    );
     assert(await rail.locator('.objectives').isVisible());
-    assert(await rail.locator('.build-button svg').first().isVisible());
-    assert(await rail.locator('.build-button .tool-name').first().isHidden());
-    assert(build.y + build.height <= policy.y, 'policy follows the compact tools');
-    assert(policy.y + policy.height <= tank.y + 1, 'long policy cannot cover the tank');
-    assert(tank.y + tank.height < pulse.y, 'pulse sits below the tank');
-    assert(Math.abs(tank.x + tank.width / 2 - (pulse.x + pulse.width / 2)) < 3);
-    assert(crew.x > 900 && health.width >= 110 && health.width < 144, 'smaller right-hand health dial');
-    assert(
-      Math.abs(tank.y + tank.height / 2 - (health.y + health.height / 2)) < 3,
-      'tank and crew dials share a centerline',
-    );
-    assert(points.y >= health.y + health.height && Math.abs(points.y - pressure.y) < 3);
-    assert(points.x + points.width <= pressure.x, 'Civic Points and Pressure sit side by side');
-    assert(
-      await page.locator('#field-cluster').evaluate((node) => {
-        const style = getComputedStyle(node);
-        return (
-          style.backgroundImage === 'none' &&
-          style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
-          style.boxShadow === 'none' &&
-          style.borderTopWidth === '0px'
-        );
-      }),
-      'no shared backing plate behind the crew gauges',
-    );
-    assert([pause, map, nozzle].every((control) => control.y + control.height < crew.y));
+    assert(await rail.locator('#build-buttons [data-kind=sprinkler]').isVisible());
+    await page.locator('#gadget-1[data-empty=false]').waitFor();
+    assert.match((await page.locator('#dash-gadget-rank-1').textContent()) ?? '', /^[1-3]$/);
+    assert(await page.locator('#dash-gadget-icon-1').isVisible());
+    assert(build.y + build.height <= policy.y, 'policy follows the compact tool hints');
+    const cx = (r: typeof dash) => r.x + r.width / 2;
+    const cy = (r: typeof dash) => r.y + r.height / 2;
+    assert(Math.abs(cx(dash) - 1366 / 2) < 2 && dash.y > 768 / 2);
+    assert(cx(water) < cx(pulse) && cx(pulse) < cx(health));
+    assert(Math.abs(cy(water) - cy(health)) < 2);
+    assert(points.y > cy(health), 'points have their own readout below the health dial');
     const streak = await page.locator('#scrap-chain').evaluate((node: HTMLElement) => {
       // Sample the layout without changing this campaign's real streak score.
       node.hidden = false;
@@ -484,8 +399,7 @@ async function checkDockedHud(page: Page) {
   console.log('PASS browser: annotated wide HUD positions and compact fallback');
 }
 
-async function checkCompletion(page: Page, url: string) {
-  const commendation = 'Neighbors’ Commendation · 6 residents helped';
+async function checkCompletion(page: Page) {
   await page.locator('#start-short').click();
   await checkFreshShift(page);
   await setDrive(page, 'defend');
@@ -498,24 +412,28 @@ async function checkCompletion(page: Page, url: string) {
 
   await checkText(page, '#summary-title', 'YOU HAVE BEEN EVICTED');
   await checkText(page, '#record-waves', '10');
-  await checkText(page, '#record-helped', '6');
   assert(
     Number(await page.locator('#record-chain').textContent()) >= 3,
     'hose play should earn a streak',
   );
   assert.match((await page.locator('#score-chain').textContent()) ?? '', /[1-9]/);
-  await checkText(page, '#summary-distinction', commendation);
-  await page.locator('#summary-bonglandia').waitFor();
+  const finalScore = await page.locator('#score-total').textContent();
+  assert(finalScore);
+  await checkText(page, '#summary-best', finalScore);
+  assert.equal(
+    await page
+      .locator('#summary .score-lines')
+      .getByText(/resident/i)
+      .count(),
+    0,
+  );
   await setDrive(page, null);
   await page.locator('#summary-restart').click();
   await checkFreshShift(page);
 
   await page.reload();
-  await checkText(page, '#menu-distinction', commendation);
-  await page.locator('#start-bonglandia:enabled').click();
-  await checkBorough(page, url);
-  await page.locator('#start-bonglandia:enabled').waitFor();
-  await checkText(page, '#menu-distinction', commendation);
+  await page.locator('#start-short').waitFor();
+  assert.equal(await page.locator('#menu-distinction, #summary-distinction').count(), 0);
   console.log('PASS browser: equipment click/key advances immediately, full shift and clean restart');
 }
 
@@ -551,7 +469,7 @@ async function checkCampaign(browser: Browser) {
       });
       await page.goto(url);
       await checkEarlyDefeat(page);
-      await checkCompletion(page, url);
+      await checkCompletion(page);
     });
   } finally {
     await dev.close();
@@ -585,17 +503,24 @@ try {
     if (!process.env.QA_TOUCH_ONLY)
       await checkPage(browser, async (page) => {
         await smoke(page, url);
-        await page.goto(new URL('?bonglandia=1', url).href);
-        await checkBorough(page, url);
-        assert(
-          await page.locator('#start-bonglandia').isDisabled(),
-          'Debug access must not unlock the menu',
-        );
-        console.log('PASS browser: secret debug launch, ticket, restart and return');
+        for (const query of ['?district=expanded', '?bonglandia=1']) {
+          await page.goto(new URL(query, url).href);
+          await page.locator('#street[data-camera=attract]').waitFor();
+          assert.deepEqual(
+            await page
+              .locator('.dispatch-actions button')
+              .evaluateAll((buttons) => buttons.map((button) => button.id)),
+            ['start-run', 'start-short'],
+          );
+          assert.equal(await page.locator('#prototype-link, #depot, #summary-bonglandia').count(), 0);
+          await page.locator('#start-short').click();
+          await checkFreshShift(page);
+        }
+        console.log('PASS browser: retired launch URLs return to campaign selection');
       });
     await checkTouchPlay(browser, url);
     console.log(
-      'PASS browser: mobile follow camera and map, preview and confirm placement, movement, two-finger hose, cancel, rotation and Bonglandia',
+      'PASS browser: mobile follow camera and map, preview and confirm placement, movement, two-finger hose, cancel, rotation',
     );
     if (!process.env.QA_TOUCH_ONLY) await checkCampaign(browser);
   } finally {

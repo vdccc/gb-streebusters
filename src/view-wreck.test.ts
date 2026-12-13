@@ -59,3 +59,60 @@ test('performance cuts horde counts and reduced motion clears hot effects', () =
   low.clear();
   expect(low.mesh.count).toBe(0);
 });
+
+test('each direct chain milestone raises the shower, then adds local arcs and a core explosion', () => {
+  for (const contact of [ram, shutdown]) {
+    let sparks = 0;
+    for (const streak of [0, 3, 10, 20]) {
+      const fx = new WreckEffects();
+      fx.draw([{ ...contact, streak }], 0.02, false, 1);
+      const all = kinds(fx);
+      const shower = all.filter((k) => k === 0).length;
+      expect(shower).toBeGreaterThan(sparks);
+      sparks = shower;
+      expect(all.includes(3)).toBe(streak >= 10);
+      expect(all.includes(4)).toBe(streak >= 20);
+      fx.draw([], 0.8, false, 1);
+      expect(fx.mesh.visible).toBe(false);
+    }
+  }
+});
+
+test('nearby wrecks arc to one another; a lethal ram has exactly one directional burst', () => {
+  const fx = new WreckEffects();
+  fx.draw(
+    [
+      { ...ram, lethalRam: true },
+      { ...shutdown, from: ram.from, streak: 20 },
+    ],
+    0.02,
+    false,
+    1,
+  );
+  expect(kinds(fx).filter((type) => type === 1)).toHaveLength(1);
+  const m = new Matrix4();
+  for (const [i, type] of kinds(fx).entries()) {
+    if (type !== 0) continue;
+    fx.mesh.getMatrixAt(i, m);
+    expect(m.elements[12]).toBeGreaterThan(ram.at.x);
+  }
+  fx.draw([{ ...shutdown, at: { x: 3, z: 2 }, streak: 21 }], 0.02, false, 1);
+  const connected = kinds(fx).some((type, i) => {
+    if (type !== 3) return false;
+    fx.mesh.getMatrixAt(i, m);
+    return Math.abs(m.elements[12] - 2) < 0.001 && Math.abs(m.elements[14] - 2) < 0.001;
+  });
+  expect(connected).toBe(true);
+});
+
+test('dense streaks favor the newest kill, stay pooled and never bypass reduced flashes', () => {
+  const fx = new WreckEffects();
+  const events = Array.from({ length: 192 }, (_, i) => ({ ...shutdown, streak: i + 1 }));
+  for (let i = 0; i < 20; i++) {
+    fx.draw(events, 0.016, false, 0.3);
+    expect(kinds(fx)).toContain(4);
+    expect(fx.mesh.count).toBeLessThanOrEqual(fx.mesh.instanceMatrix.count);
+  }
+  fx.draw(events, 0.016, true, 1);
+  expect(kinds(fx).every((type) => type === 2)).toBe(true);
+});

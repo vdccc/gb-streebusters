@@ -2,7 +2,13 @@ import type { Point } from './model';
 
 export const NOZZLE_ORDER = ['narrow', 'triple', 'wide', 'rotary', 'hammer'] as const;
 export type NozzleId = (typeof NOZZLE_ORDER)[number];
-export type HoseLane = { from: Point; at: Point; width: number };
+export type HoseLane = { from: Point; at: Point; width: number; reflected?: boolean };
+export const MUTATORS = {
+  standard: { label: 'Standard', reach: 1, consumption: 1, push: 1 },
+  bank: { label: 'Bank Shot', reach: 0.85, consumption: 1.15, push: 1 },
+  saver: { label: 'Flow Saver', reach: 1, consumption: 0.8, push: 0.7 },
+};
+export type Mutator = keyof typeof MUTATORS;
 
 interface Fitting {
   label: string;
@@ -20,7 +26,7 @@ interface Fitting {
 export const NOZZLES: Record<NozzleId, Fitting> = {
   narrow: {
     label: 'Needle',
-    description: 'Long, precise jet. Punch through a file of enemies.',
+    description: 'Long, precise jet. Pick off the lead clanker.',
     reach: 1.24,
     damage: 1.1,
     push: 1.05,
@@ -33,7 +39,7 @@ export const NOZZLES: Record<NozzleId, Fitting> = {
     label: 'Trident',
     description: 'Three angled jets cover one street and both flanks.',
     reach: 1,
-    damage: 0.91,
+    damage: 0.88,
     push: 0.89,
     consumption: 1.02,
     width: 0.22,
@@ -44,7 +50,7 @@ export const NOZZLES: Record<NozzleId, Fitting> = {
     label: 'Street Fan',
     description: 'A short, broad sheet for clearing a whole crowd.',
     reach: 0.78,
-    damage: 0.83,
+    damage: 0.64,
     push: 0.82,
     consumption: 1.06,
     width: 0.26,
@@ -55,18 +61,19 @@ export const NOZZLES: Record<NozzleId, Fitting> = {
     label: 'Twin Rotor',
     description: 'Two jets sweep from side to side without turning the hose.',
     reach: 1.06,
-    damage: 1.12,
+    damage: 0.76,
     push: 1.02,
     consumption: 0.97,
-    width: 0.27,
+    width: 0.24,
     flare: 0.052,
     angles: [-0.16, 0.16],
   },
   hammer: {
     label: 'Water Hammer',
-    description: 'Heavy pressure slugs shove packs back between beats.',
+    description: 'Heavy pressure slugs knock the lead clanker back.',
     reach: 0.94,
-    damage: 3.15,
+    // A hard impact but only 0.18 / 0.48 duty cycle: 0.675 sustained per jet.
+    damage: 1.8,
     push: 6.4,
     consumption: 2.45,
     width: 0.39,

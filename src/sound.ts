@@ -1,12 +1,15 @@
 import { dispatchLoops } from './music';
+import { noTracks, OpusMusic, type MusicCue, type MusicTracks } from './opus-music';
 import type { GameEvent } from './model';
 
 const NOTES = {
   airdrop: [142, 31, 0.48, 0.38, 'triangle'],
+  'landing-ramp': [112, 42, 0.21, 0.24, 'triangle'],
   volley: [311, 99, 0.28, 0.16, 'sawtooth'],
   glide: [92, 178, 0.19, 0.19, 'triangle'],
   ram: [156, 58, 0.16, 0.25, 'square'],
   burst: [170, 55, 0.28, 0.31, 'triangle'],
+  counterjet: [320, 1060, 0.19, 0.17, 'triangle'],
   pulse: [410, 89, 0.43, 0.29, 'sine'],
   shutdown: [260, 37, 0.29, 0.25, 'square'],
   sludge: [116, 37, 0.29, 0.17, 'triangle'],
@@ -28,6 +31,8 @@ export class Sound {
   private thruster?: GainNode;
   private lastThrust = false;
   private music?: GainNode;
+  private opus?: OpusMusic;
+  private cue: MusicCue = 'calm';
   private battle?: GainNode;
   private lastBattle = 0;
   private playingMusic = false;
@@ -35,9 +40,23 @@ export class Sound {
   private lastPressure = 0;
   private readonly heard = new Set<GameEvent['kind']>();
 
+  constructor(private readonly tracks: MusicTracks = noTracks) {
+    if (typeof document === 'undefined' || !(tracks.calm.length || tracks.game.length)) return;
+    // The title can play its soundtrack after the first click/tap or key.
+    const unlock = () => {
+      this.unlock();
+      document.removeEventListener('pointerup', unlock);
+      document.removeEventListener('keydown', unlock);
+    };
+    document.addEventListener('pointerup', unlock, { once: true });
+    document.addEventListener('keydown', unlock, { once: true });
+  }
+
   unlock() {
     if (!this.context) this.setup();
     if (this.context?.state === 'suspended') void this.context.resume().catch(() => undefined);
+    this.syncMusic();
+    this.opus?.retry();
   }
 
   render(
@@ -45,10 +64,11 @@ export class Sound {
     spraying: boolean,
     water: number,
     volume: number,
-    play: boolean,
+    cue: MusicCue,
     enemyCount = 0,
     thrusting = false,
   ) {
+    this.cue = cue;
     const ac = this.context;
     if (!ac || !this.hose || !this.output || !this.hiss) return;
     const now = ac.currentTime;
@@ -56,8 +76,8 @@ export class Sound {
       this.lastVolume = volume;
       this.output.gain.setTargetAtTime(volume * 0.48, now, 0.025);
     }
-    this.playMusic(play && !document.hidden);
-    const intensity = Math.min(1, Math.max(0, (enemyCount - 5) / 22));
+    this.syncMusic();
+    const intensity = cue === 'game' ? Math.min(1, Math.max(0, (enemyCount - 5) / 22)) : 0;
     if (intensity !== this.lastBattle) {
       this.lastBattle = intensity;
       this.battle?.gain.setTargetAtTime(intensity, now, 0.4);
@@ -80,8 +100,16 @@ export class Sound {
       if (kind === 'splash' || kind === 'spray' || heard.has(kind)) continue;
       heard.add(kind);
       if (kind === 'flyover') this.flyover(ac, this.output, strength ?? 1.65);
+      else if (kind === 'foghorn') this.foghorn(ac, this.output);
       else this.note(ac, this.output, NOTES[kind]);
     }
+  }
+
+  private syncMusic() {
+    if (!this.context) return;
+    const visible = !document.hidden;
+    const custom = this.opus?.select(this.cue, visible);
+    this.playMusic(visible && !custom);
   }
 
   private playMusic(active: boolean) {
@@ -96,6 +124,13 @@ export class Sound {
     const output = ac.createGain();
     output.gain.value = 0;
     output.connect(ac.destination);
+    if (typeof Audio !== 'undefined' && (this.tracks.calm.length || this.tracks.game.length)) {
+      const media = new Audio();
+      const scoreGain = ac.createGain();
+      scoreGain.gain.value = 0.72;
+      ac.createMediaElementSource(media).connect(scoreGain).connect(output);
+      this.opus = new OpusMusic(media, this.tracks);
+    }
     const hiss = ac.createBiquadFilter();
     hiss.type = 'bandpass';
     hiss.Q.value = 0.83;
@@ -138,8 +173,8 @@ export class Sound {
     this.battle = battle;
     this.music = music;
     document.addEventListener('visibilitychange', () => {
+      this.syncMusic();
       if (document.hidden) {
-        this.playMusic(false);
         this.lastThrust = false;
         thruster.gain.setTargetAtTime(0, ac.currentTime, 0.045);
       }
@@ -176,6 +211,30 @@ export class Sound {
       };
       motor.start(now);
       motor.stop(end + 0.02);
+    }
+  }
+
+  private foghorn(ac: AudioContext, output: GainNode) {
+    const start = ac.currentTime;
+    const gain = ac.createGain();
+    gain.gain.setValueAtTime(0.001, start);
+    gain.gain.exponentialRampToValueAtTime(0.16, start + 0.16);
+    gain.gain.linearRampToValueAtTime(0.11, start + 0.82);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + 1.18);
+    gain.connect(output);
+    let remaining = 2;
+    for (const pitch of [81, 122]) {
+      const voice = ac.createOscillator();
+      voice.type = 'triangle';
+      voice.frequency.setValueAtTime(pitch * 0.96, start);
+      voice.frequency.linearRampToValueAtTime(pitch, start + 0.2);
+      voice.connect(gain);
+      voice.onended = () => {
+        voice.disconnect();
+        if (--remaining === 0) gain.disconnect();
+      };
+      voice.start(start);
+      voice.stop(start + 1.2);
     }
   }
 
