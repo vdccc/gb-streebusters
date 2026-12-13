@@ -80,6 +80,15 @@ export const BURST_SECONDS = 0.7;
 export const PULSE_LITERS = 8;
 export const PULSE_SECONDS = 5;
 export const PULSE_RADIUS = 5.2;
+// Northbank's pressure echoes scale with the wreck, not the weapon or player buffs.
+const LIGHT_ECHO = { radius: 2.5, damage: 15 };
+const HEAVY_ECHO = { radius: 3.75, damage: 24 };
+const BOSS_ECHO = { radius: 6, damage: 48 };
+function pressureEcho(kind: EnemyKind) {
+  const { mass } = UNITS[kind];
+  return mass >= 7 ? BOSS_ECHO : mass >= 3 ? HEAVY_ECHO : LIGHT_ECHO;
+}
+
 const GRAZE_SECONDS = 0.25;
 const GRAZE_CAP = 1;
 
@@ -121,6 +130,7 @@ export class Fight {
   private pump = 0;
   private rotorTime = 0;
   private readonly nozzleMotion = new HoseMotion();
+  private readonly echoSources: Unit[] = [];
   private readonly washedUnits = new Set<Unit>();
   private readonly washedProps = new Set<number>();
 
@@ -199,6 +209,7 @@ export class Fight {
     this.cancelAirdrops();
     this.landings.clear();
     this.threats.clear();
+    this.echoSources.length = 0;
     this.grazeCredit = 0;
     this.enemies.length = 0;
     this.crowdClock = 0;
@@ -224,6 +235,7 @@ export class Fight {
     const p = this.game.player;
     // A charged release opens its guard before this tick's incoming bolts can hit.
     this.tools(dt, input);
+    if (this.echoSources.length) this.resolveEchoes();
     this.threats.sweepCounterjet(dt, p, this.game.blocked, this.game.events);
     this.threats.step(dt, p, this.game.blocked, this.boltHit, this.nearMiss);
     this.sprinklerClock += dt;
@@ -750,6 +762,31 @@ export class Fight {
     return reach;
   }
 
+  private echoPath(from: Point, to: Point, gap: number) {
+    return !gap || this.trace((to.x - from.x) / gap, (to.z - from.z) / gap, gap, 0, 0, from) === gap;
+  }
+
+  private hullDamage(unit: Unit, damage: number) {
+    return unit.kind === 'market' && !unit.open ? damage * 0.45 : damage;
+  }
+
+  private resolveEchoes() {
+    // All direct hits settle first. Overlapping blasts apply only the strongest
+    // dose this tick. Secondary damage never wets, shoves or starts a chain.
+    for (const target of this.enemies) {
+      if (target.hp <= 0) continue;
+      let damage = 0;
+      for (const source of this.echoSources) {
+        const echo = pressureEcho(source.kind);
+        if (damage >= echo.damage) continue;
+        const gap = distance(source, target);
+        if (gap < echo.radius && this.echoPath(source, target, gap)) damage = echo.damage;
+      }
+      if (damage) target.hp -= this.hullDamage(target, damage);
+    }
+    this.echoSources.length = 0;
+  }
+
   sideHit(unit: Unit, damage: number) {
     this.soak(unit, damage, 0);
   }
@@ -757,8 +794,20 @@ export class Fight {
   private soak(unit: Unit, damage: number, push: number, direct = false, p: Point = this.game.player) {
     if (unit.hp <= 0) return;
     if (direct) unit.directHit = 0.95;
-    const applied = unit.kind === 'market' && !unit.open ? damage * 0.45 : damage;
+    const applied = this.hullDamage(unit, damage);
     unit.hp -= applied;
+    // The streak's directHit timer also covers assists. Only the actual
+    // killing blow can emit an echo, before the normal same-tick wreck pass.
+    if (
+      direct &&
+      unit.hp <= 0 &&
+      this.game.map.district === 'canada' &&
+      !this.game.call &&
+      this.game.phase === 'combat'
+    ) {
+      this.echoSources.push(unit);
+      this.game.signal('echo', unit, pressureEcho(unit.kind).radius);
+    }
     unit.wet = 1;
     if (unit.kind === 'permit' && unit.target && unit.hp > 0) {
       unit.windupDamage += applied;

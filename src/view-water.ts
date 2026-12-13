@@ -494,6 +494,10 @@ export class Waterworks {
         this.film.wet(at.x, at.z, strength ?? PULSE_RADIUS, 0.82);
         this.showPulse(at, strength, reduced);
         break;
+      case 'echo':
+        // One ring per wreck in the existing fixed pool. Never multiply debris or camera shake.
+        if (strength) this.ripples.add(at, strength, 0.48, 0x54f0ca, reduced ? 0.5 : 1, 0.12);
+        break;
       case 'splash':
         this.film.wet(at.x, at.z, Math.min(2.4, (strength ?? 3) * 0.65), 0.74);
         if (!reduced) this.scatter(at, 7, Math.min(7.5, (strength ?? 3) * 2), SPRAY, 0.56);

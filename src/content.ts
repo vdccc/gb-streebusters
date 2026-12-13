@@ -107,7 +107,7 @@ export const POLICY: Partial<Record<number, string>> = {
   3: 'Your hose now uses 15% more water per second. Procurement calls it extended streaming.',
   4: 'Dispatch to the Tram Quarter. Upgrades and civic points carry over.',
   5: 'One public tap has closed. The other remains on the municipal supply.',
-  7: 'Dispatch to Northbank. The old rail yard is now a construction zone.',
+  7: 'Northbank · Pressure Echo. Each direct kill blasts nearby bots once. Bigger bots, bigger blasts.',
   9: 'Barricade permits are revoked. Existing barriers lose HP during combat.',
   10: 'The Housing Market is inbound. Hold at least one objective until the clock runs out.',
 };

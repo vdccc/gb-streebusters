@@ -61,6 +61,8 @@ Waves dispatch about four times as many machines, not four times the health. Ene
 
 Watch the amber lanes: a heavy bot tracks you during a short charge, then locks its aim just before firing. Its charge is half as long and its projectiles travel twice as fast as before. Step or glide between the lanes, duck behind cover, or take it out before it fires. Knocking it back won’t cancel the charge. Bots will break crates, drums and other light obstacles in their way; a reinforced barricade buys you more time.
 
+**Northbank (waves 7–10): Pressure Echo.** Finish a bot with the hose, Pulse, Counterjet or a glide ram. Its wreck sends out one damaging ring: light bots deal 15 damage within 2.5 m, heavies 24 within 3.75 m and bosses 48 within 6 m. Cover blocks echoes. Simultaneous hits use only the strongest ring per target. Automatic gear and echoes cannot trigger another echo.
+
 String together three or more hose, pulse, or glide takedowns to start a **Scrap Streak** at the top center of the screen. Keep the chain alive for score bonuses. Unattended sprinkler and side-gear takedowns don't extend it.
 
 ### Hose fittings

@@ -145,6 +145,7 @@ export type Signal =
   | 'ram'
   | 'burst'
   | 'pulse'
+  | 'echo'
   | 'counterjet'
   | 'splash'
   | 'sludge'
