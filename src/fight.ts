@@ -1,7 +1,8 @@
 import { DROP_COUNT, DROP_WARNING, landingSites } from './airdrop';
 import { canal, districtRadius, shoreDistance } from './island';
 import { berthFor, LandingFleet, QUAYS, type Berth, type Cargo, type LandingCraft } from './landing';
-import { COUNTERJET_COS, COUNTERJET_RANGE, ThreatRack, threatPattern } from './threats';
+import { ThreatRack, threatPattern } from './threats';
+import { inCounterjet, jetDamage, JET_CORE, JET_RANGE, JET_SPOKES } from './counterjet';
 import { CrowdGrid } from './crowd-grid';
 import { callBudget } from './calls';
 import { BOSS_TACTICS, IMPACTS, MAX_ENEMIES, MELEE_REACH_SCALE, meleeWindup, UNITS } from './content';
@@ -586,26 +587,37 @@ export class Fight {
   private counterjet(ux: number, uz: number, force: number) {
     const { game } = this;
     const p = game.player;
-    this.threats.startCounterjet(p, p.aim, game.blocked, game.events);
-
-    // Low damage even at point blank; high pressure is for clearing space.
-    const damage = 22 * force;
+    this.threats.startCounterjet(ux, uz);
     const push = 45 * force;
-    const limit = this.trace(ux, uz, COUNTERJET_RANGE);
-    this.washedProps.clear();
-    this.trace(ux, uz, limit, 0.88, damage * (1 - limit / COUNTERJET_RANGE));
+    const limit = this.trace(ux, uz, JET_RANGE);
+    const fan = JET_SPOKES.map(({ forward, lateral, reach }) => {
+      const x = ux * forward - uz * lateral;
+      const z = uz * forward + ux * lateral;
+      const d = this.trace(x, z, reach);
+      return { x: p.x + x * d, z: p.z + z * d };
+    });
+    game.events.push({
+      kind: 'counterjet',
+      from: { x: p.x, z: p.z },
+      at: { x: p.x + ux * limit, z: p.z + uz * limit },
+      fan,
+    });
     for (const unit of this.enemies) {
       const dx = unit.x - p.x;
       const dz = unit.z - p.z;
+      if (unit.hp <= 0 || !inCounterjet(dx * ux + dz * uz, dz * ux - dx * uz)) continue;
       const d = Math.hypot(dx, dz);
-      if (d >= COUNTERJET_RANGE || dx * ux + dz * uz < d * COUNTERJET_COS) continue;
-      if (d > 0 && this.trace(dx / d, dz / d, d) < d - 0.00001) continue;
-      const t = d / COUNTERJET_RANGE;
-      // Preserve most of the shove at practical range, but land softly at the edge.
-      this.soak(unit, damage * (1 - t), push * (1 - t ** 3), true);
+      if (d >= JET_RANGE || (d > 0 && this.trace(dx / d, dz / d, d) < d - 0.00001)) continue;
+      const shove = push * (1 - (d / JET_RANGE) ** 3);
+      if (d < JET_CORE) this.soak(unit, jetDamage(d) * force, shove, true);
+      else this.shove(unit, shove, p);
     }
+    // Resolve cover before striking it so a breaking crate still shields this shot.
+    const core = Math.min(limit, JET_CORE);
+    this.washedProps.clear();
+    this.trace(ux, uz, core, 0.88, jetDamage(core) * force);
     game.scrap.jet(p, ux, uz, limit, 0.92, push, 0.26);
-    game.signal('burst', { x: p.x + ux * limit, z: p.z + uz * limit }, limit);
+    game.signal('burst', { x: p.x + ux * core, z: p.z + uz * core }, core);
   }
 
   private spendPulse() {
@@ -747,7 +759,10 @@ export class Fight {
         this.game.signal('splash', unit, 1.7);
       }
     }
-    if (!push) return;
+    if (push) this.shove(unit, push, p);
+  }
+
+  private shove(unit: Unit, push: number, p: Point) {
     const dx = unit.x - p.x;
     const dz = unit.z - p.z;
     const pushFactor = push / (Math.max(0.1, Math.hypot(dx, dz)) * UNITS[unit.kind].mass);

@@ -20,7 +20,12 @@ async function installSalvageFixture(page: Page) {
           seeded = true;
           for (let i = 0; i < 18; i++) this.survivors.drop(this.player, 2);
         }
-        if (report) this.timer = dt;
+        if (report) {
+          // A 12 XP cache starts travelling on the last tick, but only arrives in prep.
+          this.survivors.xp = this.survivors.goal - 12;
+          this.survivors.drop({ x: this.player.x + 1.5, z: this.player.z }, 16);
+          this.timer = dt;
+        }
         step.call(this, dt, input);
         if (hurry) {
           hurry = false;
@@ -130,14 +135,21 @@ try {
         assert(await cue.isHidden(), 'the equipment report has its own choices');
         await act(page.locator('#upgrade-choices button').first());
         await page.locator('#hud[data-phase=prep]').waitFor();
-        await ready(2).waitFor();
-        await clickable(cue, width, height, touch);
-        await act(cue);
+        await ready(3).waitFor();
+        assert(await sheet.isHidden(), 'picking up leftover salvage in prep does not auto-open');
+        if (touch) await act(cue);
+        else await page.keyboard.press('f');
         await sheet.waitFor();
         assert.deepEqual(
           await cards.evaluateAll((items) => items.map((item) => item.getAttribute('data-field-card'))),
           original,
         );
+        await act(cards.first());
+        await sheet.waitFor({ state: 'hidden' });
+        await ready(2).waitFor();
+        await clickable(cue, width, height, touch);
+        await act(cue);
+        await sheet.waitFor();
         await act(cards.first());
         await sheet.waitFor({ state: 'hidden' });
         await ready(1).waitFor();
@@ -149,7 +161,7 @@ try {
         assert.equal(await page.locator('#hud').getAttribute('data-phase'), 'prep');
         assert.deepEqual(errors, []);
         console.log(
-          `PASS ${width}×${height}: live queue, same hand across wave boundaries, one pick per open.`,
+          `PASS ${width}×${height}: live queue, prep salvage, same hand across wave boundaries, one pick per open.`,
         );
       } finally {
         await page.close();

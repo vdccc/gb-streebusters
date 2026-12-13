@@ -250,7 +250,10 @@ export class Game implements GameView {
       return;
     }
 
-    if (this.call && this.phase === 'prep') return; // Give the player time to walk the block.
+    if (this.phase === 'prep') {
+      this.survivors.pickup(dt, this.player);
+      if (this.call) return; // Give the player time to walk the block.
+    }
     if (this.call && this.phase === 'combat' && this.map.objectives[this.call.target].hp <= 0) {
       this.resolve(true);
       return;

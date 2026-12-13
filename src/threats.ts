@@ -1,3 +1,4 @@
+import { JET_HALF_ANGLE, JET_RANGE } from './counterjet';
 import type { EnemyKind, GameEvent, Point, ThreatBolt, ThreatFan } from './model';
 import { cellAt } from './world';
 
@@ -61,9 +62,7 @@ type Body = ThreatBolt & {
 type Blocked = (cell: number) => boolean;
 const HIT_RADIUS = 0.45;
 const GRAZE_RADIUS = HIT_RADIUS + 0.32;
-export const COUNTERJET_RANGE = 5;
-const JET_HALF_ANGLE = (43.2 * Math.PI) / 180;
-export const COUNTERJET_COS = Math.cos(JET_HALF_ANGLE);
+const GUARD_COS = Math.cos(JET_HALF_ANGLE);
 
 // Cap terrain probes to small slices, including long headless-test ticks.
 function openDistance(blocked: Blocked, x: number, z: number, dx: number, dz: number, limit: number) {
@@ -173,24 +172,12 @@ export class ThreatRack {
     this.recharge = 0.45;
   }
 
-  startCounterjet(player: Point, aim: Point, blocked: Blocked, events: GameEvent[]) {
-    const { x, z } = player;
-    const dx = aim.x - x;
-    const dz = aim.z - z;
-    const angle = Math.hypot(dx, dz) < 0.03 ? -Math.PI / 2 : Math.atan2(dz, dx);
+  // The broader pressure wave doesn't widen the projectile parry.
+  startCounterjet(ux: number, uz: number) {
     this.guardTime = 0.2;
     this.guardBudget = 3;
-    this.guardX = Math.cos(angle);
-    this.guardZ = Math.sin(angle);
-    const from = { x, z };
-    for (let i = -2; i <= 2; i++) {
-      const heading = angle + (i * JET_HALF_ANGLE) / 2;
-      const ux = Math.cos(heading);
-      const uz = Math.sin(heading);
-      const reach = openDistance(blocked, x, z, ux, uz, COUNTERJET_RANGE);
-      if (reach > 0)
-        events.push({ kind: 'counterjet', from, at: { x: x + ux * reach, z: z + uz * reach } });
-    }
+    this.guardX = ux;
+    this.guardZ = uz;
   }
 
   sweepCounterjet(dt: number, player: Point, blocked: Blocked, events: GameEvent[]) {
@@ -199,14 +186,14 @@ export class ThreatRack {
     // Spend the single cast budget nearest first, regardless of pool ordering.
     while (this.guardBudget > 0) {
       let nearest = -1;
-      let distance = COUNTERJET_RANGE;
+      let distance = JET_RANGE;
       for (let i = 0; i < this.bolts.length; i++) {
         const bolt = this.bolts[i];
         const dx = bolt.x - player.x;
         const dz = bolt.z - player.z;
         if (dx * bolt.dx + dz * bolt.dz >= 0) continue;
         const d = Math.hypot(dx, dz);
-        if (d > distance || dx * this.guardX + dz * this.guardZ < d * COUNTERJET_COS) continue;
+        if (d > distance || dx * this.guardX + dz * this.guardZ < d * GUARD_COS) continue;
         if (openDistance(blocked, player.x, player.z, dx / d, dz / d, d) < d) continue;
         distance = d;
         nearest = i;

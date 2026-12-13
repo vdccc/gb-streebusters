@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { IMPACTS } from './content';
 import { PULSE_RADIUS } from './fight';
+import { CounterjetFan } from './view-counterjet';
 import type { Enemy, GameEvent, GameView, Point } from './model';
 import { BURST_LANE, THRUSTER_LANE, WaterStreamBank } from './view-water-jets';
 import { MistBank } from './view-water-mist';
@@ -298,6 +299,7 @@ export class Waterworks {
   private readonly wreck = new WreckEffects();
   private detail = 1;
   private readonly jets = new WaterStreamBank();
+  private readonly counterjet = new CounterjetFan();
   private readonly mist = new MistBank();
   private readonly muzzle = new T.Vector3();
   private mistDebt = 0;
@@ -314,6 +316,7 @@ export class Waterworks {
   constructor() {
     this.group.add(
       this.jets.mesh,
+      this.counterjet.mesh,
       this.mist.mesh,
       this.droplets.mesh,
       this.ripples.mesh,
@@ -478,17 +481,13 @@ export class Waterworks {
         this.ripples.add(at, 1.49, 0.3, PALE, 1, 0.081);
         break;
       case 'counterjet': {
-        const from = event.from;
-        if (!from) break;
-        // A short fan of water beads, clipped to the same streets as the guard.
-        const count = reduced ? 3 : 7;
-        for (let i = 1; i <= count; i++) {
-          const t = i / count;
-          const point = { x: T.MathUtils.lerp(from.x, at.x, t), z: T.MathUtils.lerp(from.z, at.z, t) };
-          this.film.wet(point.x, point.z, 0.31, 0.45);
-          this.scatter(point, reduced ? 1 : 2, 0.85, SPRAY, 0.22);
+        const { from, fan } = event;
+        if (!from || !fan) break;
+        this.counterjet.show(from, fan, reduced);
+        for (let i = 0; i < fan.length; i += reduced ? 8 : 4) {
+          this.film.wet(fan[i].x, fan[i].z, 0.31, 0.45);
+          this.scatter(fan[i], reduced ? 1 : 3, 0.85, SPRAY, 0.22);
         }
-        this.ripples.add(at, 0.29, 0.21, water, 0.91);
         break;
       }
       case 'pulse':
@@ -609,6 +608,7 @@ export class Waterworks {
     this.thrusterWake(game, dt, reduced, mistLimit);
     this.stream(game, dt, reduced, mistLimit);
     this.jets.draw(dt, reduced);
+    this.counterjet.draw(dt);
     this.mist.draw(dt);
     this.packets.show(game, reduced);
     this.droplets.show(dt);
@@ -618,6 +618,7 @@ export class Waterworks {
 
   clear() {
     this.jets.clear();
+    this.counterjet.mesh.visible = false;
     this.mist.clear();
     this.droplets.clear();
     this.ripples.clear();

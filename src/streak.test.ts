@@ -39,8 +39,7 @@ test('hose multikills count as a streak; unattended side gear does not', () => {
   fight.clear();
   for (let i = 0; i < Math.ceil(BURST_SECONDS / STEP); i++)
     fight.step(STEP, { ...controls, burst: true });
-  for (let i = 0; i < 3; i++)
-    fight.enemies.push({ ...template, id: i + 100, x: 0.5, z: 6.5 + i, hp: 8 });
+  for (let i = 0; i < 3; i++) fight.enemies.push({ ...template, id: i + 100, x: i - 0.5, z: 7, hp: 8 });
   fight.step(STEP, { ...controls, releaseBurst: true });
   expect(fight.enemies).toHaveLength(0);
   expect(game.streak.count).toBe(3);

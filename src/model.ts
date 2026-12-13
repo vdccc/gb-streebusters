@@ -160,6 +160,8 @@ export type GameEvent = {
   at: Point;
   strength?: number;
   from?: Point;
+  /** Terrain-clipped outline for a single Counterjet release. */
+  fan?: readonly Point[];
   /** Direct-chain count at this exact contact, even inside a multi-kill frame. */
   streak?: number;
   lethalRam?: boolean;

@@ -233,7 +233,8 @@ export class FieldKit {
       if ((drop.x - p.x) ** 2 + (drop.z - p.z) ** 2 <= reach2) drop.pulling = true;
     }
   }
-  private pickup(dt: number, p: Point) {
+  // Shared by prep and combat; only tick advances automatic gear.
+  pickup(dt: number, p: Point) {
     const reach = this.pickupReach;
     for (let i = this.drops.length - 1; i >= 0; i--) {
       const coin = this.drops[i],

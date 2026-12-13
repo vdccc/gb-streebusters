@@ -228,7 +228,7 @@ test('replication waits until the player has room and cannot replenish forever',
 
 test('Counterjet alone will not stop a fresh filing, but follow-up damage interrupts it', () => {
   const { game, fight, unit } = encounter('permit');
-  Object.assign(game.player, { x: 0.5, z: 6.5, aim: squareFront });
+  Object.assign(game.player, { x: 0.5, z: 5.5, aim: squareFront });
   advanceUntil(fight, () => unit.impact !== undefined);
 
   tick(fight, BURST_SECONDS, burst);

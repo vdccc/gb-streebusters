@@ -108,3 +108,59 @@ test('a simultaneous loss still beats the last kill', () => {
   expect(game.phase).toBe('defeat');
   expect(game.completed).toBe(0);
 });
+
+test('walk to the final Bell wreck during prep and spend the resulting pick once', () => {
+  const game = lastPack();
+  const kit = game.survivors;
+  kit.rank.ring = 3;
+  // Keep the rest of the ship cargo out of pickup range.
+  for (const unit of game.enemies) unit.z = game.player.z + 8;
+  kit.xp = kit.goal - 1;
+  Object.assign(game.enemies[0], { hp: 1, x: game.player.x + 3, z: game.player.z });
+  game.step(STEP, idle);
+  expect(game.phase).toBe('upgrade');
+  const last = kit.drops.at(-1)!;
+  expect(last.kind).toBe('xp');
+  expect(last.pulling).toBe(false);
+  const time = kit.time;
+  game.step(STEP, { ...idle, x: 1 });
+  expect(kit.pending).toBe(0);
+  expect(game.buyUpgrade(game.choices[0])).toBe(true);
+  expect(game.phase).toBe('prep');
+  game.step(STEP, idle);
+  expect(last.pulling).toBe(false);
+  for (let i = 0; i < 60 && !kit.pending; i++) game.step(STEP, { ...idle, x: 1 });
+  expect(kit.pending).toBe(1);
+  expect(kit.drops).not.toContain(last);
+  expect(kit.xp).toBe(last.value - 1);
+  expect(kit.choices).toHaveLength(0);
+  expect(game.openFieldDraft()).toBe(true);
+  kit.drop(game.player, 2);
+  game.step(STEP, idle);
+  expect(kit.xp).toBe(last.value - 1);
+  expect(game.chooseFieldCard(kit.choices[0])).toBe(true);
+  for (let i = 0; i < 30; i++) game.step(STEP, idle);
+  expect(kit.pending).toBe(0);
+  expect(kit.xp).toBe(last.value);
+  expect(kit.time).toBe(time);
+  expect(kit.ringFlash).toBe(0);
+  expect(game.phase).toBe('prep');
+});
+
+test('Salvage Reel and cache attraction work in untimed prep without activating gear', () => {
+  const game = new Game(true, 19, true);
+  const kit = game.survivors;
+  const { x, z } = game.player;
+  kit.rank.rotor = kit.rank.magnet = 1;
+  kit.drop({ x: x + 3, z }, 16);
+  kit.drop({ x: x + 8, z }, 2);
+  game.step(STEP, idle);
+  expect(kit.drops.map((drop) => drop.pulling)).toEqual([true, false]);
+  for (let i = 0; i < 60; i++) game.step(STEP, idle);
+  expect(kit.drops).toHaveLength(0);
+  expect(kit.pending).toBe(1);
+  expect(kit.xp).toBe(5);
+  expect(kit.time).toBe(0);
+  expect(kit.drone).toEqual({ x: 0, z: 0 });
+  expect(kit.beams).toHaveLength(0);
+});
