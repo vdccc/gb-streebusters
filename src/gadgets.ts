@@ -2,7 +2,7 @@ import { UPGRADES } from './content';
 import type { GameView } from './model';
 import { KIT } from './survivors';
 
-const gear = ['rotor', 'ring', 'rust', 'gate', 'coil', 'magnet'] as const;
+const gear = ['rotor', 'ring', 'echo', 'rust', 'gate', 'coil', 'magnet'] as const;
 const fittings = ['width', 'reach', 'force', 'tank', 'refill', 'recycle'] as const;
 export const GADGET_SLOTS = 4;
 export const gadgetIds = [...gear, 'wing', 'surge', 'basin', ...fittings] as const;

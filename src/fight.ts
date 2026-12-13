@@ -80,13 +80,25 @@ export const BURST_SECONDS = 0.7;
 export const PULSE_LITERS = 8;
 export const PULSE_SECONDS = 5;
 export const PULSE_RADIUS = 5.2;
-// Northbank's pressure echoes scale with the wreck, not the weapon or player buffs.
-const LIGHT_ECHO = { radius: 2.5, damage: 15 };
-const HEAVY_ECHO = { radius: 3.75, damage: 24 };
-const BOSS_ECHO = { radius: 6, damage: 48 };
-function pressureEcho(kind: EnemyKind) {
+// Each rank scales all wreck sizes. Rank III keeps the original full blast.
+const LIGHT_ECHO = [
+  { radius: 1.25, damage: 3 },
+  { radius: 2, damage: 10 },
+  { radius: 2.5, damage: 15 },
+];
+const HEAVY_ECHO = [
+  { radius: 2, damage: 5 },
+  { radius: 3, damage: 16 },
+  { radius: 3.75, damage: 24 },
+];
+const BOSS_ECHO = [
+  { radius: 3, damage: 10 },
+  { radius: 4.8, damage: 32 },
+  { radius: 6, damage: 48 },
+];
+function pressureEcho(kind: EnemyKind, rank: number) {
   const { mass } = UNITS[kind];
-  return mass >= 7 ? BOSS_ECHO : mass >= 3 ? HEAVY_ECHO : LIGHT_ECHO;
+  return (mass >= 7 ? BOSS_ECHO : mass >= 3 ? HEAVY_ECHO : LIGHT_ECHO)[rank - 1];
 }
 
 const GRAZE_SECONDS = 0.25;
@@ -777,7 +789,7 @@ export class Fight {
       if (target.hp <= 0) continue;
       let damage = 0;
       for (const source of this.echoSources) {
-        const echo = pressureEcho(source.kind);
+        const echo = pressureEcho(source.kind, this.game.survivors.rank.echo);
         if (damage >= echo.damage) continue;
         const gap = distance(source, target);
         if (gap < echo.radius && this.echoPath(source, target, gap)) damage = echo.damage;
@@ -798,15 +810,9 @@ export class Fight {
     unit.hp -= applied;
     // The streak's directHit timer also covers assists. Only the actual
     // killing blow can emit an echo, before the normal same-tick wreck pass.
-    if (
-      direct &&
-      unit.hp <= 0 &&
-      this.game.map.district === 'canada' &&
-      !this.game.call &&
-      this.game.phase === 'combat'
-    ) {
+    if (direct && unit.hp <= 0 && this.game.survivors.rank.echo && this.game.phase === 'combat') {
       this.echoSources.push(unit);
-      this.game.signal('echo', unit, pressureEcho(unit.kind).radius);
+      this.game.signal('echo', unit, pressureEcho(unit.kind, this.game.survivors.rank.echo).radius);
     }
     unit.wet = 1;
     if (unit.kind === 'permit' && unit.target && unit.hp > 0) {

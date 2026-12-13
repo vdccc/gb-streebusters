@@ -144,8 +144,13 @@ try {
           await cards.evaluateAll((items) => items.map((item) => item.getAttribute('data-field-card'))),
           original,
         );
-        await act(cards.first());
+        const echo = sheet.locator('[data-field-card="echo"]');
+        assert.match(await echo.innerText(), /RANK 1\/3/);
+        await act(echo);
         await sheet.waitFor({ state: 'hidden' });
+        await page
+          .locator('[data-kind="echo"][aria-label*="Pressure Echo, rank 1"]')
+          .waitFor({ state: 'attached' });
         await ready(2).waitFor();
         await clickable(cue, width, height, touch);
         await act(cue);

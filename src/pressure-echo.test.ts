@@ -1,13 +1,15 @@
 import { expect, test } from 'bun:test';
 import { idle } from '../scripts/qa-drive';
+import { equippedGadgets } from './gadgets';
 import { Game, STEP } from './game';
 import type { EnemyKind } from './model';
 
 const aim = { x: -7.5, z: -0.5 };
-function district(wave = 9) {
+function district(wave = 9, rank = 3) {
   const game = new Game(true, 19);
   while (game.wave < wave) game['nextWave']();
   Object.assign(game.player, { x: 0.5, z: -0.5, aim: { ...aim } });
+  game.survivors.rank.echo = rank;
   const fight = game['fight'];
   function bot(kind: EnemyKind, x: number, z = -0.5, hp = 1) {
     fight['spawn'](kind, { x, z });
@@ -19,13 +21,19 @@ function district(wave = 9) {
 }
 
 test.each([
-  ['clerk', 2.5, 15],
-  ['replicator', 3.75, 24],
-  ['market', 6, 48],
+  [1, 'clerk', 1.25, 3],
+  [2, 'clerk', 2, 10],
+  [3, 'clerk', 2.5, 15],
+  [1, 'replicator', 2, 5],
+  [2, 'replicator', 3, 16],
+  [3, 'replicator', 3.75, 24],
+  [1, 'market', 3, 10],
+  [2, 'market', 4.8, 32],
+  [3, 'market', 6, 48],
 ] as const)(
-  'one %s wreck emits one size-scaled echo with no shove, soak or rust',
-  (kind, radius, damage) => {
-    const { game, bot, echoes } = district();
+  'rank %i: one %s wreck emits one size-scaled echo with no shove, soak or rust',
+  (rank, kind, radius, damage) => {
+    const { game, bot, echoes } = district(9, rank);
     game.survivors.rank.rust = 1;
     game.skip();
     bot(kind, -1.5);
@@ -82,16 +90,54 @@ test('the first living bot still blocks the hose; a later gear kill cannot use a
   expect(second.hp).toBe(20);
 });
 
-test('no effect before Northbank; full-speed direct ram earns one echo from wave 7', () => {
-  for (const wave of [1, 6, 7, 9, 10]) {
-    const { game, bot, fight, echoes } = district(wave);
-    game.skip();
-    bot('clerk', 0.5);
-    fight.ramGlide({ x: 0.2, z: -0.5 }, game.player, 13);
-    game.step(STEP, idle);
-    expect(game.disabled).toBe(1);
-    expect(echoes()).toHaveLength(wave >= 7 ? 1 : 0);
+test('a ram earns a ring only when equipped, even on the first and last islands', () => {
+  for (const wave of [1, 6, 7, 9, 10])
+    for (const rank of [0, 1]) {
+      const { game, bot, fight, echoes } = district(wave, rank);
+      game.skip();
+      bot('clerk', 0.5);
+      fight.ramGlide({ x: 0.2, z: -0.5 }, game.player, 13);
+      game.step(STEP, idle);
+      expect(game.disabled).toBe(1);
+      expect(echoes()).toHaveLength(rank);
+    }
+});
+
+test('early access, predictable rank-ups, no free ranks or conflicts with the regular offers', () => {
+  for (let seed = 1; seed <= 64; seed++) {
+    const game = new Game(false, seed);
+    const kit = game.survivors;
+    for (let level = 2; level <= 10; level++) {
+      kit.xp = kit.goal;
+      if (level > 2) game['nextWave']();
+      game.step(STEP, idle);
+      expect(game.openFieldDraft()).toBe(true);
+      expect(new Set(kit.choices).size).toBe(3);
+      if (level === 2) expect(kit.choices.some((c) => c === 'ring' || c === 'rotor')).toBe(true);
+      if (level === 4) expect(kit.choices).toContain('rust');
+      if (level % 2 === 1)
+        expect(kit.choices.some((c) => ['patch', 'voucher', 'flush'].includes(c))).toBe(true);
+      const expected = [2, 6, 8].includes(level);
+      expect(kit.choices.includes('echo')).toBe(expected);
+      expect(game.chooseFieldCard(expected ? 'echo' : kit.choices[0])).toBe(true);
+      expect(kit.rank.echo).toBe(level < 6 ? 1 : level < 8 ? 2 : 3);
+      expect(equippedGadgets(game).find((g) => g.id === 'echo')?.rank).toBe(kit.rank.echo);
+    }
   }
+});
+
+test('passing Echo is allowed and redraw does not reinsert it', () => {
+  const game = new Game(true, 19);
+  const kit = game.survivors;
+  kit.xp = 8;
+  game.step(STEP, idle);
+  expect(game.openFieldDraft()).toBe(true);
+  expect(kit.choices).toContain('echo');
+  expect(kit.reroll()).toBe(true);
+  expect(kit.choices).not.toContain('echo');
+  expect(game.chooseFieldCard(kit.choices[0])).toBe(true);
+  while (game.wave < 9) game['nextWave']();
+  expect(kit.rank.echo).toBe(0);
 });
 
 test('a barricade shields a nearby bot from the echo and takes no collateral damage', () => {
