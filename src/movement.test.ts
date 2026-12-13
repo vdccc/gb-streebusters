@@ -269,3 +269,67 @@ test('late, pre-held, slow, weak or unaffordable reversals brake normally', () =
     expect(p.water).toBe(water);
   }
 });
+
+test('Kickturn ranks grant one, two, three or unlimited fuel-paid turns per continuous glide', () => {
+  for (const [rank, limit] of [1, 2, 3, Infinity].entries()) {
+    const g = field();
+    g.survivors.rank.kickturn = rank;
+    const p = g.player;
+    let direction = 1;
+    advance(g, 36, east);
+    expect(g.kickturnsRemaining).toBe(limit);
+    for (let turn = 0; turn < (Number.isFinite(limit) ? limit : 6); turn++) {
+      const water = p.water;
+      direction *= -1;
+      advance(g, 1, { ...idle, x: direction });
+      expect(p.water).toBeCloseTo(water - 4);
+      expect(p.glideVelocity.x * direction).toBeGreaterThan(8);
+      expect(g.kickturnsRemaining).toBe(limit - turn - 1);
+      const afterTurn = p.water;
+      advance(g, 2, { ...idle, x: direction });
+      expect(p.water).toBe(afterTurn); // same release cannot spend again
+      advance(g, 26, { ...east, x: direction });
+      expect(p.gliding).toBe(true);
+    }
+    const before = p.water;
+    if (Number.isFinite(limit)) {
+      advance(g, 1, { ...idle, x: -direction });
+      expect(p.water).toBe(before);
+      expect(p.glideVelocity.x * direction).toBeGreaterThan(8);
+    } else {
+      p.water = 3.99;
+      advance(g, 1, { ...idle, x: -direction });
+      expect(p.water).toBe(3.99);
+      expect(p.glideVelocity.x * direction).toBeGreaterThan(8);
+    }
+    advance(g, 70, idle);
+    expect(p.gliding).toBe(false);
+    expect(g.kickturnsRemaining).toBe(limit);
+  }
+});
+
+test('Kickturn ranks are optional picks and their wave gates cannot be skipped', () => {
+  const g = new Game(false, 23);
+  const kit = g.survivors;
+  for (let wave = 1; wave <= 8; wave++) {
+    while (g.wave < wave) g['nextWave']();
+    // Spread multiple earned offers over each wave without consuming a reserved
+    // Echo or Rust card to acquire Kickturn.
+    for (let offer = 0; offer < 6; offer++) {
+      kit.xp = kit.goal;
+      kit.pickup(5, g.player);
+      // The real draft starts only after salvage is credited. Wave 1 also
+      // throttles credit; tick the passive clock without adding new XP.
+      kit.tick(5, g.player, [], () => {});
+      expect(g.openFieldDraft()).toBe(true);
+      const ceiling = wave < 2 ? 0 : wave < 4 ? 1 : wave < 7 ? 2 : 3;
+      if (kit.rank.kickturn >= ceiling) expect(kit.choices).not.toContain('kickturn');
+      const choice = kit.choices.includes('kickturn') ? 'kickturn' : kit.choices[0];
+      expect(g.chooseFieldCard(choice)).toBe(true);
+      expect(kit.rank.kickturn).toBeLessThanOrEqual(ceiling);
+    }
+  }
+  expect(kit.rank.kickturn).toBe(3);
+  expect(g.kickturnsRemaining).toBe(Infinity);
+  expect(new Game().kickturnsRemaining).toBe(1);
+});

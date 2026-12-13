@@ -60,6 +60,7 @@ export const UPGRADES = {
     name: 'Token Economy',
     description: 'Earn 2 extra CP at the end of each wave.',
   },
+  reserve: { name: 'Reserve Rack', description: 'Carry one more emergency bottle per rank.' },
 } satisfies Record<UpgradeId, { name: string; description: string }>;
 
 // Simulation and instance batches must agree on the live crowd limit.

@@ -126,6 +126,7 @@
         </g>
         <use href="#dash-dial-ticks" transform="translate(450 215)" color="#57b0f2" opacity="0.62"/>
         <path fill="#57b0f2" transform="translate(0 71)" d="M450 174C448 179 443 183 443 187A7 7 0 0 0 457 187C457 183 452 179 450 174Z"/>
+        <text id="dash-kickturns" x="450" y="185" text-anchor="middle" font-size="16" fill="#9bd5ff">TURN 1</text>
         <text id="water-value" x="450" y="235" font-size="44" text-anchor="middle" class="dash-face-value">300</text>
       </g>
       <g id="dash-splashes">

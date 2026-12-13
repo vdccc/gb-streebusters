@@ -1,4 +1,5 @@
 import type { Point } from './model';
+import { RUST_GATES } from './corrosion';
 
 export const KIT = {
   rotor: ['Meter Wasp', 'An orbiting service drone chips at a nearby machine. Higher ranks hit harder.'],
@@ -8,13 +9,17 @@ export const KIT = {
   ],
   echo: [
     'Pressure Echo',
-    'Bots you finish directly send out one blast. Bigger wrecks hit harder. Ranks boost range and damage.',
+    'Manual Pulse kills start up to 5 weakening blasts. First 3 hops stun. II: wave 4+ · III: wave 7+.',
   ],
   gate: ['Pressure Gate', 'Adds 12% side-gear impact per rank. Pair with Drain Bell III from wave 4.'],
   coil: ['Return Coil', 'Gear recharges 12% faster per rank. Pair with Meter Wasp III from wave 4.'],
   rust: [
     'Rust Injector',
     'Keep the hose on a bot for 0.7s to rust its drive. Slows movement up to 36%, even on bosses.',
+  ],
+  kickturn: [
+    'Kickturn',
+    'Upgrade your brake dash: release Glide and steer back at speed. Each turn still costs 4 L.',
   ],
   magnet: ['Salvage Reel', 'Adds 1.4 m of pickup range per rank. Pair with Drain Bell III from wave 4.'],
   surge: ['Gutter Surge', 'Drain Bell fork: a second wave hits beyond the ring. Locks out Catch Basin.'],
@@ -28,14 +33,19 @@ export const KIT = {
   voucher: ['Overtime Voucher', 'Bank 12 civic points for field works or repairs.'],
 } as const;
 export type FieldCard = keyof typeof KIT;
-type Rank = 'echo' | 'rust' | 'rotor' | 'ring' | 'gate' | 'coil' | 'magnet';
+type Rank = 'kickturn' | 'echo' | 'rust' | 'rotor' | 'ring' | 'gate' | 'coil' | 'magnet';
 type DropKind = 'xp' | 'magnet' | 'cache';
 export type Salvage = Point & { id: number; kind: DropKind; value: number; pulling: boolean };
 type Target = Point & { hp: number };
 export const SALVAGE_CAP = 128;
 const combinations: Rank[] = ['rotor', 'ring', 'gate', 'coil', 'magnet'];
-const ECHO_LEVELS = [2, 6, 8];
+const ECHO_GATES = [
+  { wave: 1, level: 2 },
+  { wave: 4, level: 6 },
+  { wave: 7, level: 8 },
+];
 const EVOLUTION_WAVE = 4;
+const KICKTURN_WAVES = [2, 4, 7];
 const NO_CHOICES: readonly FieldCard[] = Object.freeze([]);
 const OPENING_XP = 8;
 const OPENING_DRAFT_GAP = 4.5;
@@ -47,7 +57,7 @@ const BELL_ECHO_STRENGTH = 0.5;
 
 export class FieldKit {
   drops: Salvage[] = [];
-  rank = { echo: 0, rust: 0, rotor: 0, ring: 0, gate: 0, coil: 0, magnet: 0 };
+  rank = { kickturn: 0, echo: 0, rust: 0, rotor: 0, ring: 0, gate: 0, coil: 0, magnet: 0 };
   surge = false;
   basin = false;
   wing = false;
@@ -66,6 +76,9 @@ export class FieldKit {
   private serial = 0;
   private defeats = 0;
   private wavesStarted = 0;
+  private echoOfferedAt = 0;
+  private echoOfferedRank = -1;
+  private rustOfferedRank = 0;
   private nextOpeningDraftAt = 0;
   private drawSeed: number;
   private rotorClock = 0;
@@ -106,15 +119,12 @@ export class FieldKit {
   private roll(avoid: readonly FieldCard[] = []) {
     const level = this.draftLevel;
     const pool: FieldCard[] = combinations.filter((k) => this.rank[k] < 3);
-    // Reserve a slot on the third pick. Passed gadgets can return
-    // normally, but the single-rank passive never occupies a second rank.
+    // Rank I keeps its third-pick introduction. Later ranks check both the
+    // current wave and this queued pick's original KIT level.
+    const rustGate = RUST_GATES[this.rank.rust];
+    const rustReady = rustGate && this.wavesStarted >= rustGate.wave && level >= rustGate.level;
     const introduceRust = level === 4 && !this.rank.rust && !avoid.length;
-    if (level >= 4 && !this.rank.rust && !introduceRust) pool.push('rust');
-    // A guaranteed path to III without forcing a build. Leave the odd-level
-    // survival option and KIT 4's Rust Injector alone. Redraws stay voluntary.
-    const echoReady = this.rank.echo < 3 && level >= ECHO_LEVELS[this.rank.echo];
-    const offerEcho = echoReady && !avoid.length && ECHO_LEVELS.includes(level);
-    if (echoReady && !offerEcho && level >= 5) pool.push('echo');
+    if (rustReady && !introduceRust) pool.push('rust');
     const recipes: FieldCard[] = [];
     if (this.wavesStarted >= EVOLUTION_WAVE) {
       if (!this.surge && !this.basin && this.rank.ring === 3) {
@@ -123,16 +133,34 @@ export class FieldKit {
       }
       if (!this.wing && this.rank.rotor === 3 && this.rank.coil) recipes.push('wing');
     }
+    // Check both the current island and this queued pick's original KIT level.
+    // Preserve deferred hands, evolutions and odd-level supplies. If they fill
+    // the hand, reserve Echo on the next fresh draft that has room instead.
+    const unlocked = ECHO_GATES.filter((g) => this.wavesStarted >= g.wave && level >= g.level).length;
+    const reserveSupply = level >= 3 && level % 2 === 1;
+    const echoReady = this.rank.echo < unlocked;
+    const offerEcho =
+      echoReady &&
+      !avoid.length &&
+      recipes.length < (reserveSupply ? 2 : 3) &&
+      (unlocked > this.echoOfferedAt || this.rank.echo !== this.echoOfferedRank);
+    if (echoReady && !offerEcho && level >= 5) pool.push('echo');
+    const kickturnWave = KICKTURN_WAVES[this.rank.kickturn];
+    if (kickturnWave && this.wavesStarted >= kickturnWave) pool.push('kickturn');
     const shuffled = pool
       .map((card) => ({ card, order: this.random() + (avoid.includes(card) ? 2 : 0) }))
       .sort((a, b) => a.order - b.order)
       .map((x) => x.card);
     // Always surface a newly assembled evolution; never bury it in a long roll.
     const options = [...recipes, ...shuffled];
-    if (offerEcho) options.splice(2, 0, 'echo');
+    if (offerEcho) {
+      options.splice(reserveSupply ? 1 : 2, 0, 'echo');
+      this.echoOfferedAt = unlocked;
+      this.echoOfferedRank = this.rank.echo;
+    }
     if (introduceRust) options.splice(recipes.length, 0, 'rust');
     const spares: FieldCard[] = ['patch', 'flush', 'voucher'];
-    if (recipes.length < 3 && level >= 3 && level % 2 === 1) {
+    if (recipes.length < 3 && reserveSupply) {
       // Give crews a regular chance to trade a permanent upgrade for immediate survival.
       const offset = ((level - 3) / 2) % spares.length;
       const bonus = spares
@@ -154,6 +182,15 @@ export class FieldKit {
       ];
       this.offers = fresh.slice(0, 3);
     } else this.offers = [...options, ...spares].slice(0, 3);
+    // Reserve the first fresh offer of an advanced rank, but keep recipes,
+    // the survival card and any newly surfaced Echo in the hand.
+    if (rustReady && !avoid.length && this.rank.rust > this.rustOfferedRank) {
+      if (!this.offers.includes('rust')) {
+        const slot = this.offers.findLastIndex((card) => shuffled.includes(card) && card !== 'echo');
+        if (slot !== -1) this.offers[slot] = 'rust';
+      }
+      if (this.offers.includes('rust')) this.rustOfferedRank = this.rank.rust;
+    }
     // New crews should see an actual side tool on the first requisition.
     if (
       !avoid.length &&

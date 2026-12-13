@@ -3,7 +3,7 @@ import { canal, districtRadius, shoreDistance } from './island';
 import { berthFor, LandingFleet, QUAYS, type Berth, type Cargo, type LandingCraft } from './landing';
 import { ThreatRack, threatPattern } from './threats';
 import { inCounterjet, jetDamage, JET_CORE, JET_RANGE, JET_SPOKES } from './counterjet';
-import { FULL_RUST, RUST_HOLD, rustStrength } from './corrosion';
+import { FULL_RUST, RUST_GATES, RUST_HOLD, RUST_STUN, rustSlow, rustStrength } from './corrosion';
 import { CrowdGrid } from './crowd-grid';
 import { callBudget } from './calls';
 import { BOSS_TACTICS, IMPACTS, MAX_ENEMIES, MELEE_REACH_SCALE, meleeWindup, UNITS } from './content';
@@ -12,7 +12,7 @@ import type { StreetProp } from './destruction';
 import type { AirDrop, Deployable, Enemy, EnemyKind, Input, Objective, Point } from './model';
 import { cellAt, DEPTH, distance, Flow, frontage, NO_CELL, WIDTH } from './world';
 import { HoseMotion, MUTATORS, NOZZLES, rotaryOffset, valveOpen } from './nozzles';
-import { GLIDE_RAM_SPEED } from './movement';
+import { GLIDE_MIN_SPEED, GLIDE_RAM_SPEED } from './movement';
 
 type WallContact = { axis?: 'x' | 'z' };
 type Target =
@@ -38,8 +38,10 @@ type Unit = Enemy & {
   escort: boolean;
   pursuingPlayer: boolean;
   ramCooldown?: number;
+  glideShoveCooldown?: number;
   directHit?: number;
   rustHold?: number;
+  rustStunned?: boolean;
   ramFrom?: Point;
   target: Target | null;
 };
@@ -80,25 +82,31 @@ export const BURST_SECONDS = 0.7;
 export const PULSE_LITERS = 8;
 export const PULSE_SECONDS = 5;
 export const PULSE_RADIUS = 5.2;
-// Each rank scales all wreck sizes. Rank III keeps the original full blast.
+const ECHO_HOPS = 5;
+const ECHO_RETAINED = 0.65;
+const ECHO_STUN = 0.3;
+type EchoSource = { unit: Unit; damage: number; radius: number };
 const LIGHT_ECHO = [
-  { radius: 1.25, damage: 3 },
-  { radius: 2, damage: 10 },
-  { radius: 2.5, damage: 15 },
+  { radius: 1.6, damage: 3 },
+  { radius: 2.5, damage: 10 },
+  { radius: 3.2, damage: 15 },
 ];
 const HEAVY_ECHO = [
-  { radius: 2, damage: 5 },
-  { radius: 3, damage: 16 },
-  { radius: 3.75, damage: 24 },
+  { radius: 2.5, damage: 5 },
+  { radius: 3.75, damage: 16 },
+  { radius: 4.7, damage: 24 },
 ];
 const BOSS_ECHO = [
-  { radius: 3, damage: 10 },
-  { radius: 4.8, damage: 32 },
-  { radius: 6, damage: 48 },
+  { radius: 3.75, damage: 10 },
+  { radius: 6, damage: 32 },
+  { radius: 7.5, damage: 48 },
 ];
-function pressureEcho(kind: EnemyKind, rank: number) {
-  const { mass } = UNITS[kind];
-  return (mass >= 7 ? BOSS_ECHO : mass >= 3 ? HEAVY_ECHO : LIGHT_ECHO)[rank - 1];
+function pressureEcho(unit: Unit, rank: number, hop: number, parentDamage = Infinity): EchoSource {
+  const { mass } = UNITS[unit.kind];
+  const base = (mass >= 7 ? BOSS_ECHO : mass >= 3 ? HEAVY_ECHO : LIGHT_ECHO)[rank - 1];
+  // A larger wreck may reach farther, but must never restore lost damage.
+  const damage = Math.min(base.damage * ECHO_RETAINED ** (hop - 1), parentDamage * ECHO_RETAINED);
+  return { unit, radius: base.radius, damage };
 }
 
 const GRAZE_SECONDS = 0.25;
@@ -142,7 +150,7 @@ export class Fight {
   private pump = 0;
   private rotorTime = 0;
   private readonly nozzleMotion = new HoseMotion();
-  private readonly echoSources: Unit[] = [];
+  private readonly echoSources: EchoSource[] = [];
   private readonly washedUnits = new Set<Unit>();
   private readonly washedProps = new Set<number>();
 
@@ -502,11 +510,15 @@ export class Fight {
       game.scenery.impact(p, 3.8, 24 * pulseForce);
       for (const unit of this.enemies) {
         const offset = distance(p, unit);
-        if (offset >= PULSE_RADIUS) continue;
+        if (unit.hp <= 0 || offset >= PULSE_RADIUS) continue;
         const falloff = 1 - (offset / PULSE_RADIUS) ** 2;
         const shove = Math.min(1, (PULSE_RADIUS - offset) / (PULSE_RADIUS - 3.5));
         const basinPush = game.survivors.basin && unit.wet > 0 ? 1.5 : 1;
         this.soak(unit, 23 * pulseForce * falloff, 7.3 * pulseForce * shove ** 3 * basinPush, true);
+        // Only a lethal manual Pulse counts, never a later finisher or assist.
+        if (unit.hp <= 0 && game.survivors.rank.echo) {
+          this.echoSources.push(pressureEcho(unit, game.survivors.rank.echo, 1));
+        }
       }
       for (let z = -3; z <= 3; z++) {
         for (let x = -3; x <= 3; x++) {
@@ -610,9 +622,15 @@ export class Fight {
     for (const unit of this.washedUnits) {
       this.soak(unit, damage, push, true, origin);
       // One dose per exposed bot, even when several lanes touch its hull.
-      if (game.survivors.rank.rust) {
+      const rust = game.survivors.rank.rust;
+      if (rust && unit.hp > 0) {
         unit.corrosion = Math.min(FULL_RUST, (unit.corrosion ?? 0) + dt);
         unit.rustHold = RUST_HOLD + dt;
+        // A hull can lock once per buildup, not again every tick at saturation.
+        if (rust === RUST_GATES.length && unit.corrosion + 1e-8 >= FULL_RUST && !unit.rustStunned) {
+          unit.rustStunned = true;
+          this.stunUnit(unit, RUST_STUN);
+        }
       }
     }
   }
@@ -783,18 +801,37 @@ export class Fight {
   }
 
   private resolveEchoes() {
-    // All direct hits settle first. Overlapping blasts apply only the strongest
-    // dose this tick. Secondary damage never wets, shoves or starts a chain.
-    for (const target of this.enemies) {
-      if (target.hp <= 0) continue;
-      let damage = 0;
-      for (const source of this.echoSources) {
-        const echo = pressureEcho(source.kind, this.game.survivors.rank.echo);
-        if (damage >= echo.damage) continue;
-        const gap = distance(source, target);
-        if (gap < echo.radius && this.echoPath(source, target, gap)) damage = echo.damage;
+    // Process a whole hop at once, before the wreck pass. Only live targets
+    // are visited, so each lethal hit can enqueue exactly one new source.
+    let sources = this.echoSources;
+    for (let hop = 1; sources.length && hop <= ECHO_HOPS; hop++) {
+      const next: EchoSource[] = [];
+      for (const { unit, radius } of sources) {
+        this.game.events.push({
+          kind: 'echo',
+          at: { x: unit.x, z: unit.z },
+          strength: radius,
+          echoHop: hop,
+        });
       }
-      if (damage) target.hp -= this.hullDamage(target, damage);
+      for (const target of this.enemies) {
+        if (target.hp <= 0) continue;
+        let strongest = 0;
+        for (const { unit, radius, damage } of sources) {
+          if (strongest >= damage) continue;
+          const gap = distance(unit, target);
+          if (gap < radius && this.echoPath(unit, target, gap)) strongest = damage;
+        }
+        if (!strongest) continue;
+        const applied = this.hullDamage(target, strongest);
+        target.hp -= applied;
+        if (target.hp <= 0) {
+          target.stun = 0;
+          if (hop < ECHO_HOPS)
+            next.push(pressureEcho(target, this.game.survivors.rank.echo, hop + 1, applied));
+        } else if (hop <= 3) this.stunUnit(target, ECHO_STUN);
+      }
+      sources = next;
     }
     this.echoSources.length = 0;
   }
@@ -808,12 +845,6 @@ export class Fight {
     if (direct) unit.directHit = 0.95;
     const applied = this.hullDamage(unit, damage);
     unit.hp -= applied;
-    // The streak's directHit timer also covers assists. Only the actual
-    // killing blow can emit an echo, before the normal same-tick wreck pass.
-    if (direct && unit.hp <= 0 && this.game.survivors.rank.echo && this.game.phase === 'combat') {
-      this.echoSources.push(unit);
-      this.game.signal('echo', unit, pressureEcho(unit.kind, this.game.survivors.rank.echo).radius);
-    }
     unit.wet = 1;
     if (unit.kind === 'permit' && unit.target && unit.hp > 0) {
       unit.windupDamage += applied;
@@ -950,7 +981,8 @@ export class Fight {
 
   /** Sweep the actual collision-resolved glide path, not the desired motion through a wall. */
   ramGlide(from: Point, to: Point, speed: number) {
-    if (speed < GLIDE_RAM_SPEED) return;
+    if (speed < GLIDE_MIN_SPEED) return;
+    const hard = speed >= GLIDE_RAM_SPEED;
     const dx = to.x - from.x;
     const dz = to.z - from.z;
     const lengthSq = dx * dx + dz * dz;
@@ -964,6 +996,10 @@ export class Fight {
       far = Math.max(from.z, to.z);
     for (const unit of this.enemies) {
       if (unit.hp <= 0 || unit.kind === 'drone' || (unit.ramCooldown ?? 0) > 0) continue;
+      // Coasting away from an overlap is not a shove. A soft contact never
+      // starts the separate ram cooldown: accelerating into the bot still hits.
+      const forward = (unit.x - from.x) * dx + (unit.z - from.z) * dz;
+      if (!hard && (forward <= 0 || (unit.glideShoveCooldown ?? 0) > 0)) continue;
       const config = UNITS[unit.kind];
       const reach = 0.29 + config.radius;
       if (
@@ -973,21 +1009,32 @@ export class Fight {
         unit.z > far + reach
       )
         continue;
-      const along = Math.max(
-        0,
-        Math.min(1, ((unit.x - from.x) * dx + (unit.z - from.z) * dz) / lengthSq),
-      );
+      const along = Math.max(0, Math.min(1, forward / lengthSq));
       const at = { x: from.x + dx * along, z: from.z + dz * along };
-      const separationSq = (unit.x - at.x) ** 2 + (unit.z - at.z) ** 2;
-      if (separationSq > reach ** 2 || !this.clearLane(at, unit, Math.sqrt(separationSq))) continue;
+      const offsetX = unit.x - at.x;
+      const offsetZ = unit.z - at.z;
+      const separationSq = offsetX ** 2 + offsetZ ** 2;
+      if (separationSq > reach ** 2) continue;
+      const gap = Math.sqrt(separationSq);
+      // A low-speed contact may graze the corner of cover between its two centers.
+      if (
+        hard
+          ? !this.clearLane(at, unit, gap)
+          : gap > 0 && this.trace(offsetX / gap, offsetZ / gap, gap, 0, 0, at) < gap
+      )
+        continue;
+      const shove = (speed * (hard ? 0.77 : 0.42)) / config.mass;
+      unit.vx += ux * shove;
+      unit.vz += uz * shove;
+      if (!hard) {
+        unit.glideShoveCooldown = 0.18;
+        continue;
+      }
       unit.ramCooldown = 0.5;
       // A committed pass crushes baseline clankers even under late-wave pressure.
       // Glancing contacts, heavy units and bosses still use momentum-scaled damage.
       const crush = speed >= 11 && config.cost === 1;
       this.soak(unit, crush ? Math.max(unit.hp, 3 + speed * 1.8) : 3 + speed * 1.8, 0, true);
-      const shove = (speed * 0.77) / config.mass;
-      unit.vx += ux * shove;
-      unit.vz += uz * shove;
       const ramFrom = { x: unit.x - ux, z: unit.z - uz };
       if (unit.hp <= 0) unit.ramFrom = ramFrom;
       this.game.events.push({
@@ -1001,6 +1048,11 @@ export class Fight {
     }
   }
 
+  private stunUnit(unit: Unit, seconds: number) {
+    // Concurrent effects can't prolong a stun or stagger-lock a target.
+    if (unit.hp > 0 && !unit.stun) unit.stun = seconds;
+  }
+
   private moveUnit(unit: Unit, dt: number) {
     const game = this.game;
     const config = UNITS[unit.kind];
@@ -1008,13 +1060,30 @@ export class Fight {
     const r = Math.min(config.radius, 0.41);
     unit.wet = Math.max(0, unit.wet - dt * 2.5);
     if (unit.rustHold) unit.rustHold = Math.max(0, unit.rustHold - dt);
-    else if (unit.corrosion) unit.corrosion = Math.max(0, unit.corrosion - dt);
-    unit.cooldown = Math.max(0, unit.cooldown - dt);
+    else if (unit.corrosion) {
+      unit.corrosion = Math.max(0, unit.corrosion - dt);
+      if (!unit.corrosion) unit.rustStunned = false;
+    }
     if (unit.ramCooldown) unit.ramCooldown = Math.max(0, unit.ramCooldown - dt);
+    if (unit.glideShoveCooldown) unit.glideShoveCooldown = Math.max(0, unit.glideShoveCooldown - dt);
     if (unit.directHit) unit.directHit = Math.max(0, unit.directHit - dt);
     game.slide(unit, unit.vx * dt, unit.vz * dt, r, flying);
     unit.vx *= 1 - dt * 6;
     unit.vz *= 1 - dt * 6;
+    if (unit.stun) {
+      // External impulses still move the hull. Hold drive and attack timers,
+      // but keep the warning rails attached to the displaced shooter.
+      unit.stun = unit.stun <= dt + 1e-8 ? 0 : unit.stun - dt;
+      unit.travelX = unit.travelZ = 0;
+      unit.sprint = undefined;
+      if (unit.threat) {
+        const pattern = threatPattern(unit.kind, game.wave);
+        if (pattern)
+          this.threats.track(unit.threat, unit, game.player, pattern, unit.windup, 0, game.blocked);
+      }
+      return;
+    }
+    unit.cooldown = Math.max(0, unit.cooldown - dt);
     const index = cellAt(unit.x, unit.z);
     if (!flying && index !== NO_CELL)
       this.dirty(index, dt * (unit.escort ? 0.32 : 1) * (unit.kind === 'sludge' ? 0.55 : 0.048));
@@ -1065,7 +1134,8 @@ export class Fight {
     // crowd separation) above. Light bots get up to speed sooner than heavy ones.
     const tempo = config.mass < 2 ? (hunt ? 1.4 : 1.32) : 1.2;
     const topSpeed = config.speed * tempo * (game.short ? 1.3 : 1);
-    let speed = topSpeed * (1 - unit.wet * 0.19) * (1 - 0.36 * rustStrength(unit.corrosion));
+    const corrodedDrive = 1 - rustSlow(game.survivors.rank.rust) * rustStrength(unit.corrosion);
+    let speed = topSpeed * (1 - unit.wet * 0.19) * corrodedDrive;
     const acceleration = (topSpeed * dt) / Math.min(0.49, 0.28 + 0.04 * config.mass);
     const ux = dx / length;
     const uz = dz / length;

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { idle } from '../scripts/qa-drive';
-import { Game, STEP } from './game';
+import { EMERGENCY_TANK, Game, STEP } from './game';
 
 describe('emergency water tanks', () => {
   test('stock at full water without interfering with field works, up to five', () => {
@@ -39,6 +39,60 @@ describe('emergency water tanks', () => {
     expect(game.useEmergencyTank()).toBe(false);
     expect(game.player.water).toBe(0);
     expect(game.points).toBe(12);
+  });
+
+  test.each([300, 375])(
+    'cannot spend a bottle when the cockpit reads %i L, even just below full',
+    (tank) => {
+      const game = new Game(true);
+      game.player.tank = tank;
+      game.points = EMERGENCY_TANK.price * 2;
+      expect(game.buyEmergencyTank()).toBe(true);
+      expect(game.buyEmergencyTank()).toBe(true);
+      for (const deficit of [0, 0.00001, 0.5, 0.99]) {
+        game.player.water = tank - deficit;
+        expect(game.canUseTank).toBe(false);
+        expect(game.useEmergencyTank()).toBe(false);
+        expect(game.emergencyTanks).toBe(2);
+        expect(game.player.water).toBe(tank - deficit);
+      }
+      game.player.water = tank - 1;
+      expect(game.useEmergencyTank()).toBe(true);
+      expect(game.player.water).toBe(tank);
+      expect(game.useEmergencyTank()).toBe(false);
+      expect(game.emergencyTanks).toBe(1);
+    },
+  );
+
+  test('Reserve Rack adds one purchased slot per report pick, caps at eight and resets next run', () => {
+    const game = new Game(true);
+    const restock = () => {
+      game.points = 144;
+      while (game.canBuyTank) expect(game.buyEmergencyTank()).toBe(true);
+      expect(game.emergencyTanks).toBe(game.emergencyTankLimit);
+      expect(game.buyEmergencyTank()).toBe(false);
+    };
+    game.random = () => 0.999999; // Reserve Rack is last in the report pool.
+    restock();
+    for (let rank = 1; rank <= 4; rank++) {
+      game.skip();
+      game.timer = STEP;
+      game.step(STEP, idle);
+      expect(game.phase).toBe('upgrade');
+      if (rank <= 3) {
+        expect(game.choices).toContain('reserve');
+        expect(game.buyUpgrade('reserve')).toBe(true);
+        expect(game.levels.reserve).toBe(rank);
+        expect(game.emergencyTanks).toBe(4 + rank);
+        expect(game.emergencyTankLimit).toBe(5 + rank);
+        restock();
+      } else {
+        expect(game.choices).not.toContain('reserve');
+        expect(game.buyUpgrade('reserve')).toBe(false);
+        expect(game.emergencyTanks).toBe(8);
+      }
+    }
+    expect(new Game(true).emergencyTankLimit).toBe(5);
   });
 
   test('no transactions while dead or choosing upgrades, stock follows the run', () => {

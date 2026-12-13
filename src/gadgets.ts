@@ -2,8 +2,8 @@ import { UPGRADES } from './content';
 import type { GameView } from './model';
 import { KIT } from './survivors';
 
-const gear = ['rotor', 'ring', 'echo', 'rust', 'gate', 'coil', 'magnet'] as const;
-const fittings = ['width', 'reach', 'force', 'tank', 'refill', 'recycle'] as const;
+const gear = ['rotor', 'ring', 'echo', 'rust', 'kickturn', 'gate', 'coil', 'magnet'] as const;
+const fittings = ['width', 'reach', 'force', 'tank', 'refill', 'recycle', 'reserve'] as const;
 export const GADGET_SLOTS = 4;
 export const gadgetIds = [...gear, 'wing', 'surge', 'basin', ...fittings] as const;
 type GadgetId = (typeof gadgetIds)[number];
@@ -21,7 +21,12 @@ export function equippedGadgets({ survivors, levels }: Pick<GameView, 'survivors
       if (key === 'rotor' && survivors.wing) id = 'wing';
       if (key === 'ring' && survivors.surge) id = 'surge';
       if (key === 'ring' && survivors.basin) id = 'basin';
-      result.push({ id, name: KIT[id][0], rank, evolved: id !== key });
+      result.push({
+        id,
+        name: KIT[id][0],
+        rank: key === 'kickturn' ? rank + 1 : rank,
+        evolved: id !== key,
+      });
       if (result.length === GADGET_SLOTS) return result;
     }
   }

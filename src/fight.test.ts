@@ -445,7 +445,14 @@ test('fast glides sweep through robot hitboxes, shoving and damaging once per co
   const hp = unit.hp;
   fight.ramGlide(from, to, 5);
   expect(unit.hp).toBe(hp);
-  fight.ramGlide(from, to, 11);
+  expect(unit.wet).toBe(0);
+  expect(unit.directHit).toBeUndefined();
+  expect(unit.ramCooldown).toBeUndefined();
+  expect(unit.vx).toBeCloseTo(5 * 0.42);
+  expect(game.events.filter((e) => e.kind === 'ram')).toHaveLength(0);
+  fight.ramGlide(from, to, 5);
+  expect(unit.vx).toBeCloseTo(5 * 0.42); // no per-slice stacking
+  fight.ramGlide(from, to, 11); // soft cooldown does not swallow a fast ram
   const damaged = unit.hp;
   expect(damaged).toBeLessThan(hp);
   expect(unit.vx).toBeGreaterThan(0);
@@ -454,6 +461,47 @@ test('fast glides sweep through robot hitboxes, shoving and damaging once per co
   expect(unit.hp).toBe(damaged);
   expect(game.events.filter((e) => e.kind === 'ram')).toHaveLength(1);
 });
+
+test('gentle glide contact respects cover and grounded targets and cannot shove while retreating', () => {
+  const { game, fight, unit } = encounter('clerk', { x: 4.5, z: 5.5 });
+  const from = { x: 2.5, z: 5.5 };
+  const to = { x: 6.5, z: 5.5 };
+  fight.ramGlide(from, from, 5);
+  fight.ramGlide({ x: 4.6, z: 5.5 }, to, 5);
+  expect(unit.vx).toBe(0);
+  unit.kind = 'drone';
+  fight.ramGlide(from, to, 5);
+  expect(unit.vx).toBe(0);
+  unit.kind = 'clerk';
+  // A corner clips the contact ray despite both centers being outside the solid tile.
+  Object.assign(unit, { x: 4.15, z: 6.15 });
+  game.map.tiles[cellAt(4.5, 5.5)].solid = true;
+  fight.ramGlide({ x: 3.85, z: 5.85 }, { x: 3.95, z: 5.85 }, 5);
+  expect(unit.vx).toBe(0);
+});
+
+test.each(['launch', 'coast', 'walk'] as const)(
+  'live %s contact is gentle while gliding and ordinary walking has no shove',
+  (mode) => {
+    const { unit } = encounter('clerk', { x: 0.5, z: 10 });
+    const h = unit.hp;
+    const game = new Game(true, 17);
+    Object.assign(game.player, { x: 0.5, z: 9.5 });
+    game.skip();
+    if (mode === 'coast') {
+      game.player.gliding = true;
+      game.player.glideVelocity.z = 5;
+    }
+    unit.id = 1000;
+    game.enemies.push(unit);
+    game.step(STEP, { ...idle, glide: mode === 'launch', z: mode === 'coast' ? 0 : 1 });
+    expect(unit.hp).toBe(h);
+    expect(unit.wet).toBe(0);
+    expect(unit.directHit).toBeUndefined();
+    expect(game.events.some((event) => event.kind === 'ram')).toBe(false);
+    expect(unit.vz > 0).toBe(mode !== 'walk');
+  },
+);
 
 test('holding glide in a live shift can ram an approaching bot without spraying', () => {
   const { unit } = encounter('clerk', { x: 0.5, z: 15.5 });

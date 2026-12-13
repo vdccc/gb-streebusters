@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { chromium, type Locator, type Page } from 'playwright-core';
 import { createServer } from 'vite';
 
-// Follow the real HUD, input and report paths; only seed salvage and advance fixture time.
+// Follow the real HUD, input and report paths; seed salvage, Pulse targets and fixture time.
 async function installSalvageFixture(page: Page) {
   await page.route('**/src/main.ts', async (route) => {
     const response = await route.fetch();
@@ -15,6 +15,18 @@ async function installSalvageFixture(page: Page) {
       window.addEventListener('qa:hurry', () => { hurry = true; });
       window.addEventListener('qa:report', () => { report = true; });
       QueueGame.prototype.step = function(dt, input) {
+        if (this.wave === 2 && this.phase === 'combat' && input.pulse) {
+          Object.assign(this.player, { x: 0.5, z: -0.5 });
+          for (const x of [-4.5,-5.9,-7.3]) {
+            this.fight.spawn('clerk', { x, z: -0.5 });
+            this.enemies.at(-1).hp = x === -7.3 ? 20 : 1;
+          }
+          const target = this.enemies.at(-1);
+          step.call(this, dt, input);
+          const chain = this.events.filter(e => e.kind === 'echo').map(e => e.echoHop);
+          if (target.stun && target.hp < 20) document.body.dataset.echoChain = chain.join(',');
+          return;
+        }
         if (this.phase !== 'combat' || this.wave !== 1) return step.call(this, dt, input);
         if (!seeded) {
           seeded = true;
@@ -146,6 +158,7 @@ try {
         );
         const echo = sheet.locator('[data-field-card="echo"]');
         assert.match(await echo.innerText(), /RANK 1\/3/);
+        assert.match(await echo.innerText(), /manual Pulse/i);
         await act(echo);
         await sheet.waitFor({ state: 'hidden' });
         await page
@@ -161,7 +174,7 @@ try {
         await act(cue);
         await sheet.waitFor();
         const rust = sheet.locator('[data-field-card="rust"]');
-        assert.match(await rust.innerText(), /PASSIVE/);
+        assert.match(await rust.innerText(), /RANK 1\/4/);
         assert.match(await rust.innerText(), /36%/);
         await act(rust);
         await page
@@ -170,9 +183,14 @@ try {
         await cue.waitFor({ state: 'hidden' });
         assert(await sheet.isHidden(), 'the last pick closes the sheet');
         assert.equal(await page.locator('#hud').getAttribute('data-phase'), 'prep');
+        await act(page.locator('#skip-prep'));
+        await page.locator('#hud[data-phase=combat]').waitFor();
+        if (touch) await act(page.locator('#dash-fire-pulse'));
+        else await page.keyboard.press('Space');
+        await page.locator('body[data-echo-chain="1,2"]').waitFor();
         assert.deepEqual(errors, []);
         console.log(
-          `PASS ${width}×${height}: live queue, prep salvage, same hand across wave boundaries, one pick per open.`,
+          `PASS ${width}×${height}: live queue, prep salvage, same hand across wave boundaries, one pick per open, manual Pulse relay and stun.`,
         );
       } finally {
         await page.close();

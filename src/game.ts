@@ -7,7 +7,6 @@ import {
   GLIDE_DRAIN,
   GLIDE_MAX_SPEED,
   GLIDE_MIN_SPEED,
-  GLIDE_RAM_SPEED,
   Kickturn,
   KICKTURN_COST,
 } from './movement';
@@ -74,6 +73,7 @@ const EMPTY_LEVELS: Record<UpgradeId, number> = {
   helper: 0,
   permit: 0,
   economy: 0,
+  reserve: 0,
 };
 
 /** Retain the old score footprint. The new piers and freight lanes give room
@@ -272,12 +272,20 @@ export class Game implements GameView {
     if (this.player.water <= 0) this.player.thrusting = false;
   }
 
+  get emergencyTankLimit() {
+    return EMERGENCY_TANK.limit + this.levels.reserve;
+  }
+
+  get kickturnsRemaining() {
+    return this.kickturn.remaining(this.survivors.rank.kickturn, this.player.gliding);
+  }
+
   get canBuyTank() {
     return (
       this.phase === 'prep' &&
       this.player.hp > 0 &&
       !this.survivors.choices.length &&
-      this.emergencyTanks < EMERGENCY_TANK.limit &&
+      this.emergencyTanks < this.emergencyTankLimit &&
       this.points >= EMERGENCY_TANK.price
     );
   }
@@ -296,7 +304,8 @@ export class Game implements GameView {
       this.player.hp > 0 &&
       !this.survivors.choices.length &&
       this.emergencyTanks > 0 &&
-      this.player.water < this.player.tank
+      // Match the whole-liter cockpit gauge: the last partial liter already reads full.
+      Math.ceil(this.player.water) < this.player.tank
     );
   }
 
@@ -981,7 +990,7 @@ export class Game implements GameView {
     const cruising = Math.hypot(velocity.x, velocity.z) >= GLIDE_MIN_SPEED;
     const inGlide = thrustFor > 0 || p.gliding;
     this.glideHeld = !!input.glide;
-    if (this.kickturn.steer(p, input, stick, dt)) {
+    if (this.kickturn.steer(p, input, stick, dt, this.survivors.rank.kickturn)) {
       p.water -= KICKTURN_COST;
       this.liters += KICKTURN_COST;
       this.events.push({
@@ -1081,9 +1090,9 @@ export class Game implements GameView {
       this.slide(p, dx, dz, PLAYER_RADIUS);
       if (dx && p.x === x) velocity.x = 0;
       if (dz && p.z === z) velocity.z = 0;
-      if (this.phase !== 'combat') continue;
+      if (mode === 'walk' || this.phase !== 'combat') continue;
       const speed = Math.hypot(p.x - x, p.z - z) / step;
-      if (speed >= GLIDE_RAM_SPEED) this.fight.ramGlide({ x, z }, p, speed);
+      if (speed >= GLIDE_MIN_SPEED) this.fight.ramGlide({ x, z }, p, speed);
     }
   }
 

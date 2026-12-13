@@ -51,21 +51,27 @@ export function approachVelocity(
 }
 
 export const KICKTURN_COST = 4;
+export const kickturnLimit = (upgrades: number) => (upgrades >= 3 ? Infinity : 1 + upgrades);
 
 /** A fresh countersteer on release redirects existing speed; it never creates any. */
 export class Kickturn {
   private window = 0;
-  private used = false;
+  private used = 0;
   private braking = false;
 
   reset() {
     this.window = 0;
-    this.used = this.braking = false;
+    this.used = 0;
+    this.braking = false;
   }
 
-  steer(player: Player, input: Input, stick: number, dt: number) {
+  remaining(upgrades: number, gliding: boolean) {
+    return Math.max(0, kickturnLimit(upgrades) - (gliding ? this.used : 0));
+  }
+
+  steer(player: Player, input: Input, stick: number, dt: number, upgrades = 0) {
     if (!player.gliding) this.reset();
-    if (this.used || !player.gliding) return false;
+    if (!player.gliding) return false;
 
     const v = player.glideVelocity;
     const speed = Math.hypot(v.x, v.z);
@@ -81,12 +87,12 @@ export class Kickturn {
     this.window = Math.max(0, this.window - dt);
     if (!reverse) return false;
     this.window = 0;
-    if (speed < 8 || player.water < KICKTURN_COST) return false;
+    if (speed < 8 || player.water < KICKTURN_COST || !this.remaining(upgrades, true)) return false;
 
     const carry = (speed * 0.8) / stick;
     v.x = input.x * carry;
     v.z = input.z * carry;
-    this.used = true;
+    this.used++;
     return true;
   }
 }

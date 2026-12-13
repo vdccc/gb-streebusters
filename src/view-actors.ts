@@ -515,6 +515,7 @@ export class Actors {
   private readonly tools = new MachineTools();
   private readonly brush = new T.Object3D();
   private readonly shade = new T.Color();
+  private readonly stunned = new T.Color(0x54f0ca);
   private readonly oxide = new T.Color(0xed6521);
   private readonly damp = new T.Color(water);
   private readonly bars: VitalSigns;
@@ -598,6 +599,7 @@ export class Actors {
     body.setMatrixAt(n, this.brush.matrix);
     this.shade.setHex(ENAMELS[livery & 7]).lerp(this.damp, enemy.wet * 0.46);
     if (enemy.corrosion) this.shade.lerp(this.oxide, 0.82 * rustStrength(enemy.corrosion));
+    if (enemy.stun) this.shade.lerp(this.stunned, 0.74);
     body.setColorAt(n, this.shade);
     this.tools.put(enemy, y, heading, reduced, this.shade);
     if (enemy.kind === 'clerk' || enemy.kind === 'courier' || enemy.kind === 'inspector') {

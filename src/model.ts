@@ -28,6 +28,7 @@ export type UpgradeId =
   | 'barrier'
   | 'permit'
   | 'economy'
+  | 'reserve'
   | 'helper';
 
 export interface Tile extends Point {
@@ -122,6 +123,7 @@ export interface Enemy extends Point {
   wet: number;
   /** Seconds of direct hose exposure stored by Rust Injector. */
   corrosion?: number;
+  stun?: number;
   windup: number;
   impact?: Point;
   threat?: ThreatFan;
@@ -160,6 +162,7 @@ export type Signal =
   | 'defeat';
 export type GameEvent = {
   kind: Signal;
+  echoHop?: number;
   at: Point;
   strength?: number;
   from?: Point;
@@ -206,7 +209,9 @@ export interface GameView {
   short: boolean;
   pressure: number;
   points: number;
+  readonly kickturnsRemaining?: number;
   readonly emergencyTanks?: number;
+  readonly emergencyTankLimit?: number;
   readonly mechRepairHealth: number;
   readonly canRepairMech: boolean;
   enemies: readonly Enemy[];

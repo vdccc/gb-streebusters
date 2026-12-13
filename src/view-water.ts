@@ -251,12 +251,20 @@ class Ripples {
     this.mesh.count = 0;
   }
 
-  add(at: Point, radius: number, duration: number, color: number, strength = 0.8, lift = 0.055) {
+  add(
+    at: Point,
+    radius: number,
+    duration: number,
+    color: number,
+    strength = 0.8,
+    lift = 0.055,
+    delay = 0,
+  ) {
     const ring = this.pool[this.cursor++ % rippleCap];
     ring.x = at.x;
     ring.z = at.z;
     ring.lift = lift;
-    ring.age = 0;
+    ring.age = -delay;
     ring.duration = duration;
     ring.end = radius;
     ring.strength = strength;
@@ -268,6 +276,7 @@ class Ripples {
     for (const ring of this.pool) {
       if (ring.age >= ring.duration) continue;
       ring.age += dt;
+      if (ring.age < 0) continue;
       const t = ring.age / ring.duration;
       if (t >= 1) continue;
       const radius = ring.end * (0.11 + t * 0.89);
@@ -285,7 +294,7 @@ class Ripples {
   }
 
   clear() {
-    for (const ring of this.pool) ring.duration = 0;
+    for (const ring of this.pool) ring.age = ring.duration = 0;
     this.mesh.count = this.cursor = 0;
   }
 }
@@ -496,7 +505,16 @@ export class Waterworks {
         break;
       case 'echo':
         // One ring per wreck in the existing fixed pool. Never multiply debris or camera shake.
-        if (strength) this.ripples.add(at, strength, 0.48, 0x54f0ca, reduced ? 0.5 : 1, 0.12);
+        if (strength)
+          this.ripples.add(
+            at,
+            strength,
+            0.48,
+            0x54f0ca,
+            reduced ? 0.5 : 1,
+            0.12,
+            ((event.echoHop ?? 1) - 1) * 0.05,
+          );
         break;
       case 'splash':
         this.film.wet(at.x, at.z, Math.min(2.4, (strength ?? 3) * 0.65), 0.74);
