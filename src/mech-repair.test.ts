@@ -41,7 +41,9 @@ describe('mech repairs', () => {
     game.player.hp = 80;
     game.skip();
     expect(game.repairMech()).toBe(false);
-    game.survivors.choices = ['patch'];
+    game.survivors.xp = game.survivors.goal;
+    game.step(STEP, idle);
+    expect(game.openFieldDraft()).toBe(true);
     expect(game.repairMech()).toBe(false);
     expect(game.player.hp).toBe(80);
     expect(game.points).toBe(12);

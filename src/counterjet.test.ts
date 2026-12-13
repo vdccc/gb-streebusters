@@ -126,8 +126,8 @@ test('right-click increases shove by 50% at one and three tiles without changing
   const [near, far, ...misses] = bots;
   expect(92 - near.hp).toBeCloseTo(17.6);
   expect(92 - far.hp).toBeCloseTo(8.8);
-  expect(-near.vx * UNITS.dozer.mass).toBeCloseTo(19.84 * 1.5, 8);
-  expect(-far.vx * UNITS.dozer.mass).toBeCloseTo(15.68 * 1.5, 8);
+  expect(-near.vx * UNITS.dozer.mass).toBeCloseTo(29.76 * 1.5, 8);
+  expect(-far.vx * UNITS.dozer.mass).toBeCloseTo(23.52 * 1.5, 8);
   expect(misses.every((bot) => bot.hp === 92 && bot.vx === 0)).toBe(true);
   expect(player.water).toBe(30 - BURST_LITERS);
 });

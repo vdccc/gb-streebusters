@@ -68,7 +68,7 @@ try {
         await page.goto(url);
         const titleHelp = page.locator('#dispatch .controls summary');
         await activate(titleHelp, touch);
-        await guide(page, '#dispatch .controls', touch, touch ? 11 : 13);
+        await guide(page, '#dispatch .controls', touch, touch ? 12 : 14);
         await activate(titleHelp, touch);
         await activate(page.locator('#open-settings'), touch);
         assert(await page.locator('#pause-controls').isHidden(), 'only an in-game pause shows Controls');
@@ -109,7 +109,7 @@ try {
           assert(await summary.evaluate((node) => node === document.activeElement));
           await page.keyboard.press('Space');
         }
-        await guide(page, '#pause-controls', touch, touch ? 11 : 13);
+        await guide(page, '#pause-controls', touch, touch ? 12 : 14);
         assert.equal(await page.locator('#wave-clock').textContent(), time);
         assert(await page.locator('#volume').isVisible(), 'settings still available');
         if (name === 'desktop') {
@@ -135,7 +135,7 @@ try {
         await activate(page.locator('#pause-game'), touch);
         await paused.waitFor();
         await activate(summary, touch);
-        await guide(page, '#pause-controls', touch, touch ? 11 : 13);
+        await guide(page, '#pause-controls', touch, touch ? 12 : 14);
         await activate(page.locator('#resume-game'), touch);
         await paused.waitFor({ state: 'hidden' });
         assert.equal(await page.locator('#hud').getAttribute('data-phase'), 'combat');

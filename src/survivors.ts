@@ -30,6 +30,7 @@ type Target = Point & { hp: number };
 export const SALVAGE_CAP = 128;
 const combinations: Rank[] = ['rotor', 'ring', 'gate', 'coil', 'magnet'];
 const EVOLUTION_WAVE = 4;
+const NO_CHOICES: readonly FieldCard[] = Object.freeze([]);
 const OPENING_XP = 8;
 const OPENING_DRAFT_GAP = 4.5;
 const SUPPORT_PER_RANK = 0.12;
@@ -46,7 +47,9 @@ export class FieldKit {
   wing = false;
   xp = 0;
   level = 1;
-  choices: FieldCard[] = [];
+  private unspent = 0;
+  private offers: FieldCard[] = [];
+  private drafting = false;
   rerolls = 1;
   time = 0;
   ringFlash = 0;
@@ -72,7 +75,30 @@ export class FieldKit {
   get goal() {
     return this.level === 1 ? OPENING_XP : this.level * 5 + Math.max(0, this.level - 4) * 2;
   }
+  get pending() {
+    return this.unspent;
+  }
+  // Rewards are spent in order. Don't pre-roll later picks: an earlier one
+  // can cap a rank or unlock an evolution before the next draft opens.
+  get draftLevel() {
+    return this.unspent ? this.level - this.unspent + 1 : this.level;
+  }
+  get choices(): readonly FieldCard[] {
+    return this.drafting ? this.offers : NO_CHOICES;
+  }
+  openDraft() {
+    if (!this.unspent || this.drafting) return false;
+    if (!this.offers.length) this.roll();
+    this.drafting = true;
+    return true;
+  }
+  closeDraft() {
+    if (!this.drafting) return false;
+    this.drafting = false;
+    return true;
+  }
   private roll(avoid: readonly FieldCard[] = []) {
+    const level = this.draftLevel;
     const pool: FieldCard[] = combinations.filter((k) => this.rank[k] < 3);
     const recipes: FieldCard[] = [];
     if (this.wavesStarted >= EVOLUTION_WAVE) {
@@ -89,9 +115,9 @@ export class FieldKit {
     // Always surface a newly assembled evolution; never bury it in a long roll.
     const options = [...recipes, ...shuffled];
     const spares: FieldCard[] = ['patch', 'flush', 'voucher'];
-    if (recipes.length < 3 && this.level >= 3 && this.level % 2 === 1) {
+    if (recipes.length < 3 && level >= 3 && level % 2 === 1) {
       // Give crews a regular chance to trade a permanent upgrade for immediate survival.
-      const offset = ((this.level - 3) / 2) % spares.length;
+      const offset = ((level - 3) / 2) % spares.length;
       const bonus = spares
         .slice(offset)
         .concat(spares.slice(0, offset))
@@ -109,17 +135,17 @@ export class FieldKit {
         ...withheld,
         ...spares.filter((k) => avoid.includes(k)),
       ];
-      this.choices = fresh.slice(0, 3);
-    } else this.choices = [...options, ...spares].slice(0, 3);
+      this.offers = fresh.slice(0, 3);
+    } else this.offers = [...options, ...spares].slice(0, 3);
     // New crews should see an actual side tool on the first requisition.
     if (
       !avoid.length &&
-      this.level === 2 &&
+      level === 2 &&
       !this.rank.ring &&
       !this.rank.rotor &&
-      !this.choices.some((c) => c === 'ring' || c === 'rotor')
+      !this.offers.some((c) => c === 'ring' || c === 'rotor')
     ) {
-      this.choices[2] = shuffled.find((c) => c === 'ring' || c === 'rotor')!;
+      this.offers[2] = shuffled.find((c) => c === 'ring' || c === 'rotor')!;
     }
   }
   reroll() {
@@ -128,16 +154,20 @@ export class FieldKit {
     this.roll(this.choices);
     return true;
   }
-  private nextDraft() {
-    if (this.choices.length || this.xp < this.goal) return;
-    // Bank every pickup. In the first wave only, give the player a few combat
-    // seconds between choices even if an early magnet pulls in several levels.
+  private bankDrafts() {
+    // The opening delay throttles earning, never spending. Keep overflow XP
+    // and let later waves credit every threshold crossed by a single pickup.
     const opening = this.wavesStarted === 1;
     if (opening && this.time + 1e-8 < this.nextOpeningDraftAt) return;
-    this.xp -= this.goal;
-    this.level++;
-    if (opening) this.nextOpeningDraftAt = this.time + OPENING_DRAFT_GAP;
-    this.roll();
+    while (this.xp >= this.goal) {
+      this.xp -= this.goal;
+      this.level++;
+      this.unspent++;
+      if (opening) {
+        this.nextOpeningDraftAt = this.time + OPENING_DRAFT_GAP;
+        break;
+      }
+    }
   }
   choose(card: FieldCard) {
     if (!this.choices.includes(card)) return false;
@@ -145,8 +175,9 @@ export class FieldKit {
     else if (card === 'basin') this.basin = true;
     else if (card === 'wing') this.wing = true;
     else if (card in this.rank) this.rank[card as Rank]++;
-    this.choices = [];
-    this.nextDraft();
+    this.unspent--;
+    this.offers = [];
+    this.closeDraft();
     return true;
   }
   drop(at: Point, reward: number) {
@@ -176,12 +207,16 @@ export class FieldKit {
     this.endWave();
   }
   endWave() {
+    this.closeDraft();
     this.beams.length = 0;
     this.ringFlash = 0;
     this.echoClock = -1;
   }
   startWave() {
     this.wavesStarted++;
+    // Prep is already a spending window. Credit any overflow held back by
+    // wave one's throttle without disturbing a previously viewed hand.
+    this.bankDrafts();
     this.rerolls = 1;
     this.rotorClock = 0;
     this.ringClock = 0;
@@ -218,7 +253,7 @@ export class FieldKit {
       this.drops[i] = this.drops[this.drops.length - 1];
       this.drops.pop();
     }
-    this.nextDraft();
+    this.bankDrafts();
   }
   tick<T extends Target>(
     dt: number,

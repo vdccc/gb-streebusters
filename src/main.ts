@@ -72,7 +72,7 @@ function save(key: string, value: Settings | NozzlePair | string | number | bool
 
 function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested: boolean) {
   const sound = new Sound(packagedMusic);
-  const fieldKit = new FieldKitHUD();
+  const fieldKit = new FieldKitHUD(openFieldDraft);
   const preview = new Game();
   const settings = { ...DEFAULT_SETTINGS, ...load<Partial<Settings>>('settings', {}) };
   settings.graphics = graphicsMode(settings.graphics);
@@ -109,6 +109,13 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   const mapView = document.querySelector<HTMLButtonElement>('#map-view')!;
   const landingAlert = document.querySelector<HTMLElement>('#landing-alert')!;
   const drafting = () => Boolean(game?.survivors.choices.length);
+  function openFieldDraft() {
+    if (!inField() || !game?.openFieldDraft()) return;
+    sound.unlock();
+    clearInput('draft');
+    fieldKit.draw(game);
+  }
+
   function firePulse() {
     if (game?.phase !== 'combat' || paused || helper || drafting()) return;
     sound.unlock();
@@ -299,7 +306,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   }
 
   function skip() {
-    if (paused || helper) return;
+    if (paused || helper || drafting()) return;
     game?.skip();
     focusStreet();
   }
@@ -506,6 +513,11 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       if (inField()) keys.add(code);
       return;
     }
+    if (code === 'KeyU') {
+      event.preventDefault();
+      openFieldDraft();
+      return;
+    }
     if (code === 'KeyQ') {
       event.preventDefault();
       nozzles.swap();
@@ -574,10 +586,6 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
         input.releaseBurst = false;
         input.pulse = false;
         elapsed -= STEP;
-        if (drafting()) {
-          clearInput('draft');
-          break;
-        }
         if (phase !== game.phase) {
           clearInput('phase');
           buildGuide.reset();

@@ -78,7 +78,7 @@ test('the last Pulse kill opens the report without waiting for empty hulls to le
   expect(game.phase).toBe('upgrade');
 });
 
-test('the last Bell kills settle once, with a final field draft ahead of the report', () => {
+test('the last Bell kills settle once, with the earned pick banked past the wave report', () => {
   const game = lastPack();
   game.survivors.rank.ring = 1;
   game.survivors.xp = game.survivors.goal;
@@ -87,14 +87,16 @@ test('the last Bell kills settle once, with a final field draft ahead of the rep
   }
   game.step(STEP, idle);
   expect(game.disabled).toBe(40);
-  expect(game.phase).toBe('combat');
-  expect(game.survivors.choices).toHaveLength(3);
-  const before = game.timer;
-  game.step(STEP, idle);
-  expect(game.timer).toBe(before);
-  expect(game.completed).toBe(0);
-  expect(game.chooseFieldCard(game.survivors.choices[0])).toBe(true);
   expect(game.phase).toBe('upgrade');
+  expect(game.completed).toBe(1);
+  expect(game.survivors.pending).toBe(1);
+  expect(game.survivors.choices).toHaveLength(0);
+  expect(game.openFieldDraft()).toBe(false);
+  expect(game.buyUpgrade(game.choices[0])).toBe(true);
+  expect(game.openFieldDraft()).toBe(true);
+  expect(game.chooseFieldCard(game.survivors.choices[0])).toBe(true);
+  expect(game.phase).toBe('prep');
+  expect(game.survivors.pending).toBe(0);
   expect(game.completed).toBe(1);
   expect(game.events.filter((e) => e.kind === 'shutdown')).toHaveLength(40);
 });

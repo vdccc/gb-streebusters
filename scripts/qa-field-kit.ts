@@ -16,6 +16,12 @@ async function injectSalvage(page: Page) {
     const driver = `import {Game as FieldTestGame} from ${JSON.stringify(gamePath)};
       const original=FieldTestGame.prototype.step;
       const data=document.documentElement.dataset;
+      const open=FieldTestGame.prototype.openFieldDraft;
+      FieldTestGame.prototype.openFieldDraft=function(){
+        const opened=open.call(this);
+        if(opened) data.qaDraftCharge=String(this.player.burstCharge);
+        return opened;
+      };
       let injected=false;
       let extra=0;
       let minCharge=0;
@@ -33,8 +39,7 @@ async function injectSalvage(page: Page) {
         if(data.qaDraftCharge && !this.survivors.choices.length && input.burst && !data.qaResumeCharge)
           data.qaResumeCharge=String(this.player.burstCharge);
         const result=original.call(this,dt,input);
-        if(this.survivors.choices.length && !data.qaDraftCharge)
-          data.qaDraftCharge=String(this.player.burstCharge);
+        data.qaTime=String(this.timer);
         return result;
       };`;
     await route.fulfill({ response, body: driver + '\n' + source });
@@ -58,20 +63,44 @@ try {
     await page.locator('.kit-meter').filter({ hasText: '5/8 XP' }).waitFor();
     assert(!(await sheet.isVisible()), 'the old five-salvage threshold must not open the first draft');
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('qa:extra-salvage', { detail: 3 })));
+    const ready = page.getByRole('button', { name: '1 upgrade ready' });
+    await ready.waitFor();
+    assert(await sheet.isHidden(), 'earning a choice does not interrupt combat');
+    assert(await page.locator('#street').evaluate((e) => e === document.activeElement));
+    const clock = () => page.evaluate(() => Number(document.documentElement.dataset.qaTime));
+    await page.waitForFunction(
+      (start) => Number(document.documentElement.dataset.qaTime) < start - 0.1,
+      await clock(),
+    );
+    await page.keyboard.press('u');
     await sheet.waitFor();
     assert.equal(await sheet.locator('[data-field-card]').count(), 3);
+    const frozenTime = await clock();
     const before = await sheet.locator('[data-field-card]').allTextContents();
     await sheet.getByRole('button', { name: /Redraw requisition/ }).click();
     assert.notDeepEqual(await sheet.locator('[data-field-card]').allTextContents(), before);
     assert(await sheet.getByRole('button', { name: 'Redraw spent this wave' }).isDisabled());
+    const held = await sheet.locator('[data-field-card]').allTextContents();
+    assert.equal(await clock(), frozenTime);
     await page.keyboard.press('Escape');
-    assert(await sheet.isVisible());
+    await ready.waitFor();
+    assert(await sheet.isHidden());
+    await ready.click();
+    await sheet.waitFor();
+    assert.deepEqual(await sheet.locator('[data-field-card]').allTextContents(), held);
+    assert(await sheet.getByRole('button', { name: 'Redraw spent this wave' }).isDisabled());
+    await sheet.getByRole('button', { name: 'Later' }).click();
+    await ready.waitFor();
+    await page.keyboard.press('u');
+    await sheet.waitFor();
+    assert.deepEqual(await sheet.locator('[data-field-card]').allTextContents(), held);
     await page.keyboard.press('2');
     await sheet.waitFor({ state: 'hidden' });
+    assert(await ready.isHidden());
     assert.match(await page.locator('.kit-meter').innerText(), /KIT 2/);
     assert(await page.locator('#street').evaluate((e) => e === document.activeElement));
     console.log(
-      'PASS browser: first draft opens at eight salvage, redraw exhausted, keyboard selection resumed the street.',
+      'PASS browser: eight salvage banks a choice without pausing. U, click, Escape, Later, redraw and pick verified.',
     );
     await page.close();
 
@@ -118,10 +147,16 @@ try {
       };
       if (!touch) await chargePage.mouse.move(540, 240);
       await hold();
+      const sign = chargePage.getByRole('button', { name: '1 upgrade ready' });
+      await sign.waitFor();
+      assert(await dlg.isHidden(), 'an award alone must not open the draft');
+      assert(await charge.isVisible(), 'Counterjet keeps charging while a choice is banked');
+      // Deliberately open while holding the mouse or touch control.
+      await chargePage.keyboard.press('u');
       await dlg.waitFor();
       await charge.waitFor({ state: 'hidden' });
       const frozen = Number(await chargePage.locator('html').getAttribute('data-qa-draft-charge'));
-      assert(frozen >= threshold && (threshold === 1 || frozen < 0.4), `drafted at charge ${frozen}`);
+      assert(frozen >= threshold && frozen <= 1, `drafted at charge ${frozen}`);
       if (mode !== 'held-mouse') await release();
       await chargePage.waitForTimeout(750);
       assert.equal(await water(), 300, 'no shot while drafting');

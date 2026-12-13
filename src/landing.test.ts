@@ -134,7 +134,6 @@ for (const short of [false, true]) {
     let inland = false;
     for (let i = 0; i < (short ? 7 : 20) / STEP && !inland; i++) {
       game.step(STEP, idle);
-      if (game.survivors.choices.length) game.chooseFieldCard(game.survivors.choices[0]);
       const ship = game.landings.find((craft) => craft.quay === 'west');
       for (const bot of game.enemies) {
         if (crew.has(bot.id)) {

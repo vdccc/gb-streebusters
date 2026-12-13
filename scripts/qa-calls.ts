@@ -72,6 +72,7 @@ function shift(short: boolean, seed: number) {
     // Spread shots across the front rank; the lead bot blocks each individual jet.
     game.player.nozzle = 'triple';
     for (let ticks = 0; phase() === 'combat' && ticks < 8000; ticks++) {
+      if (game.survivors.pending) game.openFieldDraft();
       const card =
         game.survivors.choices.find((c) => c === 'patch' && game.player.hp < 85) ??
         game.survivors.choices[0];
@@ -142,6 +143,7 @@ for (const seed of [1, 17, 542]) {
   support.skip();
   const landed = new Set<number>();
   for (let i = 0; i < 4000 && support.phase === 'combat'; i++) {
+    if (support.survivors.pending) support.openFieldDraft();
     const card = support.survivors.choices[0];
     if (card) support.chooseFieldCard(card);
     support.step(STEP, neutral());
@@ -180,6 +182,7 @@ for (const short of [false, true]) {
     assert.equal(siege.deployables.length, 12);
     siege.skip();
     for (let i = 0; i < 4000 && siege.phase === 'combat'; i++) {
+      if (siege.survivors.pending) siege.openFieldDraft();
       const card = siege.survivors.choices[0];
       if (card) siege.chooseFieldCard(card);
       siege.step(STEP, neutral());

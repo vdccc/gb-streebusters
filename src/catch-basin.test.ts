@@ -9,6 +9,7 @@ const origin = { x: 0, z: 0 };
 function draft(kit: FieldKit) {
   kit.xp = kit.goal;
   kit.tick(STEP, origin, [], () => {});
+  expect(kit.openDraft()).toBe(true);
   return kit.choices;
 }
 
@@ -31,7 +32,7 @@ test('both Bell forks and Fleet fit one draft; choosing either fork closes the o
   for (const choice of ['surge', 'basin'] as const) {
     const game = new Game(true, 10);
     const kit = game.survivors;
-    for (let i = 0; i < 4; i++) kit.startWave();
+    for (let i = 1; i < 4; i++) kit.startWave();
     Object.assign(kit.rank, { ring: 3, gate: 1, magnet: 1, rotor: 3, coil: 1 });
     kit.level = 4;
     expect(draft(kit)).toEqual(['surge', 'basin', 'wing']);

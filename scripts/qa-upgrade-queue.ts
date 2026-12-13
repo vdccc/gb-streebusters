@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { chromium, type Locator, type Page } from 'playwright-core';
+import { createServer } from 'vite';
+
+// Follow the real HUD, input and report paths; only seed salvage and advance fixture time.
+async function installSalvageFixture(page: Page) {
+  await page.route('**/src/main.ts', async (route) => {
+    const response = await route.fetch();
+    const source = await response.text();
+    const gamePath = source.match(/from ["']([^"']*\/game\.ts(?:\?[^"']*)?)["']/)?.[1];
+    assert(gamePath);
+    const fixture = `import { Game as QueueGame, STEP as queueStep } from ${JSON.stringify(gamePath)};
+      const step = QueueGame.prototype.step;
+      let seeded = false, hurry = false, report = false;
+      window.addEventListener('qa:hurry', () => { hurry = true; });
+      window.addEventListener('qa:report', () => { report = true; });
+      QueueGame.prototype.step = function(dt, input) {
+        if (this.phase !== 'combat' || this.wave !== 1) return step.call(this, dt, input);
+        if (!seeded) {
+          seeded = true;
+          for (let i = 0; i < 18; i++) this.survivors.drop(this.player, 2);
+        }
+        if (report) this.timer = dt;
+        step.call(this, dt, input);
+        if (hurry) {
+          hurry = false;
+          for (let i = 0; i < 277 && this.phase === 'combat'; i++) step.call(this, queueStep, input);
+        }
+      };`;
+    await route.fulfill({ response, body: fixture + '\n' + source });
+  });
+}
+
+async function clickable(button: Locator, width: number, height: number, touch: boolean) {
+  const box = await button.boundingBox();
+  assert(box && box.x >= 0 && box.y > 0 && box.x + box.width <= width && box.y + box.height <= height);
+  if (touch) assert(box.height >= 44 && box.width >= 44, 'adequate touch target');
+  assert(
+    await button.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }),
+    'the indicator itself receives clicks and taps',
+  );
+}
+
+const server = await createServer({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'silent' });
+await server.listen();
+try {
+  const url = server.resolvedUrls?.local[0];
+  assert(url);
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH || chromium.executablePath(),
+    args: ['--enable-unsafe-swiftshader'],
+  });
+  try {
+    for (const [width, height, touch] of [
+      [1366, 768, false],
+      [360, 740, true],
+      [568, 320, true],
+    ] as const) {
+      const page = await browser.newPage({
+        viewport: { width, height },
+        isMobile: touch,
+        hasTouch: touch,
+      });
+      page.setDefaultTimeout(20_000);
+      const act = (node: Locator) => (touch ? node.tap() : node.click());
+      const errors: string[] = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      try {
+        await installSalvageFixture(page);
+        await page.goto(new URL('?short=1', url).href);
+        await act(page.locator('#skip-prep'));
+        const sheet = page.getByRole('dialog', { name: 'Choose your field kit' });
+        const cue = page.locator('#field-upgrades');
+        const ready = (count: number) =>
+          cue.and(page.getByRole('button', { name: new RegExp(`^${count} upgrades? ready`, 'i') }));
+        await ready(1).waitFor();
+        assert(await sheet.isHidden(), 'earning a pick never opens the menu');
+        await page.evaluate(() => window.dispatchEvent(new Event('qa:hurry')));
+        await ready(2).waitFor();
+        assert(await sheet.isHidden(), 'a growing queue never opens the menu');
+        assert.equal(await page.locator('#hud').getAttribute('data-phase'), 'combat');
+        await clickable(cue, width, height, touch);
+        if (touch) await act(cue);
+        else await page.keyboard.press('u');
+        await sheet.waitFor();
+        const cards = sheet.locator('[data-field-card]');
+        const original = await cards.evaluateAll((items) =>
+          items.map((item) => item.getAttribute('data-field-card')),
+        );
+        assert.equal(original.length, 3);
+        await act(sheet.locator('#field-later'));
+        await sheet.waitFor({ state: 'hidden' });
+        await ready(2).waitFor();
+        await page.evaluate(() => window.dispatchEvent(new Event('qa:report')));
+        await page.locator('#upgrade-caption').filter({ hasText: 'Wave 1 cleared' }).waitFor();
+        assert(await cue.isHidden(), 'the equipment report has its own choices');
+        await act(page.locator('#upgrade-choices button').first());
+        await page.locator('#hud[data-phase=prep]').waitFor();
+        await ready(2).waitFor();
+        await clickable(cue, width, height, touch);
+        await act(cue);
+        await sheet.waitFor();
+        assert.deepEqual(
+          await cards.evaluateAll((items) => items.map((item) => item.getAttribute('data-field-card'))),
+          original,
+        );
+        await act(cards.first());
+        await sheet.waitFor({ state: 'hidden' });
+        await ready(1).waitFor();
+        await act(cue);
+        await sheet.waitFor();
+        await act(cards.first());
+        await cue.waitFor({ state: 'hidden' });
+        assert(await sheet.isHidden(), 'the last pick closes the sheet');
+        assert.equal(await page.locator('#hud').getAttribute('data-phase'), 'prep');
+        assert.deepEqual(errors, []);
+        console.log(
+          `PASS ${width}×${height}: live queue, same hand across wave boundaries, one pick per open.`,
+        );
+      } finally {
+        await page.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+} finally {
+  await server.close();
+}

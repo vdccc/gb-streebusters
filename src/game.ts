@@ -154,6 +154,7 @@ export class Game implements GameView {
   ) {
     this.rng = seed || 1;
     this.survivors = new FieldKit(seed);
+    this.survivors.startWave();
     const timings = oneCall ? CALL_TIMINGS : TIMINGS;
     this.durations = short ? timings.short : timings.normal;
     this.timer = this.durations[0];
@@ -254,15 +255,7 @@ export class Game implements GameView {
       this.resolve(true);
       return;
     }
-    if (this.phase === 'combat') {
-      this.fight.stepGear(dt);
-      if (this.survivors.choices.length) {
-        this.player.spraying = false;
-        this.player.thrusting = false;
-        this.signal('upgrade', this.player);
-        return;
-      }
-    }
+    if (this.phase === 'combat') this.fight.stepGear(dt);
     this.timer = Math.max(0, this.timer - dt);
     // The timer is a survival limit, not a mandatory wait after the last kill.
     if (this.timer <= 1e-8 || (this.phase === 'combat' && this.fight.cleared)) this.advance();
@@ -335,15 +328,16 @@ export class Game implements GameView {
   }
 
   skip() {
-    if (this.phase === 'prep') this.advance();
+    if (this.phase === 'prep' && !this.survivors.choices.length) this.advance();
   }
 
   select(kind: BuildKind) {
-    if (this.phase === 'prep') this.build = kind === this.build ? null : kind;
+    if (this.phase === 'prep' && !this.survivors.choices.length)
+      this.build = kind === this.build ? null : kind;
   }
 
   place(at: Point, notify = true) {
-    if (this.phase !== 'prep' || !this.build) return false;
+    if (this.phase !== 'prep' || !this.build || this.survivors.choices.length) return false;
     const index = cellAt(at.x, at.z);
     if (!this.canPlace(this.build, index)) {
       const message =
@@ -368,6 +362,7 @@ export class Game implements GameView {
   }
 
   interact() {
+    if (this.survivors.choices.length) return false;
     const action = this.findInteraction();
     if (!action) return false;
     switch (action.kind) {
@@ -391,13 +386,28 @@ export class Game implements GameView {
     return false;
   }
 
+  private get canDraft() {
+    return this.player.hp > 0 && (this.phase === 'prep' || this.phase === 'combat');
+  }
+
+  openFieldDraft() {
+    if (!this.canDraft || !this.survivors.openDraft()) return false;
+    this.player.spraying = false;
+    this.player.thrusting = false;
+    this.signal('upgrade', this.player);
+    return true;
+  }
+
+  closeFieldDraft() {
+    return this.survivors.closeDraft();
+  }
+
   chooseFieldCard(card: FieldCard) {
-    if (this.phase !== 'combat' || !this.survivors.choose(card)) return false;
+    if (!this.canDraft || !this.survivors.choose(card)) return false;
     if (card === 'patch') this.player.hp = Math.min(100, this.player.hp + 25);
     if (card === 'flush') this.player.water = Math.min(this.player.tank, this.player.water + 40);
     if (card === 'voucher') this.points += 12;
     this.signal('stamp', this.player);
-    if (!this.survivors.choices.length && this.fight.cleared) this.resolve();
     return true;
   }
 
@@ -605,7 +615,6 @@ export class Game implements GameView {
       this.build = null;
       this.announcedWater = false;
       this.refreshRoutes();
-      this.survivors.startWave();
       this.fight.begin(this.timer, BOSSES[this.wave]);
       this.signal('wave', this.player);
       this.say('Neon', ARRIVAL[this.wave] ?? GENERAL_THREAT);
@@ -673,6 +682,8 @@ export class Game implements GameView {
 
   private nextWave() {
     this.wave++;
+    // Redeem banked picks in prep using this wave’s single reroll.
+    this.survivors.startWave();
     this.phase = 'prep';
     this.timer = this.durations[0];
     const next = districtFor(this.wave);

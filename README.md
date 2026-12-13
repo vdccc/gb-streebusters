@@ -77,7 +77,7 @@ The spray bends as you turn, takes time to reach its target and leaves windblown
 
 ### Field kit
 
-Pick up salvage from defeated machines to earn three-choice upgrades during combat. The first pick costs eight salvage XP, and wave one gives you a few seconds of play between picks if you bank extra XP. The shift pauses while you choose. Equip a **Meter Wasp** drone or a **Drain Bell** for automatic support. From wave 4, a rank-III tool paired with its matching part can evolve into **Wasp Fleet**, **Gutter Surge**, or **Catch Basin**. Drain Bell III plus Salvage Reel unlocks Catch Basin instead of Gutter Surge: a manual radial Pulse pulls in salvage and shoves soaked bots harder, without an extra damage ring. Magnet drops pull in loose salvage; bosses drop richer caches. Each wave gives you one reroll.
+Pick up salvage from defeated machines to queue three-choice upgrades without interrupting combat. The yellow HUD sign counts the picks you have banked. Press **U** or tap the sign during combat or prep to pause and choose one. **Esc** or **Later** keeps the same offers for later. Unspent picks carry into the next wave. The first pick costs eight salvage XP, and wave one still spaces out earned picks. Equip a **Meter Wasp** drone or a **Drain Bell** for automatic support. From wave 4, a rank-III tool paired with its matching part can evolve into **Wasp Fleet**, **Gutter Surge**, or **Catch Basin**. Drain Bell III plus Salvage Reel unlocks Catch Basin instead of Gutter Surge: a manual radial Pulse pulls in salvage and shoves soaked bots harder, without an extra damage ring. Magnet drops pull in loose salvage; bosses drop richer caches. Each wave gives you one reroll.
 
 ## Controls
 
@@ -87,7 +87,7 @@ On a touchscreen, use the left pad to move. The camera follows you, and Map swit
 
 - **Q:** Swap between your two equipped hose fittings. The nozzle indicator does the same on touch. Edit slots and mutators at the Fitting Bench before a wave.
 - 👟 **WASD / arrows:** Move. 🎯 **Mouse:** Aim. ᕕ( ᐛ )ᕗ
-- 🚿 **Hold LMB:** Spray, clean, and soak machines. 💥 **Hold RMB, then release when ready:** Fire Counterjet (19 L). Its short fan hits for less the farther away a target is, but delivers a strong shove and deflects up to three incoming bolts. Releasing too soon cancels it; you can’t spray while charging. A field upgrade pauses the charge. If you release during the choice, press again to resume it. ( •̀\_•́)ง💦
+- 🚿 **Hold LMB:** Spray, clean, and soak machines. 💥 **Hold RMB, then release when ready:** Fire Counterjet (19 L). Its short fan hits for less the farther away a target is, but delivers a strong shove and deflects up to three incoming bolts. Releasing too soon cancels it; you can’t spray while charging. Opening the field upgrade picker pauses the charge; earning a pick does not. If you release during the choice, press again to resume it. ( •̀\_•́)ง💦
 - 🌀 **Space:** Fires radial Pulse (8 L, 5-second cooldown). The blast deals more damage and knockback up close and falls off with distance. ヽ(•̀ω•́ )ゝ
 - 🚰 **Active blue taps:** Stand in range with the hose and thrusters idle to refill your 300 L starting tank automatically. Stay at the same tap for two seconds to double the flow from 48 to 96 L/s. Leaving or using the hose or thrusters resets the flow. A weak trickle is still available when empty.
 - **Emergency tanks:** Buy a reserve in prep for 12 CP. Carry up to five, then press **R** or tap **+40 L** on the reserve rack to add up to 40 L. A full main tank does not consume a reserve. Reserves carry to the next wave.

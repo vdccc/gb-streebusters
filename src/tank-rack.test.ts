@@ -51,9 +51,11 @@ describe('emergency water tanks', () => {
     game.player.hp = 100;
     for (let wave = 1; wave <= 3; wave++) {
       game.skip();
-      game.survivors.choices = ['flush'];
+      game.survivors.xp = game.survivors.goal;
+      game.step(STEP, idle);
+      expect(game.openFieldDraft()).toBe(true);
       expect(game.useEmergencyTank()).toBe(false);
-      game.survivors.choices = [];
+      expect(game.closeFieldDraft()).toBe(true);
       game.timer = STEP;
       game.step(STEP, idle);
       expect(game.phase).toBe('upgrade');
