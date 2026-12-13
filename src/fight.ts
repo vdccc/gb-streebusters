@@ -3,6 +3,7 @@ import { canal, districtRadius, shoreDistance } from './island';
 import { berthFor, LandingFleet, QUAYS, type Berth, type Cargo, type LandingCraft } from './landing';
 import { ThreatRack, threatPattern } from './threats';
 import { inCounterjet, jetDamage, JET_CORE, JET_RANGE, JET_SPOKES } from './counterjet';
+import { FULL_RUST, RUST_HOLD, rustStrength } from './corrosion';
 import { CrowdGrid } from './crowd-grid';
 import { callBudget } from './calls';
 import { BOSS_TACTICS, IMPACTS, MAX_ENEMIES, MELEE_REACH_SCALE, meleeWindup, UNITS } from './content';
@@ -38,6 +39,7 @@ type Unit = Enemy & {
   pursuingPlayer: boolean;
   ramCooldown?: number;
   directHit?: number;
+  rustHold?: number;
   ramFrom?: Point;
   target: Target | null;
 };
@@ -581,7 +583,14 @@ export class Fight {
     lanes.length = count;
     // Resolve all jets against the same bodies, even when the first contact is lethal.
     const origin = bank && count === 2 ? lanes[1].from : p;
-    for (const unit of this.washedUnits) this.soak(unit, damage, push, true, origin);
+    for (const unit of this.washedUnits) {
+      this.soak(unit, damage, push, true, origin);
+      // One dose per exposed bot, even when several lanes touch its hull.
+      if (game.survivors.rank.rust) {
+        unit.corrosion = Math.min(FULL_RUST, (unit.corrosion ?? 0) + dt);
+        unit.rustHold = RUST_HOLD + dt;
+      }
+    }
   }
 
   private counterjet(ux: number, uz: number, force: number) {
@@ -943,6 +952,8 @@ export class Fight {
     const flying = unit.kind === 'drone';
     const r = Math.min(config.radius, 0.41);
     unit.wet = Math.max(0, unit.wet - dt * 2.5);
+    if (unit.rustHold) unit.rustHold = Math.max(0, unit.rustHold - dt);
+    else if (unit.corrosion) unit.corrosion = Math.max(0, unit.corrosion - dt);
     unit.cooldown = Math.max(0, unit.cooldown - dt);
     if (unit.ramCooldown) unit.ramCooldown = Math.max(0, unit.ramCooldown - dt);
     if (unit.directHit) unit.directHit = Math.max(0, unit.directHit - dt);
@@ -999,7 +1010,7 @@ export class Fight {
     // crowd separation) above. Light bots get up to speed sooner than heavy ones.
     const tempo = config.mass < 2 ? (hunt ? 1.4 : 1.32) : 1.2;
     const topSpeed = config.speed * tempo * (game.short ? 1.3 : 1);
-    let speed = topSpeed * (1 - unit.wet * 0.19);
+    let speed = topSpeed * (1 - unit.wet * 0.19) * (1 - 0.36 * rustStrength(unit.corrosion));
     const acceleration = (topSpeed * dt) / Math.min(0.49, 0.28 + 0.04 * config.mass);
     const ux = dx / length;
     const uz = dz / length;

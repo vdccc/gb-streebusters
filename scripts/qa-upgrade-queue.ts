@@ -155,7 +155,13 @@ try {
         await ready(1).waitFor();
         await act(cue);
         await sheet.waitFor();
-        await act(cards.first());
+        const rust = sheet.locator('[data-field-card="rust"]');
+        assert.match(await rust.innerText(), /PASSIVE/);
+        assert.match(await rust.innerText(), /36%/);
+        await act(rust);
+        await page
+          .locator('[data-kind="rust"][aria-label*="Rust Injector"]')
+          .waitFor({ state: 'attached' });
         await cue.waitFor({ state: 'hidden' });
         assert(await sheet.isHidden(), 'the last pick closes the sheet');
         assert.equal(await page.locator('#hud').getAttribute('data-phase'), 'prep');

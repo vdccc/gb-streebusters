@@ -131,11 +131,13 @@ export class FieldKitHUD {
         i +
         1 +
         '  /  ' +
-        (isRank
-          ? 'RANK ' + (field.rank[card as keyof typeof field.rank] + 1) + '/3'
-          : card === 'wing' || card === 'surge' || card === 'basin'
-            ? 'EVOLUTION'
-            : 'SUPPLY');
+        (card === 'rust'
+          ? 'PASSIVE'
+          : isRank
+            ? 'RANK ' + (field.rank[card as keyof typeof field.rank] + 1) + '/3'
+            : card === 'wing' || card === 'surge' || card === 'basin'
+              ? 'EVOLUTION'
+              : 'SUPPLY');
       title.textContent = KIT[card][0];
       details.textContent = KIT[card][1];
       b.append(number, title, details);

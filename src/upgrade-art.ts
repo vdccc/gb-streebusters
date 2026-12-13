@@ -23,6 +23,10 @@ const stamps: Record<UpgradeId | FieldCard, [Stamp, string]> = {
   ring: ['gear', 'M5 16A11 11 0 1 0 27 16A11 11 0 1 0 5 16M11 16A5 5 0 1 0 21 16A5 5 0 1 0 11 16'],
   gate: ['gear', 'M9 5H5V27H9M23 5H27V27H23M18 6L11 17H21L14 26'],
   coil: ['gear', 'M4 16H9C9 5 24 5 24 12S8 20 8 13S23 5 23 16S8 27 8 20S23 13 23 16H28'],
+  rust: [
+    'gear',
+    'M16 3Q9 12 9 16A7 7 0 0 0 23 16Q23 12 16 3ZM13 16Q13 19 16 19M5 22L11 28H21L27 22M16 24V28',
+  ],
   magnet: ['gear', 'M5 6H12V17A4 4 0 0 0 20 17V6H27V17A11 11 0 0 1 5 17ZM5 11H12M20 11H27'],
   basin: ['evolution', 'M4 14Q6 26 16 26T28 14M16 4V18M10 12L16 18L22 12M11 28H21'],
   surge: ['evolution', 'M16 5L12 16H20L16 27M9 10Q4 16 9 22M23 10Q28 16 23 22'],

@@ -1,3 +1,4 @@
+import { rustStrength } from './corrosion';
 import { SCRAP_LIMIT } from './enemy-scrap';
 import { BUILD_MARK_LIMIT, type BuildFeedback } from './build-guide';
 import * as T from 'three';
@@ -514,6 +515,7 @@ export class Actors {
   private readonly tools = new MachineTools();
   private readonly brush = new T.Object3D();
   private readonly shade = new T.Color();
+  private readonly oxide = new T.Color(0xed6521);
   private readonly damp = new T.Color(water);
   private readonly bars: VitalSigns;
   private readonly shadows = new GroundBatch(MAX_UNITS + 2, 0.28, 1, contact);
@@ -595,6 +597,7 @@ export class Actors {
     this.brush.updateMatrix();
     body.setMatrixAt(n, this.brush.matrix);
     this.shade.setHex(ENAMELS[livery & 7]).lerp(this.damp, enemy.wet * 0.46);
+    if (enemy.corrosion) this.shade.lerp(this.oxide, 0.82 * rustStrength(enemy.corrosion));
     body.setColorAt(n, this.shade);
     this.tools.put(enemy, y, heading, reduced, this.shade);
     if (enemy.kind === 'clerk' || enemy.kind === 'courier' || enemy.kind === 'inspector') {
@@ -648,7 +651,7 @@ export class Actors {
         enemy.z,
         radius * 2.4,
         enemy.hp / enemy.capacity,
-        enemy.wet > 0.45 ? water : 0xf09969,
+        rustStrength(enemy.corrosion) > 0 ? 0xed6521 : enemy.wet > 0.45 ? water : 0xf09969,
       );
     }
     this.danger.show();

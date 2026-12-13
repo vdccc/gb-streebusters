@@ -120,6 +120,8 @@ export interface Enemy extends Point {
   livery: number;
   facing: number;
   wet: number;
+  /** Seconds of direct hose exposure stored by Rust Injector. */
+  corrosion?: number;
   windup: number;
   impact?: Point;
   threat?: ThreatFan;

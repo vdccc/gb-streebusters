@@ -8,6 +8,10 @@ export const KIT = {
   ],
   gate: ['Pressure Gate', 'Adds 12% side-gear impact per rank. Pair with Drain Bell III from wave 4.'],
   coil: ['Return Coil', 'Gear recharges 12% faster per rank. Pair with Meter Wasp III from wave 4.'],
+  rust: [
+    'Rust Injector',
+    'Keep the hose on a bot for 0.7s to rust its drive. Slows movement up to 36%, even on bosses.',
+  ],
   magnet: ['Salvage Reel', 'Adds 1.4 m of pickup range per rank. Pair with Drain Bell III from wave 4.'],
   surge: [
     'Gutter Surge',
@@ -23,7 +27,7 @@ export const KIT = {
   voucher: ['Overtime Voucher', 'Bank 12 civic points for field works or repairs.'],
 } as const;
 export type FieldCard = keyof typeof KIT;
-type Rank = 'rotor' | 'ring' | 'gate' | 'coil' | 'magnet';
+type Rank = 'rust' | 'rotor' | 'ring' | 'gate' | 'coil' | 'magnet';
 type DropKind = 'xp' | 'magnet' | 'cache';
 export type Salvage = Point & { id: number; kind: DropKind; value: number; pulling: boolean };
 type Target = Point & { hp: number };
@@ -41,7 +45,7 @@ const ECHO_STRENGTH = 0.5;
 
 export class FieldKit {
   drops: Salvage[] = [];
-  rank = { rotor: 0, ring: 0, gate: 0, coil: 0, magnet: 0 };
+  rank = { rust: 0, rotor: 0, ring: 0, gate: 0, coil: 0, magnet: 0 };
   surge = false;
   basin = false;
   wing = false;
@@ -100,6 +104,10 @@ export class FieldKit {
   private roll(avoid: readonly FieldCard[] = []) {
     const level = this.draftLevel;
     const pool: FieldCard[] = combinations.filter((k) => this.rank[k] < 3);
+    // Reserve a slot on the third pick. Passed gadgets can return
+    // normally, but the single-rank passive never occupies a second rank.
+    const introduceRust = level === 4 && !this.rank.rust && !avoid.length;
+    if (level >= 4 && !this.rank.rust && !introduceRust) pool.push('rust');
     const recipes: FieldCard[] = [];
     if (this.wavesStarted >= EVOLUTION_WAVE) {
       if (!this.surge && !this.basin && this.rank.ring === 3) {
@@ -114,6 +122,7 @@ export class FieldKit {
       .map((x) => x.card);
     // Always surface a newly assembled evolution; never bury it in a long roll.
     const options = [...recipes, ...shuffled];
+    if (introduceRust) options.splice(recipes.length, 0, 'rust');
     const spares: FieldCard[] = ['patch', 'flush', 'voucher'];
     if (recipes.length < 3 && level >= 3 && level % 2 === 1) {
       // Give crews a regular chance to trade a permanent upgrade for immediate survival.
