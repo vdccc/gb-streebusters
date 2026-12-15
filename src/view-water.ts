@@ -618,7 +618,7 @@ export class Waterworks {
     this.detail = T.MathUtils.clamp(detail * (1 - 0.46 * crowd), 0, 1);
     nozzle(game.player, this.origin);
     for (const event of game.events) this.showSignal(event, reduced);
-    this.wreck.draw(game.events, dt, reduced, this.detail);
+    this.wreck.draw(game.events, dt, reduced, this.detail, game.scrap?.parts);
     this.thrusterWake(game, dt, reduced, mistLimit);
     this.stream(game, dt, reduced, mistLimit);
     this.jets.draw(dt, reduced);

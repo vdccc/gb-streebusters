@@ -24,6 +24,14 @@ const NOTES = {
   defeat: [240, 46, 0.55, 0.23, 'triangle'],
 } as const;
 
+// One electrical accent per frame: a multi-kill should sound bigger, not stack
+// twenty noise voices on top of the soundtrack.
+export function streakZapTier(events: readonly GameEvent[]) {
+  let best = 0;
+  for (const event of events) if (event.kind === 'shutdown') best = Math.max(best, event.streak ?? 0);
+  return best >= 20 ? 2 : best >= 10 ? 1 : 0;
+}
+
 export class Sound {
   private context?: AudioContext;
   private output?: GainNode;
@@ -39,6 +47,8 @@ export class Sound {
   private playingMusic = false;
   private lastVolume = 0;
   private lastPressure = 0;
+  private zapNoise?: AudioBuffer;
+  private lastZap = -Infinity;
   private readonly heard = new Set<GameEvent['kind']>();
 
   constructor(private readonly tracks: MusicTracks = noTracks) {
@@ -95,6 +105,11 @@ export class Sound {
       this.thruster?.gain.setTargetAtTime(thrust ? 0.29 : 0, now, thrust ? 0.045 : 0.072);
     }
     if (volume === 0 || !events.length) return;
+    const tier = streakZapTier(events);
+    if (tier && !document.hidden && now - this.lastZap >= 0.145 && this.zapNoise) {
+      this.lastZap = now;
+      this.streakZap(ac, this.output, this.zapNoise, tier);
+    }
     const heard = this.heard;
     heard.clear();
     for (const { kind, strength } of events) {
@@ -104,6 +119,39 @@ export class Sound {
       else if (kind === 'foghorn') this.foghorn(ac, this.output);
       else this.note(ac, this.output, NOTES[kind]);
     }
+  }
+
+  private streakZap(ac: AudioContext, output: GainNode, noise: AudioBuffer, tier: number) {
+    const now = ac.currentTime;
+    const duration = tier === 2 ? 0.46 : 0.28;
+    const source = ac.createBufferSource();
+    source.buffer = noise;
+    const filter = ac.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 0.85;
+    filter.frequency.setValueAtTime(tier === 2 ? 2850 : 2400, now);
+    filter.frequency.exponentialRampToValueAtTime(1100, now + 0.075);
+    filter.frequency.exponentialRampToValueAtTime(1850, now + duration);
+    const gain = ac.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(tier === 2 ? 0.36 : 0.245, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.044, now + 0.05);
+    // Two (or three) sharp re-strikes followed by a low sizzling tail.
+    gain.gain.linearRampToValueAtTime(tier === 2 ? 0.24 : 0.13, now + 0.068);
+    gain.gain.exponentialRampToValueAtTime(0.033, now + 0.13);
+    if (tier === 2) {
+      gain.gain.linearRampToValueAtTime(0.15, now + 0.154);
+      gain.gain.exponentialRampToValueAtTime(0.027, now + 0.19);
+    }
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    source.connect(filter).connect(gain).connect(output);
+    source.onended = () => {
+      source.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+    };
+    source.start(now, 0.17);
+    source.stop(now + duration);
   }
 
   private syncMusic() {
@@ -143,7 +191,7 @@ export class Sound {
     const buffer = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
     const samples = buffer.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-    noise.buffer = buffer;
+    noise.buffer = this.zapNoise = buffer;
     noise.loop = true;
     noise.connect(hiss);
     // A lower, wider rush than the hose. Reuse its noise source and cross-fade without clicks.

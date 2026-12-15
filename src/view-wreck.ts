@@ -1,12 +1,14 @@
 import * as T from 'three';
+import type { ScrapPart } from './enemy-scrap';
 import type { GameEvent } from './model';
 
 const SPARKS = 144;
 const CORES = 12;
 const PUFFS = 29;
-const ARCS = 24;
+const ARCS = 32;
+const EMBERS = 36;
 const RINGS = 8;
-const CAP = SPARKS + CORES + PUFFS + ARCS + RINGS;
+const CAP = SPARKS + CORES + PUFFS + ARCS + RINGS + EMBERS;
 const TAU = Math.PI * 2;
 const X = new T.Vector3(1, 0, 0);
 const quad = new T.PlaneGeometry(1, 1);
@@ -61,21 +63,38 @@ const material = new T.ShaderMaterial({
         float phase = vFx.w * 19. + floor(vFx.z * 3.);
         float u = p.x * 4.6 + phase;
         float tooth = abs(fract(u) * 2. - 1.) - .5;
-        float bend = (tooth * .81 + .17 * sin(u * 3.9)) * (1.-p.x*p.x);
+        float bend = (tooth * 1.05 + .23 * sin(u * 3.9) + .09 * sin(u * 13.7)) * (1.-p.x*p.x);
         float d = abs(p.y - bend);
-        float branch = abs(p.y - bend + .44*(p.x+.45));
-        float wire = 1.-smoothstep(.035,.145,d);
-        float fringe = 1.-smoothstep(.10,.52,d);
+        float branch = abs(p.y - bend + .63*(p.x+.45));
+        float back = (1.-smoothstep(.032,.16,abs(p.y-bend-.65*(p.x-.2)))) * (1.-smoothstep(.05,.42,abs(p.x+.14)));
+        float wire = 1.-smoothstep(.045,.17,d);
+        float fringe = 1.-smoothstep(.09,.62,d);
         float fork = (1.-smoothstep(.03,.13,branch)) * smoothstep(-.46,-.2,p.x)
                    * (1.-smoothstep(.36,.86,p.x));
-        alpha = (1.-smoothstep(.89,1.,abs(p.x))) * max(max(wire,fringe*.51),fork*.7);
+        alpha = (1.-smoothstep(.89,1.,abs(p.x))) * max(max(wire,fringe*.6),max(fork*.84,back*.67));
         tint = mix(vec3(.04,.44,1.),vec3(.69,1.,1.),wire);
-      } else {
+      } else if(vFx.x < 4.5) {
         float edge = r + .042*sin(atan(p.y,p.x)*10. + vFx.w*6.28);
         float shell = 1.-smoothstep(.045,.18,abs(edge-.71));
         float boil = (1.-smoothstep(.1,.69,edge)) * (1.-vFx.z);
         alpha = max(shell,boil*.8);
         tint = mix(vec3(.93,.07,.012),vec3(1.,.55,.18),shell);
+      } else {
+        // Orange-hot metal carries pale, short-lived points of sizzling spray.
+        // Fade the small points, not the whole sprite, to avoid a strobe.
+        float angle = vFx.w * 6.28 + vFx.z * 3.5;
+        vec2 q = mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*p;
+        float core = 1.-smoothstep(.042,.23,length(p*vec2(1.,1.4)));
+        float haze = (1.-smoothstep(.075,.52,r)) * .39;
+        float sparks = 0.;
+        for(int i=0;i<3;i++) {
+          float j = float(i);
+          float t = fract(vFx.z*(4.1+j*.83)+j*.34+vFx.w);
+          vec2 pos = vec2((j-1.)*(.25+.49*t),.15+.62*t);
+          sparks = max(sparks,(1.-smoothstep(.035,.15,length(q-pos))) * (1.-t));
+        }
+        alpha = max(max(core,haze),sparks);
+        tint = mix(vec3(1.,.20,.018),vec3(1.,.94,.60),max(core,sparks));
       }
       gl_FragColor = vec4(tint, alpha * vFx.y);
       #include <tonemapping_fragment>
@@ -163,12 +182,12 @@ export class WreckEffects {
         other = core;
       }
     }
-    const branches = 1 + Number(detail >= 0.55) + Number(overload && detail >= 0.8);
+    const branches = 2 + Number(detail >= 0.55) + Number(overload) + Number(overload && detail >= 0.8);
     const bearing = event.from ? course : this.roll() * TAU;
     for (let i = 0; i < branches; i++) {
       const bridge = i === 0 && other;
       const angle = bearing + (event.from ? (this.roll() - 0.5) * 2.2 : (i * TAU) / branches);
-      const reach = 0.8 + this.roll() * (overload ? 1.1 : 0.68);
+      const reach = 1.03 + this.roll() * (overload ? 1.28 : 0.85);
       const dx = bridge ? bridge.x - at.x : Math.cos(angle) * reach;
       const dy = bridge ? bridge.y - y : this.roll() * 0.89 - 0.26;
       const dz = bridge ? bridge.z - at.z : Math.sin(angle) * reach;
@@ -177,8 +196,8 @@ export class WreckEffects {
         at.x + dx / 2,
         y + dy / 2,
         at.z + dz / 2,
-        0.2 + this.roll() * 0.08,
-        0.54 + reach * 0.14,
+        (overload ? 0.33 : 0.26) + this.roll() * 0.09,
+        0.72 + reach * 0.17,
         dx,
         dy,
         dz,
@@ -259,7 +278,13 @@ export class WreckEffects {
     this.active = true;
   }
 
-  draw(events: readonly GameEvent[], dt: number, reduced: boolean, detail: number) {
+  draw(
+    events: readonly GameEvent[],
+    dt: number,
+    reduced: boolean,
+    detail: number,
+    scrap: readonly ScrapPart[] = [],
+  ) {
     if (reduced && !this.wasReduced) this.clear();
     this.wasReduced = reduced;
     if (events.length) {
@@ -285,7 +310,7 @@ export class WreckEffects {
         kills++;
       }
     }
-    if (!this.active) return;
+    if (!this.active && (reduced || !scrap.length)) return;
     this.mesh.count = 0;
     const step = Math.min(dt, 0.07);
     this.advance(this.smoke, dt, step, reduced);
@@ -294,9 +319,32 @@ export class WreckEffects {
       this.advance(this.cores, dt, step, false);
       this.advance(this.arcs, dt, step, false);
       this.advance(this.sparks, dt, step, false);
+      this.drawHotScrap(scrap, detail);
     }
     this.active = this.mesh.visible = this.mesh.count > 0;
     if (this.active) this.mesh.instanceMatrix.needsUpdate = this.params.needsUpdate = true;
+  }
+
+  private drawHotScrap(scrap: readonly ScrapPart[], detail: number) {
+    const limit = Math.round(9 + (EMBERS - 9) * detail);
+    let embers = 0;
+    for (let i = scrap.length - 1; i >= 0 && embers < limit; i--) {
+      const p = scrap[i];
+      if (!p.heat) continue;
+      const duration = p.heat === 2 ? 1.25 : 0.8;
+      if (p.age >= duration) continue;
+      const elapsed = p.age / duration;
+      const size = (0.44 + p.size * 1.2) * (1 - 0.35 * elapsed);
+      this.brush.rotation.set(0, 0, 0);
+      this.brush.position.set(p.x, p.y + p.size * 0.22, p.z);
+      this.brush.scale.set(size, size, 1);
+      this.brush.updateMatrix();
+      const n = this.mesh.count++;
+      this.mesh.setMatrixAt(n, this.brush.matrix);
+      const seed = p.originX * 0.31 + p.originZ * 0.73 + p.size;
+      this.params.setXYZW(n, 5, (p.heat === 2 ? 0.92 : 0.76) * (1 - elapsed) ** 0.65, elapsed, seed);
+      embers++;
+    }
   }
 
   private advance(pool: Piece[], dt: number, step: number, reduced: boolean) {

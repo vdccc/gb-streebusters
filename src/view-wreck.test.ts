@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { Matrix4 } from 'three';
-import type { GameEvent } from './model';
+import { EnemyScrap } from './enemy-scrap';
+import type { Enemy, GameEvent } from './model';
 import { WreckEffects } from './view-wreck';
 
 const shutdown: GameEvent = { kind: 'shutdown', at: { x: 1, z: 2 } };
@@ -115,4 +116,41 @@ test('dense streaks favor the newest kill, stay pooled and never bypass reduced 
   }
   fx.draw(events, 0.016, true, 1);
   expect(kinds(fx).every((type) => type === 2)).toBe(true);
+});
+
+test('high-streak glow stays on real bouncing metal and survives the first flash', () => {
+  const scrap = new EnemyScrap();
+  const part = { id: 8, kind: 'clerk', x: 3, z: 4, facing: 0, livery: 14 } as Enemy;
+  const fx = new WreckEffects();
+  scrap.shatter(part, 9);
+  fx.draw([], 0.016, false, 1, scrap.parts);
+  expect(kinds(fx)).not.toContain(5);
+  scrap.shatter(part, 20);
+  fx.draw([{ ...shutdown, streak: 20 }], 0.02, false, 1, scrap.parts);
+  expect(kinds(fx).filter((k) => k === 3)).toHaveLength(5);
+  expect(kinds(fx).filter((k) => k === 5)).toHaveLength(6);
+  for (let i = 0; i < 40; i++) scrap.step(1 / 60);
+  fx.draw([], 0.67, false, 1, scrap.parts);
+  const i = kinds(fx).lastIndexOf(5);
+  expect(i).toBeGreaterThanOrEqual(0);
+  expect(kinds(fx)).not.toContain(3);
+  const matrix = new Matrix4();
+  fx.mesh.getMatrixAt(i, matrix);
+  const last = scrap.parts.find((p) => p.heat === 2)!;
+  expect(matrix.elements[12]).toBeCloseTo(last.x);
+  expect(matrix.elements[14]).toBeCloseTo(last.z);
+  fx.draw([], 0.016, true, 1, scrap.parts);
+  expect(kinds(fx)).not.toContain(5);
+  for (let n = 0; n < 45; n++) scrap.step(1 / 60);
+  fx.draw([], 0.016, false, 1, scrap.parts);
+  expect(kinds(fx)).not.toContain(5);
+});
+
+test('spent scrap slots do not retain heat from old chains', () => {
+  const scrap = new EnemyScrap();
+  const part = { id: 2, kind: 'clerk', x: 3, z: 4, facing: 0, livery: 18 } as Enemy;
+  scrap.shatter(part, 20);
+  scrap.clear();
+  scrap.shatter(part);
+  expect(scrap.parts.every((p) => p.heat === 0)).toBe(true);
 });
