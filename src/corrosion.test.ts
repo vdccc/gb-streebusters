@@ -81,7 +81,7 @@ test('same telegraph and strike timing through buildup; Pulse, Counterjet and si
   expect(unit.corrosion).toBeUndefined();
 });
 
-test('third pick offers Rust I, with room in a full cockpit and no early repeat ranks', () => {
+test('third pick offers Rust I, with cockpit priority and no early repeat ranks', () => {
   const game = new Game(false, 19);
   const kit = game.survivors;
   kit.startWave();
@@ -94,7 +94,14 @@ test('third pick offers Rust I, with room in a full cockpit and no early repeat 
     expect(game.chooseFieldCard(level === 4 ? 'rust' : kit.choices[0])).toBe(true);
   }
   Object.assign(kit.rank, { rotor: 1, ring: 1, gate: 1, coil: 1, magnet: 1 });
-  expect(equippedGadgets(game).map((g) => g.id)).toEqual(['rotor', 'ring', 'rust', 'gate']);
+  expect(equippedGadgets(game).map((g) => g.id)).toEqual([
+    'rotor',
+    'ring',
+    'rust',
+    'gate',
+    'coil',
+    'magnet',
+  ]);
   expect(game.openFieldDraft()).toBe(true);
   expect(kit.choices).not.toContain('rust');
   expect(kit.reroll()).toBe(true);

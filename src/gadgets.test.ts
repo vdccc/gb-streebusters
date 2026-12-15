@@ -44,6 +44,8 @@ test('acquired ranks update in place and evolutions replace their base gadget', 
     { id: 'surge', name: 'Gutter Surge', rank: 3, evolved: true },
     { id: 'gate', name: 'Pressure Gate', rank: 1, evolved: false },
     { id: 'coil', name: 'Return Coil', rank: 2, evolved: false },
+    { id: 'magnet', name: 'Salvage Reel', rank: 2, evolved: false },
+    { id: 'tank', name: 'Context Window', rank: 3, evolved: false },
   ]);
   expect(game.survivors.rank.magnet).toBe(2);
 });
@@ -58,4 +60,32 @@ test('mech fittings fill spare slots behind acquired field gear', () => {
     ['force', 2],
     ['tank', 1],
   ]);
+});
+
+test('eight HUD slots keep gear priority and do not limit owned upgrades', () => {
+  const game = new Game(true, 13);
+  Object.assign(game.survivors.rank, {
+    rotor: 1,
+    ring: 1,
+    echo: 1,
+    rust: 1,
+    kickturn: 1,
+    bumper: 1,
+    gate: 1,
+    coil: 1,
+    magnet: 1,
+  });
+  game.levels.tank = 3;
+  expect(equippedGadgets(game).map((g) => g.id)).toEqual([
+    'rotor',
+    'ring',
+    'echo',
+    'rust',
+    'kickturn',
+    'bumper',
+    'gate',
+    'coil',
+  ]);
+  expect(game.survivors.rank.magnet).toBe(1);
+  expect(game.levels.tank).toBe(3);
 });

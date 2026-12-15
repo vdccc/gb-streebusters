@@ -135,6 +135,12 @@
 .hud[data-dashboard='compact'] #dashboard-art #gadget-row-2 {
   transform: translate(718.28px, 273px) scale(0.76);
 }
+.hud[data-dashboard='compact'] #dashboard-art #gadget-row-3 {
+  transform: translate(621px, 300px) scale(0.76);
+}
+.hud[data-dashboard='compact'] #dashboard-art #gadget-row-4 {
+  transform: translate(718.28px, 300px) scale(0.76);
+}
 #dashboard-art .dash-hit,
 #dashboard-art #swap-nozzle {
   display: block;
@@ -305,10 +311,21 @@
 .dash-module {
   fill: #112232;
 }
-#dashboard-art:not(:has(#gadget-row-1 .dash-gadget[data-empty='false'])) #dash-gadget-upper,
-#dashboard-art:not(:has(#gadget-row-2 .dash-gadget[data-empty='false'])) #dash-gadget-lower,
-#dashboard-art:not(:has(#gadget-2[data-empty='false'])) #dash-gadget-upper-extension,
-#dashboard-art:not(:has(#gadget-4[data-empty='false'])) #dash-gadget-lower-extension {
+/* Keep the growing desktop panel centered alongside the health dial. */
+.hud[data-dashboard='wide'] #gadget-dock:has(#gadget-5[data-empty='false']) {
+  transform: translateY(-23px);
+}
+.hud[data-dashboard='wide'] #gadget-dock:has(#gadget-7[data-empty='false']) {
+  transform: translateY(-46px);
+}
+#gadget-dock:not(:has(#gadget-1[data-empty='false'])) #dash-gadget-upper,
+#gadget-dock:not(:has(#gadget-2[data-empty='false'])) #dash-gadget-upper-extension,
+#gadget-dock:not(:has(#gadget-3[data-empty='false'])) #dash-gadget-lower,
+#gadget-dock:not(:has(#gadget-4[data-empty='false'])) #dash-gadget-lower-extension,
+#gadget-dock:not(:has(#gadget-5[data-empty='false'])) #dash-gadget-third,
+#gadget-dock:not(:has(#gadget-6[data-empty='false'])) #dash-gadget-third-extension,
+#gadget-dock:not(:has(#gadget-7[data-empty='false'])) #dash-gadget-fourth,
+#gadget-dock:not(:has(#gadget-8[data-empty='false'])) #dash-gadget-fourth-extension {
   display: none;
 }
 #dash-reserve-segments {

@@ -4,12 +4,12 @@ import { KIT } from './survivors';
 
 const gear = ['rotor', 'ring', 'echo', 'rust', 'kickturn', 'bumper', 'gate', 'coil', 'magnet'] as const;
 const fittings = ['width', 'reach', 'force', 'tank', 'refill', 'recycle', 'reserve'] as const;
-export const GADGET_SLOTS = 4;
+export const GADGET_SLOTS = 8;
 export const gadgetIds = [...gear, 'wing', 'surge', 'basin', ...fittings] as const;
 type GadgetId = (typeof gadgetIds)[number];
 type Gadget = { id: GadgetId; name: string; rank: number; evolved: boolean };
 
-// The four indicators are a display limit, not a limit on equipped upgrades.
+// The eight indicators are a display limit, not a limit on equipped upgrades.
 // Side gear keeps priority over passives, then permanent hose and tank fittings.
 export function equippedGadgets({ survivors, levels }: Pick<GameView, 'survivors' | 'levels'>) {
   const result: Gadget[] = [];
