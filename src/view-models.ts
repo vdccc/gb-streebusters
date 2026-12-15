@@ -89,6 +89,8 @@ export const machines: Record<EnemyKind, (paint: Sculpt) => void> = {
     paint.part('box', 0, 0.497, 0.313, 0.61, 0.31, 0.36, plum, -0.11);
     paint.box(0, 0.405, 0.516, 0.74, 0.094, 0.07, slate);
     visor(paint, 0, 0.527, 0.493, 0.43, 0xffe890);
+    paint.box(0, 0.6, 0.57, 0.135, 0.11, 0.21, gunmetal);
+    paint.box(0, 0.6, 0.685, 0.085, 0.064, 0.016, copper);
     for (const x of [-0.279, 0.279]) paint.box(x, 0.52, 0.504, 0.071, 0.065, 0.055, 0xc3eeec);
 
     const tank = 0xab6980;

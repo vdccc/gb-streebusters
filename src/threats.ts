@@ -1,11 +1,9 @@
 import { JET_HALF_ANGLE, JET_RANGE } from './counterjet';
-import type { HoseLane } from './nozzles';
-import type { EnemyKind, GameEvent, OilFire, Point, ThreatBolt, ThreatFan } from './model';
+import type { EnemyKind, FlameJet, GameEvent, Point, ThreatBolt, ThreatFan } from './model';
 import { cellAt } from './world';
 
-export const MAX_OIL_FIRES = 32;
-export const OIL_SECONDS = 3;
-export const IGNITION_DELAY = 0.4;
+export const HAULER_JET_SECONDS = 0.62;
+export const HAULER_NOZZLE = 0.69;
 export const MAX_THREAT_BOLTS = 36;
 export const MAX_THREAT_LANES = 7;
 export const THREAT_COMMIT = 0.23;
@@ -18,11 +16,11 @@ const STAR = Array.from(
 );
 const HAULER = {
   offsets: [0],
-  reach: 5.25,
-  travel: 6.25,
-  windup: 0.39,
+  reach: 7.25,
+  travel: 8,
+  windup: 0.65,
   damage: 6,
-  speed: 9,
+  speed: 22,
   recharge: 2.4,
   turnRate: 1.04,
 };
@@ -82,61 +80,59 @@ function openDistance(blocked: Blocked, x: number, z: number, dx: number, dz: nu
 /** One committed telegraph at a time; bullets already in flight stay independently active. */
 export class ThreatRack {
   readonly bolts: Body[] = [];
-  readonly oilFires: OilFire[] = [];
+  flameJet?: FlameJet;
+  private flameSource?: Point & { hp?: number };
+  private flameOwner?: number;
+  private flameHit = false;
 
-  spill(at: Point, escort: boolean) {
-    if (this.oilFires.length === MAX_OIL_FIRES) this.oilFires.shift();
-    this.oilFires.push({
-      x: at.x,
-      z: at.z,
-      age: 0,
-      radius: escort ? 0.68 : 1.05,
-      remaining: OIL_SECONDS,
-    });
+  firingFlame(owner: number) {
+    return this.flameOwner === owner;
   }
 
-  private burn(
-    dt: number,
-    player: Point,
-    blocked: Blocked,
-    hit: (damage: number) => void,
-    lanes: readonly HoseLane[],
-  ) {
-    let burning = false;
-    for (let i = this.oilFires.length - 1; i >= 0; i--) {
-      const oil = this.oilFires[i];
-      oil.age += dt;
-      oil.remaining -= dt;
-      // Use the actual, obstacle-clipped streams, including Bank Shot. Multiple
-      // jets cannot stack: about a quarter second on any nozzle puts it out.
-      for (const { from, at } of lanes) {
-        const dx = at.x - from.x,
-          dz = at.z - from.z;
-        const len2 = dx * dx + dz * dz;
-        if (!len2) continue;
-        const t = Math.max(0, Math.min(1, ((oil.x - from.x) * dx + (oil.z - from.z) * dz) / len2));
-        const x = from.x + t * dx,
-          z = from.z + t * dz;
-        const gap = Math.hypot(oil.x - x, oil.z - z);
-        if (gap <= oil.radius && openDistance(blocked, x, z, oil.x - x, oil.z - z, 1) === 1) {
-          oil.remaining -= 11 * dt;
-          break;
-        }
-      }
-      if (oil.remaining <= 1e-8) {
-        this.oilFires.splice(i, 1);
-        continue;
-      }
-      if (oil.age < IGNITION_DELAY - 1e-8) continue;
-      const dx = player.x - oil.x,
-        dz = player.z - oil.z;
-      if (
-        dx * dx + dz * dz <= oil.radius * oil.radius &&
-        openDistance(blocked, oil.x, oil.z, dx, dz, 1) === 1
-      )
-        burning = true;
+  private clearFlame() {
+    this.flameJet = undefined;
+    this.flameSource = undefined;
+    this.flameOwner = undefined;
+  }
+
+  private advanceFlame(dt: number, player: Point, blocked: Blocked, hit: (damage: number) => void) {
+    const jet = this.flameJet;
+    const source = this.flameSource;
+    if (!jet || !source) return;
+    if ((source.hp ?? 1) <= 0 || jet.age + dt >= HAULER_JET_SECONDS - 1e-8) {
+      this.clearFlame();
+      return;
     }
-    if (burning) hit(4);
+    jet.age += dt;
+    jet.x = source.x;
+    jet.z = source.z;
+    // The full warning line becomes a short continuous spray. Reclip every
+    // tick as cover changes, and never move the direction toward the player.
+    const tip = Math.min(HAULER.travel, HAULER_NOZZLE + jet.age * HAULER.speed);
+    jet.length = openDistance(blocked, jet.x, jet.z, jet.dx, jet.dz, tip);
+    if (this.flameHit || jet.length <= HAULER_NOZZLE) return;
+    const px = player.x - jet.x;
+    const pz = player.z - jet.z;
+    const along = px * jet.dx + pz * jet.dz;
+    const side = px * jet.dz - pz * jet.dx;
+    const cross = Math.abs(side);
+    if (
+      along > 0 &&
+      along <= jet.length &&
+      cross <= 0.39 &&
+      !blocked(cellAt(player.x, player.z)) &&
+      openDistance(
+        blocked,
+        jet.x + jet.dx * along,
+        jet.z + jet.dz * along,
+        jet.dz * Math.sign(side),
+        -jet.dx * Math.sign(side),
+        cross,
+      ) === cross
+    ) {
+      this.flameHit = true;
+      hit(HAULER.damage);
+    }
   }
 
   private readonly pool: Body[] = [];
@@ -199,10 +195,20 @@ export class ThreatRack {
     }
   }
 
-  fire(owner: number, fan: ThreatFan, pattern: Pattern) {
+  fire(owner: number, fan: ThreatFan, pattern: Pattern, source: Point & { hp?: number } = fan.from) {
     if (owner !== this.owner) return;
     this.owner = null;
     this.recharge = pattern.recharge;
+    if (pattern === HAULER) {
+      const ray = fan.rays[0];
+      if (ray.length > HAULER_NOZZLE) {
+        this.flameJet = { x: source.x, z: source.z, dx: ray.dx, dz: ray.dz, length: 0, age: 0 };
+        this.flameSource = source;
+        this.flameOwner = owner;
+        this.flameHit = false;
+      }
+      return;
+    }
     for (const ray of fan.rays) {
       if (ray.length < 0.18 || this.bolts.length >= MAX_THREAT_BOLTS) continue;
       const body = this.pool.pop() ?? {
@@ -214,7 +220,6 @@ export class ThreatRack {
         damage: 0,
         remaining: 0,
         pass: 'new',
-        flame: false,
       };
       body.pass = 'new';
       body.x = fan.from.x;
@@ -222,7 +227,6 @@ export class ThreatRack {
       body.dx = ray.dx;
       body.dz = ray.dz;
       body.remaining = ray.length;
-      body.flame = pattern === HAULER;
       body.speed = pattern.speed;
       body.damage = pattern.damage;
       this.bolts.push(body);
@@ -230,6 +234,7 @@ export class ThreatRack {
   }
 
   cancel(owner: number) {
+    if (this.flameOwner === owner) this.clearFlame();
     if (owner !== this.owner) return;
     this.owner = null;
     this.recharge = 0.45;
@@ -271,22 +276,15 @@ export class ThreatRack {
 
   clear() {
     this.guardTime = 0;
-    this.oilFires.length = 0;
+    this.clearFlame();
     this.pool.push(...this.bolts);
     this.bolts.length = 0;
     this.owner = null;
     this.recharge = 0;
   }
 
-  step(
-    dt: number,
-    player: Point,
-    blocked: Blocked,
-    hit: (damage: number) => void,
-    graze?: () => void,
-    lanes: readonly HoseLane[] = [],
-  ) {
-    if (this.oilFires.length) this.burn(dt, player, blocked, hit, lanes);
+  step(dt: number, player: Point, blocked: Blocked, hit: (damage: number) => void, graze?: () => void) {
+    this.advanceFlame(dt, player, blocked, hit);
     this.recharge = Math.max(0, this.recharge - dt);
     for (let index = this.bolts.length - 1; index >= 0; index--) {
       const bolt = this.bolts[index];

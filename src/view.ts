@@ -240,7 +240,7 @@ export class Streets {
       this.airdrop.draw(game.airdrops, game.events, dt, reduced, detail);
     else if (this.airdrop.group.visible) this.airdrop.clear();
     if (game.phase === 'combat' && !title)
-      this.threats.draw(game.enemies, game.threats, reduced, game.oilFires);
+      this.threats.draw(game.enemies, game.threats, reduced, game.flameJet);
     else this.threats.hide();
     if (!title) this.rust.draw(game, dt);
     this.water.draw(game, dt, reduced, detail);

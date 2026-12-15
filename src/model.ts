@@ -105,14 +105,14 @@ export interface ThreatFan {
   rays: readonly { dx: number; dz: number; length: number }[];
 }
 
-export interface OilFire extends Point {
+export interface FlameJet extends Point {
+  dx: number;
+  dz: number;
+  length: number;
   age: number;
-  remaining: number;
-  radius: number;
 }
 
 export interface ThreatBolt extends Point {
-  flame?: boolean;
   dx: number;
   dz: number;
 }
@@ -226,7 +226,7 @@ export interface GameView {
   readonly landings?: readonly import('./landing').LandingCraft[];
   readonly threats?: readonly ThreatBolt[];
   readonly echoFronts?: readonly (Point & { radius: number; reach: number })[];
-  readonly oilFires?: readonly OilFire[];
+  readonly flameJet?: FlameJet;
   deployables: readonly Deployable[];
   forecast: string;
   events: readonly GameEvent[];

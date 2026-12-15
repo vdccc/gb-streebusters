@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { BURST_SECONDS, Fight } from './fight';
 import { Game, STEP } from './game';
-import { MAX_THREAT_BOLTS, ThreatRack, threatPattern } from './threats';
+import { HAULER_JET_SECONDS, MAX_THREAT_BOLTS, ThreatRack, threatPattern } from './threats';
 import { cellAt } from './world';
 
 const idle = { x: 0, z: 0, aim: { x: -3.5, z: -0.5 }, spray: false, burst: false, pulse: false };
@@ -27,7 +27,6 @@ function advance(fight: Fight, seconds: number) {
 
 test('all ranged volleys charge in half the time and travel twice the distance per tick', () => {
   for (const [kind, wave, duration, speed] of [
-    ['sludge', 1, 0.39, 9],
     ['dozer', 2, 0.43, 10.8],
     ['dozer', 6, 0.43, 10.8],
     ['replicator', 7, 0.525, 8.9],
@@ -129,7 +128,7 @@ test('destroying a shooter during the charge cancels and frees the volley slot',
   expect(fight.threats.ready(3)).toBe(true);
 });
 
-test('a full-size wave-one hauler spits one short, low-damage lane; escort haulers never do', () => {
+test('a full-size wave-one hauler charges one ranged lane; escort haulers never do', () => {
   const { game, fight, unit } = encounter(1, 'sludge');
   game.player.x = -0.5;
   unit.escort = true;
@@ -138,7 +137,8 @@ test('a full-size wave-one hauler spits one short, low-damage lane; escort haule
   unit.escort = false;
   fight.step(STEP, idle);
   expect(unit.threat?.rays).toHaveLength(1);
-  expect(unit.threat?.rays[0].length).toBeCloseTo(6.25);
+  expect(unit.threat?.rays[0].length).toBeCloseTo(8);
+  expect(unit.threat?.duration).toBeCloseTo(0.65);
   expect(unit.threat!.rays[0].length).toBeLessThan(threatPattern('dozer', 2)!.travel);
   advance(fight, 1.5);
   expect(game.player.hp).toBe(94);
@@ -212,70 +212,85 @@ test('fight reset clears both active bolts and any reserved windup', () => {
   expect(game.player.hp).toBe(100);
 });
 
-test('late haulers fire a dodgeable flame and recycled dozer shots do not inherit fire', () => {
+test('a late hauler locks aim then grows a narrow jet rather than throwing a projectile', () => {
   const { fight, unit, game } = encounter(8, 'sludge');
   fight.step(STEP, idle);
-  expect(unit.threat?.rays).toHaveLength(1);
-  advance(fight, 0.42);
-  expect(fight.threats.bolts[0].flame).toBe(true);
-  game.player.z += 2;
-  advance(fight, 0.8);
-  expect(game.player.hp).toBe(100);
-  const rack = fight.threats;
-  rack.clear();
-  const pattern = threatPattern('dozer', 2)!;
-  rack.fire(1, rack.arm(1, unit, game.player, pattern, game.blocked)!, pattern);
-  expect(rack.bolts.map((b) => b.flame)).toEqual([false, false, false]);
-});
-
-test('oil gives time to dodge, respects hurt immunity and expires after three seconds', () => {
-  const { fight, unit, game } = encounter(3, 'sludge');
-  unit.hp = 0;
-  fight.step(STEP, idle);
-  expect(fight.threats.oilFires).toHaveLength(1);
-  Object.assign(game.player, idle.aim);
-  advance(fight, 0.3);
-  expect(game.player.hp).toBe(100);
-  advance(fight, 0.3);
-  expect(game.player.hp).toBe(96);
-  game.player.x += 2;
-  advance(fight, 2.3);
-  expect(fight.threats.oilFires).toHaveLength(1);
+  const mark = unit.threat!;
+  expect(mark.rays).toHaveLength(1);
+  advance(fight, 0.5);
+  expect(fight.threats.flameJet).toBeUndefined();
+  const heading = mark.heading;
+  game.player.z += 1.2;
+  for (let i = 0; i < 10 && !fight.threats.flameJet; i++) fight.step(STEP, idle);
+  expect(mark.heading).toBe(heading);
+  const jet = fight.threats.flameJet!;
+  expect(jet.length).toBe(0);
   advance(fight, 0.1);
-  expect(fight.threats.oilFires).toHaveLength(0);
+  expect(jet.length).toBeGreaterThan(2);
+  expect(jet.length).toBeLessThan(4);
+  expect(fight.threats.bolts).toHaveLength(0);
+  advance(fight, 0.5);
+  expect(jet.length).toBeCloseTo(8);
+  expect(game.player.hp).toBe(100);
+  advance(fight, 0.0333);
+  expect(fight.threats.flameJet).toBeUndefined();
 });
 
-test('spraying a wreck puts out the oil early and combat reset clears all fires', () => {
-  const { fight, unit } = encounter(3, 'sludge');
-  unit.escort = true;
-  unit.hp = 0;
+test('hauler can charge at six tiles; jet damage waits for the front and cannot stack', () => {
+  const { fight, unit, game } = encounter(8, 'sludge');
+  for (const tile of game.map.tiles) tile.solid = false;
+  game.scenery.impact({ x: 0, z: 0 }, 64, 250);
+  game.player.x = unit.x + 6;
   fight.step(STEP, idle);
-  expect(fight.threats.oilFires).toHaveLength(1);
-  for (let i = 0; i < Math.round(0.7 / STEP); i++) fight.step(STEP, { ...idle, spray: true });
-  expect(fight.threats.oilFires).toHaveLength(0);
-  fight.threats.spill(unit, false);
-  fight.clear();
-  expect(fight.threats.oilFires).toHaveLength(0);
+  expect(unit.threat?.duration).toBeCloseTo(0.65);
+  advance(fight, 0.65 + 0.2);
+  expect(game.player.hp).toBe(100);
+  advance(fight, 0.1);
+  expect(game.player.hp).toBe(94);
+  game.player.hurt = 0;
+  advance(fight, 0.2);
+  expect(game.player.hp).toBe(94);
 });
 
-test('overlapping oil never stacks and a blocked tile shields the player', () => {
+test('a wall introduced after the charge blocks the real jet, not just its drawing', () => {
   const rack = new ThreatRack();
-  const player = { x: -0.5, z: 0.5 };
-  rack.spill({ x: 0.5, z: 0.5 }, false);
-  rack.spill({ x: 0.5, z: 0.5 }, false);
+  const from = { x: -3.5, z: 0.5 };
+  const at = { x: 1.5, z: 0.5 };
+  const pattern = threatPattern('sludge', 1)!;
+  rack.fire(1, rack.arm(1, from, at, pattern, () => false)!, pattern, from);
+  const wall = cellAt(-0.5, 0.5);
   let damage = 0;
   rack.step(
-    0.5,
-    player,
-    (i) => i === cellAt(0.5, 0.5),
+    0.4,
+    at,
+    (i) => i === wall,
     (d) => (damage += d),
   );
   expect(damage).toBe(0);
+  expect(rack.flameJet?.length).toBeLessThan(2.5);
   rack.step(
-    STEP,
-    player,
+    HAULER_JET_SECONDS,
+    at,
     () => false,
-    (d) => (damage += d),
+    () => {},
   );
-  expect(damage).toBe(4);
+  expect(rack.flameJet).toBeUndefined();
+});
+
+test('dead haulers leave no fire, and killing a firing hauler cuts the jet immediately', () => {
+  for (const firing of [false, true]) {
+    const { fight, unit, game } = encounter(3, 'sludge');
+    if (firing) {
+      fight.step(STEP, idle);
+      advance(fight, 0.7);
+      expect(fight.threats.flameJet).toBeDefined();
+    }
+    unit.hp = 0;
+    Object.assign(game.player, idle.aim);
+    fight.step(STEP, idle);
+    expect(fight.threats.flameJet).toBeUndefined();
+    expect(fight.enemies).toHaveLength(0);
+    advance(fight, 3.2);
+    expect(game.player.hp).toBe(100);
+  }
 });

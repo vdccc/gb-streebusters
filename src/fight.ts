@@ -273,7 +273,7 @@ export class Fight {
     // A charged release opens its guard before this tick's incoming bolts can hit.
     this.tools(dt, input);
     this.threats.sweepCounterjet(dt, p, this.game.blocked, this.game.events);
-    this.threats.step(dt, p, this.game.blocked, this.boltHit, this.nearMiss, p.streamLanes);
+    this.threats.step(dt, p, this.game.blocked, this.boltHit, this.nearMiss);
     this.sprinklerClock += dt;
     if (this.sprinklerClock >= 0.2) {
       this.serviceDefenses(this.sprinklerClock);
@@ -296,7 +296,6 @@ export class Fight {
   private wreckUnit(i: number) {
     const unit = this.enemies[i];
     this.threats.cancel(unit.id);
-    if (unit.kind === 'sludge') this.threats.spill(unit, unit.escort);
     const streak = this.game.wreck(
       unit,
       unit.escort ? 1 : UNITS[unit.kind].reward,
@@ -1139,6 +1138,10 @@ export class Fight {
       return;
     }
     unit.cooldown = Math.max(0, unit.cooldown - dt);
+    if (this.threats.firingFlame(unit.id)) {
+      this.brakeUnit(unit, dt, r, flying);
+      return;
+    }
     const index = cellAt(unit.x, unit.z);
     if (!flying && index !== NO_CELL)
       this.dirty(index, dt * (unit.escort ? 0.32 : 1) * (unit.kind === 'sludge' ? 0.55 : 0.048));
@@ -1329,6 +1332,8 @@ export class Fight {
       fan &&
       gap > 1.6 &&
       gap < fan.reach &&
+      // Give a packed hauler room to fan out before committing to a long jet.
+      (unit.kind !== 'sludge' || (!unit.packed && unit.formationGoal === undefined) || gap < 3.75) &&
       unit.cooldown === 0 &&
       this.threats.ready(fan.offsets.length) &&
       this.clearLane(unit, player, gap)
@@ -1631,8 +1636,11 @@ export class Fight {
       const fan = unit.threat;
       const pattern = threatPattern(unit.kind, this.game.wave);
       if (fan && pattern) {
-        this.threats.fire(unit.id, fan, pattern);
+        this.threats.fire(unit.id, fan, pattern, unit);
         this.game.signal('volley', fan.from);
+        // The reserved warning became a live attack; dropping the marker
+        // must not cancel the stream that just started.
+        unit.threat = undefined;
       }
       this.endWindup(unit);
       unit.cooldown = 2.45;

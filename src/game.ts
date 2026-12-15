@@ -172,8 +172,8 @@ export class Game implements GameView {
     return this.fight.echoFronts;
   }
 
-  get oilFires() {
-    return this.fight.threats.oilFires;
+  get flameJet() {
+    return this.fight.threats.flameJet;
   }
 
   get threats() {
