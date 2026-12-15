@@ -11,13 +11,13 @@ export const BUILD = {
     name: 'Planter',
     cost: 8,
     hp: 34,
-    description: 'Absorbs nearby sludge and briefly blocks machines, but breaks easily.',
+    description: 'Absorbs nearby sludge. Stays in the district between waves, but breaks easily.',
   },
   barrier: {
     name: 'Technical Debt',
     cost: 6,
     hp: 180,
-    description: 'Reinforced barricade that resists enemy strikes; expires when the shift ends.',
+    description: 'Resists enemy strikes. Stays until destroyed or you leave the district.',
   },
   sprinkler: {
     name: 'Sprinkler',
@@ -109,7 +109,6 @@ export const POLICY: Partial<Record<number, string>> = {
   4: 'Dispatch to the Tram Quarter. Upgrades and civic points carry over.',
   5: 'One public tap has closed. The other remains on the municipal supply.',
   7: 'Dispatch to Northbank. The old rail yard is now a construction zone.',
-  9: 'Barricade permits are revoked. Existing barriers lose HP during combat.',
   10: 'The Housing Market is inbound. Hold at least one objective until the clock runs out.',
 };
 

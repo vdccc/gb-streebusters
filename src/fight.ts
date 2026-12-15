@@ -31,6 +31,8 @@ type Unit = Enemy & {
   sprint?: { x: number; z: number; seconds: number };
   cooldown: number;
   waypoint: number;
+  packed?: boolean;
+  formationGoal?: number;
   windupDamage: number;
   spawnClock: number;
   offspring: number;
@@ -46,6 +48,8 @@ type Unit = Enemy & {
   target: Target | null;
 };
 
+// Assign alternating wings and a centre file without consuming gameplay RNG.
+const FILES = [0, -2, 2, -1, 1];
 const MAX_REPLICAS = 8;
 const MAX_OFFSPRING = 3;
 const SPAWN_CLEARANCE = 4.3;
@@ -81,34 +85,36 @@ export const BURST_LITERS = 19;
 export const BURST_SECONDS = 0.7;
 export const PULSE_LITERS = 8;
 export const PULSE_SECONDS = 5;
-export const PULSE_RADIUS = 5.2;
+export const PULSE_RADIUS = 2.7;
 const ECHO_START_RADIUS = (PULSE_RADIUS * 2) / 3;
 const ECHO_HOPS = 5;
 const ECHO_RETAINED = 0.65;
 const ECHO_STUN = 0.3;
-type EchoSource = { unit: Unit; damage: number; radius: number };
+const ECHO_SPEED = 10; // tiles/s; even five maximum-range hops finish before the fastest recharge.
+type EchoFront = Point & {
+  radius: number;
+  reach: number;
+  damage: number;
+  hop: number;
+  rank: number;
+  lastId: number;
+  blocked?: Set<number>;
+};
 const LIGHT_ECHO = [
-  { radius: 1.6, damage: 3 },
-  { radius: 2.5, damage: 10 },
-  { radius: 3.2, damage: 15 },
+  { radius: 2.4, damage: 12 },
+  { radius: 3.2, damage: 22 },
+  { radius: 4, damage: 36 },
 ];
 const HEAVY_ECHO = [
-  { radius: 2.5, damage: 5 },
-  { radius: 3.75, damage: 16 },
-  { radius: 4.7, damage: 24 },
+  { radius: 3, damage: 18 },
+  { radius: 4, damage: 34 },
+  { radius: 5, damage: 52 },
 ];
 const BOSS_ECHO = [
-  { radius: 3.75, damage: 10 },
-  { radius: 6, damage: 32 },
-  { radius: 7.5, damage: 48 },
+  { radius: 3.75, damage: 30 },
+  { radius: 6, damage: 52 },
+  { radius: 7.5, damage: 78 },
 ];
-function pressureEcho(unit: Unit, rank: number, hop: number, parentDamage = Infinity): EchoSource {
-  const { mass } = UNITS[unit.kind];
-  const base = (mass >= 7 ? BOSS_ECHO : mass >= 3 ? HEAVY_ECHO : LIGHT_ECHO)[rank - 1];
-  // A larger wreck may reach farther, but must never restore lost damage.
-  const damage = Math.min(base.damage * ECHO_RETAINED ** (hop - 1), parentDamage * ECHO_RETAINED);
-  return { unit, radius: base.radius, damage };
-}
 
 const GRAZE_SECONDS = 0.25;
 const GRAZE_CAP = 1;
@@ -134,6 +140,7 @@ export class Fight {
   readonly threats = new ThreatRack();
   private airdropClock = Infinity;
   private dropSerial = 0;
+  private readonly glideContacts: { unit: Unit; forward: number; entry: number }[] = [];
   private readonly crowd = new CrowdGrid();
   private crowdClock = 0;
   private nextId = 0;
@@ -151,7 +158,8 @@ export class Fight {
   private pump = 0;
   private rotorTime = 0;
   private readonly nozzleMotion = new HoseMotion();
-  private readonly echoSources: EchoSource[] = [];
+  readonly echoFronts: EchoFront[] = [];
+  private readonly echoHits = new Set<number>();
   private readonly washedUnits = new Set<Unit>();
   private readonly washedProps = new Set<number>();
 
@@ -193,6 +201,13 @@ export class Fight {
       if (dispatched % 4 === 2) roster.push(dispatched % 8 === 2 ? 'courier' : 'clerk');
       budget -= UNITS[drawn.kind].cost;
     }
+    // Limit total Northbank cargo, not simultaneous enemies. Trim whole packs before
+    // scheduling, leaving room for the boss, flyovers and replicas even at the finale.
+    // One Call has its own smaller, linear budget.
+    if (!this.game.call && wave >= 7) {
+      const packs = short ? 10 + (wave - 7) : 33 + 2 * (wave - 7);
+      if (roster.length > packs) roster.length = packs;
+    }
     // Keep the old mixed roster as leaders; three light escorts make each dispatch a four-pack.
     // Bosses remain unique, and escorts are easy pressure-wash targets rather than HP sponges.
     const manifest: Cargo[] = [];
@@ -230,7 +245,7 @@ export class Fight {
     this.cancelAirdrops();
     this.landings.clear();
     this.threats.clear();
-    this.echoSources.length = 0;
+    this.clearEchoes();
     this.grazeCredit = 0;
     this.enemies.length = 0;
     this.crowdClock = 0;
@@ -254,11 +269,11 @@ export class Fight {
     this.serviceAirdrops(dt);
     this.landings.step(dt, this.game.short, this.landingEvents);
     const p = this.game.player;
+    if (this.echoFronts.length && dt > 0) this.advanceEchoes(dt);
     // A charged release opens its guard before this tick's incoming bolts can hit.
     this.tools(dt, input);
-    if (this.echoSources.length) this.resolveEchoes();
     this.threats.sweepCounterjet(dt, p, this.game.blocked, this.game.events);
-    this.threats.step(dt, p, this.game.blocked, this.boltHit, this.nearMiss);
+    this.threats.step(dt, p, this.game.blocked, this.boltHit, this.nearMiss, p.streamLanes);
     this.sprinklerClock += dt;
     if (this.sprinklerClock >= 0.2) {
       this.serviceDefenses(this.sprinklerClock);
@@ -281,6 +296,7 @@ export class Fight {
   private wreckUnit(i: number) {
     const unit = this.enemies[i];
     this.threats.cancel(unit.id);
+    if (unit.kind === 'sludge') this.threats.spill(unit, unit.escort);
     const streak = this.game.wreck(
       unit,
       unit.escort ? 1 : UNITS[unit.kind].reward,
@@ -507,23 +523,22 @@ export class Fight {
       game.signal('pulse', p);
       game.survivors.catchBasin(p, PULSE_RADIUS);
       const pulseForce = force * 1.2;
-      // Keep demolition and cleanup confined to the original core.
-      game.scenery.impact(p, 3.8, 24 * pulseForce);
+      game.scenery.impact(p, PULSE_RADIUS, 24 * pulseForce);
       for (const unit of this.enemies) {
         const offset = distance(p, unit);
         if (unit.hp <= 0 || offset >= PULSE_RADIUS) continue;
         const falloff = 1 - (offset / PULSE_RADIUS) ** 2;
-        const shove = Math.min(1, (PULSE_RADIUS - offset) / (PULSE_RADIUS - 3.5));
+        const shove = Math.min(1, (PULSE_RADIUS - offset) / (PULSE_RADIUS - ECHO_START_RADIUS));
         const basinPush = game.survivors.basin && unit.wet > 0 ? 1.5 : 1;
-        this.soak(unit, 23 * pulseForce * falloff, 7.3 * pulseForce * shove ** 3 * basinPush, true);
+        this.soak(unit, 19 * pulseForce * falloff, 7.3 * pulseForce * shove ** 3 * basinPush, true);
         // Only the inner two-thirds can start a chain. Relay range belongs to each wreck.
         if (unit.hp <= 0 && game.survivors.rank.echo && offset <= ECHO_START_RADIUS) {
-          this.echoSources.push(pressureEcho(unit, game.survivors.rank.echo, 1));
+          this.emitEcho(unit, game.survivors.rank.echo, 1);
         }
       }
       for (let z = -3; z <= 3; z++) {
         for (let x = -3; x <= 3; x++) {
-          if (x * x + z * z <= 12) game.clean(cellAt(p.x + x, p.z + z), 0.38);
+          if (x * x + z * z <= PULSE_RADIUS ** 2) game.clean(cellAt(p.x + x, p.z + z), 0.38);
         }
       }
     }
@@ -801,40 +816,63 @@ export class Fight {
     return unit.kind === 'market' && !unit.open ? damage * 0.45 : damage;
   }
 
-  private resolveEchoes() {
-    // Process a whole hop at once, before the wreck pass. Only live targets
-    // are visited, so each lethal hit can enqueue exactly one new source.
-    let sources = this.echoSources;
-    for (let hop = 1; sources.length && hop <= ECHO_HOPS; hop++) {
-      const next: EchoSource[] = [];
-      for (const { unit, radius } of sources) {
-        this.game.events.push({
-          kind: 'echo',
-          at: { x: unit.x, z: unit.z },
-          strength: radius,
-          echoHop: hop,
-        });
+  clearEchoes() {
+    this.echoFronts.length = 0;
+    this.echoHits.clear();
+  }
+
+  private emitEcho({ x, z, kind }: Unit, rank: number, hop: number, inherited?: number) {
+    const { mass } = UNITS[kind];
+    const base = (mass >= 7 ? BOSS_ECHO : mass >= 3 ? HEAVY_ECHO : LIGHT_ECHO)[rank - 1];
+    // Freeze the location and rank at launch. Relay size follows its wreck;
+    // damage can only decay, even when a light wreck finishes a boss.
+    this.echoFronts.push({
+      x,
+      z,
+      rank,
+      hop,
+      radius: 0,
+      reach: base.radius,
+      damage: inherited ?? base.damage,
+      lastId: this.nextId,
+    });
+    this.game.events.push({ kind: 'echo', at: { x, z }, strength: base.radius, echoHop: hop });
+  }
+
+  private advanceEchoes(dt: number) {
+    const fronts = this.echoFronts;
+    const count = fronts.length; // Children start at radius zero and wait for the next tick.
+    for (const front of fronts) front.radius = Math.min(front.reach, front.radius + dt * ECHO_SPEED);
+    for (const target of this.enemies) {
+      if (target.hp <= 0 || this.echoHits.has(target.id)) continue;
+      let hit: EchoFront | undefined;
+      for (let i = 0; i < count; i++) {
+        const front = fronts[i];
+        if (
+          target.id > front.lastId ||
+          front.blocked?.has(target.id) ||
+          (hit && hit.damage >= front.damage)
+        )
+          continue;
+        const gap = distance(front, target);
+        if (gap > front.radius) continue;
+        // A front passes a moving target only once. Leaving cover later isn't a hit.
+        if (this.echoPath(front, target, gap)) hit = front;
+        else (front.blocked ??= new Set()).add(target.id);
       }
-      for (const target of this.enemies) {
-        if (target.hp <= 0) continue;
-        let strongest = 0;
-        for (const { unit, radius, damage } of sources) {
-          if (strongest >= damage) continue;
-          const gap = distance(unit, target);
-          if (gap < radius && this.echoPath(unit, target, gap)) strongest = damage;
-        }
-        if (!strongest) continue;
-        const applied = this.hullDamage(target, strongest);
-        target.hp -= applied;
-        if (target.hp <= 0) {
-          target.stun = 0;
-          if (hop < ECHO_HOPS)
-            next.push(pressureEcho(target, this.game.survivors.rank.echo, hop + 1, applied));
-        } else if (hop <= 3) this.stunUnit(target, ECHO_STUN);
-      }
-      sources = next;
+      if (!hit) continue;
+      this.echoHits.add(target.id);
+      const applied = this.hullDamage(target, hit.damage);
+      target.hp -= applied;
+      if (target.hp <= 0) {
+        target.stun = 0;
+        if (hit.hop < ECHO_HOPS) this.emitEcho(target, hit.rank, hit.hop + 1, applied * ECHO_RETAINED);
+      } else if (hit.hop <= 3) this.stunUnit(target, ECHO_STUN);
     }
-    this.echoSources.length = 0;
+    let keep = 0;
+    for (const front of fronts) if (front.radius < front.reach) fronts[keep++] = front;
+    fronts.length = keep;
+    if (!keep) this.echoHits.clear();
   }
 
   sideHit(unit: Unit, damage: number) {
@@ -876,8 +914,6 @@ export class Fight {
     this.sprinklerSoaked.clear();
     for (let i = game.deployables.length - 1; i >= 0; i--) {
       const item = game.deployables[i];
-      if (game.wave >= 9 && item.kind === 'barrier')
-        game.damageBuild(item, (game.short ? 5 : 1.25) * dt);
       if (item.kind === 'tap' || item.kind === 'sprinkler') this.exposedUtilities.push(item);
       if (item.kind !== 'planter' && item.kind !== 'sprinkler') continue;
       const sprinkler = item.kind === 'sprinkler';
@@ -980,14 +1016,16 @@ export class Fight {
     route.fill(blocked);
   }
 
-  /** Sweep the actual collision-resolved glide path, not the desired motion through a wall. */
+  /** Sweep the collision-resolved path. Return the fraction of momentum left. */
   ramGlide(from: Point, to: Point, speed: number) {
-    if (speed < GLIDE_MIN_SPEED) return;
-    const hard = speed >= GLIDE_RAM_SPEED;
+    if (speed < GLIDE_MIN_SPEED) return 1;
+    const initial = speed;
+    const contacts = this.glideContacts;
+    contacts.length = 0;
     const dx = to.x - from.x;
     const dz = to.z - from.z;
     const lengthSq = dx * dx + dz * dz;
-    if (lengthSq < 1e-8) return;
+    if (lengthSq < 1e-8) return 1;
     const length = Math.sqrt(lengthSq);
     const ux = dx / length;
     const uz = dz / length;
@@ -997,10 +1035,6 @@ export class Fight {
       far = Math.max(from.z, to.z);
     for (const unit of this.enemies) {
       if (unit.hp <= 0 || unit.kind === 'drone' || (unit.ramCooldown ?? 0) > 0) continue;
-      // Coasting away from an overlap is not a shove. A soft contact never
-      // starts the separate ram cooldown: accelerating into the bot still hits.
-      const forward = (unit.x - from.x) * dx + (unit.z - from.z) * dz;
-      if (!hard && (forward <= 0 || (unit.glideShoveCooldown ?? 0) > 0)) continue;
       const config = UNITS[unit.kind];
       const reach = 0.29 + config.radius;
       if (
@@ -1010,13 +1044,26 @@ export class Fight {
         unit.z > far + reach
       )
         continue;
-      const along = Math.max(0, Math.min(1, forward / lengthSq));
-      const at = { x: from.x + dx * along, z: from.z + dz * along };
+      const rx = unit.x - from.x;
+      const rz = unit.z - from.z;
+      const forward = rx * ux + rz * uz;
+      const across = rx * uz - rz * ux;
+      if (Math.abs(across) > reach) continue;
+      const chord = Math.sqrt(reach ** 2 - across ** 2);
+      const entry = forward - chord;
+      if (entry <= length && forward + chord >= 0) contacts.push({ unit, forward, entry });
+    }
+    // A dense pack can fill one sweep. Spend momentum in hull-contact order, not spawn order.
+    if (contacts.length > 1) contacts.sort((a, b) => a.entry - b.entry || a.unit.id - b.unit.id);
+    for (const { unit, forward } of contacts) {
+      const config = UNITS[unit.kind];
+      const hard = speed >= GLIDE_RAM_SPEED;
+      if (!hard && (forward <= 0 || (unit.glideShoveCooldown ?? 0) > 0)) continue;
+      const along = Math.max(0, Math.min(length, forward));
+      const at = { x: from.x + ux * along, z: from.z + uz * along };
       const offsetX = unit.x - at.x;
       const offsetZ = unit.z - at.z;
-      const separationSq = offsetX ** 2 + offsetZ ** 2;
-      if (separationSq > reach ** 2) continue;
-      const gap = Math.sqrt(separationSq);
+      const gap = Math.hypot(offsetX, offsetZ);
       // A low-speed contact may graze the corner of cover between its two centers.
       if (
         hard
@@ -1024,7 +1071,9 @@ export class Fight {
           : gap > 0 && this.trace(offsetX / gap, offsetZ / gap, gap, 0, 0, at) < gap
       )
         continue;
-      const shove = (speed * (hard ? 0.77 : 0.42)) / config.mass;
+      const heavy = config.mass >= 3;
+      // Let a committed impact displace even a boss without multiplying damage.
+      const shove = hard ? speed * (heavy ? 0.52 : 0.77 / config.mass) : (speed * 0.42) / config.mass;
       unit.vx += ux * shove;
       unit.vz += uz * shove;
       if (!hard) {
@@ -1036,6 +1085,7 @@ export class Fight {
       // Glancing contacts, heavy units and bosses still use momentum-scaled damage.
       const crush = speed >= 11 && config.cost === 1;
       this.soak(unit, crush ? Math.max(unit.hp, 3 + speed * 1.8) : 3 + speed * 1.8, 0, true);
+      if (heavy) this.stunUnit(unit, 0.22);
       const ramFrom = { x: unit.x - ux, z: unit.z - uz };
       if (unit.hp <= 0) unit.ramFrom = ramFrom;
       this.game.events.push({
@@ -1046,7 +1096,11 @@ export class Fight {
         streak: this.game.streak.count,
         strength: Math.min(1, speed / 13),
       });
+
+      const loss = (heavy ? 6 : 2.5) * (1 - 0.15 * this.game.survivors.rank.bumper);
+      speed -= loss;
     }
+    return speed / initial;
   }
 
   private stunUnit(unit: Unit, seconds: number) {
@@ -1153,7 +1207,7 @@ export class Fight {
         forward < topSpeed * 0.95 ||
         Math.abs(lateral) > forward * 0.2 ||
         (unit.sprint && unit.sprint.x * ux + unit.sprint.z * uz < 0.98) ||
-        !this.clearRunway(unit, ux, uz, r)
+        !this.clearDrive(unit, ux * 1.2, uz * 1.2, r, 3)
       ) {
         unit.sprint = undefined;
       } else {
@@ -1181,18 +1235,25 @@ export class Fight {
     const x = unit.x;
     const z = unit.z;
     game.slide(unit, nextX * step, nextZ * step, r, flying);
+    // A shove can put a bot off its checked path. Replan instead of
+    // driving against a corner to reach a now-hidden distant waypoint.
+    if (
+      unit.formationGoal !== undefined &&
+      ((unit.x === x && Math.abs(nextX) > 0.01) || (unit.z === z && Math.abs(nextZ) > 0.01))
+    )
+      unit.waypoint = NO_CELL;
     unit.travelX = unit.x !== x ? nextX : 0;
     unit.travelZ = unit.z !== z ? nextZ : 0;
     if (Math.abs(unit.travelX) + Math.abs(unit.travelZ) > 0.04)
       unit.facing = Math.atan2(unit.travelX, unit.travelZ);
   }
 
-  private clearRunway(unit: Unit, ux: number, uz: number, radius: number) {
-    // Probe the next 1.2 tiles with the same footprint and collision rules as travel.
+  // Probe with the same footprint and collision rules as travel.
+  private clearDrive(unit: Unit, xTravel: number, zTravel: number, radius: number, steps: number) {
     const probe = { x: unit.x, z: unit.z };
-    const dx = ux * 0.4;
-    const dz = uz * 0.4;
-    for (let i = 0; i < 3; i++) {
+    const dx = xTravel / steps;
+    const dz = zTravel / steps;
+    for (let i = 0; i < steps; i++) {
       const x = probe.x + dx;
       const z = probe.z + dz;
       this.game.slide(probe, dx, dz, radius);
@@ -1305,7 +1366,10 @@ export class Fight {
     const next = unit.waypoint;
     if (
       next !== NO_CELL &&
-      (next === index || route.distance[next] === route.distance[index] - 1) &&
+      (unit.formationGoal === undefined
+        ? next === index || route.distance[next] === route.distance[index] - 1
+        : unit.formationGoal === cellAt(player.x, player.z) &&
+          !(unit.kind === 'courier' && unit.directHit)) &&
       !blocked(next) &&
       distance(map.tiles[next], unit) > 0.08
     )
@@ -1441,7 +1505,42 @@ export class Fight {
     return this.followRoute(unit, index, this.utilities);
   }
 
+  // Aim several cells ahead, not at a shared next-cell centre. Only use
+  // lanes which gain ground on the same flow field. A blocked wing folds
+  // inward, then yields to the normal one-cell route through a choke.
+  private formationStep(unit: Unit, index: number, route: Flow) {
+    const { map, player } = this.game;
+    const goal = unit.pursuingPlayer ? player : map.objectives[route.target[index]];
+    if (!goal || route.distance[index] < 3) return;
+    const origin = map.tiles[index];
+    const dx = Math.floor(goal.x) + 0.5 - origin.x;
+    const dz = Math.floor(goal.z) + 0.5 - origin.z;
+    const across = Math.abs(dx) >= Math.abs(dz);
+    const forward = across ? dx : dz;
+    if (Math.abs(forward) < 3) return;
+    const stride = 3 * Math.sign(forward);
+    const lateral = across ? dz : dx;
+    const file = FILES[unit.id % FILES.length];
+    // Keep an existing side rather than crossing through the other wing.
+    const wing = lateral ? -Math.sign(lateral) * Math.abs(file) : file;
+    const radius = Math.min(UNITS[unit.kind].radius, 0.41);
+    for (let lane = wing; ; lane -= Math.sign(lane)) {
+      const shift = Math.max(-2, Math.min(2, lateral + lane));
+      const end = cellAt(origin.x + (across ? stride : shift), origin.z + (across ? shift : stride));
+      if (
+        route.distance[end] >= 0 &&
+        route.target[end] === route.target[index] &&
+        route.distance[end] < route.distance[index]
+      ) {
+        const tile = map.tiles[end];
+        if (this.clearDrive(unit, tile.x - unit.x, tile.z - unit.z, radius, 12)) return end;
+      }
+      if (!lane) return;
+    }
+  }
+
   private followRoute(unit: Unit, index: number, route: Flow): Aim | undefined {
+    unit.formationGoal = undefined;
     let next = route.next(index);
     if (next === index) return;
     if (unit.kind === 'sludge') {
@@ -1452,6 +1551,18 @@ export class Fight {
         if (route.distance[candidate] !== route.distance[index] - 1) continue;
         if (Math.abs(tiles[candidate].x - tiles[index].x) > 1) continue;
         if (tiles[candidate].dirt > tiles[next].dirt) next = candidate;
+      }
+    }
+    if (
+      unit.packed &&
+      (unit.kind === 'clerk' || unit.kind === 'sludge' || (unit.kind === 'courier' && !unit.directHit))
+    ) {
+      const file = this.formationStep(unit, index, route);
+      if (file !== undefined) {
+        next = file;
+        unit.formationGoal = unit.pursuingPlayer
+          ? cellAt(this.game.player.x, this.game.player.z)
+          : NO_CELL;
       }
     }
     unit.waypoint = next;

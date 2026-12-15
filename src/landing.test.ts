@@ -190,3 +190,42 @@ test('padded cells outside the original borough do not affect passive cleanup or
   };
   expect(shift(true)).toEqual(shift(false));
 });
+
+test.each([
+  { short: false, wave: 9, cargo: 148 },
+  { short: false, wave: 10, cargo: 157 },
+  { short: true, wave: 9, cargo: 48 },
+  { short: true, wave: 10, cargo: 53 },
+])(
+  'Northbank wave $wave limits total cargo and still clears early (short=$short)',
+  ({ short, wave, cargo }) => {
+    const game = new Game(short, 19);
+    const idle = { x: 0, z: 0, aim: game.player.aim, spray: false, burst: false, pulse: false };
+    game.wave = wave - 1;
+    game.skip();
+    game.timer = STEP;
+    game.step(STEP, idle);
+    expect(game.buyUpgrade(game.choices[0])).toBe(true);
+    expect(game.map.district).toBe('canada');
+    game.skip();
+    const limit = game.timer;
+    const piers = new Set<string>();
+    let market = 0;
+    let landed = 0;
+    let elapsed = 0;
+    for (; elapsed < limit && game.phase === 'combat'; elapsed += STEP) {
+      game.step(STEP, idle);
+      for (const ship of game.landings) if (ship.unloaded) piers.add(ship.quay);
+      for (const bot of game.enemies) {
+        if (bot.landed) landed++;
+        if (bot.kind === 'market') market++;
+        bot.hp = 0;
+      }
+    }
+    expect(landed).toBe(cargo);
+    expect(market).toBe(wave === 10 ? 1 : 0);
+    expect(piers).toEqual(new Set(QUAYS));
+    expect(elapsed).toBeLessThan(limit - 1);
+    expect(game.phase).toBe(wave === 10 ? 'eviction' : 'upgrade');
+  },
+);

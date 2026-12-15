@@ -20,6 +20,7 @@ export function approachVelocity(
   z: number,
   dt: number,
   mode: 'thrust' | 'coast' | 'walk',
+  allowLaunch = true,
 ) {
   let delta = WALK_ACCEL * dt;
   if (mode !== 'walk') {
@@ -30,7 +31,7 @@ export function approachVelocity(
     const rate = mode === 'thrust' ? GLIDE_ACCEL : targetSpeed > 0 ? COAST_STEER : GLIDE_BRAKE;
     // Reverse input digs in progressively; perpendicular turns retain their drift.
     delta = (rate + Math.max(0, -alignment) * (GLIDE_REVERSE_BRAKE - rate)) * dt;
-    if (mode === 'thrust' && speed < GLIDE_LAUNCH_LIMIT) {
+    if (allowLaunch && mode === 'thrust' && speed < GLIDE_LAUNCH_LIMIT) {
       const forward = Math.max(0, Math.min(1, (alignment - 0.9) / 0.08));
       const boost = 1 + forward * (GLIDE_LAUNCH_ACCEL / GLIDE_ACCEL - 1);
       const launchDelta = Math.min(GLIDE_LAUNCH_LIMIT - speed, delta * boost);

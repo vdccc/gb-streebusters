@@ -140,6 +140,7 @@ export class Game implements GameView {
   private efficiencyCredit = 0;
   private announcedWater = false;
   private glideHeld = false;
+  private ramRecovery = 0;
   private readonly kickturn = new Kickturn();
   private hoseBusy = false;
   private refillTap?: Tap | Deployable;
@@ -165,6 +166,14 @@ export class Game implements GameView {
     } else {
       this.say('Dispatch', 'Protect the marked properties. Use prep to place a sprinkler.', 9);
     }
+  }
+
+  get echoFronts() {
+    return this.fight.echoFronts;
+  }
+
+  get oilFires() {
+    return this.fight.threats.oilFires;
   }
 
   get threats() {
@@ -648,10 +657,6 @@ export class Game implements GameView {
     this.player.spraying = false;
     this.stopRefill();
     this.stopGlide();
-    for (let i = this.deployables.length - 1; i >= 0; i--) {
-      const item = this.deployables[i];
-      if (item.kind === 'barrier') this.removeBuild(item);
-    }
 
     const lot = this.call && this.map.objectives[this.call.target];
     const districtHealth = lot
@@ -738,6 +743,7 @@ export class Game implements GameView {
     this.fight.cancelAirdrops();
     this.fight.landings.clear();
     this.fight.threats.clear();
+    this.fight.clearEchoes();
     this.survivors.endWave();
     this.streak.end();
     this.evicted = evicted;
@@ -1067,6 +1073,7 @@ export class Game implements GameView {
   }
 
   private stopGlide() {
+    this.ramRecovery = 0;
     this.kickturn.reset();
     this.player.thrusting = false;
     this.player.gliding = false;
@@ -1083,7 +1090,9 @@ export class Game implements GameView {
     for (let i = 0; i < slices; i++) {
       const vx = velocity.x;
       const vz = velocity.z;
-      approachVelocity(velocity, targetX, targetZ, step, mode);
+      // Held thrust should not immediately give back lost speed via the launch boost.
+      approachVelocity(velocity, targetX, targetZ, step, mode, this.ramRecovery <= 0);
+      this.ramRecovery = Math.max(0, this.ramRecovery - step);
       const dx = (vx + velocity.x) * step * 0.5;
       const dz = (vz + velocity.z) * step * 0.5;
       const { x, z } = p;
@@ -1092,7 +1101,13 @@ export class Game implements GameView {
       if (dz && p.z === z) velocity.z = 0;
       if (mode === 'walk' || this.phase !== 'combat') continue;
       const speed = Math.hypot(p.x - x, p.z - z) / step;
-      if (speed >= GLIDE_MIN_SPEED) this.fight.ramGlide({ x, z }, p, speed);
+      if (speed < GLIDE_MIN_SPEED) continue;
+      const retained = this.fight.ramGlide({ x, z }, p, speed);
+      if (retained < 1) {
+        velocity.x *= retained;
+        velocity.z *= retained;
+        this.ramRecovery = 0.3;
+      }
     }
   }
 

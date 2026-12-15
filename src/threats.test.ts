@@ -95,11 +95,11 @@ test('a nonlethal burst and hard shove move the shooter and its rails without st
   fight.enemies.pop();
   for (let i = 0; i < Math.ceil(BURST_SECONDS / STEP); i++) fight.step(STEP, { ...idle, burst: true });
   fight.enemies.push(unit);
-  game.player.x = -0.1; // Inside the pulse radius, outside melee.
   fight.step(STEP, { ...idle, burst: true });
   const mark = unit.threat!;
   expect(mark).toBeDefined();
   const originalX = mark.from.x;
+  game.player.x = -2; // Close the distance after the shooter commits to its volley.
   fight.step(STEP, { ...idle, releaseBurst: true, pulse: true });
   expect(unit.hp).toBeGreaterThan(0);
   expect(unit.hp).toBeLessThan(unit.capacity - 14);
@@ -142,7 +142,7 @@ test('a full-size wave-one hauler spits one short, low-damage lane; escort haule
   expect(unit.threat!.rays[0].length).toBeLessThan(threatPattern('dozer', 2)!.travel);
   advance(fight, 1.5);
   expect(game.player.hp).toBe(94);
-  expect(threatPattern('sludge', 2)).toBeUndefined();
+  expect(threatPattern('sludge', 2)).toEqual(threatPattern('sludge', 1));
 });
 
 test('dozers add lanes later and replicators mark a seven-spoke pattern', () => {
@@ -210,4 +210,72 @@ test('fight reset clears both active bolts and any reserved windup', () => {
   expect(fight.threats.bolts).toHaveLength(0);
   expect(fight.threats.ready(7)).toBe(true);
   expect(game.player.hp).toBe(100);
+});
+
+test('late haulers fire a dodgeable flame and recycled dozer shots do not inherit fire', () => {
+  const { fight, unit, game } = encounter(8, 'sludge');
+  fight.step(STEP, idle);
+  expect(unit.threat?.rays).toHaveLength(1);
+  advance(fight, 0.42);
+  expect(fight.threats.bolts[0].flame).toBe(true);
+  game.player.z += 2;
+  advance(fight, 0.8);
+  expect(game.player.hp).toBe(100);
+  const rack = fight.threats;
+  rack.clear();
+  const pattern = threatPattern('dozer', 2)!;
+  rack.fire(1, rack.arm(1, unit, game.player, pattern, game.blocked)!, pattern);
+  expect(rack.bolts.map((b) => b.flame)).toEqual([false, false, false]);
+});
+
+test('oil gives time to dodge, respects hurt immunity and expires after three seconds', () => {
+  const { fight, unit, game } = encounter(3, 'sludge');
+  unit.hp = 0;
+  fight.step(STEP, idle);
+  expect(fight.threats.oilFires).toHaveLength(1);
+  Object.assign(game.player, idle.aim);
+  advance(fight, 0.3);
+  expect(game.player.hp).toBe(100);
+  advance(fight, 0.3);
+  expect(game.player.hp).toBe(96);
+  game.player.x += 2;
+  advance(fight, 2.3);
+  expect(fight.threats.oilFires).toHaveLength(1);
+  advance(fight, 0.1);
+  expect(fight.threats.oilFires).toHaveLength(0);
+});
+
+test('spraying a wreck puts out the oil early and combat reset clears all fires', () => {
+  const { fight, unit } = encounter(3, 'sludge');
+  unit.escort = true;
+  unit.hp = 0;
+  fight.step(STEP, idle);
+  expect(fight.threats.oilFires).toHaveLength(1);
+  for (let i = 0; i < Math.round(0.7 / STEP); i++) fight.step(STEP, { ...idle, spray: true });
+  expect(fight.threats.oilFires).toHaveLength(0);
+  fight.threats.spill(unit, false);
+  fight.clear();
+  expect(fight.threats.oilFires).toHaveLength(0);
+});
+
+test('overlapping oil never stacks and a blocked tile shields the player', () => {
+  const rack = new ThreatRack();
+  const player = { x: -0.5, z: 0.5 };
+  rack.spill({ x: 0.5, z: 0.5 }, false);
+  rack.spill({ x: 0.5, z: 0.5 }, false);
+  let damage = 0;
+  rack.step(
+    0.5,
+    player,
+    (i) => i === cellAt(0.5, 0.5),
+    (d) => (damage += d),
+  );
+  expect(damage).toBe(0);
+  rack.step(
+    STEP,
+    player,
+    () => false,
+    (d) => (damage += d),
+  );
+  expect(damage).toBe(4);
 });

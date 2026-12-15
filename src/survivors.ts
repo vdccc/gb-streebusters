@@ -9,13 +9,17 @@ export const KIT = {
   ],
   echo: [
     'Pressure Echo',
-    'Manual Pulse kills in the inner ⅔ start up to 5 fading blasts. First 3 stun. II: wave 4+ · III: wave 7+.',
+    'Manual Pulse kills in the inner ⅔ send traveling waves. Up to 5 hops, −35% per hop. First 3 stun.',
   ],
   gate: ['Pressure Gate', 'Adds 12% side-gear impact per rank. Pair with Drain Bell III from wave 4.'],
   coil: ['Return Coil', 'Gear recharges 12% faster per rank. Pair with Meter Wasp III from wave 4.'],
   rust: [
     'Rust Injector',
     'Keep the hose on a bot for 0.7s to rust its drive. Slows movement up to 36%, even on bosses.',
+  ],
+  bumper: [
+    'Momentum Plow',
+    'Lose 15% less speed per rank when ramming bots. Heavy hulls still slow you more.',
   ],
   kickturn: [
     'Kickturn',
@@ -33,7 +37,7 @@ export const KIT = {
   voucher: ['Overtime Voucher', 'Bank 12 civic points for field works or repairs.'],
 } as const;
 export type FieldCard = keyof typeof KIT;
-type Rank = 'kickturn' | 'echo' | 'rust' | 'rotor' | 'ring' | 'gate' | 'coil' | 'magnet';
+type Rank = 'bumper' | 'kickturn' | 'echo' | 'rust' | 'rotor' | 'ring' | 'gate' | 'coil' | 'magnet';
 type DropKind = 'xp' | 'magnet' | 'cache';
 export type Salvage = Point & { id: number; kind: DropKind; value: number; pulling: boolean };
 type Target = Point & { hp: number };
@@ -45,7 +49,7 @@ const ECHO_GATES = [
   { wave: 7, level: 8 },
 ];
 const EVOLUTION_WAVE = 4;
-const KICKTURN_WAVES = [2, 4, 7];
+const GLIDE_WAVES = [2, 4, 7];
 const NO_CHOICES: readonly FieldCard[] = Object.freeze([]);
 const OPENING_XP = 8;
 const OPENING_DRAFT_GAP = 4.5;
@@ -57,7 +61,7 @@ const BELL_ECHO_STRENGTH = 0.5;
 
 export class FieldKit {
   drops: Salvage[] = [];
-  rank = { kickturn: 0, echo: 0, rust: 0, rotor: 0, ring: 0, gate: 0, coil: 0, magnet: 0 };
+  rank = { bumper: 0, kickturn: 0, echo: 0, rust: 0, rotor: 0, ring: 0, gate: 0, coil: 0, magnet: 0 };
   surge = false;
   basin = false;
   wing = false;
@@ -145,8 +149,10 @@ export class FieldKit {
       recipes.length < (reserveSupply ? 2 : 3) &&
       (unlocked > this.echoOfferedAt || this.rank.echo !== this.echoOfferedRank);
     if (echoReady && !offerEcho && level >= 5) pool.push('echo');
-    const kickturnWave = KICKTURN_WAVES[this.rank.kickturn];
+    const kickturnWave = GLIDE_WAVES[this.rank.kickturn];
     if (kickturnWave && this.wavesStarted >= kickturnWave) pool.push('kickturn');
+    const bumperWave = GLIDE_WAVES[this.rank.bumper];
+    if (bumperWave && this.wavesStarted >= bumperWave) pool.push('bumper');
     const shuffled = pool
       .map((card) => ({ card, order: this.random() + (avoid.includes(card) ? 2 : 0) }))
       .sort((a, b) => a.order - b.order)

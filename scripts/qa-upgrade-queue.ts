@@ -11,22 +11,29 @@ async function installSalvageFixture(page: Page) {
     assert(gamePath);
     const fixture = `import { Game as QueueGame, STEP as queueStep } from ${JSON.stringify(gamePath)};
       const step = QueueGame.prototype.step;
+      let relay, target, tick=0;
+      const chain=[];
       let seeded = false, hurry = false, report = false;
       window.addEventListener('qa:hurry', () => { hurry = true; });
       window.addEventListener('qa:report', () => { report = true; });
       QueueGame.prototype.step = function(dt, input) {
         if (this.wave === 2 && this.phase === 'combat' && input.pulse) {
           Object.assign(this.player, { x: 0.5, z: -0.5 });
-          // The 4 m kill must not seed. The 3.4 m kill relays through the
-          // 4.9 m survivor and stuns the last bot beyond the 5.2 m Pulse.
-          for (const [x, hp] of [[4.5,1],[-2.9,1],[-4.4,4],[-5.9,20]]) {
+          // Inner kill, outer kill, then two targets outside the direct ring.
+          for (const [x, hp] of [[2.8,1],[-1,1],[-3,4],[-5,20]]) {
             this.fight.spawn('clerk', { x, z: -0.5 });
             this.enemies.at(-1).hp = hp;
           }
-          const outer = this.enemies.at(-4), target = this.enemies.at(-1);
-          step.call(this, dt, input);
-          const chain = this.events.filter(e => e.kind === 'echo').map(e => e.echoHop);
-          if (outer.hp <= 0 && target.stun && target.hp < 20) document.body.dataset.echoChain = chain.join(',');
+          relay=this.enemies.at(-2);
+          target=this.enemies.at(-1);
+        }
+        if (target) {
+          const first=this.events.length;
+          step.call(this,dt,input);
+          tick++;
+          chain.push(...this.events.slice(first).filter(e=>e.kind==='echo').map(e=>e.echoHop));
+          if (tick===1 && (relay.hp!==4 || target.hp!==20)) throw Error('instant Echo');
+          if (tick>2 && target.stun && target.hp<20) document.body.dataset.echoChain=chain.join(',');
           return;
         }
         if (this.phase !== 'combat' || this.wave !== 1) return step.call(this, dt, input);

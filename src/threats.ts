@@ -1,7 +1,11 @@
 import { JET_HALF_ANGLE, JET_RANGE } from './counterjet';
-import type { EnemyKind, GameEvent, Point, ThreatBolt, ThreatFan } from './model';
+import type { HoseLane } from './nozzles';
+import type { EnemyKind, GameEvent, OilFire, Point, ThreatBolt, ThreatFan } from './model';
 import { cellAt } from './world';
 
+export const MAX_OIL_FIRES = 32;
+export const OIL_SECONDS = 3;
+export const IGNITION_DELAY = 0.4;
 export const MAX_THREAT_BOLTS = 36;
 export const MAX_THREAT_LANES = 7;
 export const THREAT_COMMIT = 0.23;
@@ -46,7 +50,7 @@ const REPLICATOR = {
 };
 
 export function threatPattern(kind: EnemyKind, wave: number) {
-  if (wave === 1 && kind === 'sludge') return HAULER;
+  if (kind === 'sludge') return HAULER;
   if (wave >= 2 && kind === 'dozer') return wave < 6 ? DOZER : LATE_DOZER;
   if (wave >= 6 && kind === 'developer') return DEVELOPER;
   return wave >= 7 && kind === 'replicator' ? REPLICATOR : undefined;
@@ -78,6 +82,63 @@ function openDistance(blocked: Blocked, x: number, z: number, dx: number, dz: nu
 /** One committed telegraph at a time; bullets already in flight stay independently active. */
 export class ThreatRack {
   readonly bolts: Body[] = [];
+  readonly oilFires: OilFire[] = [];
+
+  spill(at: Point, escort: boolean) {
+    if (this.oilFires.length === MAX_OIL_FIRES) this.oilFires.shift();
+    this.oilFires.push({
+      x: at.x,
+      z: at.z,
+      age: 0,
+      radius: escort ? 0.68 : 1.05,
+      remaining: OIL_SECONDS,
+    });
+  }
+
+  private burn(
+    dt: number,
+    player: Point,
+    blocked: Blocked,
+    hit: (damage: number) => void,
+    lanes: readonly HoseLane[],
+  ) {
+    let burning = false;
+    for (let i = this.oilFires.length - 1; i >= 0; i--) {
+      const oil = this.oilFires[i];
+      oil.age += dt;
+      oil.remaining -= dt;
+      // Use the actual, obstacle-clipped streams, including Bank Shot. Multiple
+      // jets cannot stack: about a quarter second on any nozzle puts it out.
+      for (const { from, at } of lanes) {
+        const dx = at.x - from.x,
+          dz = at.z - from.z;
+        const len2 = dx * dx + dz * dz;
+        if (!len2) continue;
+        const t = Math.max(0, Math.min(1, ((oil.x - from.x) * dx + (oil.z - from.z) * dz) / len2));
+        const x = from.x + t * dx,
+          z = from.z + t * dz;
+        const gap = Math.hypot(oil.x - x, oil.z - z);
+        if (gap <= oil.radius && openDistance(blocked, x, z, oil.x - x, oil.z - z, 1) === 1) {
+          oil.remaining -= 11 * dt;
+          break;
+        }
+      }
+      if (oil.remaining <= 1e-8) {
+        this.oilFires.splice(i, 1);
+        continue;
+      }
+      if (oil.age < IGNITION_DELAY - 1e-8) continue;
+      const dx = player.x - oil.x,
+        dz = player.z - oil.z;
+      if (
+        dx * dx + dz * dz <= oil.radius * oil.radius &&
+        openDistance(blocked, oil.x, oil.z, dx, dz, 1) === 1
+      )
+        burning = true;
+    }
+    if (burning) hit(4);
+  }
+
   private readonly pool: Body[] = [];
   private owner: number | null = null;
   private recharge = 0;
@@ -153,6 +214,7 @@ export class ThreatRack {
         damage: 0,
         remaining: 0,
         pass: 'new',
+        flame: false,
       };
       body.pass = 'new';
       body.x = fan.from.x;
@@ -160,6 +222,7 @@ export class ThreatRack {
       body.dx = ray.dx;
       body.dz = ray.dz;
       body.remaining = ray.length;
+      body.flame = pattern === HAULER;
       body.speed = pattern.speed;
       body.damage = pattern.damage;
       this.bolts.push(body);
@@ -208,13 +271,22 @@ export class ThreatRack {
 
   clear() {
     this.guardTime = 0;
+    this.oilFires.length = 0;
     this.pool.push(...this.bolts);
     this.bolts.length = 0;
     this.owner = null;
     this.recharge = 0;
   }
 
-  step(dt: number, player: Point, blocked: Blocked, hit: (damage: number) => void, graze?: () => void) {
+  step(
+    dt: number,
+    player: Point,
+    blocked: Blocked,
+    hit: (damage: number) => void,
+    graze?: () => void,
+    lanes: readonly HoseLane[] = [],
+  ) {
+    if (this.oilFires.length) this.burn(dt, player, blocked, hit, lanes);
     this.recharge = Math.max(0, this.recharge - dt);
     for (let index = this.bolts.length - 1; index >= 0; index--) {
       const bolt = this.bolts[index];

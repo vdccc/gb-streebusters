@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { IMPACTS } from './content';
+import { MAX_ENEMIES } from './content';
 import { PULSE_RADIUS } from './fight';
 import { CounterjetFan } from './view-counterjet';
 import type { Enemy, GameEvent, GameView, Point } from './model';
@@ -24,6 +25,7 @@ const up = new T.Vector3(0, 1, 0);
 const rippleGeo = groundRing(0.88, 1, 40);
 const dropletCap = 360;
 const rippleCap = 19;
+const ringCapacity = rippleCap + MAX_ENEMIES;
 
 interface Drop {
   x: number;
@@ -203,7 +205,7 @@ interface Ripple {
 
 // One instanced draw even when several sprinklers, a burst and a pulse overlap.
 class Ripples {
-  private readonly alpha = new T.InstancedBufferAttribute(new Float32Array(rippleCap), 1).setUsage(
+  private readonly alpha = new T.InstancedBufferAttribute(new Float32Array(ringCapacity), 1).setUsage(
     T.DynamicDrawUsage,
   );
   private readonly brush = new T.Object3D();
@@ -228,7 +230,7 @@ class Ripples {
         #include <colorspace_fragment>
       }`,
     }),
-    rippleCap,
+    ringCapacity,
   );
   private readonly pool: Ripple[] = Array.from({ length: rippleCap }, () => ({
     x: 0,
@@ -251,32 +253,35 @@ class Ripples {
     this.mesh.count = 0;
   }
 
-  add(
-    at: Point,
-    radius: number,
-    duration: number,
-    color: number,
-    strength = 0.8,
-    lift = 0.055,
-    delay = 0,
-  ) {
+  add(at: Point, radius: number, duration: number, color: number, strength = 0.8, lift = 0.055) {
     const ring = this.pool[this.cursor++ % rippleCap];
     ring.x = at.x;
     ring.z = at.z;
     ring.lift = lift;
-    ring.age = -delay;
+    ring.age = 0;
     ring.duration = duration;
     ring.end = radius;
     ring.strength = strength;
     ring.color = color;
   }
 
-  show(dt: number) {
+  show(dt: number, fronts: GameView['echoFronts'], reduced: boolean) {
     let count = 0;
+    // Draw the actual fixed-step front, not a second clock or a delayed cosmetic ripple.
+    if (fronts)
+      for (const front of fronts) {
+        if (count === MAX_ENEMIES) break;
+        if (!front.radius) continue;
+        this.brush.scale.set(front.radius, 1, front.radius);
+        this.brush.position.set(front.x, 0.12, front.z);
+        this.brush.updateMatrix();
+        this.mesh.setMatrixAt(count, this.brush.matrix);
+        this.mesh.setColorAt(count, this.tint.setHex(0x54f0ca));
+        this.alpha.setX(count++, (reduced ? 0.53 : 0.96) * (1 - (0.42 * front.radius) / front.reach));
+      }
     for (const ring of this.pool) {
       if (ring.age >= ring.duration) continue;
       ring.age += dt;
-      if (ring.age < 0) continue;
       const t = ring.age / ring.duration;
       if (t >= 1) continue;
       const radius = ring.end * (0.11 + t * 0.89);
@@ -503,19 +508,6 @@ export class Waterworks {
         this.film.wet(at.x, at.z, strength ?? PULSE_RADIUS, 0.82);
         this.showPulse(at, strength, reduced);
         break;
-      case 'echo':
-        // One ring per wreck in the existing fixed pool. Never multiply debris or camera shake.
-        if (strength)
-          this.ripples.add(
-            at,
-            strength,
-            0.48,
-            0x54f0ca,
-            reduced ? 0.5 : 1,
-            0.12,
-            ((event.echoHop ?? 1) - 1) * 0.05,
-          );
-        break;
       case 'splash':
         this.film.wet(at.x, at.z, Math.min(2.4, (strength ?? 3) * 0.65), 0.74);
         if (!reduced) this.scatter(at, 7, Math.min(7.5, (strength ?? 3) * 2), SPRAY, 0.56);
@@ -634,7 +626,7 @@ export class Waterworks {
     this.mist.draw(dt);
     this.packets.show(game, reduced);
     this.droplets.show(dt);
-    this.ripples.show(dt);
+    this.ripples.show(dt, game.echoFronts, reduced);
     this.film.draw(dt, reduced);
   }
 

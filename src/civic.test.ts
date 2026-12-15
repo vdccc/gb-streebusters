@@ -171,7 +171,7 @@ test('the pavement below occupied windows is available for field works', () => {
   expect(game.place({ x: -7.5, z: 7.5 })).toBe(true);
 });
 
-test('Technical Debt is a cheap wall for one combat shift, not a permanent obstacle', () => {
+test('surviving walls and planters retain HP and occupancy until the crew leaves the district', () => {
   const game = new Game(true);
   const site = { x: 3.5, z: 6.5 };
   const cell = cellAt(site.x, site.z);
@@ -183,9 +183,43 @@ test('Technical Debt is a cheap wall for one combat shift, not a permanent obsta
   game.select('planter');
   expect(game.place({ x: 4.5, z: 6.5 })).toBe(true);
 
+  const [wall, planter] = game.deployables;
+  game.damageBuild(wall, 20);
+  game.damageBuild(planter, 8);
   nextShift(game, 'width');
+  expect(game.obstacle(cell)).toBe(wall);
+  expect(game.blocked(cell)).toBe(true);
+  expect(game.obstacle(cell + 1)).toBe(planter);
+  expect(game.blocked(cell + 1)).toBe(true);
+  expect(wall.hp).toBe(BUILD.barrier.hp - 20);
+  expect(planter.hp).toBe(BUILD.planter.hp - 8);
+
+  game.damageBuild(wall, wall.hp);
+  nextShift(game, 'barrier');
   expect(game.blocked(cell)).toBe(false);
-  expect(game.deployables.map(({ kind }) => kind)).toEqual(['planter']);
+  expect(game.deployables).toEqual([planter]);
+  expect(planter.hp).toBe(BUILD.planter.hp - 8 + 40);
+  game.select('barrier');
+  expect(game.place(site)).toBe(true);
+  nextShift(game, 'width');
+  expect(game.map.district).toBe('europe');
+  expect(game.deployables).toHaveLength(0);
+  expect(game.obstacle(cell)).toBeUndefined();
+  expect(game.obstacle(cell + 1)).toBeUndefined();
+});
+
+test.each([true, false])('Northbank does not drain barricade HP over time (short=%s)', (short) => {
+  const game = new Game(short);
+  game.wave = 8;
+  nextShift(game, 'width');
+  expect(game.map.district).toBe('canada');
+  game.select('barrier');
+  expect(game.place({ x: 3.5, z: 6.5 })).toBe(true);
+  const wall = game.deployables[0];
+  game.skip();
+  for (let i = 0; i < 1 / STEP; i++) game.step(STEP, idle);
+  expect(game.enemies).toHaveLength(0);
+  expect(wall.hp).toBe(wall.capacity);
 });
 
 test('a corner placement cannot trap the worker inside the new barricade', () => {

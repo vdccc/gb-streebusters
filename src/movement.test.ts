@@ -308,28 +308,31 @@ test('Kickturn ranks grant one, two, three or unlimited fuel-paid turns per cont
   }
 });
 
-test('Kickturn ranks are optional picks and their wave gates cannot be skipped', () => {
-  const g = new Game(false, 23);
-  const kit = g.survivors;
-  for (let wave = 1; wave <= 8; wave++) {
-    while (g.wave < wave) g['nextWave']();
-    // Spread multiple earned offers over each wave without consuming a reserved
-    // Echo or Rust card to acquire Kickturn.
-    for (let offer = 0; offer < 6; offer++) {
-      kit.xp = kit.goal;
-      kit.pickup(5, g.player);
-      // The real draft starts only after salvage is credited. Wave 1 also
-      // throttles credit; tick the passive clock without adding new XP.
-      kit.tick(5, g.player, [], () => {});
-      expect(g.openFieldDraft()).toBe(true);
-      const ceiling = wave < 2 ? 0 : wave < 4 ? 1 : wave < 7 ? 2 : 3;
-      if (kit.rank.kickturn >= ceiling) expect(kit.choices).not.toContain('kickturn');
-      const choice = kit.choices.includes('kickturn') ? 'kickturn' : kit.choices[0];
-      expect(g.chooseFieldCard(choice)).toBe(true);
-      expect(kit.rank.kickturn).toBeLessThanOrEqual(ceiling);
+test.each(['kickturn', 'bumper'] as const)(
+  '%s ranks are optional picks and their wave gates cannot be skipped',
+  (card) => {
+    const g = new Game(false, 23);
+    const kit = g.survivors;
+    for (let wave = 1; wave <= 8; wave++) {
+      while (g.wave < wave) g['nextWave']();
+      // Spread multiple earned offers over each wave without consuming a reserved
+      // Echo or Rust card to acquire a glide upgrade.
+      for (let offer = 0; offer < 6; offer++) {
+        kit.xp = kit.goal;
+        kit.pickup(5, g.player);
+        // The real draft starts only after salvage is credited. Wave 1 also
+        // throttles credit; tick the passive clock without adding new XP.
+        kit.tick(5, g.player, [], () => {});
+        expect(g.openFieldDraft()).toBe(true);
+        const ceiling = wave < 2 ? 0 : wave < 4 ? 1 : wave < 7 ? 2 : 3;
+        if (kit.rank[card] >= ceiling) expect(kit.choices).not.toContain(card);
+        const choice = kit.choices.includes(card) ? card : kit.choices[0];
+        expect(g.chooseFieldCard(choice)).toBe(true);
+        expect(kit.rank[card]).toBeLessThanOrEqual(ceiling);
+      }
     }
-  }
-  expect(kit.rank.kickturn).toBe(3);
-  expect(g.kickturnsRemaining).toBe(Infinity);
-  expect(new Game().kickturnsRemaining).toBe(1);
-});
+    expect(kit.rank[card]).toBe(3);
+    if (card === 'kickturn') expect(g.kickturnsRemaining).toBe(Infinity);
+    expect(new Game().kickturnsRemaining).toBe(1);
+  },
+);

@@ -2,7 +2,7 @@ import { MAX_ENEMIES, UNITS } from './content';
 import type { Enemy } from './model';
 import { DEPTH, WIDTH } from './world';
 
-type Body = Enemy & { vx: number; vz: number };
+type Body = Enemy & { vx: number; vz: number; packed?: boolean };
 const COLS = Math.ceil(WIDTH / 2),
   ROWS = Math.ceil(DEPTH / 2);
 
@@ -14,6 +14,7 @@ export class CrowdGrid {
     this.head.fill(-1);
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
+      u.packed = false;
       if (u.hp <= 0) continue;
       const col = Math.floor((u.x + WIDTH / 2) * 0.5);
       const row = Math.floor((u.z + DEPTH / 2) * 0.5);
@@ -27,6 +28,8 @@ export class CrowdGrid {
             let dx = u.x - v.x,
               dz = u.z - v.z;
             const d2 = dx * dx + dz * dz;
+            // Detect a forming queue before physical contact, using the existing buckets.
+            if (d2 < 4) u.packed = v.packed = true;
             if (d2 >= r * r) continue;
             const d = Math.sqrt(d2);
             if (d < 0.001) {

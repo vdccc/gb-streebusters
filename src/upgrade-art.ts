@@ -32,6 +32,7 @@ const stamps: Record<UpgradeId | FieldCard, [Stamp, string]> = {
     'gear',
     'M16 3Q9 12 9 16A7 7 0 0 0 23 16Q23 12 16 3ZM13 16Q13 19 16 19M5 22L11 28H21L27 22M16 24V28',
   ],
+  bumper: ['jet', 'M4 6L14 16L4 26M13 6L23 16L13 26M27 5V27'],
   kickturn: ['jet', 'M26 23H13A8 8 0 0 1 13 7H23M18 2L23 7L18 12M4 23H8M5 28H14'],
   magnet: ['gear', 'M5 6H12V17A4 4 0 0 0 20 17V6H27V17A11 11 0 0 1 5 17ZM5 11H12M20 11H27'],
   basin: ['evolution', 'M4 14Q6 26 16 26T28 14M16 4V18M10 12L16 18L22 12M11 28H21'],
