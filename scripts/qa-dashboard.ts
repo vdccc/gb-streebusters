@@ -254,6 +254,7 @@ try {
     desktop.on('pageerror', (error) => errors.push(error.message));
     await desktop.goto(url);
     await desktop.locator('#start-run').click();
+    await desktop.locator('#start-prep').click();
     await cluster(desktop, 1366, 768, true);
     await checkConnections(desktop, true);
     assert.equal(await desktop.locator('#dash-pulse-segments > path').count(), 14);
@@ -328,6 +329,7 @@ try {
     touch.on('pageerror', (error) => errors.push(error.message));
     await touch.goto(url);
     await touch.locator('#start-run').tap();
+    await touch.locator('#start-prep').tap();
     await cluster(touch, 390, 740, false);
     await checkConnections(touch, false);
     await visibleText(touch, '#water-value', '300');

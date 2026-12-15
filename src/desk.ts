@@ -17,6 +17,7 @@ export type Settings = {
 };
 export type DeskActions = {
   start: (short: boolean) => void;
+  startPrep: () => void;
   resume: () => void;
   pause: () => void;
   openBench: () => void;
@@ -31,7 +32,7 @@ export type DeskActions = {
 };
 
 export type PausePanel = 'settings' | 'bench';
-type Overlay = PausePanel | 'helper' | 'upgrade' | 'stamp' | 'evacuation' | 'summary';
+type Overlay = PausePanel | 'briefing' | 'helper' | 'upgrade' | 'stamp' | 'evacuation' | 'summary';
 type Surface = Overlay | 'dispatch' | 'field';
 
 const PHASE: Record<Phase, string> = {
@@ -493,7 +494,9 @@ function surfaceFor(
   paused: PausePanel | null,
   helper: boolean,
   configuring: boolean,
+  briefing: boolean,
 ): Surface {
+  if (briefing) return 'briefing';
   if (!game) return configuring ? 'settings' : 'dispatch';
   if (game.phase === 'summary') return 'summary';
   if (game.phase === 'defeat') return 'evacuation';
@@ -535,6 +538,7 @@ export class Desk {
   private street = document.getElementById('street') as HTMLCanvasElement;
   private cover = el('cover');
   private overlays: Record<Overlay, HTMLElement> = {
+    briefing: el('briefing'),
     settings: el('settings'),
     bench: el('bench'),
     helper: el('helper'),
@@ -559,13 +563,14 @@ export class Desk {
     dashboard: Dashboard,
   ) {
     this.field = new FieldHud(actions, dashboard);
-    this.controlsHelp = new ControlsHelp(() => this.street.focus({ preventScroll: true }));
+    this.controlsHelp = new ControlsHelp();
     this.clanker = new ClankerDesk(actions.closeHelper);
     this.mechService = mountMechService(actions);
     mountSettings(settings, actions.settings);
 
     button('start-run', () => actions.start(false));
     button('start-short', () => actions.start(true));
+    button('start-prep', actions.startPrep);
     button('open-settings', () => this.configure(true));
     button('settings-back', () => this.configure(false));
     button('resume-game', actions.resume);
@@ -584,9 +589,9 @@ export class Desk {
     helper: boolean,
     best: number,
     placement: BuildFeedback,
+    pendingShift: boolean | null,
   ): void {
-    const next = surfaceFor(game, paused, helper, this.configuring);
-    this.controlsHelp.drawSpawn(game, next === 'field');
+    const next = surfaceFor(game, paused, helper, this.configuring, pendingShift !== null);
     if (!game) this.menuBest(best);
     const entering = next !== this.surface;
     if (next === 'summary' && game) {
@@ -600,12 +605,14 @@ export class Desk {
       if (this.cover.dataset.departing !== departing) this.cover.dataset.departing = departing;
     }
     if (entering) {
+      if (next === 'briefing') text(el('briefing-mode'), pendingShift ? 'Short Shift' : 'Classic');
       if (next === 'settings') this.drawSettings(!!game);
       if (game && next === 'helper') this.clanker.reset(game);
       if (game && next === 'upgrade') this.drawUpgrade(game);
     }
     if (game && next === 'upgrade') this.mechService(game);
     this.show(next, !!game);
+    if (entering && next === 'briefing') el('briefing-body').scrollTop = 0;
   }
 
   private configure(open: boolean): void {
@@ -646,7 +653,7 @@ export class Desk {
 
   private show(next: Surface, hasGame: boolean): void {
     const modal = next !== 'dispatch' && next !== 'field';
-    hide(this.dispatch, hasGame);
+    hide(this.dispatch, hasGame || next === 'briefing');
     hide(this.hud, !hasGame || next === 'summary' || next === 'stamp' || next === 'evacuation');
     if (next === this.surface) return;
 
@@ -677,7 +684,7 @@ export class Desk {
     }
     if (event.key !== 'Tab') return;
     const selectors =
-      'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], details > summary';
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], details > summary, #briefing-body';
     const panel = this.cover.querySelector<HTMLElement>(':scope > :not([hidden])');
     const stops = Array.from(panel?.querySelectorAll<HTMLElement>(selectors) ?? []).filter(
       (control) => control.getClientRects().length > 0,

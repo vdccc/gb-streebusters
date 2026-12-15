@@ -87,7 +87,7 @@ Pick up salvage from defeated machines to queue three-choice upgrades without in
 
 ## Controls
 
-A short controls card appears when you spawn in Luka District on wave one. Dismiss it any time or open **Pause → Controls** for the full guide. Touch screens show touch actions instead of keybinds.
+New shifts open a single briefing with the game’s main features and controls. The prep countdown starts only when you choose **Start prep**. Reopen the controls from **Pause → Controls**. Touch screens show touch actions instead of keybinds.
 
 On a touchscreen, use the left pad to move. The camera follows you, and Map switches to the whole district. During prep, select a deployable to see nearby valid tiles, then tap a tile to preview. Tap the same tile again to build. In a fight, hold and drag on the map to aim and spray; Counterjet, Pulse and Glide are on the right. Hold Counterjet until ready, then release to fire. Hold Glide to use the thrusters. Tap Use to interact. Stop spraying and coasting beside a working tap to auto-refill.
 

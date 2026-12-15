@@ -152,7 +152,7 @@
 
       <template id="field-controls-guide">
         <dl class="keyboard-guide">
-          <div data-quick="Move">
+          <div>
             <dt><kbd>WASD</kbd></dt>
             <dd>Move (arrow keys also work)</dd>
           </div>
@@ -160,26 +160,26 @@
             <dt><kbd>Mouse</kbd></dt>
             <dd>Aim</dd>
           </div>
-          <div data-quick="Spray">
+          <div data-briefing-demo>
             <dt><kbd>LMB</kbd></dt>
             <dd>Hold to spray</dd>
           </div>
-          <div data-quick="Counterjet">
+          <div data-briefing-demo>
             <dt><kbd>RMB</kbd></dt>
             <dd>Hold to charge Counterjet, release to shove</dd>
           </div>
-          <div data-quick="Pulse">
+          <div data-briefing-demo>
             <dt><kbd>Space</kbd></dt>
             <dd>Fire radial Pulse</dd>
           </div>
-          <div data-quick="Glide">
+          <div data-briefing-demo>
             <dt><kbd>Shift</kbd></dt>
             <dd>
               Hold to glide. Release and steer back at speed for a Kickturn (4 L). Upgrade for 2, 3 or
               unlimited turns per glide.
             </dd>
           </div>
-          <div data-quick="Swap nozzle">
+          <div data-briefing-demo>
             <dt><kbd>Q</kbd></dt>
             <dd>Swap equipped nozzles. Change fittings at the Bench in prep.</dd>
           </div>
@@ -187,7 +187,7 @@
             <dt><kbd>E</kbd></dt>
             <dd>Interact</dd>
           </div>
-          <div>
+          <div data-briefing-demo>
             <dt><kbd>R</kbd></dt>
             <dd>Use a reserve bottle when the tank reads less than full.</dd>
           </div>
@@ -213,30 +213,30 @@
           </div>
         </dl>
         <dl class="touch-guide">
-          <div data-quick="Move">
+          <div>
             <dt><b>Left stick</b></dt>
             <dd>Move</dd>
           </div>
-          <div data-quick="Spray">
+          <div data-briefing-demo>
             <dt><b>Street</b></dt>
             <dd>Hold and drag to aim and spray</dd>
           </div>
-          <div data-quick="Hold, lift">
+          <div data-briefing-demo>
             <dt><b>Counterjet</b></dt>
             <dd>Hold to charge, then release to shove enemies</dd>
           </div>
-          <div data-quick="Tap">
+          <div data-briefing-demo>
             <dt><b>Pulse</b></dt>
             <dd>Tap to fire radial Pulse</dd>
           </div>
-          <div data-quick="Hold">
+          <div data-briefing-demo>
             <dt><b>Glide</b></dt>
             <dd>
               Hold to glide. Release and steer back at speed for a Kickturn (4 L). Upgrade for 2, 3 or
               unlimited turns per glide.
             </dd>
           </div>
-          <div data-quick="Swap">
+          <div data-briefing-demo>
             <dt><b>Nozzle</b></dt>
             <dd>Tap to swap. Change fittings at the Bench in prep.</dd>
           </div>
@@ -252,7 +252,7 @@
             <dt><b>Use</b></dt>
             <dd>Tap to interact or repair</dd>
           </div>
-          <div>
+          <div data-briefing-demo>
             <dt><b>+40 L</b></dt>
             <dd>Use a reserve bottle when the tank reads less than full.</dd>
           </div>
@@ -347,16 +347,6 @@
             </div>
           </div>
         </div>
-        <aside id="spawn-controls" aria-labelledby="spawn-controls-title" hidden>
-          <div class="spawn-controls-heading">
-            <h2 id="spawn-controls-title">Field controls</h2>
-            <button type="button" id="dismiss-spawn-controls" aria-label="Dismiss starting controls">
-              <span aria-hidden="true">×</span>
-            </button>
-          </div>
-          <div class="spawn-controls-list" data-field-controls="quick"></div>
-          <p>Full guide in Pause → Controls</p>
-        </aside>
         <section id="dashboard" class="dashboard" aria-label="Mech instruments">
           <button
             type="button"
@@ -429,6 +419,191 @@
         </div>
       </template>
       <div id="cover" class="cover" hidden>
+        <section
+          id="briefing"
+          class="sheet modal briefing-sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="briefing-title"
+          aria-describedby="briefing-caption"
+          hidden
+        >
+          <header class="briefing-head">
+            <p class="briefing-kicker">Dispatch / Luka District / <span id="briefing-mode"></span></p>
+            <h2 id="briefing-title" tabindex="-1">Shift briefing</h2>
+            <p id="briefing-caption" class="sheet-caption">
+              Keep the district standing. The prep countdown starts when you’re ready.
+            </p>
+          </header>
+          <div
+            id="briefing-body"
+            class="briefing-body"
+            role="region"
+            aria-label="Shift reference"
+            tabindex="0"
+          >
+            <section aria-labelledby="briefing-features">
+              <h3 id="briefing-features">Core moves</h3>
+              <dl class="briefing-features">
+                <div>
+                  <svg class="brief-demo" viewBox="0 0 120 54" aria-hidden="true">
+                    <path d="M8 20h17l8 5v4l-8 5H8Z" fill="#709eac" />
+                    <path d="M10 23h18v8H10Z" fill="#d2e7e5" />
+                    <g class="demo-nozzle demo-needle"><path d="M35 27h71" /></g>
+                    <g class="demo-nozzle demo-trident">
+                      <path d="M35 27h67m-63-1 59-15m-59 17 59 15" />
+                    </g>
+                    <g class="demo-nozzle demo-fan"><path d="m35 27 62-19v38Z" fill="#59b9c066" /></g>
+                    <g class="demo-nozzle demo-rotor">
+                      <path d="M35 24q21-13 34 0t35-4M35 30q21 13 34 0t35 4" />
+                    </g>
+                    <g class="demo-nozzle demo-hammer">
+                      <path d="M37 27h14m9 0h19m9 0h18" stroke-width="6" />
+                    </g>
+                    <path d="M8 45h104" class="demo-guide" />
+                  </svg>
+                  <div>
+                    <dt>Nozzles</dt>
+                    <dd>
+                      <span class="brief-key">LMB · Q</span
+                      ><span class="brief-touch">Street · Nozzle</span> Hold to spray; swap the two
+                      fittings you brought.
+                    </dd>
+                  </div>
+                </div>
+                <div>
+                  <svg class="brief-demo" viewBox="0 0 120 54" aria-hidden="true">
+                    <path d="M9 35h102M37 41h69" class="demo-guide" />
+                    <g class="demo-mech">
+                      <path d="M10 29h10m-13-6h15m-11 11h11" stroke="#76e0ed" stroke-linecap="round" />
+                      <path d="M24 19h12l7 7-7 8H24l-4-7Z" fill="#bbdbe2" />
+                      <path d="M30 22h7l3 4-3 3h-7Z" fill="#42a7cc" />
+                      <path d="M22 33h14" stroke="#f4c778" stroke-width="2" />
+                    </g>
+                    <path d="m101 20 7 6-7 6" fill="none" stroke="#7894a0" stroke-width="2" />
+                  </svg>
+                  <div>
+                    <dt>Glide &amp; slide</dt>
+                    <dd>
+                      <span class="brief-key">Shift</span><span class="brief-touch">Glide</span> Hold to
+                      glide and ram; release to coast. Steer back at speed for a Kickturn.
+                    </dd>
+                  </div>
+                </div>
+                <div>
+                  <svg class="brief-demo" viewBox="0 0 120 54" aria-hidden="true">
+                    <circle cx="60" cy="27" r="15" class="demo-guide" fill="none" />
+                    <circle cx="60" cy="27" r="5" fill="#f3cf86" />
+                    <circle cx="60" cy="27" r="24" class="demo-ring" />
+                    <circle cx="60" cy="27" r="23" class="demo-ring demo-echo" />
+                  </svg>
+                  <div>
+                    <dt>Pulse</dt>
+                    <dd>
+                      <span class="brief-key">Space</span><span class="brief-touch">Pulse</span> Blast
+                      nearby bots. With Pressure Echo, close kills send out traveling rings.
+                    </dd>
+                  </div>
+                </div>
+                <div>
+                  <svg class="brief-demo" viewBox="0 0 120 54" aria-hidden="true">
+                    <path d="M12 16h15l8 6v10l-8 6H12Z" fill="#bbdbe2" />
+                    <path d="M36 26 88 8v36L36 28Z" class="demo-burst" />
+                    <path d="M14 45h24" stroke="#436271" stroke-width="3" stroke-linecap="round" />
+                    <path d="M14 45h24" class="demo-charge" />
+                    <path d="M89 25h10l4 4-4 4H89Z" class="demo-counter-bot" />
+                  </svg>
+                  <div>
+                    <dt>Counterjet</dt>
+                    <dd>
+                      <span class="brief-key">RMB</span><span class="brief-touch">Counterjet</span> Hold
+                      to charge, then release to shove bots and deflect bolts.
+                    </dd>
+                  </div>
+                </div>
+                <div>
+                  <svg class="brief-demo" viewBox="0 0 120 54" aria-hidden="true">
+                    <g class="demo-bottle">
+                      <path d="M30 9h10v7l5 5v22H25V21l5-5Z" fill="#be8ddc" />
+                      <path d="M28 28h14" stroke="#dec4f0" stroke-width="4" />
+                    </g>
+                    <circle class="demo-drop" cx="70" cy="24" r="3" fill="#7fdce4" />
+                    <path d="M65 20h35v24H65Z" fill="#162b39" stroke="#b7cfd5" stroke-width="2" />
+                    <path d="M68 23h29v18H68Z" class="demo-bottle-fill" fill="#64c8d6" />
+                  </svg>
+                  <div>
+                    <dt>Reserve bottle</dt>
+                    <dd>
+                      <span class="brief-key">R</span><span class="brief-touch">+40 L</span> Add up to 40
+                      L. Buy bottles during prep; a full tank won’t spend one.
+                    </dd>
+                  </div>
+                </div>
+              </dl>
+            </section>
+            <section aria-labelledby="briefing-controls">
+              <h3 id="briefing-controls">Other controls</h3>
+              <div class="controls-content" data-field-controls="briefing"></div>
+              <p class="briefing-tip">
+                <strong>Map:</strong> Check the three piers for landing ships. From wave two, watch for
+                drone drops too.
+              </p>
+              <p class="briefing-tip">
+                <strong>In a fight:</strong> Dodge amber attack lanes. Your hose can push back a hauler’s
+                fire. Glide past bolts to recharge Pulse faster.
+              </p>
+            </section>
+            <section aria-labelledby="briefing-gear">
+              <h3 id="briefing-gear">Gear &amp; supplies</h3>
+              <dl class="briefing-gear">
+                <div>
+                  <dt>Fitting Bench</dt>
+                  <dd>
+                    Needle, Trident, Street Fan, Twin Rotor, Water Hammer. Choose two in prep. Try Flow
+                    Saver or the Needle’s Bank Shot mutator.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Field Works</dt>
+                  <dd>
+                    Spend civic points on planters, barricades, sprinklers or field taps. Surviving
+                    defenses stay up between waves.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Field Kit</dt>
+                  <dd>
+                    Pick up scrap, then use the yellow upgrade cue when ready. Get Meter Wasp, Drain
+                    Bell, Rust Injector, Momentum Plow and more. Rank up or evolve matching gear.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Water &amp; repairs</dt>
+                  <dd>
+                    Rest at a blue tap to refill. Buy reserve bottles and repair the mech with civic
+                    points in prep.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Scrap Streak</dt>
+                  <dd>
+                    Chain active takedowns for a score bonus. Collect leftover scrap before the next
+                    wave.
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          </div>
+          <footer class="briefing-footer">
+            <span>Reopen controls any time in Pause.</span>
+            <div class="briefing-actions">
+              <button type="button" class="secondary" id="briefing-motion" aria-pressed="false">
+                Pause demos
+              </button>
+              <button type="button" class="primary" id="start-prep">Start prep</button>
+            </div>
+          </footer>
+        </section>
         <section
           id="settings"
           class="sheet modal"

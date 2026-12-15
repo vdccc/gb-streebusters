@@ -58,6 +58,7 @@ try {
     page.on('pageerror', (e) => errors.push(e.message));
     await injectSalvage(page);
     await page.goto(new URL('?short=1', url).href);
+    await page.locator('#start-prep').click();
     await page.getByRole('button', { name: 'End prep' }).click();
     const sheet = page.getByRole('dialog', { name: 'Choose your field kit' });
     await page.locator('.kit-meter').filter({ hasText: '5/8 XP' }).waitFor();
@@ -118,6 +119,8 @@ try {
       chargePage.on('pageerror', (e) => errors.push(e.message));
       await injectSalvage(chargePage);
       await chargePage.goto(new URL('?short=1', url).href);
+      const prep = chargePage.locator('#start-prep');
+      await (touch ? prep.tap() : prep.click());
       const endPrep = chargePage.getByRole('button', { name: 'End prep' });
       await (touch ? endPrep.tap() : endPrep.click());
       await chargePage.locator('.kit-meter').filter({ hasText: '5/8 XP' }).waitFor();

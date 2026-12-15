@@ -54,6 +54,7 @@ try {
         const errors: string[] = [];
         page.on('pageerror', (error) => errors.push(error.message));
         await page.goto(url);
+        if (!baseline) await page.locator('#start-prep').click();
         const street = page.locator('#street');
         await page.locator('#phase-name').filter({ hasText: 'Preparation' }).waitFor();
         if (!baseline) {
@@ -62,6 +63,7 @@ try {
           await quality.selectOption(mode);
           await page.getByRole('button', { name: 'Resume shift' }).click();
           await page.reload();
+          await page.locator('#start-prep').click();
           await page.locator(`#street[data-graphics-tier="${mode}"]`).waitFor();
         }
         await page.getByRole('button', { name: 'End prep' }).click();

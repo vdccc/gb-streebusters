@@ -76,6 +76,7 @@ try {
         const use = page.locator('#use-tank');
         await page.goto(url);
         await press('#start-run');
+        await press('#start-prep');
         await reserve(0, 5);
         await press('#buy-tank');
         for (const liters of [300, 299.8]) {

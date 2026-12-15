@@ -41,6 +41,9 @@ try {
         const choice = page.locator(start);
         if (touch) await choice.tap();
         else await choice.click();
+        const prep = page.locator('#start-prep');
+        if (touch) await prep.tap();
+        else await prep.click();
         await page
           .locator(touch ? '#street[data-camera=follow]' : '#street[data-camera=field]')
           .waitFor();

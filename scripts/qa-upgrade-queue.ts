@@ -122,6 +122,7 @@ try {
       try {
         await installSalvageFixture(page);
         await page.goto(new URL('?short=1', url).href);
+        await act(page.locator('#start-prep'));
         await act(page.locator('#skip-prep'));
         const sheet = page.getByRole('dialog', { name: 'Choose your field kit' });
         const cue = page.locator('#field-upgrades');

@@ -61,6 +61,7 @@ try {
       page.on('pageerror', (e) => issues.push(e.message));
       await fixture(page);
       await page.goto(new URL('?short=1', url).href);
+      await (touch ? page.locator('#start-prep').tap() : page.locator('#start-prep').click());
       await page.locator('#field-upgrades').waitFor();
       if (touch) await page.locator('#field-upgrades').tap();
       else await page.keyboard.press('f');

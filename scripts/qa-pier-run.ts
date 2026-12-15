@@ -28,6 +28,8 @@ try {
       });
       try {
         await page.goto(`http://127.0.0.1:${address.port}/?short=1`);
+        const prep = page.locator('#start-prep');
+        await (touch ? prep.tap() : prep.click());
         const street = page.locator('#street');
         const endPrep = page.getByRole('button', { name: 'End prep' });
         if (touch) await endPrep.tap();

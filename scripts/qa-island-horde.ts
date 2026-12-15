@@ -24,6 +24,7 @@ try {
     });
     await page.goto(`http://127.0.0.1:${address.port}/`);
     await page.locator('#start-run').click();
+    await page.locator('#start-prep').click();
     const street = page.locator('#street');
     const swap = page.locator('#swap-nozzle');
     const slotA = page.locator('#nozzle-a');
@@ -60,6 +61,7 @@ try {
     assert.equal(await current(), 'rotary');
     await page.reload();
     await page.locator('#start-run').click();
+    await page.locator('#start-prep').click();
     await swap.waitFor();
     assert.equal(await current(), 'rotary');
     await page.keyboard.press('q');
@@ -106,6 +108,7 @@ try {
       });
       assert.equal(await current(), id);
       await page.locator('#pause-restart').click();
+      await page.locator('#start-prep').click();
     }
     assert.deepEqual(errors, []);
     console.log('PASS island/horde smoke: full-island map, five firing nozzles, Q and saved loadout');

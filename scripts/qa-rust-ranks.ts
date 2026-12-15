@@ -73,6 +73,7 @@ try {
         };
         await page.goto(url);
         await press('#start-run');
+        await press('#start-prep');
         const cue = page.locator('#field-upgrades').filter({ hasText: '1' });
         await cue.waitFor();
         if (touch) await cue.tap();

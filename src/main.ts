@@ -79,6 +79,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   streets.setGraphics(settings.graphics);
   const best = { normal: load('best', 0), short: load('shortBest', 0) };
   let game: Game | null = null;
+  let pendingShift: boolean | null = null;
   let paused: PausePanel | null = null;
   let helper = false;
   let endingRecorded = false;
@@ -276,6 +277,22 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     canvas.focus({ preventScroll: true });
   }
 
+  function requestShift(short: boolean) {
+    clearInput();
+    game = null;
+    paused = null;
+    helper = false;
+    pendingShift = short;
+    if (navigator.userActivation?.hasBeenActive) sound.unlock();
+  }
+
+  function startPrep() {
+    if (pendingShift === null) return;
+    const short = pendingShift;
+    pendingShift = null;
+    begin(short);
+  }
+
   function begin(short: boolean) {
     clearInput();
     setOverview(false);
@@ -334,7 +351,8 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
 
   const desk = new Desk(
     {
-      start: begin,
+      start: requestShift,
+      startPrep,
       resume,
       pause: () => pause(),
       openBench: () => pause('bench'),
@@ -345,7 +363,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
         helper = false;
         paused = null;
       },
-      restart: () => begin(lastShort),
+      restart: () => requestShift(lastShort),
       skip,
       select: pickTool,
       upgrade: chooseUpgrade,
@@ -606,7 +624,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       buildGuide.hover(streets.aim(pointer.x, pointer.z));
     }
     const placement = buildGuide.draw(paused || helper ? null : game, isTouch());
-    desk.draw(game, paused, helper, game?.short ? best.short : best.normal, placement);
+    desk.draw(game, paused, helper, game?.short ? best.short : best.normal, placement, pendingShift);
     if (game) tankRack.draw(game);
     burstMeter.draw(input.burst && game && !drafting() ? game.player : null, isTouch() ? null : pointer);
     const reports: string[] = [];
@@ -641,7 +659,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     requestAnimationFrame(update);
   }
 
-  if (shortRequested) begin(true);
+  if (shortRequested) requestShift(true);
   requestAnimationFrame(update);
 }
 

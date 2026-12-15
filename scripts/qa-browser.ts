@@ -107,9 +107,9 @@ async function checkFreshShift(page: Page) {
 
 async function smoke(page: Page, url: string) {
   await page.goto(url);
-  const controls = page.locator('.controls');
+  const controls = page.locator('#dispatch .controls');
   assert.equal(await controls.getAttribute('open'), null);
-  const controlToggle = page.getByText('Field controls', { exact: true });
+  const controlToggle = page.locator('#dispatch .controls summary');
   await controlToggle.focus();
   await page.keyboard.press('Enter');
   await controls.getByText('Interact', { exact: true }).waitFor();
@@ -120,6 +120,7 @@ async function smoke(page: Page, url: string) {
   await page.getByRole('button', { name: 'Back to dispatch' }).click();
   const start = page.getByRole('button', { name: /Short shift/ });
   await start.click();
+  await page.locator('#start-prep').click();
   await checkText(page, '#phase-name', 'Preparation');
   await checkText(page, '#civic-points', '36');
   await checkPlacement(page);
@@ -132,6 +133,7 @@ async function smoke(page: Page, url: string) {
   await page.keyboard.press('Escape');
   await page.getByRole('heading', { name: 'Shift paused' }).waitFor();
   await page.getByRole('button', { name: 'Restart', exact: true }).click();
+  await page.locator('#start-prep').click();
   await checkFreshShift(page);
   await page.keyboard.down('Shift');
   try {
@@ -173,11 +175,12 @@ async function checkTouchPlay(browser: Browser, url: string) {
   };
   try {
     await page.goto(url);
-    await page.locator('.controls summary').tap();
+    await page.locator('#dispatch .controls summary').tap();
     await page.getByText('Use the left stick to move.', { exact: false }).waitFor();
-    await page.locator('.controls summary').tap();
+    await page.locator('#dispatch .controls summary').tap();
     if (process.env.QA_TOUCH_SCREENSHOTS) await page.screenshot({ path: '/tmp/sb-arcade-menu.png' });
     await page.locator('#start-run').tap();
+    await page.locator('#start-prep').tap();
     await checkFreshShift(page);
     const rig = page.locator('#hud .touch-rig');
     await rig.waitFor();
@@ -330,6 +333,7 @@ async function pickUpgrade(page: Page, wave: number, checkImmediate?: 'click' | 
 
 async function checkEarlyDefeat(page: Page) {
   await page.locator('#start-run').click();
+  await page.locator('#start-prep').click();
   await checkFreshShift(page);
   await setDrive(page, 'idle');
   const summary = page.locator('#summary');
@@ -343,6 +347,7 @@ async function checkEarlyDefeat(page: Page) {
   assert(Number(await page.locator('#record-waves').textContent()) < 10);
   await setDrive(page, null);
   await page.locator('#summary-restart').click();
+  await page.locator('#start-prep').click();
   await checkFreshShift(page);
   await page.keyboard.press('Escape');
   await page.locator('#pause-menu').click();
@@ -401,6 +406,7 @@ async function checkDockedHud(page: Page) {
 
 async function checkCompletion(page: Page) {
   await page.locator('#start-short').click();
+  await page.locator('#start-prep').click();
   await checkFreshShift(page);
   await setDrive(page, 'defend');
   await pickUpgrade(page, 1, 'click');
@@ -429,6 +435,7 @@ async function checkCompletion(page: Page) {
   );
   await setDrive(page, null);
   await page.locator('#summary-restart').click();
+  await page.locator('#start-prep').click();
   await checkFreshShift(page);
 
   await page.reload();
@@ -514,6 +521,7 @@ try {
           );
           assert.equal(await page.locator('#prototype-link, #depot, #summary-bonglandia').count(), 0);
           await page.locator('#start-short').click();
+          await page.locator('#start-prep').click();
           await checkFreshShift(page);
         }
         console.log('PASS browser: retired launch URLs return to campaign selection');

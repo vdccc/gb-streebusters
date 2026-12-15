@@ -23,6 +23,7 @@ async function begin(page: Page, url: string) {
   page.setDefaultTimeout(10_000);
   await page.goto(url);
   await page.getByRole('button', { name: /Start game/ }).click();
+  await page.locator('#start-prep').click();
   await waitForWater(page, 300);
   await page.getByRole('button', { name: 'End prep' }).click();
   await page.locator('#phase-name').filter({ hasText: 'Defense' }).waitFor();

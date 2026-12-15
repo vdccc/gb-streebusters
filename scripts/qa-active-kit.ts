@@ -33,6 +33,7 @@ try {
       try {
         await page.goto(url);
         await press('#start-run');
+        await press('#start-prep');
         const bench = await page.locator('#open-bench').boundingBox();
         const pulse = await page.locator('#dash-pulse-readout').boundingBox();
         assert(bench && pulse);
@@ -90,6 +91,7 @@ try {
 
         await page.reload();
         await press('#start-run');
+        await press('#start-prep');
         await press('#open-bench');
         await page.locator('#nozzle-loadout').waitFor();
         assert.equal(await page.locator('#nozzle-a').inputValue(), 'narrow');
