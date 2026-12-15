@@ -512,15 +512,18 @@ export class Game implements GameView {
     this.noticeTime = seconds;
   }
 
+  private terrainBlocks(index: number) {
+    return index === NO_CELL || this.map.tiles[index].solid || this.scenery.blocked(index);
+  }
+
   readonly blocked = (index: number) => {
     const item = this.occupied.get(index);
-    return (
-      this.scenery.blocked(index) ||
-      index === NO_CELL ||
-      this.map.tiles[index].solid ||
-      (item !== undefined && this.isWall(item.kind))
-    );
+    return this.terrainBlocks(index) || (item !== undefined && this.isWall(item.kind));
   };
+
+  // Raised sprinkler spray clears low planters, not barricades or scenery.
+  readonly sprinklerBlocked = (index: number) =>
+    this.terrainBlocks(index) || this.occupied.get(index)?.kind === 'barrier';
 
   slide(at: Point, dx: number, dz: number, radius: number, flying = false) {
     if (this.clearAt(at.x + dx, at.z, radius, flying)) at.x += dx;

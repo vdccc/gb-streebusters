@@ -11,7 +11,8 @@ export const BUILD = {
     name: 'Planter',
     cost: 8,
     hp: 34,
-    description: 'Absorbs nearby sludge. Stays in the district between waves, but breaks easily.',
+    description:
+      'Absorbs nearby sludge and blocks bots, but lets sprinkler spray through. Stays until destroyed or you leave.',
   },
   barrier: {
     name: 'Technical Debt',

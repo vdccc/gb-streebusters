@@ -933,7 +933,7 @@ export class Fight {
       for (const unit of this.enemies) {
         if (unit.hp <= 0 || (this.sprinklerSoaked.get(unit) ?? 0) >= damage) continue;
         const gap = distance(item, unit);
-        if (gap >= radius || !this.clearLane(item, unit, gap)) continue;
+        if (gap >= radius || !this.clearLane(item, unit, gap, game.sprinklerBlocked)) continue;
         this.sprinklerSoaked.set(unit, damage);
       }
     }
@@ -1394,15 +1394,11 @@ export class Fight {
     return at;
   }
 
-  private clearLane(from: Point, to: Point, gap: number) {
+  private clearLane(from: Point, to: Point, gap: number, blocked = this.game.blocked) {
     const samples = Math.ceil(gap * 3);
     for (let i = 1; i < samples; i++) {
       const fraction = i / samples;
-      if (
-        this.game.blocked(
-          cellAt(from.x + (to.x - from.x) * fraction, from.z + (to.z - from.z) * fraction),
-        )
-      )
+      if (blocked(cellAt(from.x + (to.x - from.x) * fraction, from.z + (to.z - from.z) * fraction)))
         return false;
     }
     return true;

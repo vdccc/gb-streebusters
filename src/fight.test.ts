@@ -314,6 +314,29 @@ test('clustered sprinklers split supply pressure and their damage does not stack
   expect(damage(true)).toBeCloseTo(solo * 0.75);
 });
 
+test('sprinklers spray over low planters without making them passable or clearing other cover', () => {
+  function damage(cover: 'open' | 'planter' | 'barrier' | 'wall') {
+    const site = { x: 2.5, z: 3.5 };
+    const middle = { x: 3.5, z: 3.5 };
+    const { game, fight, unit } = encounter('clerk', { x: 4.5, z: 3.5 });
+    const index = cellAt(middle.x, middle.z);
+    place(game, 'sprinkler', site);
+    if (cover === 'wall') game.map.tiles[index].solid = true;
+    if (cover === 'planter' || cover === 'barrier') place(game, cover, middle);
+    expect(game.blocked(index)).toBe(cover !== 'open');
+    expect(fight['clearLane'](site, unit, 2)).toBe(cover === 'open');
+    unit.stun = 1;
+    const HP = unit.hp;
+    tick(fight, 0.6);
+    return HP - unit.hp;
+  }
+  const open = damage('open');
+  expect(open).toBeGreaterThan(0);
+  expect(damage('planter')).toBeCloseTo(open);
+  expect(damage('barrier')).toBe(0);
+  expect(damage('wall')).toBe(0);
+});
+
 test('ordinary clankers can dismantle an unattended sprinkler and resume the siege', () => {
   const site = { x: 3.5, z: 3.5 };
   const { game, fight, unit } = encounter('clerk', { x: 3.5, z: 5.15 });
