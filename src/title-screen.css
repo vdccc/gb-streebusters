@@ -44,6 +44,16 @@
   fill: var(--title-cream);
   filter: drop-shadow(0 3px #162c33) drop-shadow(0 5px #b15d3c);
 }
+#dispatch .dispatch-art {
+  display: block;
+  width: min(100%, 400px);
+  height: auto;
+  aspect-ratio: 2 / 1;
+  background: #10242c;
+  outline: 1px solid #a7dce150;
+  outline-offset: -1px;
+  pointer-events: none;
+}
 #dispatch .dispatch-actions {
   width: min(100%, 325px);
   gap: 0;
@@ -133,7 +143,21 @@
       max(13px, env(safe-area-inset-bottom)) max(26px, env(safe-area-inset-left));
   }
   #dispatch .dispatch-sheet {
-    width: min(100%, 330px);
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+    gap: 0 clamp(14px, 4vw, 36px);
+    width: min(100%, 690px);
+  }
+  #dispatch .dispatch-sheet > :is(h1, .dispatch-actions, .dispatch-footer, .controls) {
+    grid-column: 1;
+  }
+  #dispatch .dispatch-actions {
+    grid-row: 2;
+  }
+  #dispatch .dispatch-art {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    align-self: center;
   }
   #dispatch .wordmark {
     width: min(100%, 258px);
@@ -156,7 +180,7 @@
 @media (max-aspect-ratio: 6/5) {
   #dispatch {
     align-items: end;
-    padding: max(145px, 28svh) max(20px, env(safe-area-inset-right))
+    padding: max(58px, 15svh, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
       max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
   }
   #dispatch::before {
@@ -164,5 +188,8 @@
   }
   #dispatch .wordmark {
     max-width: 300px;
+  }
+  #dispatch .dispatch-art {
+    width: min(100%, 320px, 44svh);
   }
 }
