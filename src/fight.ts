@@ -22,7 +22,7 @@ type Target =
   | { type: 'player' }
   | { type: 'area' }
   | { type: 'volley' };
-type Aim = { at: Point; target?: Target };
+type Aim = { at: Point; target?: Target; hold?: boolean };
 type Unit = Enemy & {
   vx: number;
   vz: number;
@@ -271,9 +271,17 @@ export class Fight {
     const p = this.game.player;
     if (this.echoFronts.length && dt > 0) this.advanceEchoes(dt);
     // A charged release opens its guard before this tick's incoming bolts can hit.
+    const hasWater = p.water > 0;
     this.tools(dt, input);
     this.threats.sweepCounterjet(dt, p, this.game.blocked, this.game.events);
-    this.threats.step(dt, p, this.game.blocked, this.boltHit, this.nearMiss);
+    this.threats.step(
+      dt,
+      p,
+      this.game.blocked,
+      this.boltHit,
+      this.nearMiss,
+      hasWater ? p.streamLanes : [],
+    );
     this.sprinklerClock += dt;
     if (this.sprinklerClock >= 0.2) {
       this.serviceDefenses(this.sprinklerClock);
@@ -1182,7 +1190,7 @@ export class Fight {
     const dx = move.at.x - unit.x;
     const dz = move.at.z - unit.z;
     const length = Math.hypot(dx, dz);
-    if (move.target || length <= 0.04) {
+    if (move.target || move.hold || length <= 0.04) {
       if (length > 0.04) unit.facing = Math.atan2(dx, dz);
       this.brakeUnit(unit, dt, r, flying);
       if (move.target && unit.cooldown === 0) this.startWindup(unit, move.at, move.target);
@@ -1328,12 +1336,19 @@ export class Fight {
     const { player, map, blocked } = this.game;
     const gap = distance(unit, player);
     const fan = unit.escort ? undefined : threatPattern(unit.kind, this.game.wave);
-    if (
+    if (unit.kind === 'sludge' && fan) {
+      // The tank takes its first clear firing position, even while packed.
+      // Shared volley slots and cooldowns must not turn it into a melee pursuer.
+      if (gap > 1.6 && gap <= fan.reach && this.clearLane(unit, player, gap)) {
+        unit.waypoint = NO_CELL;
+        return unit.cooldown === 0 && this.threats.ready(fan.offsets.length)
+          ? { at: player, target: { type: 'volley' } }
+          : { at: player, hold: true };
+      }
+    } else if (
       fan &&
       gap > 1.6 &&
       gap < fan.reach &&
-      // Give a packed hauler room to fan out before committing to a long jet.
-      (unit.kind !== 'sludge' || (!unit.packed && unit.formationGoal === undefined) || gap < 3.75) &&
       unit.cooldown === 0 &&
       this.threats.ready(fan.offsets.length) &&
       this.clearLane(unit, player, gap)

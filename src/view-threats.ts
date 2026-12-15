@@ -1,9 +1,15 @@
 import * as T from 'three';
 import type { Enemy, FlameJet, ThreatBolt } from './model';
-import { HAULER_NOZZLE, MAX_THREAT_BOLTS, MAX_THREAT_LANES, THREAT_COMMIT } from './threats';
+import {
+  flameRadius,
+  HAULER_NOZZLE,
+  MAX_THREAT_BOLTS,
+  MAX_THREAT_LANES,
+  THREAT_COMMIT,
+} from './threats';
 
 const DASHES = 4;
-const JET_PARTS = 9;
+const JET_PARTS = 18;
 const NOZZLE_Y = 0.6;
 
 /** The warning draws the same terrain-clipped rails the simulated bolts will follow. */
@@ -18,8 +24,15 @@ export class ThreatView {
   private readonly trail = this.batch(this.box, 0xff653b, MAX_THREAT_BOLTS);
   private readonly core = this.batch(new T.SphereGeometry(1, 8, 6), 0xffefac, MAX_THREAT_BOLTS);
 
-  private readonly plume = this.batch(this.box, 0xff5d1e, JET_PARTS);
-  private readonly hotCore = this.batch(this.box, 0xffde80, JET_PARTS);
+  private readonly puff = new T.SphereGeometry(0.5, 9, 6);
+  private readonly plume = this.batch(this.puff, 0xffffff, JET_PARTS, 0.88);
+  private readonly hotCore = this.batch(this.puff, 0xffffff, JET_PARTS);
+  private readonly smoke = this.batch(this.puff, 0xffffff, JET_PARTS, 0.35);
+  private readonly steam = this.batch(this.puff, 0xcdf5ff, 5, 0.56);
+  private readonly inner = new T.Color(0xfff6b2);
+  private readonly outer = new T.Color(0xff450b);
+  private readonly soot = new T.Color(0x584e4c);
+  private readonly tint = new T.Color();
   private readonly pilot = this.batch(new T.SphereGeometry(1, 8, 6), 0xff9f36, 1);
 
   constructor() {
@@ -27,8 +40,12 @@ export class ThreatView {
     this.group.visible = false;
   }
 
-  private batch(geo: T.BufferGeometry, color: number, capacity: number) {
-    const mesh = new T.InstancedMesh(geo, new T.MeshBasicMaterial({ color }), capacity);
+  private batch(geo: T.BufferGeometry, color: number, capacity: number, opacity = 1) {
+    const mesh = new T.InstancedMesh(
+      geo,
+      new T.MeshBasicMaterial({ color, opacity, transparent: opacity < 1, depthWrite: opacity === 1 }),
+      capacity,
+    );
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     mesh.count = 0;
     mesh.frustumCulled = false;
@@ -46,7 +63,7 @@ export class ThreatView {
     const fan = unit?.threat;
     const live = bolts?.length ?? 0;
     this.group.visible = !!fan || live > 0 || !!jet;
-    this.pilot.count = this.plume.count = this.hotCore.count = 0;
+    this.pilot.count = this.plume.count = this.hotCore.count = this.smoke.count = this.steam.count = 0;
     if (jet) this.drawJet(jet, reduced);
     this.rail.count = this.charge.count = 0;
     this.core.count = this.trail.count = live;
@@ -118,33 +135,78 @@ export class ThreatView {
 
   private drawJet(jet: FlameJet, reduced: boolean) {
     const length = jet.length - HAULER_NOZZLE;
-    if (length <= 0) return;
     const yaw = Math.atan2(jet.dx, jet.dz);
-    const segment = length / JET_PARTS;
-    for (let i = 0; i < JET_PARTS; i++) {
-      const t = (i + 0.5) / JET_PARTS;
-      const at = HAULER_NOZZLE + length * t;
-      const phase = reduced ? 0 : Math.sin(jet.age * 37 - i * 1.4);
-      const x = jet.x + jet.dx * at + jet.dz * phase * 0.036 * t;
-      const z = jet.z + jet.dz * at - jet.dx * phase * 0.036 * t;
-      const y = NOZZLE_Y + 0.06 * phase * t - 0.23 * t * t;
-      const width = (0.13 + 0.2 * Math.sin(t * Math.PI)) * (1 + phase * 0.18);
-      // Slightly overlapping sections read as a continuous jet, not a row of bolts.
-      const span = segment * (i === 0 || i === JET_PARTS - 1 ? 1 : 1.13);
-      this.place(this.plume, this.plume.count++, x, y, z, width, span, yaw, width * 0.63);
-      this.place(
-        this.hotCore,
-        this.hotCore.count++,
-        x,
-        y + 0.035,
-        z,
-        width * 0.45,
-        span,
-        yaw,
-        width * 0.32,
-      );
+    const count = Math.ceil((Math.max(0, length) / 7.31) * JET_PARTS);
+    const segment = length / Math.max(1, count);
+    for (let i = 0; i < count; i++) {
+      const travel = segment * (i + 0.5);
+      const at = HAULER_NOZZLE + travel;
+      const cool = T.MathUtils.smoothstep(travel, 4.1, 7.31);
+      const phase = reduced ? 0 : Math.sin(jet.age * 38 - i * 1.77);
+      const width = flameRadius(at) * 2 * (1 + phase * 0.12);
+      const swirl = phase * width * 0.14;
+      const x = jet.x + jet.dx * at + jet.dz * swirl;
+      const z = jet.z + jet.dz * at - jet.dx * swirl;
+      const height = NOZZLE_Y + travel * (0.03 + cool * 0.065);
+      const span = segment * (i === 0 || i === count - 1 ? 1 : 1.72);
+      if (cool < 0.95) {
+        this.plume.setColorAt(this.plume.count, this.tint.copy(this.outer).lerp(this.soot, cool));
+        this.place(this.plume, this.plume.count++, x, height, z, width, span, yaw, width * 0.74);
+      }
+      if (cool < 0.64) {
+        const heat = Math.max(0.15, 1 - travel / 6);
+        this.hotCore.setColorAt(
+          this.hotCore.count,
+          this.tint.copy(this.inner).lerp(this.outer, 1 - heat),
+        );
+        this.place(
+          this.hotCore,
+          this.hotCore.count++,
+          x,
+          height,
+          z,
+          width * heat * 0.73,
+          span,
+          yaw,
+          width * 0.49 * heat,
+        );
+      }
+      if (cool > 0) {
+        this.smoke.setColorAt(this.smoke.count, this.tint.copy(this.outer).lerp(this.soot, cool));
+        this.place(
+          this.smoke,
+          this.smoke.count++,
+          x,
+          height + cool * 0.39,
+          z,
+          width * (0.65 + cool * 0.68),
+          span * 1.15,
+          yaw,
+          width * cool,
+        );
+      }
     }
-    this.plume.instanceMatrix.needsUpdate = this.hotCore.instanceMatrix.needsUpdate = true;
+    if (jet.clash !== undefined)
+      for (let i = 0; i < (reduced ? 2 : 5); i++) {
+        const turn = i * 2.4 + (reduced ? 0 : jet.age * 16);
+        const scale = 0.23 + i * 0.082;
+        this.place(
+          this.steam,
+          this.steam.count++,
+          jet.x + jet.dx * jet.clash + Math.cos(turn) * scale * 0.65,
+          NOZZLE_Y + 0.14 + i * 0.15,
+          jet.z + jet.dz * jet.clash + Math.sin(turn) * scale * 0.65,
+          scale,
+          scale,
+          turn,
+          scale * 0.78,
+        );
+      }
+    for (const mesh of [this.plume, this.hotCore, this.smoke, this.steam]) {
+      if (!mesh.count) continue;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
   }
 
   hide() {

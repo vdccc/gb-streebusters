@@ -6,12 +6,11 @@ import { cellAt } from './world';
 
 const idle = { x: 0, z: 0, aim: { x: -3.5, z: -0.5 }, spray: false, burst: false, pulse: false };
 
-function encounter(wave = 2, kind: 'dozer' | 'replicator' | 'sludge' = 'dozer') {
-  const game = new Game(true, 23, false);
+function encounter(wave = 2, kind: 'dozer' | 'replicator' | 'sludge' = 'dozer', short = true) {
+  const game = new Game(short, 23, false);
   game.wave = wave;
   const fight = new Fight(game);
-  fight.begin(11, kind);
-  while (fight.enemies.length === 0) fight.step(STEP, idle);
+  fight['spawn'](kind, idle.aim);
   const unit = fight.enemies[0];
   expect(unit.kind).toBe(kind);
   fight.clear();
@@ -292,5 +291,61 @@ test('dead haulers leave no fire, and killing a firing hauler cuts the jet immed
     expect(fight.enemies).toHaveLength(0);
     advance(fight, 3.2);
     expect(game.player.hp).toBe(100);
+  }
+});
+
+test('packed haulers stop at their first open firing position and hold it between volleys', () => {
+  for (const short of [false, true]) {
+    const { game, fight, unit } = encounter(8, 'sludge', short);
+    for (const tile of game.map.tiles) tile.solid = false;
+    game.scenery.impact({ x: 0, z: 0 }, 64, 250);
+    game.player.x = unit.x + 9;
+    unit.packed = true;
+    const origin = unit.x;
+    for (let i = 0; i < 180 && !unit.threat; i++) fight.step(STEP, idle);
+    expect(unit.x).toBeGreaterThan(origin);
+    expect(unit.threat?.duration).toBeCloseTo(0.65);
+    expect(game.player.x - unit.x).toBeGreaterThan(7.5);
+    advance(fight, 2.6);
+    expect(game.player.x - unit.x).toBeGreaterThan(7.35);
+  }
+});
+
+test('the real hose holds back the flame and the jet advances again when the hose stops', () => {
+  const { game, fight, unit } = encounter(8, 'sludge');
+  for (const tile of game.map.tiles) tile.solid = false;
+  game.scenery.impact({ x: 0, z: 0 }, 64, 250);
+  game.player.x = unit.x + 6;
+  game.player.nozzle = 'narrow';
+  game.player.aim = { x: unit.x, z: unit.z };
+  fight.step(STEP, idle);
+  advance(fight, 0.4);
+  for (let i = 0; i < 35; i++) fight.step(STEP, { ...idle, spray: true });
+  const blockedLength = fight.threats.flameJet!.length;
+  expect(game.player.hp).toBe(100);
+  expect(fight.threats.flameJet?.clash).toBeDefined();
+  expect(blockedLength).toBeLessThan(3);
+  advance(fight, 0.11);
+  expect(fight.threats.flameJet!.length).toBeGreaterThan(blockedLength + 1);
+  expect(fight.threats.flameJet?.clash).toBeUndefined();
+});
+
+test('a missed hose or one isolated by adjacent cover does not quench the flame', () => {
+  const from = { x: -3.5, z: 0.94 };
+  const at = { x: 1.5, z: 0.94 };
+  const pattern = threatPattern('sludge', 1)!;
+  for (const { z, wall } of [
+    { z: 2, wall: false },
+    { z: 1.05, wall: true },
+  ]) {
+    const rack = new ThreatRack();
+    const blocked = (i: number) => wall && i === cellAt(-0.5, 1.05);
+    rack.fire(1, rack.arm(1, from, at, pattern, blocked)!, pattern, from);
+    let hurt = 0;
+    rack.step(0.35, at, blocked, (d) => (hurt += d), undefined, [
+      { from: { x: -0.02, z }, at: { x: -0.98, z }, width: 0.2 },
+    ]);
+    expect(rack.flameJet?.clash).toBeUndefined();
+    expect(hurt).toBe(6);
   }
 });

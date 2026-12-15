@@ -46,7 +46,7 @@ function line(kind: 'clerk' | 'sludge', choke = false) {
       spawnClock: 5,
       offspring: 0,
       replica: false,
-      escort: false,
+      escort: kind === 'sludge',
       pursuingPlayer: false,
       target: null,
     });
@@ -54,7 +54,7 @@ function line(kind: 'clerk' | 'sludge', choke = false) {
   return { game, fight };
 }
 test.each(['clerk', 'sludge'] as const)(
-  'a single file of %s bots splits to either side, then attacks',
+  'a single file of %s escorts splits to either side, then attacks',
   (kind) => {
     const { game, fight } = line(kind);
     for (let i = 0; i < 3.8 / (UNITS[kind].speed * 1.4) / STEP; i++) fight.step(STEP, idle);

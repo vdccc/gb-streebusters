@@ -110,6 +110,7 @@ export interface FlameJet extends Point {
   dz: number;
   length: number;
   age: number;
+  clash?: number;
 }
 
 export interface ThreatBolt extends Point {

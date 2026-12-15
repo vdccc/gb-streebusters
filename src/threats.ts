@@ -1,5 +1,6 @@
 import { JET_HALF_ANGLE, JET_RANGE } from './counterjet';
 import type { EnemyKind, FlameJet, GameEvent, Point, ThreatBolt, ThreatFan } from './model';
+import type { HoseLane } from './nozzles';
 import { cellAt } from './world';
 
 export const HAULER_JET_SECONDS = 0.62;
@@ -16,7 +17,7 @@ const STAR = Array.from(
 );
 const HAULER = {
   offsets: [0],
-  reach: 7.25,
+  reach: 7.7,
   travel: 8,
   windup: 0.65,
   damage: 6,
@@ -77,6 +78,38 @@ function openDistance(blocked: Blocked, x: number, z: number, dx: number, dz: nu
   return limit;
 }
 
+// Keep the hot footprint inside the expanding plume. The smoke tail is cosmetic.
+export function flameRadius(at: number) {
+  return Math.min(0.52, 0.07 + Math.max(0, at - HAULER_NOZZLE) * 0.064);
+}
+
+function flameClash(jet: FlameJet, limit: number, lanes: readonly HoseLane[], blocked: Blocked) {
+  // The actual swept hose lanes already stop at cover or a machine. Use them,
+  // not the aim ray: empty water, a closed valve and occluded water can't help.
+  if (!lanes.length || limit <= HAULER_NOZZLE) return;
+  const count = Math.ceil((limit - HAULER_NOZZLE) * 12);
+  for (let i = 0; i <= count; i++) {
+    const at = HAULER_NOZZLE + ((limit - HAULER_NOZZLE) * i) / count;
+    const x = jet.x + jet.dx * at;
+    const z = jet.z + jet.dz * at;
+    for (const lane of lanes) {
+      const dx = lane.at.x - lane.from.x;
+      const dz = lane.at.z - lane.from.z;
+      const square = dx * dx + dz * dz;
+      if (square < 0.01) continue;
+      // Co-flowing water doesn't push the stream back. A cross-stream hit does.
+      if (dx * jet.dx + dz * jet.dz > 0.2 * Math.sqrt(square)) continue;
+      const t = ((x - lane.from.x) * dx + (z - lane.from.z) * dz) / square;
+      if (t < 0 || t > 1) continue;
+      const wx = lane.from.x + dx * t;
+      const wz = lane.from.z + dz * t;
+      const gap = Math.hypot(wx - x, wz - z);
+      if (gap > flameRadius(at) + lane.width * 0.5) continue;
+      if (openDistance(blocked, x, z, wx - x, wz - z, 1) === 1) return at;
+    }
+  }
+}
+
 /** One committed telegraph at a time; bullets already in flight stay independently active. */
 export class ThreatRack {
   readonly bolts: Body[] = [];
@@ -95,7 +128,13 @@ export class ThreatRack {
     this.flameOwner = undefined;
   }
 
-  private advanceFlame(dt: number, player: Point, blocked: Blocked, hit: (damage: number) => void) {
+  private advanceFlame(
+    dt: number,
+    player: Point,
+    blocked: Blocked,
+    hit: (damage: number) => void,
+    lanes: readonly HoseLane[],
+  ) {
     const jet = this.flameJet;
     const source = this.flameSource;
     if (!jet || !source) return;
@@ -108,8 +147,10 @@ export class ThreatRack {
     jet.z = source.z;
     // The full warning line becomes a short continuous spray. Reclip every
     // tick as cover changes, and never move the direction toward the player.
-    const tip = Math.min(HAULER.travel, HAULER_NOZZLE + jet.age * HAULER.speed);
-    jet.length = openDistance(blocked, jet.x, jet.z, jet.dx, jet.dz, tip);
+    const tip = Math.min(HAULER.travel, Math.max(jet.length, HAULER_NOZZLE) + dt * HAULER.speed);
+    const open = openDistance(blocked, jet.x, jet.z, jet.dx, jet.dz, tip);
+    jet.clash = flameClash(jet, open, lanes, blocked);
+    jet.length = jet.clash === undefined ? open : Math.max(HAULER_NOZZLE, jet.clash - 0.14);
     if (this.flameHit || jet.length <= HAULER_NOZZLE) return;
     const px = player.x - jet.x;
     const pz = player.z - jet.z;
@@ -117,9 +158,9 @@ export class ThreatRack {
     const side = px * jet.dz - pz * jet.dx;
     const cross = Math.abs(side);
     if (
-      along > 0 &&
+      along >= HAULER_NOZZLE &&
       along <= jet.length &&
-      cross <= 0.39 &&
+      cross <= flameRadius(along) + 0.1 &&
       !blocked(cellAt(player.x, player.z)) &&
       openDistance(
         blocked,
@@ -283,8 +324,15 @@ export class ThreatRack {
     this.recharge = 0;
   }
 
-  step(dt: number, player: Point, blocked: Blocked, hit: (damage: number) => void, graze?: () => void) {
-    this.advanceFlame(dt, player, blocked, hit);
+  step(
+    dt: number,
+    player: Point,
+    blocked: Blocked,
+    hit: (damage: number) => void,
+    graze?: () => void,
+    lanes: readonly HoseLane[] = [],
+  ) {
+    this.advanceFlame(dt, player, blocked, hit, lanes);
     this.recharge = Math.max(0, this.recharge - dt);
     for (let index = this.bolts.length - 1; index >= 0; index--) {
       const bolt = this.bolts[index];
