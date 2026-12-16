@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { BURST_SECONDS, Fight } from './fight';
+import { Fight } from './fight';
 import { Game, STEP } from './game';
 import { ScrapStreak } from './streak';
 
@@ -37,10 +37,8 @@ test('hose multikills count as a streak; unattended side gear does not', () => {
   const template = fight.enemies[0];
   expect(template).toBeDefined();
   fight.clear();
-  for (let i = 0; i < Math.ceil(BURST_SECONDS / STEP); i++)
-    fight.step(STEP, { ...controls, burst: true });
   for (let i = 0; i < 3; i++) fight.enemies.push({ ...template, id: i + 100, x: i - 0.5, z: 7, hp: 8 });
-  fight.step(STEP, { ...controls, releaseBurst: true });
+  fight.step(STEP, { ...controls, burst: true });
   expect(fight.enemies).toHaveLength(0);
   expect(game.streak.count).toBe(3);
   expect(game.score.chain).toBe(6);

@@ -1,11 +1,11 @@
-#burst-charge {
+#counterjet-cooldown {
   --signal: #75ffeb;
   position: fixed;
   pointer-events: none;
   z-index: 4;
   transform: translate(-50%, -50%) skewX(-5deg);
   margin: 0;
-  width: 100px;
+  width: 112px;
   padding: 3px 4px 7px;
   overflow: hidden;
   color: var(--signal);
@@ -20,21 +20,12 @@
   text-transform: uppercase;
 }
 
-#burst-charge::after {
+#counterjet-cooldown::after {
   content: '';
   position: absolute;
   inset: auto 0 0;
   height: 4px;
-  transform: scaleX(var(--charge));
+  transform: scaleX(var(--recovery));
   transform-origin: left;
   background: var(--signal);
-}
-
-#burst-charge[data-state='ready'] {
-  --signal: #142330;
-  background: #ffcd51;
-}
-
-#burst-charge[data-state='dry'] {
-  --signal: #ff9174;
 }

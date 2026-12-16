@@ -191,33 +191,17 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   };
 
   const burstMeter = new BurstMeter(document.getElementById('hud')!);
-  let parkedBurstCharge = 0;
-  function holdBurst() {
+  function pressBurst() {
     if (game?.phase !== 'combat' || paused || helper || drafting()) return;
     sound.unlock();
-    if (parkedBurstCharge > 0) {
-      game.player.burstCharge = parkedBurstCharge;
-      parkedBurstCharge = 0;
-    }
+    // Instant shots use the pointer's actual position rather than its eased hose aim.
+    if (aimAt) Object.assign(input.aim, aimAt);
     input.burst = true;
-  }
-  function releaseBurst(cancelled: boolean) {
-    if (!input.burst) return;
-    input.burst = false;
-    if (game && drafting()) {
-      // The modal may take touch capture. Keep the progress, never queue a shot.
-      parkedBurstCharge = game.player.burstCharge;
-      input.releaseBurst = false;
-      return;
-    }
-    input.releaseBurst = !cancelled;
-    if (cancelled && game) game.player.burstCharge = 0;
   }
   const rig = new TouchRig(document.getElementById('hud')!, {
     burst: {
       label: 'Counterjet',
-      press: holdBurst,
-      release: releaseBurst,
+      press: pressBurst,
     },
     pulse: {
       label: 'Pulse',
@@ -235,6 +219,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     },
   });
   const pulseButton = rig.buttons.get('pulse')!;
+  const counterjetButton = rig.buttons.get('burst')!;
   const glideButton = rig.buttons.get('glide')!;
   glideButton.setAttribute('aria-label', 'Hold to glide');
 
@@ -255,11 +240,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     clearTouchAim();
     if (reason !== 'phase') rig.reset();
     input.spray = false;
-    if (reason !== 'draft') {
-      input.burst = false;
-      parkedBurstCharge = 0;
-    }
-    input.releaseBurst = false;
+    input.burst = false;
     input.pulse = false;
     input.glide = false;
     touchGlide = false;
@@ -267,7 +248,6 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     const active = game;
     if (active) {
       active.player.spraying = false;
-      if (reason !== 'draft') active.player.burstCharge = 0;
       active.player.thrusting = false;
       active.player.moving = false;
     }
@@ -444,17 +424,14 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       input.spray = true;
       canvas.setPointerCapture(event.pointerId);
     }
-    if (event.button === 2) {
-      canvas.setPointerCapture(event.pointerId);
-      holdBurst();
-    }
+    if (event.button === 2) pressBurst();
   });
   canvas.addEventListener('pointermove', (event) => {
     // Chorded mouse buttons report pointermove, not pointerdown/up.
     if (event.pointerType === 'mouse') {
-      if (event.button === 2) {
-        if (event.buttons & 2) holdBurst();
-        else releaseBurst(false);
+      if (event.button === 2 && event.buttons & 2) {
+        aimPointer(event);
+        pressBurst();
       }
       if (event.button === 0 && game?.phase === 'combat' && !paused && !helper && !drafting())
         input.spray = !!(event.buttons & 1);
@@ -483,14 +460,12 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       if (touchAim?.id === event.pointerId) clearTouchAim();
       else if (event.pointerType !== 'touch') {
         input.spray = false;
-        if (type !== 'lostpointercapture' || !drafting()) releaseBurst(true);
       }
     });
   }
   window.addEventListener('pointerup', (event) => {
     if (event.pointerType === 'touch') return;
     if (event.button === 0) input.spray = false;
-    if (event.button === 2) releaseBurst(false);
   });
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
@@ -558,16 +533,11 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     const frameSeconds = (now - previous) / 1000;
     const dt = Math.min(0.1, frameSeconds);
     previous = now;
-    const playing =
-      isTouch() &&
-      !!game &&
-      !paused &&
-      !helper &&
-      !drafting() &&
-      (game.phase === 'prep' || game.phase === 'combat');
-    rig.active(playing);
+    const playing = inField();
+    const touchPlaying = isTouch() && playing;
+    rig.active(touchPlaying);
 
-    if (playing && game) {
+    if (touchPlaying && game) {
       const combat = game.phase === 'combat';
       for (const action of ['burst', 'pulse']) {
         const button = rig.buttons.get(action)!;
@@ -576,6 +546,9 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       const cooldown = Math.ceil(game.player.pulseCooldown);
       const pulseLabel = cooldown ? `Pulse ${cooldown}s` : 'Pulse';
       if (pulseButton.textContent !== pulseLabel) pulseButton.textContent = pulseLabel;
+      const jetCooldown = Math.ceil(game.player.burstCooldown * 10) / 10;
+      const jetLabel = jetCooldown > 0 ? `Counterjet ${jetCooldown.toFixed(1)}s` : 'Counterjet';
+      if (counterjetButton.textContent !== jetLabel) counterjetButton.textContent = jetLabel;
       syncGlide(glideButton, game.player, game.phase === 'prep' || combat);
     }
     if (game && !paused && !helper && !drafting()) {
@@ -598,10 +571,8 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       elapsed += dt;
       while (elapsed >= STEP) {
         const phase: Phase = game.phase;
-        // Switching back to the main hose abandons a parked Counterjet charge.
-        if (input.spray && !input.burst) parkedBurstCharge = 0;
         game.step(STEP, input);
-        input.releaseBurst = false;
+        input.burst = false;
         input.pulse = false;
         elapsed -= STEP;
         if (phase !== game.phase) {
@@ -626,7 +597,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     const placement = buildGuide.draw(paused || helper ? null : game, isTouch());
     desk.draw(game, paused, helper, game?.short ? best.short : best.normal, placement, pendingShift);
     if (game) tankRack.draw(game);
-    burstMeter.draw(input.burst && game && !drafting() ? game.player : null, isTouch() ? null : pointer);
+    burstMeter.draw(playing && game?.phase === 'combat' && !isTouch() ? game.player : null, pointer);
     const reports: string[] = [];
     if (game?.phase === 'combat') {
       for (const craft of game.landings) {

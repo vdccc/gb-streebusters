@@ -1,3 +1,4 @@
+import { ABRASION_WAVES, abrasionBonus } from './abrasion';
 import { RUST_GATES, RUST_STUN, rustSlow } from './corrosion';
 import { stampUpgrade } from './upgrade-art';
 import type { Game } from './game';
@@ -134,22 +135,26 @@ export class FieldKitHUD {
         '  /  ' +
         (card === 'kickturn'
           ? 'RANK ' + (field.rank.kickturn + 2) + '/4'
-          : card === 'rust'
-            ? 'RANK ' + (field.rank.rust + 1) + '/4'
-            : isRank
-              ? 'RANK ' + (field.rank[card as keyof typeof field.rank] + 1) + '/3'
-              : card === 'wing' || card === 'surge' || card === 'basin'
-                ? 'EVOLUTION'
-                : 'SUPPLY');
+          : card === 'abrasion'
+            ? `RANK ${field.rank.abrasion + 1}/${ABRASION_WAVES.length}`
+            : card === 'rust'
+              ? 'RANK ' + (field.rank.rust + 1) + '/4'
+              : isRank
+                ? 'RANK ' + (field.rank[card as keyof typeof field.rank] + 1) + '/3'
+                : card === 'wing' || card === 'surge' || card === 'basin'
+                  ? 'EVOLUTION'
+                  : 'SUPPLY');
       title.textContent = KIT[card][0];
       details.textContent =
         card === 'kickturn'
           ? `${field.rank.kickturn === 2 ? 'Unlimited' : field.rank.kickturn + 2} Kickturns per glide. Release Glide and steer back at speed. 4 L per turn.`
-          : card === 'rust' && field.rank.rust > 0
-            ? field.rank.rust === RUST_GATES.length - 1
-              ? `Full corrosion briefly stuns a bot for ${RUST_STUN}s, once until the rust wears off.`
-              : `Sustained hose spray slows movement by up to ${Math.round(rustSlow(field.rank.rust + 1) * 100)}%, even on bosses.`
-            : KIT[card][1];
+          : card === 'abrasion'
+            ? `Pressurized Narrow spray: +${Math.round(100 * abrasionBonus(field.rank.abrasion + 1))}% bot damage and bypasses that share of armor reduction.`
+            : card === 'rust' && field.rank.rust > 0
+              ? field.rank.rust === RUST_GATES.length - 1
+                ? `Full corrosion briefly stuns a bot for ${RUST_STUN}s, once until the rust wears off.`
+                : `Sustained hose spray slows movement by up to ${Math.round(rustSlow(field.rank.rust + 1) * 100)}%, even on bosses.`
+              : KIT[card][1];
       b.append(number, title, details);
       b.onclick = () => this.choose(i);
       this.options.append(b);

@@ -1,13 +1,12 @@
 import { expect, test } from 'bun:test';
 import { UNITS } from './content';
-import { BURST_LITERS, BURST_SECONDS, Fight } from './fight';
+import { BURST_LITERS, Fight } from './fight';
 import { Game, STEP } from './game';
 import { cellAt, distance } from './world';
 import { CounterjetFan } from './view-counterjet';
 
 const idle = { x: 0, z: 0, aim: { x: -3.5, z: -0.5 }, spray: false, burst: false, pulse: false };
-const trigger = { ...idle, releaseBurst: true };
-const held = { ...idle, burst: true };
+const trigger = { ...idle, burst: true };
 
 function setup() {
   const game = new Game(true, 23, false);
@@ -21,21 +20,16 @@ function setup() {
     hp: 79,
     hurt: 0,
   });
-  function charge() {
-    for (let i = 0; i < Math.ceil(BURST_SECONDS / STEP); i++) fight.step(STEP, held);
-    expect(player.burstCharge).toBe(1);
-  }
   function bolt(x: number, z = player.z, dx = 1, dz = 0) {
     const body = { x, z, dx, dz, speed: 9, damage: 10, remaining: 8, pass: 'new' as const };
     fight.threats.bolts.push(body);
     return body;
   }
-  return { game, player, fight, bolt, charge };
+  return { game, player, fight, bolt };
 }
 
-test('charged right-click deflects a near contact before damage without spending Pulse', () => {
-  const { game, player, fight, bolt, charge } = setup();
-  charge();
+test('instant right-click deflects a near contact before damage without spending Pulse', () => {
+  const { game, player, fight, bolt } = setup();
   bolt(-0.02);
   fight.step(STEP, trigger);
   expect(fight.threats.bolts).toHaveLength(0);
@@ -54,8 +48,7 @@ test('charged right-click deflects a near contact before damage without spending
 });
 
 test('one shared budget of three across ticks, nearest incoming bolts first', () => {
-  const { fight, bolt, charge } = setup();
-  charge();
+  const { fight, bolt } = setup();
   bolt(-2);
   fight.step(STEP, trigger);
   const far = bolt(-2.6);
@@ -68,8 +61,7 @@ test('one shared budget of three across ticks, nearest incoming bolts first', ()
 });
 
 test('side, departing, distant and screened bolts survive; fan stops at cover', () => {
-  const { game, fight, bolt, charge } = setup();
-  charge();
+  const { game, fight, bolt } = setup();
   game.map.tiles[cellAt(-1.5, -0.5)].solid = true;
   const screened = bolt(-2.5);
   const departing = bolt(-0.4, -0.5, -1);
@@ -81,10 +73,9 @@ test('side, departing, distant and screened bolts survive; fan stops at cover', 
   expect(center!.at.x).toBeCloseTo(-1); // Exact near edge of the blocking tile.
 });
 
-test('guard expires after 0.2s or on wave clear; dry and early releases never deflect', () => {
-  for (const reason of ['time', 'clear', 'dry', 'early']) {
-    const { fight, bolt, player, game, charge } = setup();
-    if (reason !== 'early') charge();
+test('guard expires after 0.2s or on wave clear; dry and idle input never deflect', () => {
+  for (const reason of ['time', 'clear', 'dry', 'idle']) {
+    const { fight, bolt, player, game } = setup();
     if (reason === 'time' || reason === 'clear') {
       fight.step(STEP, trigger);
       if (reason === 'clear') fight.clear();
@@ -92,9 +83,9 @@ test('guard expires after 0.2s or on wave clear; dry and early releases never de
     }
     if (reason === 'dry') player.water = BURST_LITERS - 1;
     bolt(-0.02);
-    fight.step(STEP, trigger);
+    fight.step(STEP, reason === 'dry' ? trigger : idle);
     expect(player.hp).toBeLessThan(79);
-    if (reason === 'dry' || reason === 'early') expect(game.liters).toBe(0);
+    if (reason === 'dry' || reason === 'idle') expect(game.liters).toBe(0);
   }
 });
 
@@ -104,9 +95,8 @@ test('right-click keeps the boosted shove at one and three tiles but only damage
   for (let n = 0; n < 300 && !game.enemies.length; n++) game.step(STEP, idle);
   const template = game.enemies[0];
   expect(template).toBeDefined();
-  const { fight, player, charge, game: street } = setup();
+  const { fight, player, game: street } = setup();
   for (const tile of street.map.tiles) tile.solid = false;
-  charge();
   const bots: Fight['enemies'] = [
     { x: -0.5, z: -0.5 }, // 1 tile, in the fan
     { x: -2.5, z: -0.5 }, // 3 tiles, still gets thrown back
@@ -136,10 +126,9 @@ test('right-click keeps the boosted shove at one and three tiles but only damage
 });
 
 test('right-click never soaks or shoves a host behind solid cover', () => {
-  const { game, fight, player, charge } = setup();
+  const { game, fight, player } = setup();
   const blocked = cellAt(player.x - 1, player.z);
   game.map.tiles[blocked].solid = true;
-  charge();
   const live = new Game(true, 67, false);
   live.skip();
   for (let n = 0; n < 300 && !live.enemies.length; n++) live.step(STEP, idle);
@@ -154,8 +143,7 @@ test('the wider fan catches both flanks without widening the 43.2° projectile g
   const live = new Game(true, 67, false);
   live.skip();
   for (let n = 0; n < 300 && !live.enemies.length; n++) live.step(STEP, idle);
-  const { player, fight, bolt, charge } = setup();
-  charge();
+  const { player, fight, bolt } = setup();
   const targets = [-43.3, -43.1, 43.1, 43.3].map((degrees, id) => {
     const angle = (degrees * Math.PI) / 180;
     const dx = Math.cos(angle);
@@ -174,12 +162,12 @@ test('the wider fan catches both flanks without widening the 43.2° projectile g
 });
 
 test('Counterjet has a flat mouth, a tapering core, and a shove-only outer zone', () => {
-  const { game, player, fight, charge } = setup();
+  const { game, player, fight } = setup();
   fight.begin(11);
   for (let n = 0; n < 300 && !fight.enemies.length; n++) fight.step(STEP, idle);
   const template = fight.enemies[0];
   fight.clear();
-  charge();
+  fight.step(STEP, idle); // Exclude the crowd solver's separation impulses from this shot.
   const add = (forward: number, side: number) => {
     const bot = {
       ...template,
@@ -232,9 +220,8 @@ test('Counterjet has a flat mouth, a tapering core, and a shove-only outer zone'
 });
 
 test('a wall across the mouth clips both the shoulder and outer pressure fan', () => {
-  const { game, player, fight, charge } = setup();
+  const { game, player, fight } = setup();
   for (let x = -5; x <= 0; x++) game.map.tiles[cellAt(x + 0.5, 0.5)].solid = true;
-  charge();
   fight.step(0, trigger);
   const event = game.events.find((e) => e.kind === 'counterjet')!;
   expect(event.fan!.every((point) => point.z <= 0.00001)).toBe(true);

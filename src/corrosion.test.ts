@@ -71,12 +71,11 @@ test('same telegraph and strike timing through buildup; Pulse, Counterjet and si
   expect(rust.game.player.hp).toBeLessThan(100);
   expect(rust.game.player.hp).toBe(plain.game.player.hp);
 
-  const { game, fight, unit } = lane('fund', 1);
+  const { fight, unit } = lane('fund', 1);
   unit.x = -1.5;
   fight.sideHit(unit, 1);
   fight.step(STEP, { ...idle, pulse: true });
-  game.player.burstCharge = 1;
-  fight.step(STEP, { ...idle, releaseBurst: true });
+  fight.step(STEP, { ...idle, burst: true });
   expect(unit.wet).toBeGreaterThan(0);
   expect(unit.corrosion).toBeUndefined();
 });

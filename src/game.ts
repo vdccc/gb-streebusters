@@ -616,7 +616,7 @@ export class Game implements GameView {
       water: TANK_CAPACITY,
       tank: TANK_CAPACITY,
       pulseCooldown: 0,
-      burstCharge: 0,
+      burstCooldown: 0,
       glideVelocity: { x: 0, z: 0 },
       thrusting: false,
       gliding: false,
@@ -750,7 +750,7 @@ export class Game implements GameView {
     this.survivors.endWave();
     this.streak.end();
     this.evicted = evicted;
-    this.player.burstCharge = 0;
+    this.player.burstCooldown = 0;
     this.player.spraying = false;
     this.stopRefill();
     this.stopGlide();
@@ -1040,7 +1040,7 @@ export class Game implements GameView {
     p.aim.z = input.aim.z;
     p.pulseCooldown = Math.max(0, p.pulseCooldown - dt);
     p.hurt = Math.max(0, p.hurt - dt);
-    this.hoseBusy = input.spray || input.burst || !!input.releaseBurst || input.pulse;
+    this.hoseBusy = input.spray || input.burst || input.pulse;
     const tap = !this.hoseBusy && !this.glideHeld && !inGlide && p.water < p.tank && this.closestTap();
     if (tap) this.refill(dt, tap);
     else this.stopRefill();

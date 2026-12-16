@@ -16,28 +16,29 @@ async function injectSalvage(page: Page) {
     const driver = `import {Game as FieldTestGame} from ${JSON.stringify(gamePath)};
       const original=FieldTestGame.prototype.step;
       const data=document.documentElement.dataset;
-      const open=FieldTestGame.prototype.openFieldDraft;
-      FieldTestGame.prototype.openFieldDraft=function(){
-        const opened=open.call(this);
-        if(opened) data.qaDraftCharge=String(this.player.burstCharge);
-        return opened;
-      };
       let injected=false;
       let extra=0;
-      let minCharge=0;
-      window.addEventListener('qa:extra-salvage',(event)=>{extra=event.detail; minCharge=0;});
-      window.addEventListener('qa:charge-draft', (event)=>{extra=3; minCharge=event.detail;});
+      let capstone=false;
+      window.addEventListener('qa:abrasion-capstone',()=>{capstone=true;});
+      window.addEventListener('qa:extra-salvage',(event)=>{extra=event.detail;});
       FieldTestGame.prototype.step=function(dt,input){
         if(!injected && this.phase==='combat'){
           for(let i=0;i<5;i++)this.wreck(this.player,2);
           injected=true;
         }
-        if(extra && this.phase==='combat' && this.player.burstCharge >= minCharge){
+        if(extra && this.phase==='combat'){
           for(let i=0;i<extra;i++)this.wreck(this.player,2);
           extra=0;
         }
-        if(data.qaDraftCharge && !this.survivors.choices.length && input.burst && !data.qaResumeCharge)
-          data.qaResumeCharge=String(this.player.burstCharge);
+        if(capstone && this.phase==='combat'){
+          capstone=false;
+          const kit=this.survivors;
+          while(kit.wavesStarted<8) kit.startWave();
+          Object.assign(kit.rank,{abrasion:3,echo:3,rust:4,rotor:3,ring:3,gate:3,coil:3,magnet:3,kickturn:3,bumper:3});
+          kit.surge=true;
+          kit.wing=true;
+          kit.xp=kit.goal;
+        }
         const result=original.call(this,dt,input);
         data.qaTime=String(this.timer);
         return result;
@@ -106,93 +107,18 @@ try {
     console.log(
       'PASS browser: eight salvage banks a choice without pausing. F, click, Escape, Later, redraw and pick verified.',
     );
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('qa:abrasion-capstone')));
+    await ready.waitFor();
+    await page.keyboard.press('f');
+    await sheet.waitFor();
+    const abrasion = sheet.locator('[data-field-card="abrasion"]');
+    assert.match(await abrasion.innerText(), /RANK 4\/4.*Abrasive Jet.*\+40%/s);
+    await abrasion.click();
+    await sheet.waitFor({ state: 'hidden' });
+    await page.locator('[data-kind="abrasion"][aria-label="Abrasive Jet, rank 4"]').waitFor();
+    console.log('PASS browser: Abrasive Jet IV selectable at wave 8 and displayed in the cockpit.');
     await page.close();
 
-    for (const mode of ['held-mouse', 'release-mouse', 'touch'] as const) {
-      const touch = mode === 'touch';
-      const chargePage = await browser.newPage({
-        viewport: touch ? { width: 390, height: 740 } : { width: 1080, height: 720 },
-        hasTouch: touch,
-        isMobile: touch,
-      });
-      chargePage.setDefaultTimeout(15_000);
-      chargePage.on('pageerror', (e) => errors.push(e.message));
-      await injectSalvage(chargePage);
-      await chargePage.goto(new URL('?short=1', url).href);
-      const prep = chargePage.locator('#start-prep');
-      await (touch ? prep.tap() : prep.click());
-      const endPrep = chargePage.getByRole('button', { name: 'End prep' });
-      await (touch ? endPrep.tap() : endPrep.click());
-      await chargePage.locator('.kit-meter').filter({ hasText: '5/8 XP' }).waitFor();
-      const dlg = chargePage.getByRole('dialog', { name: 'Choose your field kit' });
-      const meter = chargePage.locator('#water-meter');
-      const charge = chargePage.locator('#burst-charge');
-      const water = () => meter.evaluate((el: HTMLProgressElement) => el.value);
-      const threshold = mode === 'held-mouse' ? 0.25 : 1;
-      await chargePage.evaluate(
-        (threshold) => window.dispatchEvent(new CustomEvent('qa:charge-draft', { detail: threshold })),
-        threshold,
-      );
-      const cdp = touch ? await chargePage.context().newCDPSession(chargePage) : null;
-      const touchButton = touch
-        ? await chargePage.getByRole('button', { name: 'Counterjet', exact: true }).boundingBox()
-        : null;
-      const hold = async () => {
-        if (cdp) {
-          assert(touchButton);
-          const { x, y, width, height } = touchButton;
-          await cdp.send('Input.dispatchTouchEvent', {
-            type: 'touchStart',
-            touchPoints: [{ x: x + width / 2, y: y + height / 2 }],
-          });
-        } else await chargePage.mouse.down({ button: 'right' });
-      };
-      const release = async () => {
-        if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        else await chargePage.mouse.up({ button: 'right' });
-      };
-      if (!touch) await chargePage.mouse.move(540, 240);
-      await hold();
-      const sign = chargePage.getByRole('button', { name: '1 upgrade ready' });
-      await sign.waitFor();
-      assert(await dlg.isHidden(), 'an award alone must not open the draft');
-      assert(await charge.isVisible(), 'Counterjet keeps charging while a choice is banked');
-      // Deliberately open while holding the mouse or touch control.
-      await chargePage.keyboard.press('f');
-      await dlg.waitFor();
-      await charge.waitFor({ state: 'hidden' });
-      const frozen = Number(await chargePage.locator('html').getAttribute('data-qa-draft-charge'));
-      assert(frozen >= threshold && frozen <= 1, `drafted at charge ${frozen}`);
-      if (mode !== 'held-mouse') await release();
-      await chargePage.waitForTimeout(750);
-      assert.equal(await water(), 300, 'no shot while drafting');
-      if (touch) await dlg.locator('[data-field-card]').first().tap();
-      else if (mode === 'held-mouse') await chargePage.keyboard.press('2');
-      else await dlg.locator('[data-field-card]').first().click();
-      await dlg.waitFor({ state: 'hidden' });
-      if (mode !== 'held-mouse') {
-        await chargePage.waitForTimeout(120);
-        assert.equal(await water(), 300, 'a release in the modal must not queue a shot');
-        assert(await charge.isHidden(), 'charge needs a new press after lifting');
-        if (!touch) await chargePage.mouse.move(540, 240);
-        await hold();
-      }
-      await chargePage.waitForFunction(
-        () => document.documentElement.dataset.qaResumeCharge !== undefined,
-      );
-      const resumed = Number(await chargePage.locator('html').getAttribute('data-qa-resume-charge'));
-      assert.equal(resumed, frozen, 'resume at the exact pre-draft progress');
-      await chargePage.locator('#burst-charge[data-state="ready"]').waitFor();
-      assert.equal(await water(), 300);
-      await release();
-      await chargePage.waitForFunction(
-        () => document.querySelector<HTMLProgressElement>('#water-meter')?.value === 281,
-      );
-      await chargePage.waitForTimeout(150);
-      assert.equal(await water(), 281, 'one deliberate release fires exactly one shot');
-      await chargePage.close();
-      console.log(`PASS field draft Counterjet: ${mode}, frozen progress and no automatic shot`);
-    }
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

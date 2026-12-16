@@ -89,8 +89,7 @@ function shift(short: boolean, seed: number) {
         const range = distance(target, me);
         step.aim = target;
         step.spray = range < 7.5 + game.levels.reach * 1.5;
-        step.burst = me.water >= 19 && me.burstCharge < 1 && (me.burstCharge > 0 || range < 3);
-        step.releaseBurst = me.burstCharge === 1;
+        step.burst = me.water >= 19 && me.burstCooldown <= 0 && range < 3;
         step.pulse = range < 2.5;
       }
       game.step(STEP, step);

@@ -117,7 +117,7 @@ export const CLANKER = [
   {
     question: 'How does this shit work?',
     answer:
-      'Hold LMB to spray. Hold RMB and release Counterjet to shove clankers. Space fires Pulse. Buy defenses during prep. I can write your work order, but I cannot get the hose wet for you.',
+      'Hold LMB to spray. Press RMB to fire Counterjet and shove clankers. Space fires Pulse. Buy defenses during prep. I can write your work order, but I cannot get the hose wet for you.',
   },
   {
     question: 'Why is my water gone?',

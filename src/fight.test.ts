@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { berthFor } from './landing';
 import { districtRadius } from './island';
 import { IMPACTS } from './content';
-import { BURST_SECONDS, Fight } from './fight';
+import { Fight } from './fight';
 import { Game, STEP } from './game';
 import type { BuildKind, EnemyKind, Input, Point } from './model';
 import { cellAt, distance, NO_CELL } from './world';
@@ -18,7 +18,6 @@ const idle: Input = {
 };
 const squareFront = { x: 0.5, z: 3.5 };
 const farShore = { x: 0.5, z: 18.5 };
-const burst = { ...idle, burst: true };
 
 function tick(fight: Fight, seconds: number, input = idle) {
   for (let i = 0; i < Math.round(seconds / STEP); i++) fight.step(STEP, input);
@@ -231,8 +230,7 @@ test('Counterjet alone will not stop a fresh filing, but follow-up damage interr
   Object.assign(game.player, { x: 0.5, z: 5.5, aim: squareFront });
   advanceUntil(fight, () => unit.impact !== undefined);
 
-  tick(fight, BURST_SECONDS, burst);
-  tick(fight, STEP, { ...idle, releaseBurst: true });
+  tick(fight, STEP, { ...idle, burst: true });
   expect(unit.impact).toBeDefined();
   tick(fight, STEP, { ...idle, pulse: true });
   expect(unit.impact).toBeUndefined();
@@ -262,19 +260,18 @@ test('the Housing Market exposes a vulnerable core while recovering from its sta
   Object.assign(game.player, { x: 0.5, z: 6.5, aim: squareFront });
   advanceUntil(fight, () => unit.impact !== undefined);
   const startingHp = unit.hp;
-  tick(fight, BURST_SECONDS, burst);
   const contact = { x: unit.x, z: unit.z };
-  tick(fight, STEP, { ...idle, releaseBurst: true });
+  tick(fight, STEP, { ...idle, burst: true });
   const armoredHit = startingHp - unit.hp;
   expect(armoredHit).toBeGreaterThan(0);
 
   advanceUntil(fight, () => unit.open === true);
   const beforeCounter = unit.hp;
-  tick(fight, BURST_SECONDS, burst);
+  game.player.burstCooldown = 0;
   // Compare the same range: Counterjet now falls off, and the armored shot pushed it.
   expect(unit.open).toBeTrue();
   Object.assign(unit, contact);
-  tick(fight, STEP, { ...idle, releaseBurst: true });
+  tick(fight, STEP, { ...idle, burst: true });
   expect(beforeCounter - unit.hp).toBeCloseTo(armoredHit / 0.45);
 });
 

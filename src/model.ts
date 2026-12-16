@@ -73,8 +73,8 @@ export interface Player extends Point {
   water: number;
   tank: number;
   pulseCooldown: number;
-  /** Fraction of the pressure reservoir charged by holding Burst. */
-  burstCharge: number;
+  /** Seconds until Counterjet can fire again. */
+  burstCooldown: number;
   /** Shared ground velocity; walking, thrust and coasting never exchange or reset it. */
   glideVelocity: Point;
   thrusting: boolean;
@@ -255,7 +255,7 @@ export type Input = {
   refill?: boolean;
   glide?: boolean;
   /** Held trigger. Only an explicit release may fire; cancellation never does. */
+  /** One-step Counterjet press, not a held button. */
   burst: boolean;
-  releaseBurst?: boolean;
   pulse: boolean;
 };

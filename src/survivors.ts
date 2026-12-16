@@ -1,3 +1,4 @@
+import { ABRASION_WAVES } from './abrasion';
 import type { Point } from './model';
 import { RUST_GATES } from './corrosion';
 
@@ -13,6 +14,10 @@ export const KIT = {
   ],
   gate: ['Pressure Gate', 'Adds 12% side-gear impact per rank. Pair with Drain Bell III from wave 4.'],
   coil: ['Return Coil', 'Gear recharges 12% faster per rank. Pair with Meter Wasp III from wave 4.'],
+  abrasion: [
+    'Abrasive Jet',
+    'Pressurized Narrow spray deals more hull damage and bypasses part of heavy armor.',
+  ],
   rust: [
     'Rust Injector',
     'Keep the hose on a bot for 0.7s to rust its drive. Slows movement up to 36%, even on bosses.',
@@ -37,7 +42,17 @@ export const KIT = {
   voucher: ['Overtime Voucher', 'Bank 12 civic points for field works or repairs.'],
 } as const;
 export type FieldCard = keyof typeof KIT;
-type Rank = 'bumper' | 'kickturn' | 'echo' | 'rust' | 'rotor' | 'ring' | 'gate' | 'coil' | 'magnet';
+type Rank =
+  | 'abrasion'
+  | 'bumper'
+  | 'kickturn'
+  | 'echo'
+  | 'rust'
+  | 'rotor'
+  | 'ring'
+  | 'gate'
+  | 'coil'
+  | 'magnet';
 type DropKind = 'xp' | 'magnet' | 'cache';
 export type Salvage = Point & { id: number; kind: DropKind; value: number; pulling: boolean };
 type Target = Point & { hp: number };
@@ -61,7 +76,18 @@ const BELL_ECHO_STRENGTH = 0.5;
 
 export class FieldKit {
   drops: Salvage[] = [];
-  rank = { bumper: 0, kickturn: 0, echo: 0, rust: 0, rotor: 0, ring: 0, gate: 0, coil: 0, magnet: 0 };
+  rank = {
+    abrasion: 0,
+    bumper: 0,
+    kickturn: 0,
+    echo: 0,
+    rust: 0,
+    rotor: 0,
+    ring: 0,
+    gate: 0,
+    coil: 0,
+    magnet: 0,
+  };
   surge = false;
   basin = false;
   wing = false;
@@ -123,6 +149,8 @@ export class FieldKit {
   private roll(avoid: readonly FieldCard[] = []) {
     const level = this.draftLevel;
     const pool: FieldCard[] = combinations.filter((k) => this.rank[k] < 3);
+    const abrasionWave = ABRASION_WAVES[this.rank.abrasion];
+    if (abrasionWave && this.wavesStarted >= abrasionWave) pool.push('abrasion');
     // Rank I keeps its third-pick introduction. Later ranks check both the
     // current wave and this queued pick's original KIT level.
     const rustGate = RUST_GATES[this.rank.rust];

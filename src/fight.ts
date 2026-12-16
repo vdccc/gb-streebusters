@@ -2,6 +2,7 @@ import { DROP_COUNT, DROP_WARNING, landingSites } from './airdrop';
 import { canal, districtRadius, shoreDistance } from './island';
 import { berthFor, LandingFleet, QUAYS, type Berth, type Cargo, type LandingCraft } from './landing';
 import { ThreatRack, threatPattern } from './threats';
+import { abrasionBonus } from './abrasion';
 import { inCounterjet, jetDamage, JET_CORE, JET_RANGE, JET_SPOKES } from './counterjet';
 import { FULL_RUST, RUST_GATES, RUST_HOLD, RUST_STUN, rustSlow, rustStrength } from './corrosion';
 import { CrowdGrid } from './crowd-grid';
@@ -82,7 +83,7 @@ const RAMP_FILES = [
 const ADJACENT = [-1, 1, -WIDTH, WIDTH];
 const REPLICA_OFFSETS = [...ADJACENT, -WIDTH - 1, -WIDTH + 1, WIDTH - 1, WIDTH + 1];
 export const BURST_LITERS = 19;
-export const BURST_SECONDS = 0.7;
+export const BURST_COOLDOWN = 1.25;
 export const PULSE_LITERS = 8;
 export const PULSE_SECONDS = 5;
 export const PULSE_RADIUS = 2.7;
@@ -249,7 +250,7 @@ export class Fight {
     this.grazeCredit = 0;
     this.enemies.length = 0;
     this.crowdClock = 0;
-    this.game.player.burstCharge = 0;
+    this.game.player.burstCooldown = 0;
     this.hoseClock = 0;
     this.pump = this.rotorTime = 0;
     this.nozzleMotion.reset();
@@ -270,7 +271,7 @@ export class Fight {
     this.landings.step(dt, this.game.short, this.landingEvents);
     const p = this.game.player;
     if (this.echoFronts.length && dt > 0) this.advanceEchoes(dt);
-    // A charged release opens its guard before this tick's incoming bolts can hit.
+    // An instant press opens its guard before this tick's incoming bolts can hit.
     const hasWater = p.water > 0;
     this.tools(dt, input);
     this.threats.sweepCounterjet(dt, p, this.game.blocked, this.game.events);
@@ -491,20 +492,18 @@ export class Fight {
   }
 
   practiceHose(dt: number, input: Input) {
-    this.tools(dt, { ...input, pulse: false, burst: false, releaseBurst: false });
+    this.tools(dt, { ...input, pulse: false, burst: false });
   }
 
   private tools(dt: number, input: Input) {
     const game = this.game;
     const p = game.player;
     const levels = game.levels;
-    // The accumulator takes the hose offline, but never stops movement or Pulse.
-    // Time is combat time, not wall time: a menu can't finish a charge.
-    const fire = input.releaseBurst && p.burstCharge === 1;
-    const holding = input.burst && !input.releaseBurst;
-    p.burstCharge =
-      holding && p.water >= BURST_LITERS ? Math.min(1, p.burstCharge + dt / BURST_SECONDS) : 0;
-    const spray = input.spray && !holding && !fire;
+    p.burstCooldown = p.burstCooldown - dt <= 1e-8 ? 0 : p.burstCooldown - dt;
+    // Keep Pulse's existing priority if both tools are pressed with low water.
+    const pulseCost = input.pulse && p.pulseCooldown <= 0 ? PULSE_LITERS : 0;
+    const fire = input.burst && !p.burstCooldown && p.water >= BURST_LITERS + pulseCost;
+    const spray = input.spray && !fire;
     p.spraying = spray;
     const lanes = p.streamLanes;
     if (!spray) {
@@ -550,7 +549,8 @@ export class Fight {
       }
     }
 
-    if (fire && p.water >= BURST_LITERS) {
+    if (fire) {
+      p.burstCooldown = BURST_COOLDOWN;
       this.spend(BURST_LITERS);
       this.counterjet(ux, uz, force);
     }
@@ -642,8 +642,9 @@ export class Fight {
     lanes.length = count;
     // Resolve all jets against the same bodies, even when the first contact is lethal.
     const origin = bank && count === 2 ? lanes[1].from : p;
+    const abrasion = !trickle && p.nozzle === 'narrow' ? abrasionBonus(game.survivors.rank.abrasion) : 0;
     for (const unit of this.washedUnits) {
-      this.soak(unit, damage, push, true, origin);
+      this.soak(unit, damage * (1 + abrasion), push, true, origin, abrasion);
       // One dose per exposed bot, even when several lanes touch its hull.
       const rust = game.survivors.rank.rust;
       if (rust && unit.hp > 0) {
@@ -819,8 +820,8 @@ export class Fight {
     return !gap || this.trace((to.x - from.x) / gap, (to.z - from.z) / gap, gap, 0, 0, from) === gap;
   }
 
-  private hullDamage(unit: Unit, damage: number) {
-    return unit.kind === 'market' && !unit.open ? damage * 0.45 : damage;
+  private hullDamage(unit: Unit, damage: number, penetration = 0) {
+    return unit.kind === 'market' && !unit.open ? damage * (0.45 + 0.55 * penetration) : damage;
   }
 
   clearEchoes() {
@@ -886,10 +887,17 @@ export class Fight {
     this.soak(unit, damage, 0);
   }
 
-  private soak(unit: Unit, damage: number, push: number, direct = false, p: Point = this.game.player) {
+  private soak(
+    unit: Unit,
+    damage: number,
+    push: number,
+    direct = false,
+    p: Point = this.game.player,
+    penetration = 0,
+  ) {
     if (unit.hp <= 0) return;
     if (direct) unit.directHit = 0.95;
-    const applied = this.hullDamage(unit, damage);
+    const applied = this.hullDamage(unit, damage, penetration);
     unit.hp -= applied;
     unit.wet = 1;
     if (unit.kind === 'permit' && unit.target && unit.hp > 0) {

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { BURST_LITERS, BURST_SECONDS, Fight, PULSE_LITERS, PULSE_SECONDS } from './fight';
+import { BURST_LITERS, Fight, PULSE_LITERS, PULSE_SECONDS } from './fight';
 import { Game, STEP } from './game';
 import { equippedGadgets } from './gadgets';
 import { FieldKit } from './survivors';
@@ -101,8 +101,7 @@ function trial(basin: boolean, wet: number, water = 100, cooldown = 0, counterje
   };
   fight.enemies.push(bot);
   if (counterjet) {
-    for (let i = 0; i < Math.ceil(BURST_SECONDS / STEP); i++) fight.step(STEP, { ...idle, burst: true });
-    fight.step(STEP, { ...idle, releaseBurst: true });
+    fight.step(STEP, { ...idle, burst: true });
   } else fight.step(STEP, { ...idle, pulse: true });
   return { kit, bot, p: game.player };
 }

@@ -254,9 +254,8 @@ test.each(['hose', 'ram', 'Counterjet', 'gear'])(
     expect(target.hp).toBeLessThan(1);
     if (source === 'gear') fight.sideHit(target, 10);
     if (source === 'ram') fight.ramGlide(game.player, target, 13);
-    if (source === 'Counterjet') game.player.burstCharge = 1;
     for (let i = 0; i < 20 && target.hp > 0; i++)
-      game.step(STEP, { ...idle, aim, spray: source === 'hose', releaseBurst: source === 'Counterjet' });
+      game.step(STEP, { ...idle, aim, spray: source === 'hose', burst: source === 'Counterjet' });
     game.step(STEP, idle);
     expect(game.disabled).toBe(1);
     expect(echoes()).toHaveLength(0);

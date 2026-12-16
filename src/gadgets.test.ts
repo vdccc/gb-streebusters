@@ -19,8 +19,8 @@ test('new cockpit slots stay empty for construction, civic bonuses, offers and o
 });
 
 test('acquired ranks update in place and evolutions replace their base gadget', () => {
-  const game = new Game(true, 8);
-  // Seed 8 offers a Wasp on three successive drafts. Queue all five
+  const game = new Game(true, 23);
+  // Seed 23 offers a Wasp on three successive drafts. Queue all five
   // together; the later drafts must see new ranks and eligible evolutions.
   for (let wave = 2; wave <= 4; wave++) game.survivors.startWave();
   game.skip();
