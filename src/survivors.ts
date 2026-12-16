@@ -18,6 +18,18 @@ export const KIT = {
     'Abrasive Jet',
     'Pressurized Narrow spray deals more hull damage and bypasses part of heavy armor.',
   ],
+  returnJet: [
+    'Return to Sender',
+    'Counterjet reverses up to three caught bolts back along their incoming paths.',
+  ],
+  breakaway: [
+    'Breakaway Planter',
+    'When bots destroy a planter, its last splash clears nearby hostile bolts.',
+  ],
+  grinding: [
+    'Grinding Paste',
+    'Rust Injector + Abrasive Jet. Pressurized Narrow builds rust 50% faster on heavies. A gold bar means 1.2s to finish with a fast ram.',
+  ],
   rust: [
     'Rust Injector',
     'Keep the hose on a bot for 0.7s to rust its drive. Slows movement up to 36%, even on bosses.',
@@ -53,7 +65,7 @@ type Rank =
   | 'gate'
   | 'coil'
   | 'magnet';
-type DropKind = 'xp' | 'magnet' | 'cache';
+type DropKind = 'xp' | 'magnet' | 'cache' | 'impeller';
 export type Salvage = Point & { id: number; kind: DropKind; value: number; pulling: boolean };
 type Target = Point & { hp: number };
 export const SALVAGE_CAP = 128;
@@ -88,6 +100,11 @@ export class FieldKit {
     coil: 0,
     magnet: 0,
   };
+  /** One optional Northbank salvage fitting per shift. */
+  impeller: 'missing' | 'ground' | 'carried' | 'pump' | 'clutch' = 'missing';
+  returnJet = false;
+  breakaway = false;
+  grinding = false;
   surge = false;
   basin = false;
   wing = false;
@@ -157,8 +174,11 @@ export class FieldKit {
     const rustReady = rustGate && this.wavesStarted >= rustGate.wave && level >= rustGate.level;
     const introduceRust = level === 4 && !this.rank.rust && !avoid.length;
     if (rustReady && !introduceRust) pool.push('rust');
+    if (this.wavesStarted >= 2 && !this.returnJet) pool.push('returnJet');
+    if (this.wavesStarted >= 2 && !this.breakaway) pool.push('breakaway');
     const recipes: FieldCard[] = [];
     if (this.wavesStarted >= EVOLUTION_WAVE) {
+      if (!this.grinding && this.rank.rust && this.rank.abrasion) recipes.push('grinding');
       if (!this.surge && !this.basin && this.rank.ring === 3) {
         if (this.rank.gate) recipes.push('surge');
         if (this.rank.magnet) recipes.push('basin');
@@ -262,6 +282,9 @@ export class FieldKit {
     if (card === 'surge') this.surge = true;
     else if (card === 'basin') this.basin = true;
     else if (card === 'wing') this.wing = true;
+    else if (card === 'returnJet') this.returnJet = true;
+    else if (card === 'breakaway') this.breakaway = true;
+    else if (card === 'grinding') this.grinding = true;
     else if (card in this.rank) this.rank[card as Rank]++;
     this.unspent--;
     this.offers = [];
@@ -273,11 +296,12 @@ export class FieldKit {
     // Boss caches contain extra salvage and magnetize every loose pickup.
     const kind = reward >= 16 ? 'cache' : this.defeats % 17 === 0 ? 'magnet' : 'xp';
     const value = kind === 'cache' ? 12 : Math.max(1, Math.min(5, Math.round(reward / 2)));
-    if (this.drops.length >= SALVAGE_CAP) {
+    if (this.drops.length - Number(this.impeller === 'ground') >= SALVAGE_CAP) {
       // Preserve accumulated XP even under dense hordes; never overwrite a rare cache.
-      let nearest = this.drops[0],
+      let nearest = this.drops.find((coin) => coin.kind !== 'impeller')!,
         best = Infinity;
       for (const coin of this.drops) {
+        if (coin.kind === 'impeller') continue;
         const d = (coin.x - at.x) ** 2 + (coin.z - at.z) ** 2;
         if (d < best) {
           best = d;
@@ -290,7 +314,14 @@ export class FieldKit {
     }
     this.drops.push({ x: at.x, z: at.z, id: ++this.serial, kind, value, pulling: false });
   }
+  dropImpeller(at: Point) {
+    if (this.impeller !== 'missing') return false;
+    this.impeller = 'ground';
+    this.drops.push({ x: at.x, z: at.z, id: ++this.serial, kind: 'impeller', value: 0, pulling: false });
+    return true;
+  }
   clearDistrict() {
+    if (this.impeller === 'ground') this.impeller = 'missing';
     this.drops.length = 0;
     this.endWave();
   }
@@ -338,7 +369,9 @@ export class FieldKit {
         continue;
       }
       this.xp += coin.value;
-      if (coin.kind !== 'xp') for (const other of this.drops) other.pulling = true;
+      if (coin.kind === 'impeller') this.impeller = 'carried';
+      if (coin.kind === 'cache' || coin.kind === 'magnet')
+        for (const other of this.drops) other.pulling = true;
       this.drops[i] = this.drops[this.drops.length - 1];
       this.drops.pop();
     }

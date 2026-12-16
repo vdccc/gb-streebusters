@@ -141,6 +141,7 @@ export class Game implements GameView {
   private announcedWater = false;
   private glideHeld = false;
   private ramRecovery = 0;
+  private ramClutchSpent = false;
   private readonly kickturn = new Kickturn();
   private hoseBusy = false;
   private refillTap?: Tap | Deployable;
@@ -247,6 +248,7 @@ export class Game implements GameView {
       return;
     }
 
+    const fetched = this.survivors.impeller === 'carried';
     this.clock(dt);
     this.movePlayer(dt, input);
     if (this.phase === 'combat') {
@@ -261,13 +263,17 @@ export class Game implements GameView {
 
     if (this.phase === 'prep') {
       this.survivors.pickup(dt, this.player);
+      if (!fetched) this.announceImpeller();
       if (this.call) return; // Give the player time to walk the block.
     }
     if (this.call && this.phase === 'combat' && this.map.objectives[this.call.target].hp <= 0) {
       this.resolve(true);
       return;
     }
-    if (this.phase === 'combat') this.fight.stepGear(dt);
+    if (this.phase === 'combat') {
+      this.fight.stepGear(dt);
+      if (!fetched) this.announceImpeller();
+    }
     this.timer = Math.max(0, this.timer - dt);
     // The timer is a survival limit, not a mandatory wait after the last kill.
     if (this.timer <= 1e-8 || (this.phase === 'combat' && this.fight.cleared)) this.advance();
@@ -279,6 +285,25 @@ export class Game implements GameView {
     this.movePlayer(dt, input);
     this.fight.practiceHose(dt, input);
     if (this.player.water <= 0) this.player.thrusting = false;
+  }
+
+  private announceImpeller() {
+    if (this.survivors.impeller === 'carried')
+      this.say('Dispatch', 'Salvaged Impeller recovered. Fit it at the Bench during prep.', 4.5);
+  }
+
+  fitImpeller(fitting: 'pump' | 'clutch') {
+    if (this.phase !== 'prep' || this.survivors.choices.length || this.survivors.impeller !== 'carried')
+      return false;
+    this.survivors.impeller = fitting;
+    this.signal('build', this.player);
+    return true;
+  }
+
+  spendRamClutch() {
+    if (this.survivors.impeller !== 'clutch' || this.ramClutchSpent) return false;
+    this.ramClutchSpent = true;
+    return true;
   }
 
   get emergencyTankLimit() {
@@ -998,6 +1023,7 @@ export class Game implements GameView {
     const started = !p.thrusting && thrustFor > 0;
     const cruising = Math.hypot(velocity.x, velocity.z) >= GLIDE_MIN_SPEED;
     const inGlide = thrustFor > 0 || p.gliding;
+    if (!p.gliding) this.ramClutchSpent = false;
     this.glideHeld = !!input.glide;
     if (this.kickturn.steer(p, input, stick, dt, this.survivors.rank.kickturn)) {
       p.water -= KICKTURN_COST;
@@ -1056,12 +1082,13 @@ export class Game implements GameView {
 
   private refill(dt: number, tap: Tap | Deployable) {
     const p = this.player;
-    const start = tap === this.refillTap ? this.refillSeconds : 0;
+    const ramp = TAP_RAMP_SECONDS * (this.survivors.impeller === 'pump' ? 0.6 : 1);
+    const start = tap === this.refillTap ? Math.min(ramp, this.refillSeconds) : 0;
     this.refillTap = tap;
     // Integrate the linear rise and any time spent at full pressure separately.
-    const rising = Math.min(dt, TAP_RAMP_SECONDS - start);
+    const rising = Math.min(dt, ramp - start);
     this.refillSeconds = start + rising;
-    const meanFlow = 1 + (start + this.refillSeconds) / (2 * TAP_RAMP_SECONDS);
+    const meanFlow = 1 + (start + this.refillSeconds) / (2 * ramp);
     const liters = TAP_FLOW * (meanFlow * rising + 2 * (dt - rising));
     p.water = Math.min(p.tank, p.water + liters * (1 + 0.4 * this.levels.refill));
     p.refilling = p.water < p.tank;
@@ -1078,6 +1105,7 @@ export class Game implements GameView {
   private stopGlide() {
     this.ramRecovery = 0;
     this.kickturn.reset();
+    this.ramClutchSpent = false;
     this.player.thrusting = false;
     this.player.gliding = false;
     this.player.glideVelocity.x = this.player.glideVelocity.z = 0;

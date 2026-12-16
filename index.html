@@ -675,12 +675,34 @@
             <legend>Equipment</legend>
             <label>Slot A<select id="nozzle-a" aria-label="Nozzle A"></select></label>
             <label>Slot B<select id="nozzle-b" aria-label="Nozzle B"></select></label>
+            <div class="bench-art" id="bench-nozzles" aria-hidden="true"></div>
             <label>Mutator A<select id="mutator-a" aria-label="Mutator A"></select></label>
             <label>Mutator B<select id="mutator-b" aria-label="Mutator B"></select></label>
+            <div class="bench-art" id="bench-mutators" aria-hidden="true"></div>
             <p>
               <b>Bank Shot</b> · Needle only. One wall bounce, −15% reach, +15% water.<br />
               <b>Flow Saver</b> · −20% water use, −30% shove. Swap hoses with <kbd>Q</kbd> or tap.
             </p>
+          </fieldset>
+          <fieldset id="impeller-work" hidden>
+            <legend>Salvaged Impeller</legend>
+            <p id="impeller-status" role="status">One part, one permanent fitting.</p>
+            <div class="impeller-options">
+              <button type="button" class="secondary" data-impeller="pump">
+                <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+                  <path d="M5 22h22M8 22V10h16v12M16 10V4m-6 2h12M16 15l-3 5m3-5 3 5" />
+                </svg>
+                <span><b>Booster Pump</b><small>Faucets reach full flow 40% sooner.</small></span>
+              </button>
+              <button type="button" class="secondary" data-impeller="clutch">
+                <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+                  <path d="m5 7 9 9-9 9m9-18 9 9-9 9m13-19v20" />
+                </svg>
+                <span
+                  ><b>Ram Clutch</b><small>First heavy hit per glide costs half the speed.</small></span
+                >
+              </button>
+            </div>
           </fieldset>
           <div class="sheet-actions">
             <button type="button" id="close-bench" class="primary">Back to prep</button>

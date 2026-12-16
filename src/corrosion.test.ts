@@ -92,7 +92,7 @@ test('third pick offers Rust I, with cockpit priority and no early repeat ranks'
     if (level === 3) expect(kit.choices).toContain('patch');
     expect(game.chooseFieldCard(level === 4 ? 'rust' : kit.choices[0])).toBe(true);
   }
-  Object.assign(kit.rank, { rotor: 1, ring: 1, gate: 1, coil: 1, magnet: 1 });
+  Object.assign(kit.rank, { rotor: 1, ring: 1, gate: 1, coil: 1, magnet: 1, bumper: 0 });
   expect(equippedGadgets(game).map((g) => g.id)).toEqual([
     'rotor',
     'ring',

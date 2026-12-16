@@ -17,3 +17,8 @@ export const RUST_HOLD = 0.5;
 export function rustStrength(exposure = 0) {
   return Math.max(0, exposure - ONSET);
 }
+
+export const GRIND_RATE = 1.5;
+export const GRIND_WINDOW = 1.2;
+export const GRIND_RAM_SPEED = 9;
+export const isFullyRusted = (exposure = 0) => exposure + 1e-8 >= FULL_RUST;

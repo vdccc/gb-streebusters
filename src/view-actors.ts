@@ -1,4 +1,4 @@
-import { rustStrength } from './corrosion';
+import { isFullyRusted, rustStrength } from './corrosion';
 import { SCRAP_LIMIT } from './enemy-scrap';
 import { BUILD_MARK_LIMIT, type BuildFeedback } from './build-guide';
 import * as T from 'three';
@@ -645,7 +645,8 @@ export class Actors {
         ink,
       );
       if (combat) this.danger.put(enemy, reduced);
-      if (enemy.hp === enemy.capacity && mass < 7) continue;
+      const ready = Boolean(game.survivors?.grinding && mass >= 3 && isFullyRusted(enemy.corrosion));
+      if (enemy.hp === enemy.capacity && mass < 7 && !ready) continue;
       const y = METERS[enemy.kind] * mini;
       this.bars.put(
         enemy.x,
@@ -653,7 +654,13 @@ export class Actors {
         enemy.z,
         radius * 2.4,
         enemy.hp / enemy.capacity,
-        rustStrength(enemy.corrosion) > 0 ? 0xed6521 : enemy.wet > 0.45 ? water : 0xf09969,
+        ready
+          ? 0xffdf55
+          : rustStrength(enemy.corrosion) > 0
+            ? 0xed6521
+            : enemy.wet > 0.45
+              ? water
+              : 0xf09969,
       );
     }
     this.danger.show();

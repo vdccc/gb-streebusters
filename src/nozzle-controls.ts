@@ -1,3 +1,4 @@
+import { mountBenchArt } from './bench-art';
 import { MUTATORS, NOZZLES, NOZZLE_ORDER, type NozzleId } from './nozzles';
 import { equip, tune, type NozzlePair } from './nozzle-pair';
 
@@ -30,7 +31,10 @@ export function mountNozzles(
     document.querySelector<HTMLSelectElement>('#mutator-b')!,
   ] as const;
 
+  const markFittings = mountBenchArt();
+
   function show() {
+    markFittings(pair);
     const id = pair.slots[pair.active];
     const other = pair.slots[pair.active === 0 ? 1 : 0];
     const mod = pair.mutators[pair.active];

@@ -63,6 +63,11 @@ Watch the amber lanes: a heavy bot tracks you during a short charge, then locks 
 
 **Abrasive Jet** gives pressurized Narrow spray +10/20/30/40% bot damage and bypasses the same share of armor reduction. Field Kit ranks become available from waves 2, 4, 6, and 8. Other nozzles, the dry trickle, and Counterjet are unchanged.
 
+- **Salvaged Impeller:** The first qualifying heavy wreck in Northbank (wave 7 onward) drops one orange part. Pick it up in combat or prep, then choose a permanent Bench fitting. **Booster Pump** reaches the same maximum faucet flow in 1.2 s instead of 2 s. **Ram Clutch** halves momentum loss on the first hard heavy impact of each continuous glide.
+- **Grinding Paste:** With Rust Injector and Abrasive Jet, take the evolution from wave 4. Pressurized Narrow builds rust 50% faster on heavy hulls. When the overhead bar turns gold, you've got a 1.2 s window off the hose to hit it at 9 tiles/s or faster. A clear hit finishes it, even through the Housing Market's armor. A slow slide or partial rust doesn't qualify; the hit still costs momentum.
+- **Return to Sender:** Counterjet's existing guard can reverse up to three incoming bolts along their original paths. Returned bolts can hit bots, but not the mech or buildings.
+- **Breakaway Planter:** An enemy that destroys your planter during combat triggers a one-time splash that clears hostile bolts within 2.5 tiles. It neither damages enemies nor clears returned bolts.
+
 **Pressure Echo** is optional on every island. Rank I can appear at KIT 2 (8 XP); II requires wave 4 and KIT 6, and III requires wave 7 and KIT 8. Manual Pulse (Space or tap Pulse) is a 2.7 m close-range blast. Kills within its inner 1.8 m launch a visible traveling Echo. It deals damage when the front arrives, not when it launches. A bot can take one Echo hit and emit one ring per Pulse; simultaneous arrivals use the strongest one. Cover blocks hits, and the hose, Counterjet, ram and automatic gear cannot start or extend the chain.
 
 Heavy wrecks send out larger, stronger fronts. A wreck killed by an Echo can relay it up to five hops in total, losing at least 35% of the previous hit's power on each hop. The first three hops stun survivors for 0.3 seconds without stacking. Charged attacks resume afterward; launched shots keep flying.

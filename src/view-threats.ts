@@ -21,7 +21,9 @@ export class ThreatView {
   private readonly ready = new T.Color(0xffe6a8);
   private readonly rail = this.batch(this.box, 0x632625, MAX_THREAT_LANES * DASHES);
   private readonly charge = this.batch(this.box, 0xffae63, MAX_THREAT_LANES * DASHES);
-  private readonly trail = this.batch(this.box, 0xff653b, MAX_THREAT_BOLTS);
+  private readonly hostileTrail = new T.Color(0xff653b);
+  private readonly returnedTrail = new T.Color(0x43faff);
+  private readonly trail = this.batch(this.box, 0xffffff, MAX_THREAT_BOLTS);
   private readonly core = this.batch(new T.SphereGeometry(1, 8, 6), 0xffefac, MAX_THREAT_BOLTS);
 
   private readonly puff = new T.SphereGeometry(0.5, 9, 6);
@@ -115,7 +117,8 @@ export class ThreatView {
       this.rail.instanceMatrix.needsUpdate = this.charge.instanceMatrix.needsUpdate = true;
     }
     for (let i = 0; i < live; i++) {
-      const { x, z, dx, dz } = bolts![i];
+      const { x, z, dx, dz, returned } = bolts![i];
+      this.trail.setColorAt(i, returned ? this.returnedTrail : this.hostileTrail);
       const yaw = Math.atan2(dx, dz);
       this.place(
         this.trail,
@@ -130,7 +133,10 @@ export class ThreatView {
       );
       this.place(this.core, i, x, 0.27, z, 0.13, 0.2, yaw, 0.11);
     }
-    if (live) this.core.instanceMatrix.needsUpdate = this.trail.instanceMatrix.needsUpdate = true;
+    if (live) {
+      this.trail.instanceColor!.needsUpdate = true;
+      this.core.instanceMatrix.needsUpdate = this.trail.instanceMatrix.needsUpdate = true;
+    }
   }
 
   private drawJet(jet: FlameJet, reduced: boolean) {

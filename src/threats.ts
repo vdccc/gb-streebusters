@@ -263,6 +263,7 @@ export class ThreatRack {
         pass: 'new',
       };
       body.pass = 'new';
+      body.returned = false;
       body.x = fan.from.x;
       body.z = fan.from.z;
       body.dx = ray.dx;
@@ -281,6 +282,15 @@ export class ThreatRack {
     this.recharge = 0.45;
   }
 
+  clearNear(at: Point, radius: number) {
+    for (let i = this.bolts.length - 1; i >= 0; i--) {
+      const bolt = this.bolts[i];
+      if (bolt.returned || Math.hypot(bolt.x - at.x, bolt.z - at.z) > radius) continue;
+      this.bolts.splice(i, 1);
+      this.pool.push(bolt);
+    }
+  }
+
   // The broader pressure wave doesn't widen the projectile parry.
   startCounterjet(ux: number, uz: number) {
     this.guardTime = 0.2;
@@ -289,7 +299,7 @@ export class ThreatRack {
     this.guardZ = uz;
   }
 
-  sweepCounterjet(dt: number, player: Point, blocked: Blocked, events: GameEvent[]) {
+  sweepCounterjet(dt: number, player: Point, blocked: Blocked, events: GameEvent[], returnJet = false) {
     if (this.guardTime <= 1e-8) return;
     this.guardTime -= dt;
     // Spend the single cast budget nearest first, regardless of pool ordering.
@@ -298,6 +308,7 @@ export class ThreatRack {
       let distance = JET_RANGE;
       for (let i = 0; i < this.bolts.length; i++) {
         const bolt = this.bolts[i];
+        if (bolt.returned) continue;
         const dx = bolt.x - player.x;
         const dz = bolt.z - player.z;
         if (dx * bolt.dx + dz * bolt.dz >= 0) continue;
@@ -308,9 +319,18 @@ export class ThreatRack {
         nearest = i;
       }
       if (nearest < 0) return;
-      const [bolt] = this.bolts.splice(nearest, 1);
+      const bolt = this.bolts[nearest];
       events.push({ kind: 'splash', at: { x: bolt.x, z: bolt.z }, strength: 1.1 });
-      this.pool.push(bolt);
+      if (returnJet) {
+        bolt.returned = true;
+        bolt.dx = -bolt.dx;
+        bolt.dz = -bolt.dz;
+        // A near-expired shot needs enough travel to reach its original source.
+        bolt.remaining = Math.max(DOZER.travel, REPLICATOR.travel);
+      } else {
+        this.bolts.splice(nearest, 1);
+        this.pool.push(bolt);
+      }
       this.guardBudget--;
     }
   }
@@ -331,6 +351,7 @@ export class ThreatRack {
     hit: (damage: number) => void,
     graze?: () => void,
     lanes: readonly HoseLane[] = [],
+    returnHit?: (bolt: ThreatBolt, moved: number, damage: number) => boolean,
   ) {
     this.advanceFlame(dt, player, blocked, hit, lanes);
     this.recharge = Math.max(0, this.recharge - dt);
@@ -338,34 +359,9 @@ export class ThreatRack {
       const bolt = this.bolts[index];
       const requested = Math.min(bolt.remaining, bolt.speed * dt);
       const moved = openDistance(blocked, bolt.x, bolt.z, bolt.dx, bolt.dz, requested);
-      const px = player.x - bolt.x;
-      const pz = player.z - bolt.z;
-      const projection = px * bolt.dx + pz * bolt.dz;
-      const along = Math.max(0, Math.min(moved, projection));
-      const hitX = bolt.x + along * bolt.dx;
-      const hitZ = bolt.z + along * bolt.dz;
-      const dx = player.x - hitX;
-      const dz = player.z - hitZ;
-      const separation = dx * dx + dz * dz;
-      const struck =
-        separation <= HIT_RADIUS * HIT_RADIUS && !blocked(cellAt(hitX + dx * 0.5, hitZ + dz * 0.5));
-      if (struck) hit(bolt.damage);
-      // Wait until the closest pass: an approaching bolt can still score a direct hit.
-      // A fast glide can carry the player behind the bolt between consecutive steps.
-      else if (bolt.pass !== 'past' && moved > 0) {
-        if (projection > moved) bolt.pass = 'approaching';
-        else {
-          if (
-            graze &&
-            (projection >= 0 || bolt.pass === 'approaching') &&
-            separation > HIT_RADIUS * HIT_RADIUS &&
-            separation <= GRAZE_RADIUS * GRAZE_RADIUS &&
-            openDistance(blocked, hitX, hitZ, dx, dz, 1) === 1
-          )
-            graze();
-          bolt.pass = 'past';
-        }
-      }
+      const struck = bolt.returned
+        ? returnHit?.(bolt, moved, bolt.damage)
+        : this.passPlayer(bolt, moved, player, blocked, hit, graze);
       bolt.x += bolt.dx * moved;
       bolt.z += bolt.dz * moved;
       bolt.remaining -= moved;
@@ -375,5 +371,44 @@ export class ThreatRack {
         this.bolts.pop();
       }
     }
+  }
+
+  private passPlayer(
+    bolt: Body,
+    moved: number,
+    player: Point,
+    blocked: Blocked,
+    hit: (damage: number) => void,
+    graze?: () => void,
+  ) {
+    const px = player.x - bolt.x;
+    const pz = player.z - bolt.z;
+    const projection = px * bolt.dx + pz * bolt.dz;
+    const along = Math.max(0, Math.min(moved, projection));
+    const hitX = bolt.x + along * bolt.dx;
+    const hitZ = bolt.z + along * bolt.dz;
+    const dx = player.x - hitX;
+    const dz = player.z - hitZ;
+    const separation = dx * dx + dz * dz;
+    const struck =
+      separation <= HIT_RADIUS * HIT_RADIUS && !blocked(cellAt(hitX + dx * 0.5, hitZ + dz * 0.5));
+    if (struck) hit(bolt.damage);
+    // Wait until the closest pass: an approaching bolt can still score a direct hit.
+    // A fast glide can carry the player behind the bolt between consecutive steps.
+    else if (bolt.pass !== 'past' && moved > 0) {
+      if (projection > moved) bolt.pass = 'approaching';
+      else {
+        if (
+          graze &&
+          (projection >= 0 || bolt.pass === 'approaching') &&
+          separation > HIT_RADIUS * HIT_RADIUS &&
+          separation <= GRAZE_RADIUS * GRAZE_RADIUS &&
+          openDistance(blocked, hitX, hitZ, dx, dz, 1) === 1
+        )
+          graze();
+        bolt.pass = 'past';
+      }
+    }
+    return struck;
   }
 }

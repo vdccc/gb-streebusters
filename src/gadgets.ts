@@ -16,7 +16,8 @@ const gear = [
 ] as const;
 const fittings = ['width', 'reach', 'force', 'tank', 'refill', 'recycle', 'reserve'] as const;
 export const GADGET_SLOTS = 8;
-export const gadgetIds = [...gear, 'wing', 'surge', 'basin', ...fittings] as const;
+const unlocks = ['grinding', 'returnJet', 'breakaway'] as const;
+export const gadgetIds = [...gear, 'wing', 'surge', 'basin', ...unlocks, ...fittings] as const;
 type GadgetId = (typeof gadgetIds)[number];
 type Gadget = { id: GadgetId; name: string; rank: number; evolved: boolean };
 
@@ -25,6 +26,9 @@ type Gadget = { id: GadgetId; name: string; rank: number; evolved: boolean };
 export function equippedGadgets({ survivors, levels }: Pick<GameView, 'survivors' | 'levels'>) {
   const result: Gadget[] = [];
   if (survivors) {
+    for (const id of unlocks) {
+      if (survivors[id]) result.push({ id, name: KIT[id][0], rank: 1, evolved: id === 'grinding' });
+    }
     for (const key of gear) {
       const rank = survivors.rank[key];
       if (!rank) continue;

@@ -138,6 +138,38 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     atBench,
   );
 
+  const impellerWork = document.querySelector<HTMLFieldSetElement>('#impeller-work')!;
+  const impellerStatus = document.getElementById('impeller-status')!;
+  const impellerButtons = impellerWork.querySelectorAll<HTMLButtonElement>('[data-impeller]');
+  let shownImpeller = '';
+  for (const button of impellerButtons) {
+    button.addEventListener('click', () => {
+      const choice = button.dataset.impeller;
+      if (atBench() && (choice === 'pump' || choice === 'clutch') && game?.fitImpeller(choice)) {
+        drawImpeller();
+        document.getElementById('close-bench')?.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  function drawImpeller() {
+    const fitting = atBench() ? (game?.survivors.impeller ?? '') : '';
+    if (fitting === shownImpeller) return;
+    shownImpeller = fitting;
+    const available = fitting === 'carried';
+    impellerWork.hidden = !available && fitting !== 'pump' && fitting !== 'clutch';
+    if (impellerWork.hidden) return;
+    impellerStatus.textContent = available
+      ? 'One part, one permanent fitting.'
+      : fitting === 'pump'
+        ? 'Booster Pump installed.'
+        : 'Ram Clutch installed.';
+    for (const button of impellerButtons) {
+      button.disabled = !available;
+      button.dataset.installed = String(button.dataset.impeller === fitting);
+    }
+  }
+
   function atBench() {
     return paused === 'bench' && game?.phase === 'prep';
   }
@@ -597,6 +629,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     const placement = buildGuide.draw(paused || helper ? null : game, isTouch());
     desk.draw(game, paused, helper, game?.short ? best.short : best.normal, placement, pendingShift);
     if (game) tankRack.draw(game);
+    drawImpeller();
     burstMeter.draw(playing && game?.phase === 'combat' && !isTouch() ? game.player : null, pointer);
     const reports: string[] = [];
     if (game?.phase === 'combat') {

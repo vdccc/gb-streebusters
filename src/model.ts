@@ -114,6 +114,7 @@ export interface FlameJet extends Point {
 }
 
 export interface ThreatBolt extends Point {
+  returned?: boolean;
   dx: number;
   dz: number;
 }

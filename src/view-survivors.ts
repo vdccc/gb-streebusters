@@ -2,14 +2,19 @@ import * as T from 'three';
 import { SALVAGE_CAP, type FieldKit } from './survivors';
 import type { Point } from './model';
 
-const PAINT = { xp: new T.Color(0x54f0ca), magnet: new T.Color(0xb69aff), cache: new T.Color(0xffcb43) };
+const PAINT = {
+  xp: new T.Color(0x54f0ca),
+  magnet: new T.Color(0xb69aff),
+  cache: new T.Color(0xffcb43),
+  impeller: new T.Color(0xff732b),
+};
 // One pooled draw for all salvage, regardless of horde size.
 export class FieldKitView {
   readonly group = new T.Group();
   private chips = new T.InstancedMesh(
     new T.OctahedronGeometry(0.2),
     new T.MeshStandardMaterial({ roughness: 0.27, metalness: 0.28, emissive: 0x16312a }),
-    SALVAGE_CAP,
+    SALVAGE_CAP + 1,
   );
   private rotor = new T.Group();
   private bell = new T.Mesh(
@@ -61,7 +66,7 @@ export class FieldKitView {
     for (let i = 0; i < kit.drops.length; i++) {
       const d = kit.drops[i],
         large = d.kind !== 'xp';
-      const size = large ? 1.7 : Math.min(1.28, 0.85 + d.value * 0.045);
+      const size = d.kind === 'impeller' ? 2.45 : large ? 1.7 : Math.min(1.28, 0.85 + d.value * 0.045);
       o.position.set(d.x, 0.24 + (large ? 0.1 : 0) + Math.sin(time * 3 + d.id) * 0.035, d.z);
       o.rotation.set(0, d.id + time * 1.35, large ? 0.18 : 0);
       o.scale.set(size, size * (large ? 1.1 : 0.88), size);

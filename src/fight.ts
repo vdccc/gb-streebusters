@@ -4,13 +4,33 @@ import { berthFor, LandingFleet, QUAYS, type Berth, type Cargo, type LandingCraf
 import { ThreatRack, threatPattern } from './threats';
 import { abrasionBonus } from './abrasion';
 import { inCounterjet, jetDamage, JET_CORE, JET_RANGE, JET_SPOKES } from './counterjet';
-import { FULL_RUST, RUST_GATES, RUST_HOLD, RUST_STUN, rustSlow, rustStrength } from './corrosion';
+import {
+  FULL_RUST,
+  RUST_GATES,
+  RUST_HOLD,
+  RUST_STUN,
+  rustSlow,
+  rustStrength,
+  isFullyRusted,
+  GRIND_RATE,
+  GRIND_WINDOW,
+  GRIND_RAM_SPEED,
+} from './corrosion';
 import { CrowdGrid } from './crowd-grid';
 import { callBudget } from './calls';
 import { BOSS_TACTICS, IMPACTS, MAX_ENEMIES, MELEE_REACH_SCALE, meleeWindup, UNITS } from './content';
 import type { Game } from './game';
 import type { StreetProp } from './destruction';
-import type { AirDrop, Deployable, Enemy, EnemyKind, Input, Objective, Point } from './model';
+import type {
+  AirDrop,
+  Deployable,
+  Enemy,
+  EnemyKind,
+  Input,
+  Objective,
+  Point,
+  ThreatBolt,
+} from './model';
 import { cellAt, DEPTH, distance, Flow, frontage, NO_CELL, WIDTH } from './world';
 import { HoseMotion, MUTATORS, NOZZLES, rotaryOffset, valveOpen } from './nozzles';
 import { GLIDE_MIN_SPEED, GLIDE_RAM_SPEED } from './movement';
@@ -168,6 +188,32 @@ export class Fight {
 
   private readonly boltHit = (damage: number) => this.hitPlayer(this.game.player, 0, damage);
 
+  private readonly returnHit = (bolt: ThreatBolt, moved: number, damage: number) => {
+    // Swept first contact, not enemy array order. The rack already clips travel to cover.
+    let first: Unit | undefined;
+    let nearest = moved;
+    for (const unit of this.enemies) {
+      if (unit.hp <= 0) continue;
+      const x = unit.x - bolt.x;
+      const z = unit.z - bolt.z;
+      const radius = UNITS[unit.kind].radius + 0.13;
+      const side = x * bolt.dz - z * bolt.dx;
+      if (Math.abs(side) > radius) continue;
+      const along = x * bolt.dx + z * bolt.dz;
+      const half = Math.sqrt(radius * radius - side * side);
+      const entry = Math.max(0, along - half);
+      if (along + half < 0 || entry > nearest) continue;
+      const at = { x: bolt.x + entry * bolt.dx, z: bolt.z + entry * bolt.dz };
+      if (!this.clearLane(at, unit, radius)) continue;
+      first = unit;
+      nearest = entry;
+    }
+    if (!first) return false;
+    this.soak(first, damage, 0, true);
+    this.game.signal('splash', first, 1.1);
+    return true;
+  };
+
   private grazeCredit = 0;
   private readonly nearMiss = () => {
     const { player, notice } = this.game;
@@ -274,7 +320,13 @@ export class Fight {
     // An instant press opens its guard before this tick's incoming bolts can hit.
     const hasWater = p.water > 0;
     this.tools(dt, input);
-    this.threats.sweepCounterjet(dt, p, this.game.blocked, this.game.events);
+    this.threats.sweepCounterjet(
+      dt,
+      p,
+      this.game.blocked,
+      this.game.events,
+      this.game.survivors.returnJet,
+    );
     this.threats.step(
       dt,
       p,
@@ -282,6 +334,7 @@ export class Fight {
       this.boltHit,
       this.nearMiss,
       hasWater ? p.streamLanes : [],
+      this.returnHit,
     );
     this.sprinklerClock += dt;
     if (this.sprinklerClock >= 0.2) {
@@ -305,6 +358,8 @@ export class Fight {
   private wreckUnit(i: number) {
     const unit = this.enemies[i];
     this.threats.cancel(unit.id);
+    if (this.game.wave >= 7 && !unit.replica && !unit.escort && UNITS[unit.kind].mass >= 3)
+      this.game.survivors.dropImpeller(unit);
     const streak = this.game.wreck(
       unit,
       unit.escort ? 1 : UNITS[unit.kind].reward,
@@ -648,8 +703,12 @@ export class Fight {
       // One dose per exposed bot, even when several lanes touch its hull.
       const rust = game.survivors.rank.rust;
       if (rust && unit.hp > 0) {
-        unit.corrosion = Math.min(FULL_RUST, (unit.corrosion ?? 0) + dt);
-        unit.rustHold = RUST_HOLD + dt;
+        const ready = isFullyRusted(unit.corrosion);
+        const grinding = game.survivors.grinding && UNITS[unit.kind].mass >= 3;
+        const paste = grinding && p.nozzle === 'narrow' && !trickle;
+        unit.corrosion = Math.min(FULL_RUST, (unit.corrosion ?? 0) + dt * (paste ? GRIND_RATE : 1));
+        unit.rustHold = (grinding && isFullyRusted(unit.corrosion) ? GRIND_WINDOW : RUST_HOLD) + dt;
+        if (grinding && !ready && isFullyRusted(unit.corrosion)) game.signal('splash', unit, 1.35);
         // A hull can lock once per buildup, not again every tick at saturation.
         if (rust === RUST_GATES.length && unit.corrosion + 1e-8 >= FULL_RUST && !unit.rustStunned) {
           unit.rustStunned = true;
@@ -1099,7 +1158,20 @@ export class Fight {
       // A committed pass crushes baseline clankers even under late-wave pressure.
       // Glancing contacts, heavy units and bosses still use momentum-scaled damage.
       const crush = speed >= 11 && config.cost === 1;
-      this.soak(unit, crush ? Math.max(unit.hp, 3 + speed * 1.8) : 3 + speed * 1.8, 0, true);
+      const finish =
+        heavy &&
+        forward >= 0 &&
+        speed >= GRIND_RAM_SPEED &&
+        this.game.survivors.grinding &&
+        isFullyRusted(unit.corrosion);
+      this.soak(
+        unit,
+        crush || finish ? Math.max(unit.hp, 3 + speed * 1.8) : 3 + speed * 1.8,
+        0,
+        true,
+        this.game.player,
+        finish ? 1 : 0,
+      );
       if (heavy) this.stunUnit(unit, 0.22);
       const ramFrom = { x: unit.x - ux, z: unit.z - uz };
       if (unit.hp <= 0) unit.ramFrom = ramFrom;
@@ -1112,7 +1184,8 @@ export class Fight {
         strength: Math.min(1, speed / 13),
       });
 
-      const loss = (heavy ? 6 : 2.5) * (1 - 0.15 * this.game.survivors.rank.bumper);
+      const clutch = heavy && this.game.spendRamClutch();
+      const loss = (heavy ? (clutch ? 3 : 6) : 2.5) * (1 - 0.15 * this.game.survivors.rank.bumper);
       speed -= loss;
     }
     return speed / initial;
@@ -1744,6 +1817,16 @@ export class Fight {
     if (item.kind === 'barrier') damage *= 0.66;
     if (item.kind === 'sprinkler') damage *= 1.35;
     this.game.damageBuild(item, damage);
+    // Only enemy destruction triggers the burst; packing up a district never does.
+    if (
+      item.hp <= 0 &&
+      item.kind === 'planter' &&
+      this.game.phase === 'combat' &&
+      this.game.survivors.breakaway
+    ) {
+      this.threats.clearNear(item, 2.5);
+      this.game.signal('splash', item, 4);
+    }
   }
 
   private hitProperty(unit: Unit, index: number, damage: number, impact?: Point) {

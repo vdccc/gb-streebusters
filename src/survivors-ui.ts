@@ -141,9 +141,11 @@ export class FieldKitHUD {
               ? 'RANK ' + (field.rank.rust + 1) + '/4'
               : isRank
                 ? 'RANK ' + (field.rank[card as keyof typeof field.rank] + 1) + '/3'
-                : card === 'wing' || card === 'surge' || card === 'basin'
+                : card === 'wing' || card === 'surge' || card === 'basin' || card === 'grinding'
                   ? 'EVOLUTION'
-                  : 'SUPPLY');
+                  : card === 'returnJet' || card === 'breakaway'
+                    ? 'GADGET'
+                    : 'SUPPLY');
       title.textContent = KIT[card][0];
       details.textContent =
         card === 'kickturn'
