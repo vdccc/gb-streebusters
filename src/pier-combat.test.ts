@@ -86,8 +86,8 @@ test('a full-speed sweep counts each kill once at its own streak tier and throws
   for (let i = 0; i < 18; i++) game.streak.add();
   for (const [id, kind] of (['clerk', 'sludge', 'courier'] as const).entries()) {
     const bot = add(kind, 1.5 + id, 0.5, id + 1);
-    // The first two take full crush damage; the third is an ordinary courier.
-    if (id < 2) bot.hp = bot.capacity *= 1.45;
+    // Stage three finishing blows to isolate streak tiers from damage tuning.
+    bot.hp = 5;
   }
   const heavy = add('dozer', 4.5, 0.5, 4);
   fight.ramGlide(game.player, { x: 5.5, z: 0.5 }, 13);
@@ -133,15 +133,42 @@ test('ram spends speed in hull-entry order and runs out inside a dense pack', ()
   const retained = fight.ramGlide(game.player, { x: 5.5, z: 0.5 }, 13);
   expect(retained * 13).toBeCloseTo(5.5);
   expect(pack[0].hp).toBeLessThanOrEqual(0);
-  expect(pack[1].hp).toBeLessThanOrEqual(0);
-  expect(pack[2].hp).toBeCloseTo(20 - 3 - 8 * 1.8);
-  expect(pack.slice(3).every((bot) => bot.hp === bot.capacity && bot.vx > 0 && !bot.wet)).toBe(true);
+  expect(pack[1].hp).toBeGreaterThan(0);
+  for (let i = 1; i < 5; i++) expect(pack[i].hp).toBeLessThan(pack[i + 1].hp);
+  expect(pack.slice(6).every((bot) => bot.hp === bot.capacity && bot.vx > 0 && !bot.wet)).toBe(true);
+});
+
+test('low-speed glides fan bots out; damage rises continuously with contact speed', () => {
+  const { game, fight, add } = yard();
+  const left = add('clerk', 2, 0.12, 1);
+  const right = add('clerk', 2, 0.88, 2);
+  const center = add('clerk', 2, 0.5, 3);
+  const from = game.player;
+  const to = { x: 3, z: 0.5 };
+  expect(fight.ramGlide(from, to, 5)).toBe(1);
+  expect(left.vz).toBeLessThan(-1);
+  expect(right.vz).toBeGreaterThan(1);
+  expect(center.vx).toBeGreaterThan(1);
+  expect([left, right, center].every((bot) => bot.hp === bot.capacity)).toBe(true);
+  const damage = (speed: number) => {
+    fight.enemies.length = 0;
+    const target = add('clerk', 2, 0.5);
+    target.hp = target.capacity = 100;
+    fight.ramGlide(from, to, speed);
+    return 100 - target.hp;
+  };
+  expect(damage(6.5)).toBe(0);
+  expect(damage(7)).toBeLessThan(0.2);
+  expect(damage(8)).toBeGreaterThan(0.5);
+  expect(damage(8)).toBeLessThan(1);
+  expect(damage(10)).toBeGreaterThan(damage(8) * 5);
+  expect(damage(13)).toBeCloseTo(26.4);
 });
 
 test.each(['dozer', 'market'] as const)('ram displaces a %s without crushing it', (kind) => {
   const { game, fight, add } = yard();
   const bot = add(kind, 2.5);
-  expect(fight.ramGlide(game.player, { x: 3, z: 0.5 }, 13) * 13).toBeCloseTo(7);
+  expect(fight.ramGlide(game.player, { x: 3, z: 0.5 }, 13) * 13).toBeCloseTo(10);
   expect(bot.hp).toBeGreaterThan(bot.capacity * 0.6);
   expect(bot.stun).toBeCloseTo(0.22);
   for (let i = 0; i < 12; i++) fight.step(STEP, idle);
@@ -159,7 +186,7 @@ test.each([0, 1, 2, 3])(
     expect(game.player.glideVelocity.x).toBeCloseTo(13);
     for (let i = 0; i < 2; i++) game.enemies.push(add('clerk', game.player.x + 0.6, 0.5, 100 + i));
     game.step(STEP, glide);
-    const after = 13 - 5 * (1 - 0.15 * rank);
+    const after = 13 - 2.5 * (1 - 0.15 * rank);
     expect(game.player.glideVelocity.x).toBeCloseTo(after);
     expect(game.events.filter((e) => e.kind === 'ram')).toHaveLength(2);
     game.step(STEP, glide);

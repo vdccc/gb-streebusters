@@ -33,7 +33,7 @@ import type {
 } from './model';
 import { cellAt, DEPTH, distance, Flow, frontage, NO_CELL, WIDTH } from './world';
 import { HoseMotion, MUTATORS, NOZZLES, rotaryOffset, valveOpen } from './nozzles';
-import { GLIDE_MIN_SPEED, GLIDE_RAM_SPEED } from './movement';
+import { GLIDE_MAX_SPEED, GLIDE_MIN_SPEED, GLIDE_RAM_SPEED } from './movement';
 
 type WallContact = { axis?: 'x' | 'z' };
 type Target =
@@ -1131,7 +1131,7 @@ export class Fight {
     if (contacts.length > 1) contacts.sort((a, b) => a.entry - b.entry || a.unit.id - b.unit.id);
     for (const { unit, forward } of contacts) {
       const config = UNITS[unit.kind];
-      const hard = speed >= GLIDE_RAM_SPEED;
+      const hard = speed > GLIDE_RAM_SPEED;
       if (!hard && (forward <= 0 || (unit.glideShoveCooldown ?? 0) > 0)) continue;
       const along = Math.max(0, Math.min(length, forward));
       const at = { x: from.x + ux * along, z: from.z + uz * along };
@@ -1146,33 +1146,44 @@ export class Fight {
       )
         continue;
       const heavy = config.mass >= 3;
-      // Let a committed impact displace even a boss without multiplying damage.
-      const shove = hard ? speed * (heavy ? 0.52 : 0.77 / config.mass) : (speed * 0.42) / config.mass;
-      unit.vx += ux * shove;
-      unit.vz += uz * shove;
+      const impact = Math.max(
+        0,
+        Math.min(1, (speed - GLIDE_RAM_SPEED) / (GLIDE_MAX_SPEED - GLIDE_RAM_SPEED)),
+      );
+      // Slow glides scatter each hull away from the contact path. At full
+      // speed the impact follows the mech, including when it hits a heavy.
+      const outwardX = gap > 1e-8 ? offsetX / gap : ux;
+      const outwardZ = gap > 1e-8 ? offsetZ / gap : uz;
+      const shoveX = ux * impact + outwardX * (1 - impact);
+      const shoveZ = uz * impact + outwardZ * (1 - impact);
+      const slowShove = 0.42 / config.mass;
+      const fastShove = heavy ? 0.52 : 0.77 / config.mass;
+      const shove =
+        (speed * (slowShove + (fastShove - slowShove) * impact)) / (Math.hypot(shoveX, shoveZ) || 1);
+      unit.vx += shoveX * shove;
+      unit.vz += shoveZ * shove;
       if (!hard) {
         unit.glideShoveCooldown = 0.18;
         continue;
       }
       unit.ramCooldown = 0.5;
-      // A committed pass crushes baseline clankers even under late-wave pressure.
-      // Glancing contacts, heavy units and bosses still use momentum-scaled damage.
-      const crush = speed >= 11 && config.cost === 1;
       const finish =
         heavy &&
         forward >= 0 &&
         speed >= GRIND_RAM_SPEED &&
         this.game.survivors.grinding &&
         isFullyRusted(unit.corrosion);
+      // Each hull takes the damage appropriate to the speed left at its contact.
+      const damage = (3 + speed * 1.8) * impact ** 2;
       this.soak(
         unit,
-        crush || finish ? Math.max(unit.hp, 3 + speed * 1.8) : 3 + speed * 1.8,
+        finish ? Math.max(unit.hp, damage) : damage,
         0,
         true,
         this.game.player,
         finish ? 1 : 0,
       );
-      if (heavy) this.stunUnit(unit, 0.22);
+      if (heavy) this.stunUnit(unit, 0.22 * impact);
       const ramFrom = { x: unit.x - ux, z: unit.z - uz };
       if (unit.hp <= 0) unit.ramFrom = ramFrom;
       this.game.events.push({
@@ -1181,11 +1192,11 @@ export class Fight {
         from: ramFrom,
         lethalRam: unit.hp <= 0,
         streak: this.game.streak.count,
-        strength: Math.min(1, speed / 13),
+        strength: impact,
       });
 
       const clutch = heavy && this.game.spendRamClutch();
-      const loss = (heavy ? (clutch ? 3 : 6) : 2.5) * (1 - 0.15 * this.game.survivors.rank.bumper);
+      const loss = (heavy ? (clutch ? 1.5 : 3) : 1.25) * (1 - 0.15 * this.game.survivors.rank.bumper);
       speed -= loss;
     }
     return speed / initial;

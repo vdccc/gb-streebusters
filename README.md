@@ -72,7 +72,7 @@ Watch the amber lanes: a heavy bot tracks you during a short charge, then locks 
 
 Heavy wrecks send out larger, stronger fronts. A wreck killed by an Echo can relay it up to five hops in total, losing at least 35% of the previous hit's power on each hop. The first three hops stun survivors for 0.3 seconds without stacking. Charged attacks resume afterward; launched shots keep flying.
 
-**Momentum Plow** is a three-rank Field Kit upgrade, with new ranks available from waves 2, 4 and 7. A glide loses speed on each hard ram, especially against a heavy bot. Heavies get shoved and briefly staggered; low-speed contacts only push. Each rank reduces the normal impact penalty without removing it, so even a fully upgraded glide can bog down in a dense pack.
+**Momentum Plow** is a three-rank Field Kit upgrade, with new ranks available from waves 2, 4 and 7. A hard ram costs 1.25 tiles/s against a light bot or 3 tiles/s against a heavy before upgrades. Slow glides scatter bots outward without damage; damage climbs steeply with contact speed, and a fast hit shoves and briefly staggers heavies. Each rank reduces the normal impact penalty without removing it, so even a fully upgraded glide can bog down in a dense pack.
 
 String together three or more hose, pulse, or glide takedowns to start a **Scrap Streak** at the top center of the screen. Keep the chain alive for score bonuses. Unattended sprinkler and side-gear takedowns don't extend it.
 

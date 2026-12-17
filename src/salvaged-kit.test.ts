@@ -133,13 +133,13 @@ test('Ram Clutch halves the first heavy momentum loss, does not repeat, and rese
   game.survivors.impeller = 'clutch';
   const from = { x: 0.5, z: 0.5 };
   const to = { x: 2.2, z: 0.5 };
-  expect(13 * fight.ramGlide(from, to, 13)).toBeCloseTo(10);
+  expect(13 * fight.ramGlide(from, to, 13)).toBeCloseTo(11.5);
   unit.ramCooldown = 0;
-  expect(13 * fight.ramGlide(from, to, 13)).toBeCloseTo(7);
+  expect(13 * fight.ramGlide(from, to, 13)).toBeCloseTo(10);
   game.player.gliding = false;
   game.step(STEP, idle);
   unit.ramCooldown = 0;
-  expect(13 * fight.ramGlide(from, to, 13)).toBeCloseTo(10);
+  expect(13 * fight.ramGlide(from, to, 13)).toBeCloseTo(11.5);
 });
 
 test('can hose a boss to full rust, release the hose and glide in for the finish with live movement', () => {
