@@ -34,7 +34,7 @@ async function injectSalvage(page: Page) {
           capstone=false;
           const kit=this.survivors;
           while(kit.wavesStarted<8) kit.startWave();
-          Object.assign(kit.rank,{abrasion:3,echo:3,rust:4,rotor:3,ring:3,gate:3,coil:3,magnet:3,kickturn:3,bumper:3});
+          Object.assign(kit.rank,{abrasion:3,echo:3,rust:4,rotor:3,ring:3,gate:3,coil:3,magnet:3,kickturn:1,bumper:3});
           kit.surge=true;
           kit.wing=true;
           kit.xp=kit.goal;

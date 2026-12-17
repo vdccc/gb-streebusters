@@ -40,7 +40,7 @@ export const KIT = {
   ],
   kickturn: [
     'Kickturn',
-    'Upgrade your brake dash: release Glide and steer back at speed. Each turn still costs 4 L.',
+    'Unlimited Kickturns per glide. Release Glide and steer back at speed. Each turn costs 4 L.',
   ],
   magnet: ['Salvage Reel', 'Adds 1.4 m of pickup range per rank. Pair with Drain Bell III from wave 4.'],
   surge: ['Gutter Surge', 'Drain Bell fork: a second wave hits beyond the ring. Locks out Catch Basin.'],
@@ -197,8 +197,7 @@ export class FieldKit {
       recipes.length < (reserveSupply ? 2 : 3) &&
       (unlocked > this.echoOfferedAt || this.rank.echo !== this.echoOfferedRank);
     if (echoReady && !offerEcho && level >= 5) pool.push('echo');
-    const kickturnWave = GLIDE_WAVES[this.rank.kickturn];
-    if (kickturnWave && this.wavesStarted >= kickturnWave) pool.push('kickturn');
+    if (this.wavesStarted >= 2 && !this.rank.kickturn) pool.push('kickturn');
     const bumperWave = GLIDE_WAVES[this.rank.bumper];
     if (bumperWave && this.wavesStarted >= bumperWave) pool.push('bumper');
     const shuffled = pool

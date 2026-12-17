@@ -34,7 +34,11 @@ async function fixture(page: Page) {
             this.chooseFieldCard(this.survivors.choices[0]);
           }
         }
+        const water = this.player.water;
         step.call(this, dt, input);
+        if (!input.glide && Math.abs(water - this.player.water - 4) < 1e-6) {
+          window.kickturnPaid = (window.kickturnPaid || 0) + 1;
+        }
       };
     `;
     await route.fulfill({ response, body: setup + source });
@@ -63,17 +67,20 @@ try {
       await page.goto(new URL('?short=1', url).href);
       await (touch ? page.locator('#start-prep').tap() : page.locator('#start-prep').click());
       await page.locator('#field-upgrades').waitFor();
+      const turns = page.locator('#dash-kickturns');
+      await page.waitForFunction(
+        () => document.getElementById('dash-kickturns')?.textContent === 'TURN 1',
+      );
       if (touch) await page.locator('#field-upgrades').tap();
       else await page.keyboard.press('f');
       const card = page.locator('[data-field-card="kickturn"]');
       await card.waitFor();
-      assert.match(await card.innerText(), /RANK 2\/4/);
-      assert.match(await card.innerText(), /2 Kickturns per glide/);
+      assert.match(await card.innerText(), /RANK 2\/2/);
+      assert.match(await card.innerText(), /Unlimited Kickturns per glide/);
       if (touch) await card.tap();
       else await card.click();
-      const turns = page.locator('#dash-kickturns');
       await page.waitForFunction(
-        () => document.getElementById('dash-kickturns')?.textContent === 'TURN 2',
+        () => document.getElementById('dash-kickturns')?.textContent === 'TURN ∞',
       );
       assert(await turns.isVisible());
       const speed = () =>
@@ -115,9 +122,7 @@ try {
         ]);
       }
       try {
-        await page.waitForFunction(
-          () => document.getElementById('dash-kickturns')?.textContent === 'TURN 1',
-        );
+        await page.waitForFunction(() => (window as any).kickturnPaid === 1);
       } catch (e) {
         console.log(
           await page.evaluate(() => ({
@@ -128,9 +133,10 @@ try {
         );
         throw e;
       }
+      assert.equal(await turns.textContent(), 'TURN ∞');
       assert.deepEqual(issues, []);
       console.log(
-        `PASS ${touch ? 'touch' : 'desktop'}: earned Kickturn II and spent a turn using the real controls`,
+        `PASS ${touch ? 'touch' : 'desktop'}: unlocked unlimited Kickturns and paid 4 L using the real controls`,
       );
     } finally {
       await page.close();

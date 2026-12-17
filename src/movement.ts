@@ -52,7 +52,7 @@ export function approachVelocity(
 }
 
 export const KICKTURN_COST = 4;
-export const kickturnLimit = (upgrades: number) => (upgrades >= 3 ? Infinity : 1 + upgrades);
+export const kickturnLimit = (upgrades: number) => (upgrades > 0 ? Infinity : 1);
 
 /** A fresh countersteer on release redirects existing speed; it never creates any. */
 export class Kickturn {

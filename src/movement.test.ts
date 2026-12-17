@@ -270,8 +270,8 @@ test('late, pre-held, slow, weak or unaffordable reversals brake normally', () =
   }
 });
 
-test('Kickturn ranks grant one, two, three or unlimited fuel-paid turns per continuous glide', () => {
-  for (const [rank, limit] of [1, 2, 3, Infinity].entries()) {
+test('Kickturn allows one turn by default and unlimited fuel-paid turns after one upgrade', () => {
+  for (const [rank, limit] of [1, Infinity].entries()) {
     const g = field();
     g.survivors.rank.kickturn = rank;
     const p = g.player;
@@ -324,14 +324,14 @@ test.each(['kickturn', 'bumper'] as const)(
         // throttles credit; tick the passive clock without adding new XP.
         kit.tick(5, g.player, [], () => {});
         expect(g.openFieldDraft()).toBe(true);
-        const ceiling = wave < 2 ? 0 : wave < 4 ? 1 : wave < 7 ? 2 : 3;
+        const ceiling = wave < 2 ? 0 : card === 'kickturn' || wave < 4 ? 1 : wave < 7 ? 2 : 3;
         if (kit.rank[card] >= ceiling) expect(kit.choices).not.toContain(card);
         const choice = kit.choices.includes(card) ? card : kit.choices[0];
         expect(g.chooseFieldCard(choice)).toBe(true);
         expect(kit.rank[card]).toBeLessThanOrEqual(ceiling);
       }
     }
-    expect(kit.rank[card]).toBe(3);
+    expect(kit.rank[card]).toBe(card === 'kickturn' ? 1 : 3);
     if (card === 'kickturn') expect(g.kickturnsRemaining).toBe(Infinity);
     expect(new Game().kickturnsRemaining).toBe(1);
   },
