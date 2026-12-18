@@ -1,6 +1,7 @@
 import type { EnemyKind, Point } from './model';
 
-export type Quay = 'south' | 'east';
+export const QUAYS = ['south', 'east', 'west'] as const;
+export type Quay = (typeof QUAYS)[number];
 export type Cargo = { kind: EnemyKind; escort: boolean };
 export type LandingPhase = 'approach' | 'ramp' | 'unload' | 'depart';
 
@@ -36,7 +37,7 @@ interface Shipment {
   stalled: boolean;
 }
 
-export const CRAFT_LIMIT = 2;
+export const CRAFT_LIMIT = QUAYS.length;
 const DOCK_OFFSET = 4;
 const APPROACH_DISTANCE = 9;
 const RAMP_TIME = 0.54;
@@ -51,12 +52,13 @@ const ease = (n: number) => {
 
 export function berthFor(radius: number, quay: Quay): Berth {
   const south = quay === 'south';
+  const side = quay === 'west' ? -1 : 1;
   return {
     quay,
-    apron: south ? { x: 0.5, z: radius - 2.5 } : { x: radius - 2.5, z: -0.5 },
-    lip: south ? { x: 0.5, z: radius - 0.6 } : { x: radius - 0.6, z: -0.5 },
-    outward: south ? { x: 0, z: 1 } : { x: 1, z: 0 },
-    yaw: south ? Math.PI : -Math.PI / 2,
+    apron: south ? { x: 0.5, z: radius - 2.5 } : { x: side * (radius - 2.5), z: -0.5 },
+    lip: south ? { x: 0.5, z: radius - 0.6 } : { x: side * (radius - 0.6), z: -0.5 },
+    outward: south ? { x: 0, z: 1 } : { x: side, z: 0 },
+    yaw: south ? Math.PI : (-side * Math.PI) / 2,
   };
 }
 
@@ -95,6 +97,25 @@ export class LandingFleet {
     );
     if (relief) relief.cargo.push(...cargo);
     else this.schedule(berth, cargo, 0);
+  }
+
+  // Unlaunched cargo counts; empty ships sailing home do not.
+  get pendingCargo() {
+    return this.shipments.some((job) => job.craft?.phase !== 'depart');
+  }
+
+  /** When the street is clear, skip only the idle wait before the next convoy.
+   * Keep the approach, ramp, crowd, and spacing between later launches intact. */
+  callNext() {
+    let delay = Infinity;
+    for (const job of this.shipments) {
+      if (job.craft?.phase === 'depart') continue;
+      if (job.craft || job.delay <= 0) return;
+      delay = Math.min(delay, job.delay);
+    }
+    if (delay < Infinity) {
+      for (const job of this.shipments) if (!job.craft) job.delay -= delay;
+    }
   }
 
   clear() {

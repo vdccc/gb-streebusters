@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { Fight } from './fight';
 import { Game, STEP } from './game';
 import { MAX_ENEMIES, UNITS } from './content';
-import { berthFor } from './landing';
+import { berthFor, CRAFT_LIMIT } from './landing';
 import { districtRadius } from './island';
 import { SCRAP_LIMIT } from './enemy-scrap';
 import { cellAt, distance } from './world';
@@ -30,7 +30,7 @@ for (const [short, call, old] of [
     fight.begin(seconds);
     const seen = new Set<number>();
     for (let i = 0; i < seconds / STEP; i++) {
-      expect(fight.landings.vessels.length).toBeLessThanOrEqual(2);
+      expect(fight.landings.vessels.length).toBeLessThanOrEqual(CRAFT_LIMIT);
       fight.step(STEP, idle);
       for (const unit of fight.enemies) {
         expect(unit.landed).toBe(true);
@@ -68,11 +68,13 @@ test.each([
   expect(fight.enemies.length).toBeGreaterThan(3);
 });
 
-test('a sealed south pier redirects every pending seat, including one boss, to the east ship', () => {
+test('two sealed piers redirect every pending seat, including one boss, to the west ship', () => {
   const game = new Game(true, 19, false);
   const south = berthFor(districtRadius('croatia'), 'south');
   const east = berthFor(districtRadius('croatia'), 'east');
-  for (const tile of game.map.tiles) if (distance(tile, south.apron) <= 1) tile.solid = true;
+  const west = berthFor(districtRadius('croatia'), 'west');
+  for (const tile of game.map.tiles)
+    if (distance(tile, south.apron) <= 1 || distance(tile, east.apron) <= 1) tile.solid = true;
   const fight = new Fight(game);
   fight.begin(11, 'market');
   const arrivals = new Map<number, string>();
@@ -80,7 +82,7 @@ test('a sealed south pier redirects every pending seat, including one boss, to t
     fight.step(STEP, idle);
     for (const unit of fight.enemies) {
       expect(unit.landed).toBe(true);
-      expect(distance(unit, east.apron)).toBeLessThan(3.3);
+      expect(distance(unit, west.apron)).toBeLessThan(3.3);
       arrivals.set(unit.id, unit.kind);
       unit.hp = 0;
     }

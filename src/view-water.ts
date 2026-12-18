@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { IMPACTS } from './content';
+import { MAX_ENEMIES } from './content';
 import { PULSE_RADIUS } from './fight';
+import { CounterjetFan } from './view-counterjet';
 import type { Enemy, GameEvent, GameView, Point } from './model';
 import { BURST_LANE, THRUSTER_LANE, WaterStreamBank } from './view-water-jets';
 import { MistBank } from './view-water-mist';
@@ -23,6 +25,7 @@ const up = new T.Vector3(0, 1, 0);
 const rippleGeo = groundRing(0.88, 1, 40);
 const dropletCap = 360;
 const rippleCap = 19;
+const ringCapacity = rippleCap + MAX_ENEMIES;
 
 interface Drop {
   x: number;
@@ -202,7 +205,7 @@ interface Ripple {
 
 // One instanced draw even when several sprinklers, a burst and a pulse overlap.
 class Ripples {
-  private readonly alpha = new T.InstancedBufferAttribute(new Float32Array(rippleCap), 1).setUsage(
+  private readonly alpha = new T.InstancedBufferAttribute(new Float32Array(ringCapacity), 1).setUsage(
     T.DynamicDrawUsage,
   );
   private readonly brush = new T.Object3D();
@@ -227,7 +230,7 @@ class Ripples {
         #include <colorspace_fragment>
       }`,
     }),
-    rippleCap,
+    ringCapacity,
   );
   private readonly pool: Ripple[] = Array.from({ length: rippleCap }, () => ({
     x: 0,
@@ -262,8 +265,20 @@ class Ripples {
     ring.color = color;
   }
 
-  show(dt: number) {
+  show(dt: number, fronts: GameView['echoFronts'], reduced: boolean) {
     let count = 0;
+    // Draw the actual fixed-step front, not a second clock or a delayed cosmetic ripple.
+    if (fronts)
+      for (const front of fronts) {
+        if (count === MAX_ENEMIES) break;
+        if (!front.radius) continue;
+        this.brush.scale.set(front.radius, 1, front.radius);
+        this.brush.position.set(front.x, 0.12, front.z);
+        this.brush.updateMatrix();
+        this.mesh.setMatrixAt(count, this.brush.matrix);
+        this.mesh.setColorAt(count, this.tint.setHex(0x54f0ca));
+        this.alpha.setX(count++, (reduced ? 0.53 : 0.96) * (1 - (0.42 * front.radius) / front.reach));
+      }
     for (const ring of this.pool) {
       if (ring.age >= ring.duration) continue;
       ring.age += dt;
@@ -284,7 +299,7 @@ class Ripples {
   }
 
   clear() {
-    for (const ring of this.pool) ring.duration = 0;
+    for (const ring of this.pool) ring.age = ring.duration = 0;
     this.mesh.count = this.cursor = 0;
   }
 }
@@ -298,6 +313,7 @@ export class Waterworks {
   private readonly wreck = new WreckEffects();
   private detail = 1;
   private readonly jets = new WaterStreamBank();
+  private readonly counterjet = new CounterjetFan();
   private readonly mist = new MistBank();
   private readonly muzzle = new T.Vector3();
   private mistDebt = 0;
@@ -314,6 +330,7 @@ export class Waterworks {
   constructor() {
     this.group.add(
       this.jets.mesh,
+      this.counterjet.mesh,
       this.mist.mesh,
       this.droplets.mesh,
       this.ripples.mesh,
@@ -478,17 +495,13 @@ export class Waterworks {
         this.ripples.add(at, 1.49, 0.3, PALE, 1, 0.081);
         break;
       case 'counterjet': {
-        const from = event.from;
-        if (!from) break;
-        // A short fan of water beads, clipped to the same streets as the guard.
-        const count = reduced ? 3 : 7;
-        for (let i = 1; i <= count; i++) {
-          const t = i / count;
-          const point = { x: T.MathUtils.lerp(from.x, at.x, t), z: T.MathUtils.lerp(from.z, at.z, t) };
-          this.film.wet(point.x, point.z, 0.31, 0.45);
-          this.scatter(point, reduced ? 1 : 2, 0.85, SPRAY, 0.22);
+        const { from, fan } = event;
+        if (!from || !fan) break;
+        this.counterjet.show(from, fan, reduced);
+        for (let i = 0; i < fan.length; i += reduced ? 8 : 4) {
+          this.film.wet(fan[i].x, fan[i].z, 0.31, 0.45);
+          this.scatter(fan[i], reduced ? 1 : 3, 0.85, SPRAY, 0.22);
         }
-        this.ripples.add(at, 0.29, 0.21, water, 0.91);
         break;
       }
       case 'pulse':
@@ -605,19 +618,21 @@ export class Waterworks {
     this.detail = T.MathUtils.clamp(detail * (1 - 0.46 * crowd), 0, 1);
     nozzle(game.player, this.origin);
     for (const event of game.events) this.showSignal(event, reduced);
-    this.wreck.draw(game.events, dt, reduced, this.detail);
+    this.wreck.draw(game.events, dt, reduced, this.detail, game.scrap?.parts);
     this.thrusterWake(game, dt, reduced, mistLimit);
     this.stream(game, dt, reduced, mistLimit);
     this.jets.draw(dt, reduced);
+    this.counterjet.draw(dt);
     this.mist.draw(dt);
     this.packets.show(game, reduced);
     this.droplets.show(dt);
-    this.ripples.show(dt);
+    this.ripples.show(dt, game.echoFronts, reduced);
     this.film.draw(dt, reduced);
   }
 
   clear() {
     this.jets.clear();
+    this.counterjet.mesh.visible = false;
     this.mist.clear();
     this.droplets.clear();
     this.ripples.clear();

@@ -28,11 +28,11 @@ function lane(kind: EnemyKind, wave: number, gap: number) {
 }
 
 test.each([
-  ['sludge', 1, 5.25],
+  ['sludge', 1, 7.7],
   ['dozer', 2, 7.5],
   ['developer', 6, 7.5],
   ['replicator', 7, 7],
-] as const)('%s acquires at extended range and a live bolt reaches the mark', (kind, wave, reach) => {
+] as const)('%s acquires at extended range and its attack reaches the mark', (kind, wave, reach) => {
   const { game, unit, tick } = lane(kind, wave, reach + 0.25);
   tick();
   expect(unit.target).toBeNull();

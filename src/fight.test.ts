@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { berthFor } from './landing';
 import { districtRadius } from './island';
 import { IMPACTS } from './content';
-import { BURST_SECONDS, Fight } from './fight';
+import { Fight } from './fight';
 import { Game, STEP } from './game';
 import type { BuildKind, EnemyKind, Input, Point } from './model';
 import { cellAt, distance, NO_CELL } from './world';
@@ -18,7 +18,6 @@ const idle: Input = {
 };
 const squareFront = { x: 0.5, z: 3.5 };
 const farShore = { x: 0.5, z: 18.5 };
-const burst = { ...idle, burst: true };
 
 function tick(fight: Fight, seconds: number, input = idle) {
   for (let i = 0; i < Math.round(seconds / STEP); i++) fight.step(STEP, input);
@@ -51,14 +50,15 @@ test('a blocked fleet holds its boss aboard until a legal ramp opens', () => {
   const fight = new Fight(game);
   const east = berthFor(districtRadius('croatia'), 'east');
   const south = berthFor(districtRadius('croatia'), 'south');
+  const west = berthFor(districtRadius('croatia'), 'west');
   const entrances = game.map.tiles.filter(
-    (t) => distance(t, east.apron) <= 1 || distance(t, south.apron) <= 1,
+    (t) => distance(t, east.apron) <= 1 || distance(t, south.apron) <= 1 || distance(t, west.apron) <= 1,
   );
   for (const tile of entrances) tile.solid = true;
   fight.begin(11, 'permit');
   tick(fight, 4);
   expect(fight.enemies).toEqual([]);
-  expect(fight.landings.vessels).toHaveLength(2);
+  expect(fight.landings.vessels).toHaveLength(3);
   for (const tile of entrances) if (distance(tile, south.apron) <= 1) tile.solid = false;
   advanceUntil(fight, () => fight.enemies.length > 0);
   expect(fight.enemies[0].kind).toBe('permit');
@@ -227,11 +227,10 @@ test('replication waits until the player has room and cannot replenish forever',
 
 test('Counterjet alone will not stop a fresh filing, but follow-up damage interrupts it', () => {
   const { game, fight, unit } = encounter('permit');
-  Object.assign(game.player, { x: 0.5, z: 6.5, aim: squareFront });
+  Object.assign(game.player, { x: 0.5, z: 5.5, aim: squareFront });
   advanceUntil(fight, () => unit.impact !== undefined);
 
-  tick(fight, BURST_SECONDS, burst);
-  tick(fight, STEP, { ...idle, releaseBurst: true });
+  tick(fight, STEP, { ...idle, burst: true });
   expect(unit.impact).toBeDefined();
   tick(fight, STEP, { ...idle, pulse: true });
   expect(unit.impact).toBeUndefined();
@@ -261,19 +260,18 @@ test('the Housing Market exposes a vulnerable core while recovering from its sta
   Object.assign(game.player, { x: 0.5, z: 6.5, aim: squareFront });
   advanceUntil(fight, () => unit.impact !== undefined);
   const startingHp = unit.hp;
-  tick(fight, BURST_SECONDS, burst);
   const contact = { x: unit.x, z: unit.z };
-  tick(fight, STEP, { ...idle, releaseBurst: true });
+  tick(fight, STEP, { ...idle, burst: true });
   const armoredHit = startingHp - unit.hp;
   expect(armoredHit).toBeGreaterThan(0);
 
   advanceUntil(fight, () => unit.open === true);
   const beforeCounter = unit.hp;
-  tick(fight, BURST_SECONDS, burst);
+  game.player.burstCooldown = 0;
   // Compare the same range: Counterjet now falls off, and the armored shot pushed it.
   expect(unit.open).toBeTrue();
   Object.assign(unit, contact);
-  tick(fight, STEP, { ...idle, releaseBurst: true });
+  tick(fight, STEP, { ...idle, burst: true });
   expect(beforeCounter - unit.hp).toBeCloseTo(armoredHit / 0.45);
 });
 
@@ -311,6 +309,29 @@ test('clustered sprinklers split supply pressure and their damage does not stack
   expect(solo).toBeGreaterThan(4);
   expect(solo).toBeLessThan(7);
   expect(damage(true)).toBeCloseTo(solo * 0.75);
+});
+
+test('sprinklers spray over low planters without making them passable or clearing other cover', () => {
+  function damage(cover: 'open' | 'planter' | 'barrier' | 'wall') {
+    const site = { x: 2.5, z: 3.5 };
+    const middle = { x: 3.5, z: 3.5 };
+    const { game, fight, unit } = encounter('clerk', { x: 4.5, z: 3.5 });
+    const index = cellAt(middle.x, middle.z);
+    place(game, 'sprinkler', site);
+    if (cover === 'wall') game.map.tiles[index].solid = true;
+    if (cover === 'planter' || cover === 'barrier') place(game, cover, middle);
+    expect(game.blocked(index)).toBe(cover !== 'open');
+    expect(fight['clearLane'](site, unit, 2)).toBe(cover === 'open');
+    unit.stun = 1;
+    const HP = unit.hp;
+    tick(fight, 0.6);
+    return HP - unit.hp;
+  }
+  const open = damage('open');
+  expect(open).toBeGreaterThan(0);
+  expect(damage('planter')).toBeCloseTo(open);
+  expect(damage('barrier')).toBe(0);
+  expect(damage('wall')).toBe(0);
 });
 
 test('ordinary clankers can dismantle an unattended sprinkler and resume the siege', () => {
@@ -444,7 +465,14 @@ test('fast glides sweep through robot hitboxes, shoving and damaging once per co
   const hp = unit.hp;
   fight.ramGlide(from, to, 5);
   expect(unit.hp).toBe(hp);
-  fight.ramGlide(from, to, 11);
+  expect(unit.wet).toBe(0);
+  expect(unit.directHit).toBeUndefined();
+  expect(unit.ramCooldown).toBeUndefined();
+  expect(unit.vx).toBeCloseTo(5 * 0.42);
+  expect(game.events.filter((e) => e.kind === 'ram')).toHaveLength(0);
+  fight.ramGlide(from, to, 5);
+  expect(unit.vx).toBeCloseTo(5 * 0.42); // no per-slice stacking
+  fight.ramGlide(from, to, 11); // soft cooldown does not swallow a fast ram
   const damaged = unit.hp;
   expect(damaged).toBeLessThan(hp);
   expect(unit.vx).toBeGreaterThan(0);
@@ -453,6 +481,47 @@ test('fast glides sweep through robot hitboxes, shoving and damaging once per co
   expect(unit.hp).toBe(damaged);
   expect(game.events.filter((e) => e.kind === 'ram')).toHaveLength(1);
 });
+
+test('gentle glide contact respects cover and grounded targets and cannot shove while retreating', () => {
+  const { game, fight, unit } = encounter('clerk', { x: 4.5, z: 5.5 });
+  const from = { x: 2.5, z: 5.5 };
+  const to = { x: 6.5, z: 5.5 };
+  fight.ramGlide(from, from, 5);
+  fight.ramGlide({ x: 4.6, z: 5.5 }, to, 5);
+  expect(unit.vx).toBe(0);
+  unit.kind = 'drone';
+  fight.ramGlide(from, to, 5);
+  expect(unit.vx).toBe(0);
+  unit.kind = 'clerk';
+  // A corner clips the contact ray despite both centers being outside the solid tile.
+  Object.assign(unit, { x: 4.15, z: 6.15 });
+  game.map.tiles[cellAt(4.5, 5.5)].solid = true;
+  fight.ramGlide({ x: 3.85, z: 5.85 }, { x: 3.95, z: 5.85 }, 5);
+  expect(unit.vx).toBe(0);
+});
+
+test.each(['launch', 'coast', 'walk'] as const)(
+  'live %s contact is gentle while gliding and ordinary walking has no shove',
+  (mode) => {
+    const { unit } = encounter('clerk', { x: 0.5, z: 10 });
+    const h = unit.hp;
+    const game = new Game(true, 17);
+    Object.assign(game.player, { x: 0.5, z: 9.5 });
+    game.skip();
+    if (mode === 'coast') {
+      game.player.gliding = true;
+      game.player.glideVelocity.z = 5;
+    }
+    unit.id = 1000;
+    game.enemies.push(unit);
+    game.step(STEP, { ...idle, glide: mode === 'launch', z: mode === 'coast' ? 0 : 1 });
+    expect(unit.hp).toBe(h);
+    expect(unit.wet).toBe(0);
+    expect(unit.directHit).toBeUndefined();
+    expect(game.events.some((event) => event.kind === 'ram')).toBe(false);
+    expect(unit.vz > 0).toBe(mode !== 'walk');
+  },
+);
 
 test('holding glide in a live shift can ram an approaching bot without spraying', () => {
   const { unit } = encounter('clerk', { x: 0.5, z: 15.5 });

@@ -8,7 +8,7 @@ const open = () => false;
 const idle = { x: 0, z: 0, aim: { x: 5, z: 0 }, spray: false, burst: false, pulse: false };
 
 function shoot(rack: ThreatRack, x = -2) {
-  const pattern = threatPattern('sludge', 1)!;
+  const pattern = threatPattern('developer', 6)!;
   const fan = rack.arm(1, { x, z: 0 }, idle.aim, pattern, open)!;
   rack.fire(1, fan, pattern);
 }

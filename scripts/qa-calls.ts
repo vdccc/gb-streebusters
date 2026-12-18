@@ -72,6 +72,7 @@ function shift(short: boolean, seed: number) {
     // Spread shots across the front rank; the lead bot blocks each individual jet.
     game.player.nozzle = 'triple';
     for (let ticks = 0; phase() === 'combat' && ticks < 8000; ticks++) {
+      if (game.survivors.pending) game.openFieldDraft();
       const card =
         game.survivors.choices.find((c) => c === 'patch' && game.player.hp < 85) ??
         game.survivors.choices[0];
@@ -88,8 +89,7 @@ function shift(short: boolean, seed: number) {
         const range = distance(target, me);
         step.aim = target;
         step.spray = range < 7.5 + game.levels.reach * 1.5;
-        step.burst = me.water >= 19 && me.burstCharge < 1 && (me.burstCharge > 0 || range < 3);
-        step.releaseBurst = me.burstCharge === 1;
+        step.burst = me.water >= 19 && me.burstCooldown <= 0 && range < 3;
         step.pulse = range < 2.5;
       }
       game.step(STEP, step);
@@ -140,14 +140,25 @@ for (const seed of [1, 17, 542]) {
   const second = slots.find((tile) => distance(tile, slots[0]) > 1);
   assert(second && support.place(second, false));
   support.skip();
+  const landed = new Set<number>();
   for (let i = 0; i < 4000 && support.phase === 'combat'; i++) {
+    if (support.survivors.pending) support.openFieldDraft();
     const card = support.survivors.choices[0];
     if (card) support.chooseFieldCard(card);
     support.step(STEP, neutral());
+    for (const bot of support.enemies) if (bot.landed) landed.add(bot.id);
     support.events.length = 0;
   }
   assert.equal(support.completed, 0, 'upgraded support alone should not win the first normal call');
-  assert(support.disabled < 10, 'support should chip the pack, not replace the hose');
+  assert(
+    support.phase === 'defeat' || support.call?.missed === 1,
+    'the unattended call must resolve as a loss',
+  );
+  // Count opponents that actually reached shore before defeat, not future manifests.
+  assert(
+    support.disabled < landed.size * 0.3,
+    `support neutralized ${support.disabled}/${landed.size} arrivals; it should stop less than 30%`,
+  );
 }
 console.log('PASS three normal openings: upgraded Wasp and two upgraded sprinklers cannot AFK-clear.');
 
@@ -170,6 +181,7 @@ for (const short of [false, true]) {
     assert.equal(siege.deployables.length, 12);
     siege.skip();
     for (let i = 0; i < 4000 && siege.phase === 'combat'; i++) {
+      if (siege.survivors.pending) siege.openFieldDraft();
       const card = siege.survivors.choices[0];
       if (card) siege.chooseFieldCard(card);
       siege.step(STEP, neutral());

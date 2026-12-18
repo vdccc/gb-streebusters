@@ -82,6 +82,7 @@ try {
       await expectTrack(page, '/assets/calm_02-'); // Short clip ends, then a different song starts.
       await page.locator('#settings-back').click();
       await page.locator('#start-short').click();
+      await page.locator('#start-prep').click();
       await expectTrack(page, '/assets/calm_02-');
       await page.locator('#skip-prep').click();
       await expectTrack(page, '/assets/game_02-'); // Combat has an independently shuffled queue.

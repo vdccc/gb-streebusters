@@ -1,31 +1,40 @@
-import { BURST_LITERS } from './fight';
+import { BURST_COOLDOWN } from './fight';
 import type { Player, Point } from './model';
 import './burst-meter.css';
 
-/** Transient feedback beside the aim point. No permanent third gauge. */
+function ring(parent: HTMLElement) {
+  const meter = document.createElement('span');
+  meter.className = 'cooldown-ring';
+  meter.hidden = true;
+  meter.setAttribute('aria-hidden', 'true');
+  parent.append(meter);
+  return meter;
+}
+
+function recover(meter: HTMLElement, player: Player | null) {
+  const left = player?.burstCooldown ?? 0;
+  meter.hidden = left <= 1e-8;
+  if (!meter.hidden)
+    meter.style.setProperty('--recovery', `${100 * Math.max(0, 1 - left / BURST_COOLDOWN)}%`);
+}
+
+/** One progress ring beside desktop aim, or inside the equivalent touch button. */
 export class BurstMeter {
-  private readonly meter = document.createElement('div');
-  constructor(parent: HTMLElement) {
-    this.meter.id = 'burst-charge';
-    this.meter.hidden = true;
-    parent.append(this.meter);
+  private readonly meter: HTMLElement;
+  private readonly touch: HTMLElement;
+  constructor(parent: HTMLElement, button: HTMLButtonElement) {
+    this.meter = ring(parent);
+    this.meter.id = 'counterjet-cooldown';
+    this.touch = ring(button);
   }
 
-  draw(player: Player | null, pointer: Point | null) {
-    const meter = this.meter;
-    if (!player) {
-      if (!meter.hidden) meter.hidden = true;
-      return;
-    }
-    meter.hidden = false;
-    const state = player.water < BURST_LITERS ? 'dry' : player.burstCharge === 1 ? 'ready' : 'charging';
-    if (meter.dataset.state !== state) {
-      meter.dataset.state = state;
-      meter.textContent =
-        state === 'dry' ? `Need ${BURST_LITERS} L` : state === 'ready' ? 'Release!' : 'Charging';
-    }
-    meter.style.setProperty('--charge', String(player.burstCharge));
-    meter.style.left = pointer ? `${Math.max(58, Math.min(innerWidth - 58, pointer.x))}px` : '50%';
-    meter.style.top = pointer ? `${pointer.z + (pointer.z > innerHeight - 60 ? -30 : 30)}px` : '60%';
+  draw(player: Player | null, pointer: Point | null, touch: boolean) {
+    recover(this.touch, touch ? player : null);
+    recover(this.meter, touch ? null : player);
+    if (this.meter.hidden) return;
+    this.meter.style.left = pointer ? `${Math.max(16, Math.min(innerWidth - 16, pointer.x))}px` : '50%';
+    this.meter.style.top = pointer
+      ? `${pointer.z + (pointer.z > innerHeight - 55 ? -27 : 27)}px`
+      : '60%';
   }
 }

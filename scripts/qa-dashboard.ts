@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium, type Page } from 'playwright-core';
 import { preview } from 'vite';
+import { GADGET_SLOTS } from '../src/gadgets';
 
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'silent' });
 const shots = process.env.QA_DASHBOARD_SCREENSHOTS;
@@ -49,9 +50,15 @@ async function cluster(page: Page, width: number, height: number, wide: boolean)
     assert(face && face.x >= box.x && face.x + face.width <= box.x + box.width);
   }
   assert.equal(await page.locator('#nozzle-1').isVisible(), wide);
-  assert.equal(await page.locator('#dashboard .dash-gadget[data-empty=true]:visible').count(), 0);
+  const shown = (selector: string) =>
+    page
+      .locator(selector)
+      .evaluateAll(
+        (elements) => elements.filter((element) => getComputedStyle(element).display !== 'none').length,
+      );
+  assert.equal(await shown('#dashboard .dash-gadget[data-empty=true]'), 0);
   assert.equal(
-    await page.locator('#dashboard-art [id^="dash-gadget-"].dash-wing:visible').count(),
+    await shown('#dashboard-art [id^="dash-gadget-"].dash-wing'),
     0,
     'an empty gadget dock should not paint backing',
   );
@@ -86,17 +93,22 @@ async function checkConnections(page: Page, wide: boolean) {
       );
     }
     const gaps = joints.filter(([x, y, ...ids]) => {
-      const probe = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM()!);
+      const point = svg.createSVGPoint();
+      point.x = x;
+      point.y = y;
+      const probe = point.matrixTransform(svg.getScreenCTM()!);
       return ids.some((id) => {
         const node = element<SVGGeometryElement>(id);
         return !node.isPointInFill(probe.matrixTransform(node.getScreenCTM()!.inverse()));
       });
     });
     const tilted = wide
-      ? ['nozzle-1', 'nozzle-2', 'gadget-row-1', 'gadget-row-2'].filter((id) => {
-          const m = element(id).getCTM()!;
-          return Math.abs(m.b) > 0.0001 || Math.abs(m.c) > 0.0001;
-        })
+      ? ['nozzle-1', 'nozzle-2', 'gadget-row-1', 'gadget-row-2', 'gadget-row-3', 'gadget-row-4'].filter(
+          (id) => {
+            const m = element(id).getCTM()!;
+            return Math.abs(m.b) > 0.0001 || Math.abs(m.c) > 0.0001;
+          },
+        )
       : [];
     return { gaps, tilted };
   }, wide);
@@ -107,8 +119,11 @@ async function checkConnections(page: Page, wide: boolean) {
     const readout = document.querySelector<SVGGElement>('#dash-pulse-readout')!;
     const midline = [];
     // The recess has sloped ends; measure the vertical center of its straight run.
+    const point = recess.ownerSVGElement!.createSVGPoint();
+    point.x = 720;
     for (let y = 225; y <= 285; y += 0.5) {
-      if (recess.isPointInFill(new DOMPoint(720, y))) midline.push(y);
+      point.y = y;
+      if (recess.isPointInFill(point)) midline.push(y);
     }
     const mid = (midline[0] + midline[midline.length - 1]) / 2;
     const target = new DOMPoint(720, mid).matrixTransform(recess.getScreenCTM()!);
@@ -239,6 +254,7 @@ try {
     desktop.on('pageerror', (error) => errors.push(error.message));
     await desktop.goto(url);
     await desktop.locator('#start-run').click();
+    await desktop.locator('#start-prep').click();
     await cluster(desktop, 1366, 768, true);
     await checkConnections(desktop, true);
     assert.equal(await desktop.locator('#dash-pulse-segments > path').count(), 14);
@@ -270,7 +286,10 @@ try {
       await desktop.locator('#build-buttons [data-kind=sprinkler]').getAttribute('aria-pressed'),
       'true',
     );
-    assert.equal(await desktop.locator('#dashboard [data-empty=true][id^=gadget-]').count(), 4);
+    assert.equal(
+      await desktop.locator('#dashboard [data-empty=true][id^=gadget-]').count(),
+      GADGET_SLOTS,
+    );
     await desktop.locator('#swap-nozzle').click();
     await desktop.locator('#nozzle-2[data-active=true] .dash-nozzle-active').waitFor();
     assert(await desktop.locator('#nozzle-1 .dash-nozzle-active').isHidden());
@@ -310,6 +329,7 @@ try {
     touch.on('pageerror', (error) => errors.push(error.message));
     await touch.goto(url);
     await touch.locator('#start-run').tap();
+    await touch.locator('#start-prep').tap();
     await cluster(touch, 390, 740, false);
     await checkConnections(touch, false);
     await visibleText(touch, '#water-value', '300');

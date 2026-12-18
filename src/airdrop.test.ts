@@ -3,6 +3,7 @@ import { DROP_COUNT, DROP_WARNING } from './airdrop';
 import { MAX_ENEMIES, UNITS } from './content';
 import { Fight } from './fight';
 import { Game, STEP } from './game';
+import { berthFor } from './landing';
 import { cellAt, distance } from './world';
 
 const idle = { x: 0, z: 0, aim: { x: 1, z: 0 }, spray: false, burst: false, pulse: false };
@@ -11,9 +12,10 @@ function encounter(wave = 2) {
   const game = new Game(true, 21, false);
   game.wave = wave;
   const fight = new Fight(game);
-  // Isolate the airborne dispatch from the naval schedule.
+  // Keep the invasion open, but delay the boat beyond this airborne fixture.
   fight.begin(11);
   fight.landings.clear();
+  fight.landings.schedule(berthFor(21, 'south'), [{ kind: 'clerk', escort: false }], 60);
   return { game, fight };
 }
 
@@ -125,4 +127,13 @@ test('public view exposes the warning and losing the shift cancels it immediatel
   game.step(STEP, idle);
   expect(game.phase).toBe('defeat');
   expect(game.airdrops).toHaveLength(0);
+});
+
+test('a surviving airborne pack cannot call another after the ships and ground forces are gone', () => {
+  const { fight } = encounter();
+  expect(advance(fight, () => fight.enemies.length === DROP_COUNT, 6)).toBe(true);
+  fight.landings.clear();
+  for (const unit of fight.enemies) unit.windup = 100;
+  expect(advance(fight, () => fight.airdrops.length > 0, 12)).toBe(false);
+  expect(fight.enemies).toHaveLength(DROP_COUNT);
 });

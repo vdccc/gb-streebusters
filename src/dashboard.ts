@@ -37,7 +37,15 @@ export class Dashboard {
   private gadgets: ReturnType<typeof equippedGadgets> | undefined;
   private pulse: HTMLButtonElement;
   private readonly pulseReadout = document.getElementById('pulse-status')!;
-  private previous = { water: -1, hp: -1, pulse: -1, points: -1, pressure: -1, reserves: -1 };
+  private previous = {
+    water: -1,
+    hp: -1,
+    pulse: -1,
+    points: -1,
+    pressure: -1,
+    reserves: -1,
+    reserveLimit: -1,
+  };
   private lastHP = 100;
   private previousPlayer: Player | undefined;
 
@@ -140,6 +148,8 @@ export class Dashboard {
       put(this.item('health-value'), String(hp));
       this.previous.hp = hp;
     }
+    const turns = game.kickturnsRemaining ?? 1;
+    put(this.item('dash-kickturns'), `TURN ${turns === Infinity ? '∞' : turns}`);
     const tank = this.item('water');
     attribute(
       tank,
@@ -176,13 +186,31 @@ export class Dashboard {
       this.previous.pressure = press;
     }
     const reserve = game.emergencyTanks ?? 0;
-    if (reserve !== this.previous.reserves) {
-      put(this.item('dash-reserve-value'), `${reserve}/${EMERGENCY_TANK.limit}`);
-      const segments = this.item('dash-reserve-segments').children;
-      for (let i = 0; i < segments.length; i++) {
-        attribute(segments[i], 'data-filled', String(i < reserve));
+    const reserveLimit = game.emergencyTankLimit ?? EMERGENCY_TANK.limit;
+    const shelf = this.item('dash-reserve-segments');
+    if (reserveLimit !== this.previous.reserveLimit) {
+      while (shelf.children.length > reserveLimit) shelf.lastElementChild!.remove();
+      while (shelf.children.length < reserveLimit) {
+        const bottle = document.createElementNS(shelf.namespaceURI, 'use');
+        bottle.setAttribute('href', '#dash-reserve-bottle');
+        shelf.append(bottle);
+      }
+      // Preserve the five-bottle rail at base rank. Tighten the spacing and
+      // width just enough for the extra bottles without moving the readout.
+      const spacing = (EMERGENCY_TANK.limit * 22) / reserveLimit;
+      const scale = Math.min(1, (spacing - 4) / 14);
+      for (const [i, bottle] of Array.from(shelf.children).entries()) {
+        attribute(bottle, 'x', '0');
+        attribute(bottle, 'transform', `translate(${364 + i * spacing} 0) scale(${scale} 1)`);
+      }
+    }
+    if (reserve !== this.previous.reserves || reserveLimit !== this.previous.reserveLimit) {
+      put(this.item('dash-reserve-value'), `${reserve}/${reserveLimit}`);
+      for (let i = 0; i < shelf.children.length; i++) {
+        attribute(shelf.children[i], 'data-filled', String(i < reserve));
       }
       this.previous.reserves = reserve;
+      this.previous.reserveLimit = reserveLimit;
     }
     const pulsePct = Math.round(clamp(1 - player.pulseCooldown / PULSE_SECONDS) * 100);
     if (pulsePct !== this.previous.pulse) {

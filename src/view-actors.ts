@@ -1,9 +1,11 @@
+import { ramFinisherTarget, rustStrength } from './corrosion';
 import { SCRAP_LIMIT } from './enemy-scrap';
 import { BUILD_MARK_LIMIT, type BuildFeedback } from './build-guide';
 import * as T from 'three';
 import { IMPACTS, MAX_ENEMIES as MAX_UNITS, MELEE_REACH_SCALE, meleeWindup, UNITS } from './content';
 import type { Enemy, GameView, Point } from './model';
 import { cabHeading, RescueMech } from './view-mech';
+import { oxideNoise } from './view-oxide';
 import { cellAt, DEPTH, Flow, WIDTH } from './world';
 import {
   blue,
@@ -69,19 +71,101 @@ function fleet<K extends string>(recipes: Record<K, (paint: Sculpt) => void>, ca
   return indexed;
 }
 
+function corrodingFleet() {
+  const bodies = fleet(machines, MAX_UNITS);
+  const material = (bodies.clerk.material as T.MeshLambertMaterial).clone();
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      `
+      attribute vec2 hullRust;
+      varying vec2 vHullRust;
+      varying vec3 vRustPoint;
+    ` +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvHullRust = hullRust;\nvRustPoint = position;',
+      );
+    shader.fragmentShader =
+      `
+      varying vec2 vHullRust;
+      varying vec3 vRustPoint;
+      ${oxideNoise}
+    ` +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+      #include <color_fragment>
+      if(vHullRust.x > .0) {
+        vec2 p = vRustPoint.xz + vRustPoint.y * vec2(.58,.73) + vHullRust.y;
+        float field = oxideClusters(p * .9);
+        float threshold = mix(.84,.34,clamp(vHullRust.x,0.,1.));
+        float oxideMask = smoothstep(threshold-.045,threshold+.045,field);
+        float crust = smoothstep(.34,.7,field + oxideNoise(p*18.)*.15);
+        float pits = oxideHash(floor(p*70.));
+        diffuseColor.rgb = mix(diffuseColor.rgb, oxideColor(crust,pits), oxideMask * .92);
+      }
+    `,
+      );
+  };
+  for (const body of Object.values(bodies)) {
+    body.material = material;
+    const rust = new T.InstancedBufferAttribute(new Float32Array(MAX_UNITS * 2), 2);
+    body.geometry.setAttribute('hullRust', rust.setUsage(T.DynamicDrawUsage));
+  }
+  return bodies;
+}
+
+function finisherBadge() {
+  const positions: number[] = [];
+  const colors: number[] = [];
+  // Two gold downward chevrons, each outlined so the cue also reads on pale roofs.
+  const shape = (y: number, width: number, depth: number, color: number) => {
+    const points = [
+      [-0.29, y + 0.13],
+      [0, y - 0.04],
+      [0.29, y + 0.13],
+      [0.29, y + 0.13 - width],
+      [0, y - 0.04 - width],
+      [-0.29, y + 0.13 - width],
+    ];
+    const tint = new T.Color(color);
+    for (const i of [0, 5, 1, 1, 5, 4, 1, 4, 2, 2, 4, 3]) {
+      positions.push(...points[i], depth);
+      colors.push(tint.r, tint.g, tint.b);
+    }
+  };
+  for (const y of [0.06, 0.29]) {
+    shape(y, 0.19, 0, ink);
+    shape(y - 0.038, 0.112, 0.012, 0xffdf55);
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  const mesh = new T.InstancedMesh(
+    geo,
+    new T.MeshBasicMaterial({ vertexColors: true, depthWrite: false, side: T.DoubleSide }),
+    MAX_UNITS,
+  );
+  mesh.name = 'ram-finisher-chevrons';
+  mesh.renderOrder = 7;
+  return mesh;
+}
+
 class VitalSigns {
   readonly group = new T.Group();
   private readonly brush = new T.Object3D();
   private readonly tint = new T.Color();
   private readonly back: T.InstancedMesh;
   private readonly bars: T.InstancedMesh;
+  private readonly finishers = finisherBadge();
   private count = 0;
+  private ready = 0;
 
   constructor(facing: T.Quaternion) {
     const material = new T.MeshBasicMaterial({ depthWrite: false });
     this.back = new T.InstancedMesh(plane, material, MAX_UNITS + WIDTH * DEPTH);
     this.bars = new T.InstancedMesh(plane, material, this.back.instanceMatrix.count);
-    for (const deck of [this.back, this.bars]) {
+    for (const deck of [this.back, this.bars, this.finishers]) {
       deck.count = 0;
       deck.instanceMatrix.setUsage(T.DynamicDrawUsage);
       deck.frustumCulled = false;
@@ -108,7 +192,17 @@ class VitalSigns {
     this.bars.setColorAt(n, this.tint.setHex(color));
   }
 
+  markFinisher(x: number, y: number, z: number, radius: number) {
+    this.brush.position.set(x, y + 0.28, z + 0.06);
+    this.brush.scale.setScalar(Math.max(0.9, Math.min(1.65, radius * 1.35)));
+    this.brush.updateMatrix();
+    this.finishers.setMatrixAt(this.ready++, this.brush.matrix);
+  }
+
   show() {
+    this.finishers.count = this.ready;
+    this.ready = 0;
+    if (this.finishers.count) this.finishers.instanceMatrix.needsUpdate = true;
     this.back.count = this.bars.count = this.count;
     this.count = 0;
     if (!this.back.count) return;
@@ -494,7 +588,7 @@ export class Actors {
       p.box(0, 0.045, -0.41, 0.64, 0.12, 0.12, 0x434955);
     }, SCRAP_LIMIT),
   ];
-  private readonly enemies = fleet(machines, MAX_UNITS);
+  private readonly enemies = corrodingFleet();
   // Bolt-on salvage fittings share geometry across the entire crowd (at most two extra draws).
   private readonly mast = instancedSculpt((p) => {
     p.box(0, 0.1, 0, 0.046, 0.32, 0.046, ink);
@@ -514,6 +608,7 @@ export class Actors {
   private readonly tools = new MachineTools();
   private readonly brush = new T.Object3D();
   private readonly shade = new T.Color();
+  private readonly stunned = new T.Color(0x54f0ca);
   private readonly damp = new T.Color(water);
   private readonly bars: VitalSigns;
   private readonly shadows = new GroundBatch(MAX_UNITS + 2, 0.28, 1, contact);
@@ -595,6 +690,10 @@ export class Actors {
     this.brush.updateMatrix();
     body.setMatrixAt(n, this.brush.matrix);
     this.shade.setHex(ENAMELS[livery & 7]).lerp(this.damp, enemy.wet * 0.46);
+    body.geometry
+      .getAttribute('hullRust')
+      .setXY(n, rustStrength(enemy.corrosion), (enemy.id % 127) * 1.17);
+    if (enemy.stun) this.shade.lerp(this.stunned, 0.74);
     body.setColorAt(n, this.shade);
     this.tools.put(enemy, y, heading, reduced, this.shade);
     if (enemy.kind === 'clerk' || enemy.kind === 'courier' || enemy.kind === 'inspector') {
@@ -640,15 +739,26 @@ export class Actors {
         ink,
       );
       if (combat) this.danger.put(enemy, reduced);
-      if (enemy.hp === enemy.capacity && mass < 7) continue;
+      const ready =
+        combat &&
+        enemy.hp > 0 &&
+        ramFinisherTarget(game.survivors?.grinding, mass, enemy.kind, enemy.corrosion);
+      if (enemy.hp === enemy.capacity && mass < 7 && !ready) continue;
       const y = METERS[enemy.kind] * mini;
+      if (ready) this.bars.markFinisher(enemy.x, y, enemy.z, radius);
       this.bars.put(
         enemy.x,
         y,
         enemy.z,
         radius * 2.4,
         enemy.hp / enemy.capacity,
-        enemy.wet > 0.45 ? water : 0xf09969,
+        ready
+          ? 0xffdf55
+          : rustStrength(enemy.corrosion) > 0
+            ? 0xed6521
+            : enemy.wet > 0.45
+              ? water
+              : 0xf09969,
       );
     }
     this.danger.show();
@@ -665,6 +775,8 @@ export class Actors {
         this.bars.put(prop.x, 1.0, prop.z, 0.83, prop.hp / prop.capacity, gold);
     }
     this.bars.show();
+    for (const body of Object.values(this.enemies))
+      if (body.count) body.geometry.getAttribute('hullRust').needsUpdate = true;
     this.uploadFleet(this.instances);
     this.uploadFleet(this.tools.meshes);
   }

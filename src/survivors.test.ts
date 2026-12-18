@@ -7,6 +7,7 @@ const nohit = () => {};
 function draft(kit: FieldKit) {
   for (let i = kit.xp; i < kit.goal; i++) kit.drop(p, 2);
   kit.tick(1 / 60, p, [], nohit);
+  expect(kit.openDraft()).toBe(true);
 }
 describe('field salvage and evolving gear', () => {
   test('salvage waits on the street until collected; the draft stream is independent and repeatable', () => {
@@ -18,6 +19,7 @@ describe('field salvage and evolving gear', () => {
       g.survivors.tick(STEP, p, [], nohit);
       expect(g.survivors.xp).toBe(0);
       g.survivors.tick(STEP, { x: 9, z: 0 }, [], nohit);
+      expect(g.openFieldDraft()).toBe(true);
       expect(new Set(g.survivors.choices).size).toBe(3);
     }
     expect(a.survivors.choices).toEqual(b.survivors.choices);
@@ -30,11 +32,23 @@ describe('field salvage and evolving gear', () => {
     a.survivors.startWave();
     expect(a.survivors.rerolls).toBe(1);
   });
-  test('a draft pauses the live clock, and selecting exactly one card resumes the same shift', () => {
+  test('only an explicit draft pauses the live clock; one card resumes the same shift', () => {
     const game = new Game(true, 1);
     game.skip();
     for (let i = 0; i < game.survivors.goal; i++) game.wreck(game.player, 2);
-    game.step(STEP, idle);
+    const start = game.timer;
+    game.events.length = 0;
+    expect(game.openFieldDraft()).toBe(false);
+    game.step(STEP, { ...idle, spray: true });
+    expect(game.survivors.pending).toBe(1);
+    expect(game.survivors.choices).toHaveLength(0);
+    expect(game.events.some((event) => event.kind === 'upgrade')).toBe(false);
+    expect(game.player.spraying).toBe(true);
+    expect(game.timer).toBeLessThan(start);
+    expect(game.survivors.reroll()).toBe(false);
+    expect(game.openFieldDraft()).toBe(true);
+    expect(game.openFieldDraft()).toBe(false);
+    expect(game.survivors.pending).toBe(1);
     expect(game.survivors.choices.length).toBe(3);
     const before = game.timer,
       x = game.player.x;
@@ -44,6 +58,8 @@ describe('field salvage and evolving gear', () => {
     const card = game.survivors.choices[0];
     expect(game.chooseFieldCard(card)).toBe(true);
     expect(game.chooseFieldCard(card)).toBe(false);
+    expect(game.survivors.pending).toBe(0);
+    expect(game.closeFieldDraft()).toBe(false);
     game.step(STEP, idle);
     expect(game.timer).toBeLessThan(before);
   });
@@ -60,6 +76,7 @@ describe('field salvage and evolving gear', () => {
     kit.tick(0.01, p, [], nohit);
     expect(kit.level).toBe(2);
     expect(kit.xp).toBe(5);
+    expect(kit.openDraft()).toBe(true);
     kit.choose(kit.choices[0]);
     expect(kit.level).toBe(2);
     expect(kit.choices.length).toBe(0);
@@ -79,31 +96,98 @@ describe('field salvage and evolving gear', () => {
     kit.tick(STEP, p, [], nohit);
     expect(kit.level).toBe(2);
     expect(kit.xp).toBe(10);
-    expect(kit.choose(kit.choices[0])).toBe(true);
+    expect(kit.pending).toBe(1);
     expect(kit.choices).toHaveLength(0);
     kit.tick(4.49, p, [], nohit);
     expect(kit.xp).toBe(10);
     expect(kit.choices).toHaveLength(0);
     kit.tick(0.01, p, [], nohit);
     expect(kit.level).toBe(3);
+    expect(kit.pending).toBe(2);
+    expect(kit.choices).toHaveLength(0);
     expect(kit.xp).toBe(0);
   });
-  test('the opening delay is gone in wave two, with the original later XP curve', () => {
+  test('wave two credits banked XP at the original thresholds and spends one queued level at a time', () => {
     const kit = new FieldKit(14);
     kit.startWave();
     for (let i = 0; i < 33; i++) kit.drop(p, 2);
     kit.tick(STEP, p, [], nohit);
     expect(kit.level).toBe(2);
-    expect(kit.choose(kit.choices[0])).toBe(true);
-    expect(kit.choices).toHaveLength(0);
+    expect(kit.pending).toBe(1);
+    expect(kit.xp).toBe(25);
     kit.endWave();
     kit.startWave();
-    kit.tick(STEP, p, [], nohit);
-    expect(kit.level).toBe(3);
-    expect(kit.goal).toBe(15);
-    expect(kit.choose(kit.choices[0])).toBe(true);
     expect(kit.level).toBe(4);
+    expect(kit.goal).toBe(20);
     expect(kit.xp).toBe(0);
+    for (const reward of [2, 3, 4]) {
+      expect(kit.pending).toBe(5 - reward);
+      expect(kit.choices).toHaveLength(0);
+      expect(kit.openDraft()).toBe(true);
+      expect(kit.draftLevel).toBe(reward);
+      if (reward === 2) expect(kit.choices.some((c) => c === 'rotor' || c === 'ring')).toBe(true);
+      if (reward === 3) expect(kit.choices).toContain('patch');
+      expect(kit.choose(kit.choices[0])).toBe(true);
+    }
+    expect(kit.pending).toBe(0);
+    expect(kit.openDraft()).toBe(false);
+  });
+  test('a deferred redraw survives the district change and shares the next reroll with combat', () => {
+    const game = new Game(true);
+    game.skip();
+    game.survivors.xp = 8 + 10;
+    game.step(STEP, idle);
+    expect(game.openFieldDraft()).toBe(true);
+    expect(game.survivors.reroll()).toBe(true);
+    const held = [...game.survivors.choices];
+    expect(game.closeFieldDraft()).toBe(true);
+    expect(game.survivors.reroll()).toBe(false);
+    expect(game.chooseFieldCard(held[0])).toBe(false);
+    expect(game.survivors.pending).toBe(1);
+    for (let wave = 1; wave <= 3; wave++) {
+      game.skip();
+      game.timer = STEP;
+      game.step(STEP, idle);
+      expect(game.phase).toBe('upgrade');
+      expect(game.openFieldDraft()).toBe(false);
+      expect(game.buyUpgrade(game.choices[0])).toBe(true);
+      expect(game.survivors.pending).toBe(2);
+      expect(game.survivors.draftLevel).toBe(2);
+    }
+    expect(game.map.district).toBe('europe');
+    expect(game.survivors.pending).toBe(2);
+    expect(game.openFieldDraft()).toBe(true);
+    expect(game.survivors.choices).toEqual(held);
+    const prep = game.timer;
+    game.skip();
+    game.select('sprinkler');
+    game.step(STEP, idle);
+    expect(game.phase).toBe('prep');
+    expect(game.build).toBeNull();
+    expect(game.timer).toBe(prep);
+    expect(game.survivors.reroll()).toBe(true);
+    const redrawn = [...game.survivors.choices];
+    expect(game.closeFieldDraft()).toBe(true);
+    game.skip();
+    expect(game.openFieldDraft()).toBe(true);
+    expect(game.survivors.choices).toEqual(redrawn);
+    expect(game.survivors.reroll()).toBe(false);
+    expect(game.chooseFieldCard(redrawn[0])).toBe(true);
+    expect(game.survivors.pending).toBe(1);
+    expect(game.survivors.draftLevel).toBe(3);
+  });
+  test('a banked pick cannot be spent after defeat or carried into a new run', () => {
+    const game = new Game(true);
+    game.skip();
+    game.survivors.xp = game.survivors.goal;
+    game.step(STEP, idle);
+    game.player.hp = 0;
+    expect(game.openFieldDraft()).toBe(false);
+    game.step(STEP, idle);
+    expect(game.phase).toBe('defeat');
+    expect(game.openFieldDraft()).toBe(false);
+    expect(game.chooseFieldCard('patch')).toBe(false);
+    expect(new Game(true).survivors.pending).toBe(0);
   });
   test('cash value is conserved at the hard pickup cap', () => {
     const kit = new FieldKit(15);
@@ -166,6 +250,7 @@ describe('field salvage and evolving gear', () => {
       for (let i = 0; i < 60 * 60 && passive.phase === 'combat'; i++) {
         passive.step(STEP, idle);
         fired ||= passive.survivors.beams.length > 0;
+        passive.openFieldDraft();
         const card = passive.survivors.choices[0];
         if (card) passive.chooseFieldCard(card);
       }
@@ -213,6 +298,7 @@ describe('field salvage and evolving gear', () => {
     Object.assign(game.survivors.rank, { ring: 3, gate: 3, coil: 3 });
     for (let i = 0; i < 60 * 60 && game.phase === 'combat'; i++) {
       game.step(STEP, idle);
+      game.openFieldDraft();
       const card = game.survivors.choices[0];
       if (card) game.chooseFieldCard(card);
     }

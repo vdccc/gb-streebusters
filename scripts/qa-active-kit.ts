@@ -33,6 +33,7 @@ try {
       try {
         await page.goto(url);
         await press('#start-run');
+        await press('#start-prep');
         const bench = await page.locator('#open-bench').boundingBox();
         const pulse = await page.locator('#dash-pulse-readout').boundingBox();
         assert(bench && pulse);
@@ -52,8 +53,28 @@ try {
         assert(await page.locator('#volume').isHidden());
         assert(await page.locator('#graphics-quality').isHidden());
         await page.waitForFunction(() => document.activeElement?.id === 'bench-title');
+        const drawings = page.locator('.bench-art svg');
+        assert.equal(await drawings.count(), 8);
+        assert.equal(
+          new Set(await drawings.evaluateAll((nodes) => nodes.map((n) => n.innerHTML))).size,
+          8,
+        );
+        const fitted = (slot: string) =>
+          page.locator(`.bench-art [data-equipped="${slot}"]`).allInnerTexts();
+        assert.deepEqual(await fitted('AB'), ['Standard']);
+        for (const [id, label] of [
+          ['triple', 'Trident'],
+          ['rotary', 'Twin Rotor'],
+          ['hammer', 'Water Hammer'],
+          ['narrow', 'Needle'],
+        ]) {
+          await page.locator('#nozzle-a').selectOption(id);
+          assert.deepEqual(await fitted('A'), [label]);
+        }
         await page.locator('#mutator-a').selectOption('bank');
         await page.locator('#mutator-b').selectOption('saver');
+        assert.deepEqual(await fitted('A'), ['Needle', 'Bank Shot']);
+        assert.deepEqual(await fitted('B'), ['Street Fan', 'Flow Saver']);
         assert.equal(await page.locator('#pulse-mode').count(), 0, 'Pulse is always radial');
         if (touch) await press('#close-bench');
         else await page.keyboard.press('Escape');
@@ -90,6 +111,7 @@ try {
 
         await page.reload();
         await press('#start-run');
+        await press('#start-prep');
         await press('#open-bench');
         await page.locator('#nozzle-loadout').waitFor();
         assert.equal(await page.locator('#nozzle-a').inputValue(), 'narrow');

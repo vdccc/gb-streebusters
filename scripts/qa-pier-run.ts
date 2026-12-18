@@ -28,6 +28,8 @@ try {
       });
       try {
         await page.goto(`http://127.0.0.1:${address.port}/?short=1`);
+        const prep = page.locator('#start-prep');
+        await (touch ? prep.tap() : prep.click());
         const street = page.locator('#street');
         const endPrep = page.getByRole('button', { name: 'End prep' });
         if (touch) await endPrep.tap();
@@ -41,6 +43,8 @@ try {
         const inbound = await alert.boundingBox();
         assert(inbound && inbound.x >= 0 && inbound.x + inbound.width <= page.viewportSize()!.width);
         await alert.filter({ hasText: 'South quay · Ramp down' }).waitFor();
+        await alert.filter({ hasText: 'West quay · Ship inbound' }).waitFor();
+        await alert.filter({ hasText: 'West quay · Ramp down' }).waitFor();
         if (!touch && process.env.QA_LANDING_SCREENSHOT)
           await page.screenshot({ path: process.env.QA_LANDING_SCREENSHOT });
         await alert.waitFor({ state: 'hidden' });
@@ -50,7 +54,7 @@ try {
     }
     assert.deepEqual(errors, []);
     console.log(
-      'PASS desktop and touch: production ship approach, readable dock warning and ramp down.',
+      'PASS desktop and touch: production ship approach, readable dock warning and west ramp down.',
     );
   } finally {
     await browser.close();

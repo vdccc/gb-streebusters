@@ -167,7 +167,7 @@ export function paintSeamarks(p: Sculpt, district: District) {
     const angle = (TAU * (i + noise(i, 5, 12) * 0.46)) / 34;
     const dist = shoreRadius(angle, district) + 0.48 + noise(i, 3, 7) * 1.95;
     if (
-      (Math.cos(angle) > 0 && Math.abs(Math.sin(angle) * dist + 0.5) < 3.3) ||
+      Math.abs(Math.sin(angle) * dist + 0.5) < 3.3 ||
       (Math.sin(angle) > 0 && Math.abs(Math.cos(angle) * dist - 0.5) < 3.3)
     )
       continue;

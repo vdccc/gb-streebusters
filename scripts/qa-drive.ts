@@ -131,7 +131,8 @@ export function defenseSteer(game: Game, home: Point): Point {
 }
 
 export function defenseInput(game: Game): Input {
-  // The headless campaign driver makes the same field choice as a player.
+  // The headless campaign driver deliberately opens a queued pick as a player can.
+  if (game.survivors.pending) game.openFieldDraft();
   const card = game.survivors.choices[0];
   if (card) game.chooseFieldCard(card);
   const { player } = game;
@@ -149,8 +150,7 @@ export function defenseInput(game: Game): Input {
     ...defenseSteer(game, tap),
     aim: target,
     spray: range < 7.5 + game.levels.reach * 1.5,
-    burst: player.water >= 19 && player.burstCharge < 1 && (player.burstCharge > 0 || range < 3),
-    releaseBurst: player.burstCharge === 1,
+    burst: player.water >= 19 && player.burstCooldown <= 0 && range < 3,
     pulse: range < 2.5,
   };
 }

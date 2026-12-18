@@ -72,13 +72,14 @@ function save(key: string, value: Settings | NozzlePair | string | number | bool
 
 function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested: boolean) {
   const sound = new Sound(packagedMusic);
-  const fieldKit = new FieldKitHUD();
+  const fieldKit = new FieldKitHUD(openFieldDraft);
   const preview = new Game();
   const settings = { ...DEFAULT_SETTINGS, ...load<Partial<Settings>>('settings', {}) };
   settings.graphics = graphicsMode(settings.graphics);
   streets.setGraphics(settings.graphics);
   const best = { normal: load('best', 0), short: load('shortBest', 0) };
   let game: Game | null = null;
+  let pendingShift: boolean | null = null;
   let paused: PausePanel | null = null;
   let helper = false;
   let endingRecorded = false;
@@ -109,6 +110,13 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   const mapView = document.querySelector<HTMLButtonElement>('#map-view')!;
   const landingAlert = document.querySelector<HTMLElement>('#landing-alert')!;
   const drafting = () => Boolean(game?.survivors.choices.length);
+  function openFieldDraft() {
+    if (!inField() || !game?.openFieldDraft()) return;
+    sound.unlock();
+    clearInput('draft');
+    fieldKit.draw(game);
+  }
+
   function firePulse() {
     if (game?.phase !== 'combat' || paused || helper || drafting()) return;
     sound.unlock();
@@ -129,6 +137,38 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     inField,
     atBench,
   );
+
+  const impellerWork = document.querySelector<HTMLFieldSetElement>('#impeller-work')!;
+  const impellerStatus = document.getElementById('impeller-status')!;
+  const impellerButtons = impellerWork.querySelectorAll<HTMLButtonElement>('[data-impeller]');
+  let shownImpeller = '';
+  for (const button of impellerButtons) {
+    button.addEventListener('click', () => {
+      const choice = button.dataset.impeller;
+      if (atBench() && (choice === 'pump' || choice === 'clutch') && game?.fitImpeller(choice)) {
+        drawImpeller();
+        document.getElementById('close-bench')?.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  function drawImpeller() {
+    const fitting = atBench() ? (game?.survivors.impeller ?? '') : '';
+    if (fitting === shownImpeller) return;
+    shownImpeller = fitting;
+    const available = fitting === 'carried';
+    impellerWork.hidden = !available && fitting !== 'pump' && fitting !== 'clutch';
+    if (impellerWork.hidden) return;
+    impellerStatus.textContent = available
+      ? 'One part, one permanent fitting.'
+      : fitting === 'pump'
+        ? 'Booster Pump installed.'
+        : 'Ram Clutch installed.';
+    for (const button of impellerButtons) {
+      button.disabled = !available;
+      button.dataset.installed = String(button.dataset.impeller === fitting);
+    }
+  }
 
   function atBench() {
     return paused === 'bench' && game?.phase === 'prep';
@@ -182,34 +222,17 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     },
   };
 
-  const burstMeter = new BurstMeter(document.getElementById('hud')!);
-  let parkedBurstCharge = 0;
-  function holdBurst() {
+  function pressBurst() {
     if (game?.phase !== 'combat' || paused || helper || drafting()) return;
     sound.unlock();
-    if (parkedBurstCharge > 0) {
-      game.player.burstCharge = parkedBurstCharge;
-      parkedBurstCharge = 0;
-    }
+    // Instant shots use the pointer's actual position rather than its eased hose aim.
+    if (aimAt) Object.assign(input.aim, aimAt);
     input.burst = true;
-  }
-  function releaseBurst(cancelled: boolean) {
-    if (!input.burst) return;
-    input.burst = false;
-    if (game && drafting()) {
-      // The modal may take touch capture. Keep the progress, never queue a shot.
-      parkedBurstCharge = game.player.burstCharge;
-      input.releaseBurst = false;
-      return;
-    }
-    input.releaseBurst = !cancelled;
-    if (cancelled && game) game.player.burstCharge = 0;
   }
   const rig = new TouchRig(document.getElementById('hud')!, {
     burst: {
       label: 'Counterjet',
-      press: holdBurst,
-      release: releaseBurst,
+      press: pressBurst,
     },
     pulse: {
       label: 'Pulse',
@@ -227,6 +250,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     },
   });
   const pulseButton = rig.buttons.get('pulse')!;
+  const burstMeter = new BurstMeter(document.getElementById('hud')!, rig.buttons.get('burst')!);
   const glideButton = rig.buttons.get('glide')!;
   glideButton.setAttribute('aria-label', 'Hold to glide');
 
@@ -247,11 +271,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     clearTouchAim();
     if (reason !== 'phase') rig.reset();
     input.spray = false;
-    if (reason !== 'draft') {
-      input.burst = false;
-      parkedBurstCharge = 0;
-    }
-    input.releaseBurst = false;
+    input.burst = false;
     input.pulse = false;
     input.glide = false;
     touchGlide = false;
@@ -259,7 +279,6 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     const active = game;
     if (active) {
       active.player.spraying = false;
-      if (reason !== 'draft') active.player.burstCharge = 0;
       active.player.thrusting = false;
       active.player.moving = false;
     }
@@ -267,6 +286,22 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
 
   function focusStreet() {
     canvas.focus({ preventScroll: true });
+  }
+
+  function requestShift(short: boolean) {
+    clearInput();
+    game = null;
+    paused = null;
+    helper = false;
+    pendingShift = short;
+    if (navigator.userActivation?.hasBeenActive) sound.unlock();
+  }
+
+  function startPrep() {
+    if (pendingShift === null) return;
+    const short = pendingShift;
+    pendingShift = null;
+    begin(short);
   }
 
   function begin(short: boolean) {
@@ -299,7 +334,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   }
 
   function skip() {
-    if (paused || helper) return;
+    if (paused || helper || drafting()) return;
     game?.skip();
     focusStreet();
   }
@@ -327,7 +362,8 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
 
   const desk = new Desk(
     {
-      start: begin,
+      start: requestShift,
+      startPrep,
       resume,
       pause: () => pause(),
       openBench: () => pause('bench'),
@@ -338,7 +374,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
         helper = false;
         paused = null;
       },
-      restart: () => begin(lastShort),
+      restart: () => requestShift(lastShort),
       skip,
       select: pickTool,
       upgrade: chooseUpgrade,
@@ -419,17 +455,14 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       input.spray = true;
       canvas.setPointerCapture(event.pointerId);
     }
-    if (event.button === 2) {
-      canvas.setPointerCapture(event.pointerId);
-      holdBurst();
-    }
+    if (event.button === 2) pressBurst();
   });
   canvas.addEventListener('pointermove', (event) => {
     // Chorded mouse buttons report pointermove, not pointerdown/up.
     if (event.pointerType === 'mouse') {
-      if (event.button === 2) {
-        if (event.buttons & 2) holdBurst();
-        else releaseBurst(false);
+      if (event.button === 2 && event.buttons & 2) {
+        aimPointer(event);
+        pressBurst();
       }
       if (event.button === 0 && game?.phase === 'combat' && !paused && !helper && !drafting())
         input.spray = !!(event.buttons & 1);
@@ -458,14 +491,12 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       if (touchAim?.id === event.pointerId) clearTouchAim();
       else if (event.pointerType !== 'touch') {
         input.spray = false;
-        if (type !== 'lostpointercapture' || !drafting()) releaseBurst(true);
       }
     });
   }
   window.addEventListener('pointerup', (event) => {
     if (event.pointerType === 'touch') return;
     if (event.button === 0) input.spray = false;
-    if (event.button === 2) releaseBurst(false);
   });
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
@@ -506,6 +537,11 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       if (inField()) keys.add(code);
       return;
     }
+    if (code === 'KeyF') {
+      event.preventDefault();
+      openFieldDraft();
+      return;
+    }
     if (code === 'KeyQ') {
       event.preventDefault();
       nozzles.swap();
@@ -528,16 +564,11 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     const frameSeconds = (now - previous) / 1000;
     const dt = Math.min(0.1, frameSeconds);
     previous = now;
-    const playing =
-      isTouch() &&
-      !!game &&
-      !paused &&
-      !helper &&
-      !drafting() &&
-      (game.phase === 'prep' || game.phase === 'combat');
-    rig.active(playing);
+    const playing = inField();
+    const touchPlaying = isTouch() && playing;
+    rig.active(touchPlaying);
 
-    if (playing && game) {
+    if (touchPlaying && game) {
       const combat = game.phase === 'combat';
       for (const action of ['burst', 'pulse']) {
         const button = rig.buttons.get(action)!;
@@ -568,16 +599,10 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       elapsed += dt;
       while (elapsed >= STEP) {
         const phase: Phase = game.phase;
-        // Switching back to the main hose abandons a parked Counterjet charge.
-        if (input.spray && !input.burst) parkedBurstCharge = 0;
         game.step(STEP, input);
-        input.releaseBurst = false;
+        input.burst = false;
         input.pulse = false;
         elapsed -= STEP;
-        if (drafting()) {
-          clearInput('draft');
-          break;
-        }
         if (phase !== game.phase) {
           clearInput('phase');
           buildGuide.reset();
@@ -598,14 +623,15 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       buildGuide.hover(streets.aim(pointer.x, pointer.z));
     }
     const placement = buildGuide.draw(paused || helper ? null : game, isTouch());
-    desk.draw(game, paused, helper, game?.short ? best.short : best.normal, placement);
+    desk.draw(game, paused, helper, game?.short ? best.short : best.normal, placement, pendingShift);
     if (game) tankRack.draw(game);
-    burstMeter.draw(input.burst && game && !drafting() ? game.player : null, isTouch() ? null : pointer);
+    drawImpeller();
+    burstMeter.draw(playing && game?.phase === 'combat' ? game.player : null, pointer, isTouch());
     const reports: string[] = [];
     if (game?.phase === 'combat') {
       for (const craft of game.landings) {
         if (craft.phase === 'depart') continue;
-        const quay = craft.quay === 'south' ? 'South quay' : 'East quay';
+        const quay = craft.quay[0].toUpperCase() + craft.quay.slice(1) + ' quay';
         reports.push(`${quay} · ${craft.phase === 'unload' ? 'Ramp down' : 'Ship inbound'}`);
       }
     }
@@ -633,7 +659,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     requestAnimationFrame(update);
   }
 
-  if (shortRequested) begin(true);
+  if (shortRequested) requestShift(true);
   requestAnimationFrame(update);
 }
 

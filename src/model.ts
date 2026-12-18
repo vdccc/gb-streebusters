@@ -28,6 +28,7 @@ export type UpgradeId =
   | 'barrier'
   | 'permit'
   | 'economy'
+  | 'reserve'
   | 'helper';
 
 export interface Tile extends Point {
@@ -72,8 +73,8 @@ export interface Player extends Point {
   water: number;
   tank: number;
   pulseCooldown: number;
-  /** Fraction of the pressure reservoir charged by holding Burst. */
-  burstCharge: number;
+  /** Seconds until Counterjet can fire again. */
+  burstCooldown: number;
   /** Shared ground velocity; walking, thrust and coasting never exchange or reset it. */
   glideVelocity: Point;
   thrusting: boolean;
@@ -104,7 +105,16 @@ export interface ThreatFan {
   rays: readonly { dx: number; dz: number; length: number }[];
 }
 
+export interface FlameJet extends Point {
+  dx: number;
+  dz: number;
+  length: number;
+  age: number;
+  clash?: number;
+}
+
 export interface ThreatBolt extends Point {
+  returned?: boolean;
   dx: number;
   dz: number;
 }
@@ -120,6 +130,9 @@ export interface Enemy extends Point {
   livery: number;
   facing: number;
   wet: number;
+  /** Seconds of direct hose exposure stored by Rust Injector. */
+  corrosion?: number;
+  stun?: number;
   windup: number;
   impact?: Point;
   threat?: ThreatFan;
@@ -143,6 +156,7 @@ export type Signal =
   | 'ram'
   | 'burst'
   | 'pulse'
+  | 'echo'
   | 'counterjet'
   | 'splash'
   | 'sludge'
@@ -157,9 +171,12 @@ export type Signal =
   | 'defeat';
 export type GameEvent = {
   kind: Signal;
+  echoHop?: number;
   at: Point;
   strength?: number;
   from?: Point;
+  /** Terrain-clipped outline for a single Counterjet release. */
+  fan?: readonly Point[];
   /** Direct-chain count at this exact contact, even inside a multi-kill frame. */
   streak?: number;
   lethalRam?: boolean;
@@ -201,13 +218,17 @@ export interface GameView {
   short: boolean;
   pressure: number;
   points: number;
+  readonly kickturnsRemaining?: number;
   readonly emergencyTanks?: number;
+  readonly emergencyTankLimit?: number;
   readonly mechRepairHealth: number;
   readonly canRepairMech: boolean;
   enemies: readonly Enemy[];
   readonly airdrops?: readonly AirDrop[];
   readonly landings?: readonly import('./landing').LandingCraft[];
   readonly threats?: readonly ThreatBolt[];
+  readonly echoFronts?: readonly (Point & { radius: number; reach: number })[];
+  readonly flameJet?: FlameJet;
   deployables: readonly Deployable[];
   forecast: string;
   events: readonly GameEvent[];
@@ -235,7 +256,7 @@ export type Input = {
   refill?: boolean;
   glide?: boolean;
   /** Held trigger. Only an explicit release may fire; cancellation never does. */
+  /** One-step Counterjet press, not a held button. */
   burst: boolean;
-  releaseBurst?: boolean;
   pulse: boolean;
 };

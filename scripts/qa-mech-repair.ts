@@ -71,6 +71,7 @@ try {
 
         await page.goto(url);
         await press('#start-run');
+        await press('#start-prep');
         assert(await repair.isHidden(), 'no repair control at full health');
         await press('#skip-prep');
         await page.locator('#hud[data-phase=combat]').waitFor();

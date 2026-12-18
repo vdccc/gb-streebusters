@@ -11,13 +11,14 @@ export const BUILD = {
     name: 'Planter',
     cost: 8,
     hp: 34,
-    description: 'Absorbs nearby sludge and briefly blocks machines, but breaks easily.',
+    description:
+      'Absorbs nearby sludge and blocks bots, but lets sprinkler spray through. Stays until destroyed or you leave.',
   },
   barrier: {
     name: 'Technical Debt',
     cost: 6,
     hp: 180,
-    description: 'Reinforced barricade that resists enemy strikes; expires when the shift ends.',
+    description: 'Resists enemy strikes. Stays until destroyed or you leave the district.',
   },
   sprinkler: {
     name: 'Sprinkler',
@@ -60,6 +61,7 @@ export const UPGRADES = {
     name: 'Token Economy',
     description: 'Earn 2 extra CP at the end of each wave.',
   },
+  reserve: { name: 'Reserve Rack', description: 'Carry one more emergency bottle per rank.' },
 } satisfies Record<UpgradeId, { name: string; description: string }>;
 
 // Simulation and instance batches must agree on the live crowd limit.
@@ -108,7 +110,6 @@ export const POLICY: Partial<Record<number, string>> = {
   4: 'Dispatch to the Tram Quarter. Upgrades and civic points carry over.',
   5: 'One public tap has closed. The other remains on the municipal supply.',
   7: 'Dispatch to Northbank. The old rail yard is now a construction zone.',
-  9: 'Barricade permits are revoked. Existing barriers lose HP during combat.',
   10: 'The Housing Market is inbound. Hold at least one objective until the clock runs out.',
 };
 
@@ -116,7 +117,7 @@ export const CLANKER = [
   {
     question: 'How does this shit work?',
     answer:
-      'Hold LMB to spray. Hold RMB and release Counterjet to shove clankers. Space fires Pulse. Buy defenses during prep. I can write your work order, but I cannot get the hose wet for you.',
+      'Hold LMB to spray. Press RMB to fire Counterjet and shove clankers. Space fires Pulse. Buy defenses during prep. I can write your work order, but I cannot get the hose wet for you.',
   },
   {
     question: 'Why is my water gone?',

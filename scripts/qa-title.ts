@@ -14,7 +14,8 @@ try {
   const layouts = [
     { name: 'desktop', width: 1220, height: 740, touch: false },
     { name: 'landscape', width: 740, height: 360, touch: true },
-    { name: 'portrait', width: 360, height: 740, touch: true },
+    { name: 'portrait', width: 360, height: 640, touch: true },
+    { name: 'small landscape', width: 568, height: 320, touch: true },
   ];
   for (const { name, width, height, touch } of layouts) {
     const page = await browser.newPage({
@@ -35,12 +36,38 @@ try {
       ]) {
         await page.goto(base + query);
         await page.locator('#street[data-camera=attract]').waitFor();
+        const image = page.locator('img.dispatch-art');
+        await image.evaluate((img: HTMLImageElement) => img.decode());
+        const natural = await image.evaluate((img: HTMLImageElement) => [
+          img.naturalWidth,
+          img.naturalHeight,
+        ]);
+        assert.deepEqual(natural, [400, 200]);
+        const bounds = await image.boundingBox();
+        assert(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width);
+        assert(bounds.y + bounds.height <= height, 'art must fit without scrolling');
+        assert(Math.abs(bounds.width - bounds.height * 2) <= 1, 'keep the frame at 2:1');
+        if (name === 'desktop') assert.equal(bounds.width, 400);
+        for (const selector of ['#start-run', '#start-short', '#open-settings']) {
+          const box = await page.locator(selector).boundingBox();
+          assert(box && box.y + box.height <= height, `${selector} must stay in view`);
+          assert(
+            box.x >= bounds.x + bounds.width ||
+              box.y >= bounds.y + bounds.height ||
+              box.x + box.width <= bounds.x ||
+              box.y + box.height <= bounds.y,
+            `art must not cover ${selector}`,
+          );
+        }
         assert.equal(await page.locator('.dispatch-actions button').count(), 2);
         assert.equal(await page.locator('#menu-best').textContent(), '1,234');
         assert.equal(await page.locator('#start-bonglandia, #prototype-link, #depot').count(), 0);
         const choice = page.locator(start);
         if (touch) await choice.tap();
         else await choice.click();
+        const prep = page.locator('#start-prep');
+        if (touch) await prep.tap();
+        else await prep.click();
         await page
           .locator(touch ? '#street[data-camera=follow]' : '#street[data-camera=field]')
           .waitFor();

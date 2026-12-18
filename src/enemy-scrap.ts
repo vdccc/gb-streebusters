@@ -16,6 +16,7 @@ export type ScrapPart = Point & {
   size: number;
   shape: number;
   color: number;
+  heat: number;
 };
 const PAINT = [0xd55c3b, 0x72beb4, 0xe7a843, 0x91a6b0, 0xab6980, 0x6a8bc1, 0xa2b484, 0xc49b70];
 
@@ -65,6 +66,7 @@ export class EnemyScrap {
       p.angle = a;
       p.size = (0.18 + rnd() * 0.23 + (panel ? 0.1 : 0)) * Math.sqrt(radius / 0.4);
       p.age = 0;
+      p.heat = streak >= 20 ? 2 : streak >= 10 ? 1 : 0;
       p.life = 1.6 + rnd() * 1.45;
       p.color = p.shape === 0 ? 0x323d49 : p.shape === 2 ? 0xa3aaab : PAINT[e.livery & 7];
     }

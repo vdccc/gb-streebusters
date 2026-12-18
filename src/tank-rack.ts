@@ -8,12 +8,12 @@ export class TankRack {
   private use: HTMLButtonElement;
 
   constructor(activate: (action: 'buy' | 'use') => void) {
-    const { price, limit, liters } = EMERGENCY_TANK;
+    const { price, liters } = EMERGENCY_TANK;
     this.root.className = 'tank-rack';
     this.root.setAttribute('role', 'group');
     this.root.setAttribute('aria-label', 'Emergency water tanks');
     this.root.innerHTML = `
-      <span aria-live="polite">Reserve <strong></strong>/${limit}</span>
+      <span aria-live="polite">Reserve <strong></strong></span>
       <button type="button" id="buy-tank" aria-label="Buy emergency tank for ${price} CP" title="Buy an emergency tank during prep">Buy <b>${price} CP</b></button>
       <button type="button" id="use-tank" aria-label="Use emergency tank, +${liters} L" title="Use one emergency tank (R)" aria-keyshortcuts="R">
         <kbd>R</kbd> +${liters} L
@@ -27,7 +27,7 @@ export class TankRack {
   }
 
   draw(game: Game) {
-    const count = String(game.emergencyTanks);
+    const count = `${game.emergencyTanks}/${game.emergencyTankLimit}`;
     if (this.count.textContent !== count) this.count.textContent = count;
     if (this.buy.disabled === game.canBuyTank) this.buy.disabled = !game.canBuyTank;
     if (this.use.disabled === game.canUseTank) this.use.disabled = !game.canUseTank;

@@ -369,7 +369,7 @@ function environment(map: DistrictMap) {
     frame(paint, map.district);
     const quay = districtRadius(map.district) - 2.5;
     for (const gate of map.gates) {
-      if (gate.x === quay || gate.z === quay) continue;
+      if (Math.abs(gate.x) === quay || gate.z === quay) continue;
       entrance(paint, gate);
     }
     clanker(paint, map.helper);
