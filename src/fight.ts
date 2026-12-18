@@ -15,6 +15,7 @@ import {
   GRIND_RATE,
   GRIND_WINDOW,
   GRIND_RAM_SPEED,
+  ramFinisherTarget,
 } from './corrosion';
 import { CrowdGrid } from './crowd-grid';
 import { callBudget } from './calls';
@@ -1168,11 +1169,9 @@ export class Fight {
       }
       unit.ramCooldown = 0.5;
       const finish =
-        heavy &&
         forward >= 0 &&
         speed >= GRIND_RAM_SPEED &&
-        this.game.survivors.grinding &&
-        isFullyRusted(unit.corrosion);
+        ramFinisherTarget(this.game.survivors.grinding, config.mass, unit.kind, unit.corrosion);
       // Each hull takes the damage appropriate to the speed left at its contact.
       const damage = (3 + speed * 1.8) * impact ** 2;
       this.soak(

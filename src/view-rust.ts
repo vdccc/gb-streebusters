@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { districtRadius, ISLAND_RADIUS, shoreDistance } from './island';
 import type { GameEvent, GameView, Point } from './model';
+import { oxideNoise } from './view-oxide';
 import { cellAt, DEPTH, WIDTH } from './world';
 
 const RES = 8;
@@ -78,9 +79,7 @@ export class RustStains {
       uniform float islandRadius;
       varying vec2 vPavement;
 
-      float grit(vec2 p) {
-        return fract(sin(dot(p,vec2(21.987,17.549))) * 4163.97);
-      }
+      ${oxideNoise}
 
       void main() {
         vec2 p = vPavement;
@@ -92,13 +91,15 @@ export class RustStains {
         float shore = islandRadius + .43*sin(3.*theta+.58) + .26*cos(5.*theta-.8);
         if(length(p) > shore-.035) discard;
 
-        // Color and grit belong to the road, not to whichever bot supplied the rust.
-        float grain = grit(floor(p * 56.));
-        float aggregate = sin(p.x*23.+p.y*9.)*.014 + cos(p.y*18.-p.x*11.)*.01;
-        float flood = smoothstep(.024, .46, density + aggregate - grain*.022);
-        float oxide = clamp(.72 - density*.66 + grain*.26 + .1*sin(p.x*3.1-p.y*4.8),0.,1.);
-        vec3 color = mix(vec3(.12,.026,.014),vec3(.62,.205,.048),oxide);
-        gl_FragColor = vec4(color, flood * (.48 + density * .25));
+        // Break up the concentration field with a jagged edge and dry, pitted oxide.
+        // Nearby deposits still share a single coverage field rather than stacking decals.
+        float islands = oxideClusters(p);
+        float pits = oxideHash(floor(p * 66.));
+        float oxideMask = density + (islands-.52)*.28;
+        float edge = smoothstep(.055,.175,oxideMask) * smoothstep(.017,.095,density);
+        float crust = smoothstep(.27,.75,islands + (1.-density)*.18);
+        vec3 color = oxideColor(crust, pits);
+        gl_FragColor = vec4(color, edge * (.55 + density * .29));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

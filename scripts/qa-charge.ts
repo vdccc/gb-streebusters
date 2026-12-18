@@ -45,6 +45,7 @@ try {
     await waitForWater(page, 281);
     const cooldown = page.locator('#counterjet-cooldown');
     await cooldown.waitFor();
+    assert.equal(await cooldown.textContent(), '', 'only a ring, no timer text');
     await page.mouse.up({ button: 'right' });
     await page.mouse.click(640, 250, { button: 'right' });
     await page.keyboard.press('Escape');
@@ -79,10 +80,10 @@ try {
     const cdp = await touch.context().newCDPSession(touch);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
     await waitForWater(touch, 281);
-    await button.filter({ hasText: /Counterjet [0-9]/ }).waitFor();
-    await touch.waitForFunction(
-      () => document.querySelector('.touch-action[data-action="burst"]')?.textContent === 'Counterjet',
-    );
+    const touchRing = button.locator('.cooldown-ring');
+    await touchRing.waitFor();
+    assert.equal(await button.textContent(), 'Counterjet', 'touch label stays fixed during reload');
+    await touchRing.waitFor({ state: 'hidden' });
     assert.equal(await meter(touch), 281, 'holding touch past recovery did not repeat');
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await button.tap();

@@ -222,7 +222,6 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     },
   };
 
-  const burstMeter = new BurstMeter(document.getElementById('hud')!);
   function pressBurst() {
     if (game?.phase !== 'combat' || paused || helper || drafting()) return;
     sound.unlock();
@@ -251,7 +250,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     },
   });
   const pulseButton = rig.buttons.get('pulse')!;
-  const counterjetButton = rig.buttons.get('burst')!;
+  const burstMeter = new BurstMeter(document.getElementById('hud')!, rig.buttons.get('burst')!);
   const glideButton = rig.buttons.get('glide')!;
   glideButton.setAttribute('aria-label', 'Hold to glide');
 
@@ -578,9 +577,6 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       const cooldown = Math.ceil(game.player.pulseCooldown);
       const pulseLabel = cooldown ? `Pulse ${cooldown}s` : 'Pulse';
       if (pulseButton.textContent !== pulseLabel) pulseButton.textContent = pulseLabel;
-      const jetCooldown = Math.ceil(game.player.burstCooldown * 10) / 10;
-      const jetLabel = jetCooldown > 0 ? `Counterjet ${jetCooldown.toFixed(1)}s` : 'Counterjet';
-      if (counterjetButton.textContent !== jetLabel) counterjetButton.textContent = jetLabel;
       syncGlide(glideButton, game.player, game.phase === 'prep' || combat);
     }
     if (game && !paused && !helper && !drafting()) {
@@ -630,7 +626,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     desk.draw(game, paused, helper, game?.short ? best.short : best.normal, placement, pendingShift);
     if (game) tankRack.draw(game);
     drawImpeller();
-    burstMeter.draw(playing && game?.phase === 'combat' && !isTouch() ? game.player : null, pointer);
+    burstMeter.draw(playing && game?.phase === 'combat' ? game.player : null, pointer, isTouch());
     const reports: string[] = [];
     if (game?.phase === 'combat') {
       for (const craft of game.landings) {
