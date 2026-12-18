@@ -74,3 +74,113 @@ describe('street fixtures', () => {
     expect(new Game().scenery.props[0].stage).toBe(0);
   });
 });
+
+describe('plowing through street fixtures', () => {
+  const east = {
+    x: 1,
+    z: 0,
+    aim: { x: 12, z: 5.5 },
+    spray: false,
+    burst: false,
+    pulse: false,
+  };
+
+  for (const [kind, x, z, short] of [
+    ['sawhorse', 2.5, 8.5, false],
+    ['crate', -9.5, 2.5, true],
+    ['drum', 3.5, -5.5, false],
+  ] as const) {
+    test(`a powered glide smashes a ${kind} and carries through without stopping`, () => {
+      const game = new Game(short, 17, false);
+      const prop = game.scenery.propAt(cellAt(x, z))!;
+      expect(prop.kind).toBe(kind);
+      Object.assign(game.player, { x: x - 4.5, z });
+      game.skip();
+      game.events.length = 0;
+      const cp = game.points;
+      let priorSpeed = 0;
+      for (let i = 0; i < 50 && prop.hp > 0; i++) {
+        priorSpeed = game.player.glideVelocity.x;
+        game.step(STEP, { ...east, glide: true });
+      }
+      expect(prop.hp).toBe(0);
+      expect(prop.stage).toBe(2);
+      expect(game.blocked(prop.cell)).toBe(false);
+      expect(game.player.glideVelocity.x).toBeGreaterThan(11.5);
+      expect(priorSpeed - game.player.glideVelocity.x).toBeGreaterThan(0.45);
+      expect(priorSpeed - game.player.glideVelocity.x).toBeLessThanOrEqual(0.75);
+      for (let i = 0; i < 12; i++) game.step(STEP, { ...east, glide: true });
+      expect(game.player.x).toBeGreaterThan(x + 0.75);
+      expect(game.points).toBe(cp);
+      expect(game.events.filter((e) => e.kind === 'ram' && e.at.x === x && e.at.z === z)).toHaveLength(
+        1,
+      );
+      expect(game.navigation.distance[prop.cell]).toBeGreaterThanOrEqual(0);
+    });
+  }
+
+  test('walking and slow gliding do not damage a prop', () => {
+    for (const gliding of [false, true]) {
+      const game = new Game();
+      const prop = game.scenery.props[0];
+      Object.assign(game.player, { x: prop.x - 0.8, z: prop.z, gliding });
+      if (gliding) game.player.glideVelocity.x = 7;
+      for (let i = 0; i < 20; i++) game.step(STEP, east);
+      expect(prop.hp).toBe(prop.capacity);
+      expect(game.player.x).toBeLessThanOrEqual(prop.x - 0.75);
+    }
+  });
+
+  test('a mid-speed impact clears light props but cannot break a full drum', () => {
+    for (const kind of ['sawhorse', 'drum'] as const) {
+      const game = new Game();
+      const prop = game.scenery.props.find((p) => p.kind === kind)!;
+      Object.assign(game.player, { x: prop.x - 0.8, z: prop.z, gliding: true });
+      game.player.glideVelocity.x = 9;
+      game.step(STEP, { ...east, glide: true });
+      expect(prop.hp).toBe(kind === 'drum' ? prop.capacity : 0);
+    }
+  });
+
+  test('fast coasting can plow through a prop without spending water', () => {
+    const game = new Game();
+    const prop = game.scenery.props[0];
+    const p = game.player;
+    Object.assign(p, { x: prop.x - 0.85, z: prop.z, gliding: true });
+    p.glideVelocity.x = 13;
+    const water = p.water;
+    game.step(STEP, east);
+    expect(prop.hp).toBe(0);
+    expect(p.water).toBe(water);
+    expect(p.glideVelocity.x).toBeGreaterThan(11);
+  });
+
+  for (const kind of ['planter', 'barrier'] as const) {
+    test(`gliding preserves a player-built ${kind}`, () => {
+      const game = new Game();
+      const at = { x: 7.5, z: 5.5 };
+      game.select(kind);
+      expect(game.place(at, false)).toBe(true);
+      const build = game.obstacle(cellAt(at.x, at.z))!;
+      Object.assign(game.player, { x: at.x - 0.85, z: at.z, gliding: true });
+      game.player.glideVelocity.x = 13;
+      game.step(STEP, { ...east, glide: true });
+      expect(build.hp).toBe(build.capacity);
+      expect(game.blocked(cellAt(at.x, at.z))).toBe(true);
+      expect(game.player.glideVelocity.x).toBe(0);
+    });
+  }
+
+  test('a solid wall still stops a full-speed glide', () => {
+    const game = new Game();
+    const at = { x: 7.5, z: 5.5 };
+    const cell = cellAt(at.x, at.z);
+    game.map.tiles[cell].solid = true;
+    Object.assign(game.player, { x: at.x - 0.85, z: at.z, gliding: true });
+    game.player.glideVelocity.x = 13;
+    game.step(STEP, { ...east, glide: true });
+    expect(game.player.x).toBeLessThanOrEqual(at.x - 0.75);
+    expect(game.player.glideVelocity.x).toBe(0);
+    expect(game.blocked(cell)).toBe(true);
+  });
+});

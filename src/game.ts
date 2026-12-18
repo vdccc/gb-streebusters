@@ -55,6 +55,8 @@ const REZONING = 4.4;
 const ECONOMY_BONUS = 2;
 const PLAYER_RADIUS = 0.25;
 const WALK_SPEED = 5.4;
+const PROP_PLOW_SPEED = 8;
+const PROP_PLOW_LOSS = 0.75;
 const TAP_FLOW = 48; // L/s, doubling after two seconds at the same tap.
 const TAP_RAMP_SECONDS = 2;
 const GENERAL_THREAT = 'Protect the marked properties. Keep an open lane to a tap.';
@@ -541,10 +543,12 @@ export class Game implements GameView {
     return index === NO_CELL || this.map.tiles[index].solid || this.scenery.blocked(index);
   }
 
-  readonly blocked = (index: number) => {
-    const item = this.occupied.get(index);
-    return this.terrainBlocks(index) || (item !== undefined && this.isWall(item.kind));
-  };
+  readonly blocked = (index: number) => this.terrainBlocks(index) || this.isWallAt(index);
+
+  private isWallAt(cell: number) {
+    const item = this.occupied.get(cell);
+    return item !== undefined && this.isWall(item.kind);
+  }
 
   // Raised sprinkler spray clears low planters, not barricades or scenery.
   readonly sprinklerBlocked = (index: number) =>
@@ -1112,6 +1116,48 @@ export class Game implements GameView {
     this.glideHeld = false;
   }
 
+  private plowStreetProps(x: number, z: number, normalSpeed: number) {
+    const p = this.player;
+    const velocity = p.glideVelocity;
+    const speed = Math.hypot(velocity.x, velocity.z);
+    // A fast brush along a prop is not a head-on impact.
+    if (speed < PROP_PLOW_SPEED || normalSpeed < speed * 0.5) return false;
+
+    const r = PLAYER_RADIUS;
+    const corners = [
+      cellAt(x - r, z - r),
+      cellAt(x + r, z - r),
+      cellAt(x - r, z + r),
+      cellAt(x + r, z + r),
+    ];
+    const props = new Set<number>();
+    for (const cell of corners) {
+      // Only authored breakable street props yield. Never destroy the player's cover
+      // or open a hole in a foundation, a closed quay or the island boundary.
+      if (cell === NO_CELL || this.map.tiles[cell].solid || this.isWallAt(cell)) return false;
+      if (this.scenery.blocked(cell)) props.add(cell);
+    }
+    if (!props.size) return false;
+
+    // Check the whole footprint before striking anything. Don't break a prop
+    // through an immovable blocker, or charge twice for two corners in one cell.
+    let remaining = speed;
+    for (const cell of props) {
+      if (remaining < PROP_PLOW_SPEED) return false;
+      const damage = 12 + (remaining - PROP_PLOW_SPEED) * 4.8;
+      if (this.scenery.propAt(cell)!.hp > damage) return false;
+      remaining -= PROP_PLOW_LOSS;
+    }
+    for (const cell of props) {
+      const prop = this.scenery.propAt(cell)!;
+      this.scenery.strike(cell, prop.hp);
+      this.events.push({ kind: 'ram', at: { x: prop.x, z: prop.z }, from: { x: p.x, z: p.z } });
+    }
+    velocity.x *= remaining / speed;
+    velocity.z *= remaining / speed;
+    return true;
+  }
+
   private travel(dt: number, targetX: number, targetZ: number, mode: 'thrust' | 'coast' | 'walk') {
     const p = this.player;
     const velocity = p.glideVelocity;
@@ -1127,9 +1173,22 @@ export class Game implements GameView {
       const dx = (vx + velocity.x) * step * 0.5;
       const dz = (vz + velocity.z) * step * 0.5;
       const { x, z } = p;
-      this.slide(p, dx, dz, PLAYER_RADIUS);
-      if (dx && p.x === x) velocity.x = 0;
-      if (dz && p.z === z) velocity.z = 0;
+      if (dx) {
+        if (
+          this.clearAt(x + dx, z, PLAYER_RADIUS, false) ||
+          (mode !== 'walk' && this.plowStreetProps(x + dx, z, Math.abs(dx) / step))
+        )
+          p.x += dx;
+        else velocity.x = 0;
+      }
+      if (dz) {
+        if (
+          this.clearAt(p.x, z + dz, PLAYER_RADIUS, false) ||
+          (mode !== 'walk' && this.plowStreetProps(p.x, z + dz, Math.abs(dz) / step))
+        )
+          p.z += dz;
+        else velocity.z = 0;
+      }
       if (mode === 'walk' || this.phase !== 'combat') continue;
       const speed = Math.hypot(p.x - x, p.z - z) / step;
       if (speed < GLIDE_MIN_SPEED) continue;
