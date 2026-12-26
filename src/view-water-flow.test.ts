@@ -28,6 +28,24 @@ test('five lanes use their actual collision tips in one draw; airborne tails lea
   expect(g.instanceCount).toBe(0);
 });
 
+test('switching from Fan to Conductor keeps one clipped column in reduced motion', () => {
+  const jets = new WaterStreamBank();
+  const origin = new Vector3(0, 0.86, 0);
+  for (let i = 0; i < 5; i++) jets.feed(i, origin, { x: 5, z: i - 2 }, 'wide', 1, 1, 0.016, true);
+  jets.draw(0.016, true);
+  const g = jets.mesh.geometry;
+  expect(g.instanceCount).toBe(5);
+
+  jets.feed(0, origin, { x: 1.25, z: 0 }, 'conductor', 1, 1, 0.016, true);
+  jets.draw(0.016, true);
+  expect(g.instanceCount).toBe(1);
+  expect(g.getAttribute('tip').getX(0)).toBe(1.25);
+  expect(g.getAttribute('tip').getZ(0)).toBe(0);
+  expect(g.getAttribute('sweep').getY(0)).toBe(0);
+  jets.draw(0.016, true);
+  expect(jets.mesh.visible).toBe(false);
+});
+
 test('thrusters share the hose batch but cut off instantly, even while the hose tail travels', () => {
   const jets = new WaterStreamBank();
   const origin = new Vector3(0, 0.62, 0);

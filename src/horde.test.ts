@@ -2,8 +2,7 @@ import { expect, test } from 'bun:test';
 import { Fight } from './fight';
 import { Game, STEP } from './game';
 import { MAX_ENEMIES, UNITS } from './content';
-import { berthFor, CRAFT_LIMIT } from './landing';
-import { districtRadius } from './island';
+import { BEARINGS, bearingFor, CRAFT_LIMIT } from './landing';
 import { SCRAP_LIMIT } from './enemy-scrap';
 import { cellAt, distance } from './world';
 
@@ -42,6 +41,22 @@ for (const [short, call, old] of [
   });
 }
 
+test.each([true, false])(
+  'the opening pack reaches engagement range before halfway (short=%s)',
+  (short) => {
+    const game = new Game(short, 19, false);
+    game.skip();
+    const halfway = game.timer / 2;
+    let engaged = false;
+    for (let n = 1; n * STEP < halfway; n++) {
+      game.step(STEP, idle);
+      if (n === Math.round((short ? 4 : 10) / STEP))
+        expect(game.enemies.length).toBeGreaterThanOrEqual(short ? 5 : 4);
+      if (game.enemies.some((e) => e.landed && (e.pursuingPlayer || e.windup))) engaged = true;
+    }
+    expect(engaged).toBe(true);
+  },
+);
 test.each([
   { short: true, call: false, wave: 1 },
   { short: false, call: false, wave: 3 },
@@ -53,7 +68,7 @@ test.each([
   fight.begin(short ? 11 : 90);
   for (let i = 0; i < 4 / STEP && !fight.enemies.length; i++) fight.step(STEP, idle);
   expect(fight.enemies).toHaveLength(3);
-  const pier = berthFor(districtRadius(game.map.district), 'south');
+  const pier = game.map.berths[BEARINGS.indexOf(bearingFor(wave, 0))];
   for (const [i, unit] of fight.enemies.entries()) {
     expect(unit.landed).toBe(true);
     expect(distance(unit, pier.apron)).toBeLessThan(3.3);
@@ -68,13 +83,11 @@ test.each([
   expect(fight.enemies.length).toBeGreaterThan(3);
 });
 
-test('two sealed piers redirect every pending seat, including one boss, to the west ship', () => {
+test('a sealed south pier redirects every pending seat, including one boss, to the northwest ship', () => {
   const game = new Game(true, 19, false);
-  const south = berthFor(districtRadius('croatia'), 'south');
-  const east = berthFor(districtRadius('croatia'), 'east');
-  const west = berthFor(districtRadius('croatia'), 'west');
-  for (const tile of game.map.tiles)
-    if (distance(tile, south.apron) <= 1 || distance(tile, east.apron) <= 1) tile.solid = true;
+  const south = game.map.berths[4];
+  const northwest = game.map.berths[7];
+  for (const tile of game.map.tiles) if (distance(tile, south.apron) <= 1) tile.solid = true;
   const fight = new Fight(game);
   fight.begin(11, 'market');
   const arrivals = new Map<number, string>();
@@ -82,7 +95,7 @@ test('two sealed piers redirect every pending seat, including one boss, to the w
     fight.step(STEP, idle);
     for (const unit of fight.enemies) {
       expect(unit.landed).toBe(true);
-      expect(distance(unit, west.apron)).toBeLessThan(3.3);
+      expect(distance(unit, northwest.apron)).toBeLessThan(3.3);
       arrivals.set(unit.id, unit.kind);
       unit.hp = 0;
     }

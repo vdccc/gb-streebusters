@@ -207,6 +207,218 @@ test('fight reset clears both active bolts and any reserved windup', () => {
   expect(game.player.hp).toBe(100);
 });
 
+function crossfireLane(z = -0.5) {
+  const { game, unit, fight } = encounter();
+  unit.z = z;
+  game.phase = 'combat';
+  game.events.length = 0;
+  const aim = { x: 3.5, z: unit.z };
+  Object.assign(game.player, aim);
+  const rack = fight.threats;
+
+  function fire(kind: 'dozer' | 'developer' | 'replicator' = 'dozer', wave = 7, owner = unit.id) {
+    const pattern = threatPattern(kind, wave)!;
+    const fan = rack.arm(owner, unit, aim, pattern, game.blocked)!;
+    // Isolate the center ray without bypassing the bolt pool or terrain clip.
+    for (const ray of fan.rays) if (ray.dz !== 0) ray.length = 0;
+    rack.fire(owner, fan, pattern);
+    expect(rack.bolts).toHaveLength(1);
+    return rack.bolts[0];
+  }
+
+  function bot(x: number, kind: typeof unit.kind = 'clerk') {
+    fight['spawn'](kind, { x, z: unit.z });
+    const target = fight.enemies.at(-1)!;
+    target.hp = 20;
+    return target;
+  }
+
+  function sweep() {
+    let hits = 0;
+    let grazes = 0;
+    rack.step(
+      1,
+      game.player,
+      game.blocked,
+      () => hits++,
+      () => grazes++,
+    );
+    expect(rack.bolts).toHaveLength(0);
+    return { hits, grazes };
+  }
+  return { game, fight, rack, unit, fire, bot, sweep };
+}
+
+test.each([true, false])('hull entry beats nearest center, then lowest ID (reverse=%s)', (reverse) => {
+  const { fire, bot, fight, sweep, game } = crossfireLane();
+  const near = bot(-0.5, 'courier');
+  const first = bot(-0.45, 'sludge');
+  const twin = bot(-0.45, 'sludge');
+  if (reverse) fight.enemies.reverse();
+  game.survivors.rank.rust = 4;
+  const tile = game.map.tiles[cellAt(first.x, first.z)];
+  tile.dirt = 0.5;
+  tile.wet = 0;
+  fire();
+  expect(sweep()).toEqual({ hits: 0, grazes: 0 });
+  expect([near.hp, first.hp, twin.hp]).toEqual([20, 8, 20]);
+  expect(first.wet).toBe(0);
+  expect(first.corrosion ?? 0).toBe(0);
+  expect(first.directHit).toBeUndefined();
+  expect([tile.dirt, tile.wet]).toEqual([0.5, 0]);
+  expect(game.events.map((e) => e.kind)).toEqual(['clack']);
+});
+
+test.each([0, 2])('player wins first contact, including a start-inside tie at %i', (offset) => {
+  const { game, fire, bot, sweep, unit } = crossfireLane();
+  game.player.x = unit.x;
+  const target = bot(unit.x + offset);
+  fire();
+  expect(sweep()).toEqual({ hits: 1, grazes: 0 });
+  expect(target.hp).toBe(20);
+});
+
+test('a stopped bolt cannot graze a gliding mech beyond its victim', () => {
+  const { game, fight, fire, bot, rack } = crossfireLane();
+  Object.assign(game.player, { gliding: true, pulseCooldown: 5, z: 0.1 });
+  const escort = bot(-1, 'courier');
+  fire('dozer', 2);
+  fight.step(0.9, idle);
+  expect(escort.hp).toBe(9);
+  expect(game.player.pulseCooldown).toBe(5);
+  expect(game.events.some((e) => e.kind === 'graze')).toBe(false);
+  rack.clear();
+  fight.enemies.length = 0;
+  fire('dozer', 2);
+  fight.step(0.9, idle);
+  expect(game.player.pulseCooldown).toBe(4.75);
+});
+
+test('an in-flight Dozer shot still hits after the shooter is destroyed', () => {
+  const { fight, unit, fire, bot, sweep } = crossfireLane();
+  const escort = bot(0);
+  fire();
+  unit.hp = 0;
+  fight.step(STEP, idle);
+  expect(fight.enemies).not.toContain(unit);
+  expect(sweep().hits).toBe(0);
+  expect(escort.hp).toBe(8);
+});
+
+test.each(['developer', 'replicator'] as const)('pooled %s fire passes through escorts', (kind) => {
+  const { fire, bot, sweep, unit, rack } = crossfireLane();
+  unit.kind = 'clerk';
+  bot(-3).hp = 0;
+  const protectedBots = [
+    unit,
+    bot(-2, 'drone'),
+    bot(-1, 'market'),
+    bot(0, 'inspector'),
+    bot(1, 'dozer'),
+  ];
+  const before = protectedBots.map((b) => b.hp);
+  const escort = bot(2);
+  const original = fire();
+  expect(sweep().hits).toBe(0);
+  expect(escort.hp).toBe(8);
+  expect(protectedBots.map((b) => b.hp)).toEqual(before);
+  rack.clear();
+  const reused = fire(kind, 7, 16);
+  expect(reused).toBe(original);
+  expect(reused.ownerId).toBe(16);
+  expect(reused.crossfire).toBe(false);
+  expect(sweep().hits).toBe(1);
+  expect(escort.hp).toBe(8);
+});
+
+test('a late wall or guard absorbs the bolt before an escort', () => {
+  const { game, fire, bot, sweep, rack } = crossfireLane();
+  const escort = bot(1);
+  fire();
+  const cell = game.map.tiles[cellAt(0, -0.5)];
+  cell.solid = true;
+  expect(sweep()).toEqual({ hits: 0, grazes: 0 });
+  cell.solid = false;
+  rack.clear();
+  fire();
+  game.player.x = -1;
+  rack.startCounterjet(-1, 0);
+  expect(rack.sweepCounterjet(STEP, game.player, game.blocked, game.events)).toBe(1);
+  expect(rack.bolts).toHaveLength(0);
+  expect(escort.hp).toBe(20);
+});
+
+test('a pooled volley reports all three interceptions but only one perfect step', () => {
+  const { game, unit, rack } = crossfireLane();
+  const pattern = threatPattern('dozer', 2)!;
+  const sweep = () => rack.sweepCounterjet(STEP, game.player, game.blocked, game.events);
+  game.player.x = unit.x + 1.4;
+  function volley() {
+    const fan = rack.arm(unit.id, unit, game.player, pattern, game.blocked)!;
+    rack.fire(unit.id, fan, pattern);
+    expect(rack.bolts).toHaveLength(3);
+    rack.startCounterjet(-1, 0);
+    expect(rack.perfectThisStep).toBe(false);
+    expect(sweep()).toBe(3);
+    expect(rack.perfectThisStep).toBe(true);
+    expect(rack.bolts).toHaveLength(0);
+  }
+  volley();
+  expect(sweep()).toBe(0);
+  expect(rack.perfectThisStep).toBe(false);
+  rack.clear();
+  volley();
+  rack.clear();
+  expect(rack.perfectThisStep).toBe(false);
+  expect(sweep()).toBe(0);
+});
+
+test('a corner screens a glancing hull without blocking the next open target', () => {
+  const { game, fire, bot, sweep } = crossfireLane(-0.05);
+  const screened = bot(0.05);
+  screened.z = 0.15;
+  const exposed = bot(1);
+  game.map.tiles[cellAt(-0.5, 0.5)].solid = true;
+  fire();
+  expect(sweep().hits).toBe(0);
+  expect([screened.hp, exposed.hp]).toEqual([20, 8]);
+});
+
+test.each([2, 6])('every lane of the wave %i Dozer volley can strike a different bot', (wave) => {
+  const { game, unit, rack, bot, sweep } = crossfireLane();
+  const pattern = threatPattern('dozer', wave)!;
+  const fan = rack.arm(unit.id, unit, game.player, pattern, game.blocked)!;
+  const targets = fan.rays.map(({ dx, dz }) => {
+    const target = bot(unit.x + 3 * dx);
+    target.z += 3 * dz;
+    return target;
+  });
+  rack.fire(unit.id, fan, pattern);
+  expect(rack.bolts).toHaveLength(wave === 2 ? 3 : 5);
+  expect(sweep()).toEqual({ hits: 0, grazes: 0 });
+  for (const target of targets) expect(target.hp).toBe(wave === 2 ? 9 : 8);
+});
+
+test.each([true, false])('crossfire wreck pays once without Echo; live mark=%s', (marked) => {
+  const { game, fight, fire, bot } = crossfireLane();
+  game.survivors.rank.echo = 3;
+  const victim = bot(-3.4);
+  victim.hp = 10;
+  victim.directHit = marked ? 0.2 : 0;
+  game.player.x = -2;
+  const points = game.points;
+  fire();
+  advance(fight, 0.12);
+  expect(game.disabled).toBe(1);
+  expect(game.points - points).toBe(2);
+  expect(game.streak.count).toBe(Number(marked));
+  expect(game.survivors.drops).toHaveLength(1);
+  expect(game.survivors.drops[0]).toMatchObject({ kind: 'xp', value: 1 });
+  expect(game.events.filter((e) => e.kind === 'shutdown')).toHaveLength(1);
+  expect(game.events.some((e) => e.kind === 'echo')).toBe(false);
+  expect(game.player.hp).toBe(100);
+});
+
 test('a late hauler locks aim then grows a narrow jet rather than throwing a projectile', () => {
   const { fight, unit, game } = encounter(8, 'sludge');
   fight.step(STEP, idle);
@@ -343,5 +555,67 @@ test('a missed hose or one isolated by adjacent cover does not quench the flame'
     ]);
     expect(rack.flameJet?.clash).toBeUndefined();
     expect(hurt).toBe(6);
+  }
+});
+
+function flameCrossing(z: number, x = 6.15) {
+  const game = new Game();
+  for (const tile of game.map.tiles) tile.solid = false;
+  game.scenery.impact({ x: 0, z: 0 }, 64, 250);
+  const fight = new Fight(game);
+  const p = game.player;
+  Object.assign(p, { x: 0.5, z: 0.5, aim: { x: 11.5, z: 0.5 }, nozzle: 'rotary' });
+  const spray = { ...idle, aim: p.aim, spray: true };
+  const pattern = threatPattern('sludge', 1)!;
+  const rack = fight.threats;
+  function fire() {
+    const fan = rack.arm(1, { x, z }, { x: x - 1, z }, pattern, game.blocked)!;
+    rack.fire(1, fan, pattern);
+  }
+  return { fight, rack, p, fire, spray };
+}
+
+test('flame meets a rotor bend, not the empty line between the source and the tip', () => {
+  // At step 16 the tips are nearly centered, but both jets bow out at 4.75 tiles.
+  for (const z of [1.97, 0.5]) {
+    const { fight, rack, fire, spray } = flameCrossing(z);
+    for (let i = 0; i < 15; i++) fight.step(STEP, spray);
+    fire();
+    fight.step(STEP, spray);
+    expect(rack.flameJet!.clash !== undefined).toBe(z === 1.97);
+    fight.step(STEP, idle);
+    expect(rack.flameJet!.clash).toBeUndefined();
+  }
+});
+
+test('flame needs a paid open lane after Pulse and Counterjet have taken priority', () => {
+  for (const mode of ['pulse', 'burst', 'dry', 'hammer', 'paid']) {
+    const { fight, rack, p, fire, spray } = flameCrossing(0.5, 2.2);
+    p.nozzle = mode === 'hammer' ? 'hammer' : 'narrow';
+    for (let i = 0; i < 12; i++) fight.step(STEP, spray);
+    if (mode === 'pulse') p.water = 8;
+    if (mode === 'dry') p.water = 0;
+    if (mode === 'paid') p.water = 0.01;
+    fire();
+    fight.step(STEP, { ...spray, pulse: mode === 'pulse', burst: mode === 'burst' });
+    expect(rack.flameJet!.clash !== undefined).toBe(mode === 'paid');
+  }
+});
+
+test('a short clipped tail still quenches flame, but a zero-length segment cannot', () => {
+  for (const length of [0, 0.04]) {
+    const { rack, fire, p } = flameCrossing(0.5, 2.2);
+    fire();
+    const from = { x: 1.4, z: 0.5 - length / 2 };
+    const at = { x: 1.4, z: 0.5 + length / 2 };
+    rack.step(
+      STEP,
+      p,
+      () => false,
+      () => {},
+      undefined,
+      [{ from, at, width: 0.32 }],
+    );
+    expect(rack.flameJet!.clash !== undefined).toBe(length > 0);
   }
 });

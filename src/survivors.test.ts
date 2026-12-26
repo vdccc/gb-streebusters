@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { FieldKit, SALVAGE_CAP } from './survivors';
+import { FieldKit, recipeStatus, SALVAGE_CAP } from './survivors';
 import { Game, STEP } from './game';
 import { defenseInput, idle } from '../scripts/qa-drive';
 const p = { x: 0, z: 0 };
@@ -195,6 +195,83 @@ describe('field salvage and evolving gear', () => {
     expect(kit.drops.length).toBe(SALVAGE_CAP);
     expect(kit.drops.reduce((sum, d) => sum + d.value, 0)).toBe(SALVAGE_CAP * 3);
   });
+  test('Turbine Bearings appear in the ordinary pool and cap at rank III', () => {
+    const kit = new FieldKit(33);
+    kit.startWave();
+    Object.assign(kit.rank, { ring: 3, rotor: 3, gate: 3, coil: 3, magnet: 3 });
+    for (const rank of [1, 2, 3]) {
+      draft(kit);
+      expect(kit.choose('bearings')).toBe(true);
+      expect(kit.rank.bearings).toBe(rank);
+      kit.tick(4.5, p, [], nohit);
+    }
+    draft(kit);
+    expect(kit.choices).not.toContain('bearings');
+    expect(kit.reroll()).toBe(true);
+    expect(new Set(kit.choices).size).toBe(3);
+    expect(kit.choices).not.toContain('bearings');
+  });
+  test('Capacitor Bank enters the ordinary pool on wave two and can only be picked once', () => {
+    const kit = new FieldKit(37);
+    kit.startWave();
+    // Leave room for every eligible gadget so a missing or repeated offer cannot hide in the shuffle.
+    Object.assign(kit.rank, {
+      rotor: 3,
+      ring: 3,
+      gate: 3,
+      coil: 3,
+      magnet: 3,
+      bearings: 3,
+      abrasion: 1,
+    });
+    draft(kit);
+    expect(kit.choices).not.toContain('capacitor');
+    expect(kit.choose('capacitor')).toBe(false);
+    expect(kit.choose('echo')).toBe(true);
+
+    kit.endWave();
+    kit.startWave();
+    kit.returnJet = kit.breakaway = true;
+    kit.rank.bumper = kit.rank.kickturn = 1;
+    draft(kit);
+    expect(kit.capacitor).toBe(false);
+    expect(kit.choose('capacitor')).toBe(true);
+    expect(kit.capacitor).toBe(true);
+    expect(kit.capacitorCharge).toBe(0);
+    draft(kit);
+    expect(kit.choices).not.toContain('capacitor');
+    expect(kit.reroll()).toBe(true);
+    expect(kit.choices).not.toContain('capacitor');
+
+    kit.capacitorCharge = 3;
+    kit.clearDistrict();
+    kit.startWave();
+    expect(kit.capacitorCharge).toBe(3);
+    const fresh = new FieldKit(37);
+    expect(fresh.capacitor).toBe(false);
+    expect(fresh.capacitorCharge).toBe(0);
+  });
+  test('Wake Rider requires wave four, Bearings III and a Gate; Paste needs only rank I', () => {
+    const kit = new FieldKit(8);
+    Object.assign(kit.rank, { bearings: 2, gate: 1, abrasion: 1, rust: 1 });
+    expect(recipeStatus(kit, 'rider', 4)).toBe('locked');
+    kit.rank.bearings++;
+    expect(recipeStatus(kit, 'rider', 3)).toBe('locked');
+    kit.rank.gate = 0;
+    expect(recipeStatus(kit, 'rider', 4)).toBe('locked');
+    kit.rank.gate++;
+    for (let wave = 1; wave <= 4; wave++) kit.startWave();
+    draft(kit);
+    expect(kit.choices.slice(0, 2)).toEqual(['rider', 'grinding']);
+    expect(kit.choices.some((id) => id === 'rotor' || id === 'ring')).toBe(true);
+    expect(kit.choose('rider')).toBe(true);
+    expect(recipeStatus(kit, 'rider', 4)).toBe('owned');
+    draft(kit);
+    expect(kit.choices).not.toContain('rider');
+    expect(kit.choices).toContain('grinding');
+    expect(kit.choices).toContain('patch');
+    expect(kit.choices).toContain('echo');
+  });
   test('Wasp Fleet requires the parts and fourth wave, then adds a weaker secondary target', () => {
     const kit = new FieldKit(6);
     kit.rank.rotor = 3;
@@ -247,15 +324,25 @@ describe('field salvage and evolving gear', () => {
       };
       const passive = prepared();
       let fired = false;
+      let crossfire = 0;
       for (let i = 0; i < 60 * 60 && passive.phase === 'combat'; i++) {
+        passive.events.length = 0;
         passive.step(STEP, idle);
         fired ||= passive.survivors.beams.length > 0;
+        // A Dozer can wreck its own escort even when the crew does nothing.
+        for (const wreck of passive.events) {
+          if (wreck.kind !== 'shutdown') continue;
+          const { x, z } = wreck.at;
+          if (passive.survivors.beams.some((beam) => beam.x === x && beam.z === z)) continue;
+          const struck = passive.events.some((e) => e.kind === 'clack' && e.at.x === x && e.at.z === z);
+          if (struck) crossfire++;
+        }
         passive.openFieldDraft();
         const card = passive.survivors.choices[0];
         if (card) passive.chooseFieldCard(card);
       }
       expect(fired).toBe(true);
-      expect(passive.disabled).toBeLessThanOrEqual(6);
+      expect(passive.disabled - crossfire).toBeLessThanOrEqual(6);
       expect(passive.enemies.some((enemy) => enemy.hp > 0) || passive.completed === 0).toBe(true);
       const active = prepared();
       for (let i = 0; i < 60 * 60 && active.phase === 'combat'; i++) {

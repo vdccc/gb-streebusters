@@ -1,0 +1,41 @@
+.bearing {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 28px;
+  font-size: 0.8125rem;
+  background: var(--deep);
+  color: var(--hazard);
+  border: 1px solid currentColor;
+  pointer-events: none;
+}
+.bearing .item-mark {
+  width: 19px;
+  height: 19px;
+}
+.bearing i {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.bearing i::after {
+  content: '';
+  position: absolute;
+  top: -5px;
+  border: 5px solid transparent;
+  border-right-width: 0;
+  border-left: 6px solid currentColor;
+}
+.bearing[data-phase='unloading'] {
+  color: var(--damage);
+  border: 3px double;
+}
+.bearing[data-phase='preview'] {
+  color: var(--reading);
+  border-style: dashed;
+}

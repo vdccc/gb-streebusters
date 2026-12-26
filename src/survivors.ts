@@ -12,7 +12,10 @@ export const KIT = {
     'Pressure Echo',
     'Manual Pulse kills in the inner ⅔ send traveling waves. Up to 5 hops, −35% per hop. First 3 stun.',
   ],
-  gate: ['Pressure Gate', 'Adds 12% side-gear impact per rank. Pair with Drain Bell III from wave 4.'],
+  gate: [
+    'Pressure Gate',
+    'Adds 12% side-gear impact per rank. Pair with Drain Bell III or Turbine Bearings III from wave 4.',
+  ],
   coil: ['Return Coil', 'Gear recharges 12% faster per rank. Pair with Meter Wasp III from wave 4.'],
   abrasion: [
     'Abrasive Jet',
@@ -25,6 +28,10 @@ export const KIT = {
   breakaway: [
     'Breakaway Planter',
     'When bots destroy a planter, its last splash clears nearby hostile bolts.',
+  ],
+  capacitor: [
+    'Capacitor Bank',
+    'Each bolt caught by Counterjet stores a charge (max 3). Chain Conductor spends one per chain for +3 damage on each jump.',
   ],
   grinding: [
     'Grinding Paste',
@@ -43,40 +50,74 @@ export const KIT = {
     'Unlimited Kickturns per glide. Release Glide and steer back at speed. Each turn costs 4 L.',
   ],
   magnet: ['Salvage Reel', 'Adds 1.4 m of pickup range per rank. Pair with Drain Bell III from wave 4.'],
+  bearings: [
+    'Turbine Bearings',
+    'Coast with 8% less drag per rank on wet roads. Pair with Pressure Gate from wave 4.',
+  ],
   surge: ['Gutter Surge', 'Drain Bell fork: a second wave hits beyond the ring. Locks out Catch Basin.'],
   basin: [
     'Catch Basin',
     'Drain Bell fork: manual Pulse reels in salvage and pushes wet bots 50% harder. Locks out Gutter Surge.',
   ],
   wing: ['Wasp Fleet', 'Evolution: Meter Wasp clips a second machine for half damage per volley.'],
+  rider: [
+    'Wake Rider',
+    'Wet-road Kickturns send a 2.5 m wake to each side. It shoves bots without damage or extra water.',
+  ],
   patch: ['Pit Stop', 'Restore 25 crew health immediately.'],
   flush: ['Tank Flush', 'Restore 40 litres of hose water immediately.'],
   voucher: ['Overtime Voucher', 'Bank 12 civic points for field works or repairs.'],
 } as const;
 export type FieldCard = keyof typeof KIT;
-type Rank =
-  | 'abrasion'
-  | 'bumper'
-  | 'kickturn'
-  | 'echo'
-  | 'rust'
-  | 'rotor'
-  | 'ring'
-  | 'gate'
-  | 'coil'
-  | 'magnet';
+export const combinations = ['rotor', 'ring', 'gate', 'coil', 'magnet', 'bearings'] as const;
+export const MAX_RANK = 3;
+type Rank = (typeof combinations)[number] | 'abrasion' | 'bumper' | 'kickturn' | 'echo' | 'rust';
 type DropKind = 'xp' | 'magnet' | 'cache' | 'impeller';
 export type Salvage = Point & { id: number; kind: DropKind; value: number; pulling: boolean };
 type Target = Point & { hp: number };
 export const SALVAGE_CAP = 128;
-const combinations: Rank[] = ['rotor', 'ring', 'gate', 'coil', 'magnet'];
-const ECHO_GATES = [
+export const recipes = {
+  surge: [
+    ['ring', 3],
+    ['gate', 1],
+  ],
+  basin: [
+    ['ring', 3],
+    ['magnet', 1],
+  ],
+  wing: [
+    ['rotor', 3],
+    ['coil', 1],
+  ],
+  rider: [
+    ['bearings', 3],
+    ['gate', 1],
+  ],
+  grinding: [
+    ['rust', 1],
+    ['abrasion', 1],
+  ],
+} as const satisfies Partial<Record<FieldCard, readonly (readonly [Rank, number])[]>>;
+export type Evolution = keyof typeof recipes;
+export const evolutions = Object.keys(recipes) as readonly Evolution[];
+
+export function recipeStatus(kit: FieldKit, id: Evolution, wave: number) {
+  if (kit[id]) return 'owned';
+  if ((id === 'surge' && kit.basin) || (id === 'basin' && kit.surge)) return 'excluded';
+  if (wave < EVOLUTION_WAVE) return 'locked';
+  for (const [part, minimum] of recipes[id]) {
+    if (kit.rank[part] < minimum) return 'locked';
+  }
+  return 'eligible';
+}
+
+export const ECHO_GATES = [
   { wave: 1, level: 2 },
   { wave: 4, level: 6 },
   { wave: 7, level: 8 },
 ];
-const EVOLUTION_WAVE = 4;
-const GLIDE_WAVES = [2, 4, 7];
+export const EVOLUTION_WAVE = 4;
+export const GLIDE_WAVES = [2, 4, 7];
 const NO_CHOICES: readonly FieldCard[] = Object.freeze([]);
 const OPENING_XP = 8;
 const OPENING_DRAFT_GAP = 4.5;
@@ -99,19 +140,24 @@ export class FieldKit {
     gate: 0,
     coil: 0,
     magnet: 0,
+    bearings: 0,
   };
   /** One optional Northbank salvage fitting per shift. */
   impeller: 'missing' | 'ground' | 'carried' | 'pump' | 'clutch' = 'missing';
   returnJet = false;
   breakaway = false;
+  capacitor = false;
+  capacitorCharge = 0;
   grinding = false;
   surge = false;
   basin = false;
   wing = false;
+  rider = false;
   xp = 0;
   level = 1;
   private unspent = 0;
   private offers: FieldCard[] = [];
+  private readonly solos: Evolution[] = [];
   private drafting = false;
   rerolls = 1;
   time = 0;
@@ -163,97 +209,102 @@ export class FieldKit {
     this.drafting = false;
     return true;
   }
-  private roll(avoid: readonly FieldCard[] = []) {
+  private evolutionChoices(slots: number): FieldCard[] {
+    const ready = evolutions.filter((id) => recipeStatus(this, id, this.wavesStarted) === 'eligible');
+    const hand: FieldCard[] = [];
+    // Both Bell forks take priority together; a lone fork joins the FIFO.
+    if (ready[0] === 'surge' && ready[1] === 'basin') {
+      hand.push('surge', 'basin');
+      ready.splice(0, 2);
+    }
+    const queue = this.solos;
+    for (let i = queue.length - 1; i >= 0; i--) {
+      if (!ready.includes(queue[i])) queue.splice(i, 1);
+    }
+    for (const id of ready) if (!queue.includes(id)) queue.push(id);
+    const count = Math.min(slots - hand.length, queue.length);
+    for (let i = 0; i < count; i++) {
+      const card = queue.shift()!;
+      hand.push(card);
+      queue.push(card);
+    }
+    return hand;
+  }
+  private roll(avoid: readonly FieldCard[] = NO_CHOICES) {
     const level = this.draftLevel;
-    const pool: FieldCard[] = combinations.filter((k) => this.rank[k] < 3);
+    const fresh = !avoid.length;
+    const sideTool = fresh && level === 2 && !this.rank.ring && !this.rank.rotor;
+    const introduceRust = fresh && level === 4 && !this.rank.rust;
+    const hand = this.evolutionChoices(sideTool || introduceRust ? 2 : 3);
+    if (introduceRust) hand.push('rust');
+    if (hand.length === 3) {
+      this.offers = hand;
+      return;
+    }
+
+    const pool: FieldCard[] = combinations.filter((k) => this.rank[k] < MAX_RANK);
     const abrasionWave = ABRASION_WAVES[this.rank.abrasion];
     if (abrasionWave && this.wavesStarted >= abrasionWave) pool.push('abrasion');
-    // Rank I keeps its third-pick introduction. Later ranks check both the
-    // current wave and this queued pick's original KIT level.
+    // Use this queued pick's original KIT level, not the total earned so far.
     const rustGate = RUST_GATES[this.rank.rust];
     const rustReady = rustGate && this.wavesStarted >= rustGate.wave && level >= rustGate.level;
-    const introduceRust = level === 4 && !this.rank.rust && !avoid.length;
     if (rustReady && !introduceRust) pool.push('rust');
-    if (this.wavesStarted >= 2 && !this.returnJet) pool.push('returnJet');
-    if (this.wavesStarted >= 2 && !this.breakaway) pool.push('breakaway');
-    const recipes: FieldCard[] = [];
-    if (this.wavesStarted >= EVOLUTION_WAVE) {
-      if (!this.grinding && this.rank.rust && this.rank.abrasion) recipes.push('grinding');
-      if (!this.surge && !this.basin && this.rank.ring === 3) {
-        if (this.rank.gate) recipes.push('surge');
-        if (this.rank.magnet) recipes.push('basin');
-      }
-      if (!this.wing && this.rank.rotor === 3 && this.rank.coil) recipes.push('wing');
+    if (this.wavesStarted >= 2) {
+      if (!this.returnJet) pool.push('returnJet');
+      if (!this.breakaway) pool.push('breakaway');
+      if (!this.capacitor) pool.push('capacitor');
+      if (!this.rank.kickturn) pool.push('kickturn');
     }
-    // Check both the current island and this queued pick's original KIT level.
-    // Preserve deferred hands, evolutions and odd-level supplies. If they fill
-    // the hand, reserve Echo on the next fresh draft that has room instead.
-    const unlocked = ECHO_GATES.filter((g) => this.wavesStarted >= g.wave && level >= g.level).length;
-    const reserveSupply = level >= 3 && level % 2 === 1;
-    const echoReady = this.rank.echo < unlocked;
-    const offerEcho =
-      echoReady &&
-      !avoid.length &&
-      recipes.length < (reserveSupply ? 2 : 3) &&
-      (unlocked > this.echoOfferedAt || this.rank.echo !== this.echoOfferedRank);
-    if (echoReady && !offerEcho && level >= 5) pool.push('echo');
-    if (this.wavesStarted >= 2 && !this.rank.kickturn) pool.push('kickturn');
     const bumperWave = GLIDE_WAVES[this.rank.bumper];
     if (bumperWave && this.wavesStarted >= bumperWave) pool.push('bumper');
-    const shuffled = pool
-      .map((card) => ({ card, order: this.random() + (avoid.includes(card) ? 2 : 0) }))
-      .sort((a, b) => a.order - b.order)
-      .map((x) => x.card);
-    // Always surface a newly assembled evolution; never bury it in a long roll.
-    const options = [...recipes, ...shuffled];
-    if (offerEcho) {
-      options.splice(reserveSupply ? 1 : 2, 0, 'echo');
+
+    const spares: FieldCard[] = ['patch', 'flush', 'voucher'];
+    const guaranteed: FieldCard[] = [];
+    if (level >= 3 && level % 2 === 1) {
+      const offset = ((level - 3) / 2) % spares.length;
+      for (let i = 0; i < spares.length; i++) {
+        const card = spares[(offset + i) % spares.length];
+        if (avoid.includes(card)) continue;
+        guaranteed.push(card);
+        break;
+      }
+    }
+    const room = 3 - hand.length - Number(sideTool);
+    const unlocked = ECHO_GATES.filter((g) => this.wavesStarted >= g.wave && level >= g.level).length;
+    const echoReady = this.rank.echo < unlocked;
+    const newEcho = unlocked > this.echoOfferedAt || this.rank.echo !== this.echoOfferedRank;
+    if (echoReady && fresh && room > guaranteed.length && newEcho) {
+      guaranteed.unshift('echo');
       this.echoOfferedAt = unlocked;
       this.echoOfferedRank = this.rank.echo;
+    } else if (echoReady && level >= 5) pool.push('echo');
+    if (rustReady && fresh && room > guaranteed.length && this.rank.rust > this.rustOfferedRank) {
+      guaranteed.unshift('rust');
+      this.rustOfferedRank = this.rank.rust;
     }
-    if (introduceRust) options.splice(recipes.length, 0, 'rust');
-    const spares: FieldCard[] = ['patch', 'flush', 'voucher'];
-    if (recipes.length < 3 && reserveSupply) {
-      // Give crews a regular chance to trade a permanent upgrade for immediate survival.
-      const offset = ((level - 3) / 2) % spares.length;
-      const bonus = spares
-        .slice(offset)
-        .concat(spares.slice(0, offset))
-        .find((card) => !avoid.includes(card));
-      if (bonus) {
-        spares.splice(spares.indexOf(bonus), 1);
-        options.splice(2, 0, bonus);
+
+    const shuffled = pool
+      .map((card) => ({ card, order: this.random() }))
+      .sort((a, b) => a.order - b.order)
+      .map((x) => x.card);
+    if (sideTool) hand.push(shuffled.find((c) => c === 'ring' || c === 'rotor')!);
+    const fillTo = 3 - guaranteed.length;
+    const fill = (cards: FieldCard[], repeated: boolean) => {
+      for (const card of cards) {
+        if (hand.length >= fillTo) break;
+        if (avoid.includes(card) !== repeated) continue;
+        if (guaranteed.includes(card) || hand.includes(card)) continue;
+        hand.push(card);
       }
+    };
+    fill(shuffled, false);
+    fill(spares, false);
+    if (!fresh) {
+      fill(shuffled, true);
+      fill(spares, true);
     }
-    if (avoid.length && options.length < 6) {
-      const withheld = options.filter((k) => !recipes.includes(k) && avoid.includes(k));
-      const fresh = [
-        ...options.filter((k) => !withheld.includes(k)),
-        ...spares.filter((k) => !avoid.includes(k)),
-        ...withheld,
-        ...spares.filter((k) => avoid.includes(k)),
-      ];
-      this.offers = fresh.slice(0, 3);
-    } else this.offers = [...options, ...spares].slice(0, 3);
-    // Reserve the first fresh offer of an advanced rank, but keep recipes,
-    // the survival card and any newly surfaced Echo in the hand.
-    if (rustReady && !avoid.length && this.rank.rust > this.rustOfferedRank) {
-      if (!this.offers.includes('rust')) {
-        const slot = this.offers.findLastIndex((card) => shuffled.includes(card) && card !== 'echo');
-        if (slot !== -1) this.offers[slot] = 'rust';
-      }
-      if (this.offers.includes('rust')) this.rustOfferedRank = this.rank.rust;
-    }
-    // New crews should see an actual side tool on the first requisition.
-    if (
-      !avoid.length &&
-      level === 2 &&
-      !this.rank.ring &&
-      !this.rank.rotor &&
-      !this.offers.some((c) => c === 'ring' || c === 'rotor')
-    ) {
-      this.offers[1] = shuffled.find((c) => c === 'ring' || c === 'rotor')!;
-    }
+    hand.push(...guaranteed);
+    this.offers = hand;
   }
   reroll() {
     if (!this.rerolls || !this.choices.length) return false;
@@ -278,12 +329,8 @@ export class FieldKit {
   }
   choose(card: FieldCard) {
     if (!this.choices.includes(card)) return false;
-    if (card === 'surge') this.surge = true;
-    else if (card === 'basin') this.basin = true;
-    else if (card === 'wing') this.wing = true;
-    else if (card === 'returnJet') this.returnJet = true;
-    else if (card === 'breakaway') this.breakaway = true;
-    else if (card === 'grinding') this.grinding = true;
+    if (card in recipes) this[card as Evolution] = true;
+    else if (card === 'returnJet' || card === 'breakaway' || card === 'capacitor') this[card] = true;
     else if (card in this.rank) this.rank[card as Rank]++;
     this.unspent--;
     this.offers = [];

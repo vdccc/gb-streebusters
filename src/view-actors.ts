@@ -1,6 +1,6 @@
 import { ramFinisherTarget, rustStrength } from './corrosion';
 import { SCRAP_LIMIT } from './enemy-scrap';
-import { BUILD_MARK_LIMIT, type BuildFeedback } from './build-guide';
+import { BUILD_MARK_LIMIT, FOOTPRINT_LIMIT, type BuildFeedback } from './build-guide';
 import * as T from 'three';
 import { IMPACTS, MAX_ENEMIES as MAX_UNITS, MELEE_REACH_SCALE, meleeWindup, UNITS } from './content';
 import type { Enemy, GameView, Point } from './model';
@@ -8,7 +8,6 @@ import { cabHeading, RescueMech } from './view-mech';
 import { oxideNoise } from './view-oxide';
 import { cellAt, DEPTH, Flow, WIDTH } from './world';
 import {
-  blue,
   clay,
   gold,
   GroundBatch,
@@ -20,6 +19,7 @@ import {
   smooth,
   water,
   type Sculpt,
+  type SculptMesh,
 } from './view-craft';
 import {
   craneCable,
@@ -30,15 +30,17 @@ import {
   machines,
   marketStamp,
   permitStamp,
+  rollerDrum,
   van,
   vanHatch,
   vanWheel,
 } from './view-models';
 
 // Enamel washes multiply the original vertex colors, preserving each machine's identity.
-const ENAMELS = [0xffe6d3, 0xafe4df, 0xffc7ba, 0xcac9ff, 0xffeba5, 0xb9d7ff, 0xffffff, 0xe7c2d7];
+const ENAMELS = [0xe8f2ff, 0xa2e4e6, 0xffc7cf, 0xcac9ff, 0xcbdeff, 0xb9d7ff, 0xffffff, 0xe7c2ef];
 const contact = groundRing(0, 0.5, 16);
-const wire = groundRing(0.453, 0.5, 32);
+const ringInset = 0.924;
+const wire = groundRing(ringInset / 2, 0.5, 32);
 const point = groundRing(0, 0.5, 4);
 const plane = new T.PlaneGeometry(1, 1);
 const METERS = {
@@ -55,8 +57,8 @@ const METERS = {
   developer: 3.13,
 };
 
-function instancedSculpt(recipe: (paint: Sculpt) => void, capacity: number) {
-  const { geometry, material } = sculpt(recipe);
+function instancedSculpt(recipe: ((paint: Sculpt) => void) | SculptMesh, capacity: number) {
+  const { geometry, material } = typeof recipe === 'function' ? sculpt(recipe) : recipe;
   const mesh = new T.InstancedMesh(geometry, material, capacity);
   mesh.count = 0;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -182,7 +184,7 @@ class VitalSigns {
     this.brush.scale.set(length, 0.109, 1);
     this.brush.updateMatrix();
     this.back.setMatrixAt(n, this.brush.matrix);
-    this.back.setColorAt(n, this.tint.setHex(ink));
+    this.back.setColorAt(n, this.tint.setHex(0x060e19));
 
     const fill = (length - 0.064) * hp;
     this.brush.position.set(x - (length - 0.064 - fill) / 2, y + 0.011, z + 0.011);
@@ -233,20 +235,25 @@ function playerTag(facing: T.Quaternion) {
 }
 
 const telegraphColors: Partial<Record<Enemy['kind'], number>> = {
-  permit: 0xffac69,
-  fund: 0xffdf84,
-  market: 0xff8471,
-  developer: 0xf6c759,
-  drone: 0xdc91bc,
+  permit: 0xff9659,
+  fund: 0xffd268,
+  market: 0xff7187,
+  developer: 0xffbb52,
+  drone: 0xff85c4,
 };
 
 class Telegraphs {
-  readonly rings = new GroundBatch(MAX_UNITS * 2, 0.88, 5, wire);
-  readonly marks = new GroundBatch(MAX_UNITS * 8, 0.86, 5);
+  readonly rings = new GroundBatch(MAX_UNITS * 4, 0.94, 5, wire);
+  // One booked Roller can also paint two rails and up to eight paired chevrons.
+  readonly marks = new GroundBatch(MAX_UNITS * 8 + 18, 0.86, 5);
   private ringCount = 0;
   private markCount = 0;
 
   put(enemy: Enemy, reduced: boolean) {
+    if (enemy.roll) {
+      if (enemy.hp > 0) this.corridor(enemy, enemy.roll);
+      return;
+    }
     if (enemy.windup <= 0) return;
     const info = IMPACTS[enemy.kind];
     if (!info || !enemy.impact) {
@@ -282,8 +289,32 @@ class Telegraphs {
     }
   }
 
+  private corridor(enemy: Enemy, { dx, dz, length }: NonNullable<Enemy['roll']>) {
+    if (length <= 0) return;
+    const yaw = Math.atan2(dx, dz);
+    const radius = UNITS.dozer.radius;
+    const x = enemy.x + dx * length * 0.5;
+    const z = enemy.z + dz * length * 0.5;
+    const color = enemy.windup > 0 ? 0xffd344 : 0xff8559;
+    this.marks.at(this.markCount++, x, 0.062, z, radius * 2, length, 0x151425, yaw);
+
+    for (let side = -1; side <= 1; side += 2) {
+      const edge = (radius - 0.06) * side;
+      this.marks.at(this.markCount++, x + dz * edge, 0.063, z - dx * edge, 0.08, length, color, yaw);
+      // Work back from the clipped nose, leaving both tips inside the clear lane.
+      for (let at = length - 0.24; at >= 0.24; at -= 1) {
+        const cx = enemy.x + dx * at + dz * side * 0.21;
+        const cz = enemy.z + dz * at - dx * side * 0.21;
+        this.marks.at(this.markCount++, cx, 0.064, cz, 0.52, 0.16, color, yaw + side * 0.55);
+      }
+    }
+  }
+
   private ring(at: Point, radius: number, color: number) {
     const diameter = radius * 2;
+    // Keep the outside edge at the hit radius. The inside keyline stays legible on snow.
+    const inner = diameter * ringInset;
+    this.rings.at(this.ringCount++, at.x, 0.058, at.z, inner, inner, 0x221b36);
     this.rings.at(this.ringCount++, at.x, 0.059, at.z, diameter, diameter, color);
   }
 
@@ -471,31 +502,32 @@ class MovingVan {
   readonly passenger = new T.Object3D();
   aboard = false;
   travel = 0;
-  private readonly hatch = sculpt(vanHatch);
+  private readonly body;
+  private readonly hatch;
   private readonly wheels = instancedSculpt(vanWheel, 4);
   private readonly axle = new T.Object3D();
-  private route: RideRoute | undefined;
-  private duration = 0;
+  private readonly route: RideRoute;
+  private readonly duration: number;
 
-  constructor() {
-    this.group.add(sculpt(van), this.hatch, this.wheels);
+  constructor(game: GameView) {
+    const { district } = game.map;
+    this.route = rideRoute(game);
+    this.duration = game.timer;
+    this.body = sculpt((p) => van(p, district));
+    this.hatch = sculpt((p) => vanHatch(p, district));
+    this.group.add(this.body, this.hatch, this.wheels);
     this.turnWheels(0);
+  }
+
+  dispose() {
+    this.body.geometry.dispose();
+    this.hatch.geometry.dispose();
+    this.wheels.geometry.dispose();
+    this.wheels.dispose();
   }
 
   update(game: GameView, reduced: boolean) {
     const early = game.phase === 'defeat';
-    if (!early && game.phase !== 'eviction') {
-      this.group.visible = false;
-      this.route = undefined;
-      this.aboard = false;
-      this.travel = 0;
-      return;
-    }
-
-    if (!this.route) {
-      this.route = rideRoute(game);
-      this.duration = game.timer;
-    }
     const route = this.route;
     const progress = early ? 1 - game.timer / this.duration : game.stamp;
     const arrive = smooth(early ? 0.03 : 0.33, early ? 0.48 : 0.64, progress);
@@ -560,7 +592,7 @@ export class Actors {
   private readonly rig = new RescueMech();
   private readonly worker = this.rig.group;
   private readonly badge: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
-  private readonly transport = new MovingVan();
+  private transport?: MovingVan;
   private readonly perfume = sculpt((paint) => {
     paint.part('bevel', 0, 0.27, 0, 0.39, 0.5, 0.28, clay);
     paint.box(0, 0.29, 0.14, 0.25, 0.235, 0.027, paper);
@@ -598,12 +630,14 @@ export class Actors {
     for (const sign of [-1, 1])
       p.part('box', sign * 0.14, 0.055, 0, 0.075, 0.25, 0.22, 0xa2e0d6, -0.32, 0, sign * -0.22);
   }, MAX_UNITS);
+  private readonly drum = instancedSculpt(rollerDrum, 1);
   private readonly defenses = fleet(equipment, WIDTH * DEPTH);
   private readonly instances = [
     ...Object.values(this.enemies),
     ...Object.values(this.defenses),
     this.mast,
     this.fins,
+    this.drum,
   ];
   private readonly tools = new MachineTools();
   private readonly brush = new T.Object3D();
@@ -616,6 +650,7 @@ export class Actors {
   private readonly cursor = new GroundBatch(15, 0.86, 5);
   private readonly symbols = new GroundBatch(4, 0.94, 6, point);
   private readonly buildMarks = new GroundBatch(BUILD_MARK_LIMIT, 0.78, 5, groundRing(0.36, 0.5, 4));
+  private readonly circuit = new GroundBatch(2 * FOOTPRINT_LIMIT, 0.94, 5, groundRing(0.39, 0.5, 12));
   private readonly ghostMaterial = new T.MeshBasicMaterial({
     transparent: true,
     opacity: 0.43,
@@ -628,39 +663,47 @@ export class Actors {
     this.bars = new VitalSigns(facing);
     this.ghost = new T.Mesh(this.defenses.planter.geometry, this.ghostMaterial);
     this.ghost.renderOrder = 7;
-    this.group.add(
-      this.worker,
-      this.badge,
-      this.transport.group,
-      this.perfume,
-      this.ghost,
-      this.bars.group,
-    );
+    this.group.add(this.worker, this.badge, this.perfume, this.ghost, this.bars.group);
     this.group.add(this.cursor.mesh, this.symbols.mesh, this.shadows.mesh, this.buildMarks.mesh);
+    this.circuit.mesh.name = 'switchbox-footprint';
+    this.group.add(this.circuit.mesh);
+    this.drum.name = 'road-roller-drum';
+    this.danger.marks.mesh.name = 'enemy-telegraph-marks';
     this.group.add(this.danger.rings.mesh, this.danger.marks.mesh);
     this.group.add(...this.instances, ...this.tools.meshes, ...this.scrap);
+  }
+
+  clearRide() {
+    if (!this.transport) return;
+    this.group.remove(this.transport.group);
+    this.transport.dispose();
+    this.transport = undefined;
   }
 
   private animateWorker(game: GameView, time: number, reduced: boolean) {
     const { player, phase } = game;
     const leaving = phase === 'eviction' || phase === 'defeat';
-    const ride = this.transport;
-    ride.update(game, reduced);
-
     let stride = player.moving ? Math.sin(time * 16) : 0;
-    if (leaving && !ride.aboard) stride = Math.sin(ride.travel * 7.5);
     if (leaving) {
+      if (!this.transport) {
+        this.transport = new MovingVan(game);
+        this.group.add(this.transport.group);
+      }
+      const ride = this.transport;
+      ride.update(game, reduced);
+      if (!ride.aboard) stride = Math.sin(ride.travel * 7.5);
       this.worker.position.copy(ride.passenger.position);
       this.worker.rotation.y = ride.passenger.rotation.y;
     } else {
+      this.clearRide();
       position(this.worker, player);
       this.worker.rotation.y = cabHeading(player);
     }
     this.worker.rotation.x = !reduced && phase === 'defeat' ? 0.12 : 0;
-    this.worker.visible = phase !== 'summary' && !ride.aboard;
+    this.worker.visible = phase !== 'summary' && !this.transport?.aboard;
     this.badge.visible = !leaving && this.worker.visible;
     position(this.badge, player, 1.88);
-    this.badge.material.color.setHex(player.hurt > 0 ? 0xf6a989 : 0xafecff);
+    this.badge.material.color.setHex(player.hurt > 0 ? 0xff7187 : 0x8dffe7);
     this.rig.pose(player, stride, reduced, leaving);
   }
 
@@ -676,9 +719,9 @@ export class Actors {
     else if (tracked) y = reduced ? 0.018 : 0.018 + Math.sin(step * 1.47) * 0.008;
     else y *= 1 + Math.sin(step);
     this.brush.position.set(enemy.x, y, enemy.z);
-    const heading = enemy.impact
-      ? Math.atan2(enemy.impact.x - enemy.x, enemy.impact.z - enemy.z)
-      : enemy.facing;
+    let heading = enemy.facing;
+    if (enemy.roll) heading = Math.atan2(enemy.roll.dx, enemy.roll.dz);
+    else if (enemy.impact) heading = Math.atan2(enemy.impact.x - enemy.x, enemy.impact.z - enemy.z);
     const lean = reduced || mass >= 7 ? 0 : Math.sin(step) * (tracked ? 0.015 : 0.038 / mass);
     this.brush.rotation.set(0, heading, lean);
     const livery = enemy.livery;
@@ -689,6 +732,7 @@ export class Actors {
     this.brush.scale.set(width * mini, height * mini, mini);
     this.brush.updateMatrix();
     body.setMatrixAt(n, this.brush.matrix);
+    if (enemy.roller && enemy.hp > 0) this.drum.setMatrixAt(this.drum.count++, this.brush.matrix);
     this.shade.setHex(ENAMELS[livery & 7]).lerp(this.damp, enemy.wet * 0.46);
     body.geometry
       .getAttribute('hullRust')
@@ -717,7 +761,7 @@ export class Actors {
       const { x, z } = this.worker.position;
       this.shadows.at(shadow++, x, 0.051, z + 0.1, 1.29, 0.925, ink);
     }
-    if (this.transport.group.visible) {
+    if (this.transport?.group.visible) {
       const {
         position: { x, z },
         rotation: { y },
@@ -758,7 +802,7 @@ export class Actors {
             ? 0xed6521
             : enemy.wet > 0.45
               ? water
-              : 0xf09969,
+              : 0xff8595,
       );
     }
     this.danger.show();
@@ -772,7 +816,7 @@ export class Actors {
       this.brush.updateMatrix();
       mesh.setMatrixAt(mesh.count++, this.brush.matrix);
       if (prop.hp < prop.capacity)
-        this.bars.put(prop.x, 1.0, prop.z, 0.83, prop.hp / prop.capacity, gold);
+        this.bars.put(prop.x, 1.0, prop.z, 0.83, prop.hp / prop.capacity, 0x8dffe7);
     }
     this.bars.show();
     for (const body of Object.values(this.enemies))
@@ -789,6 +833,37 @@ export class Actors {
     }
   }
 
+  private previewLink(player: Point, head: Point, n: number) {
+    const dx = head.x - player.x;
+    const dz = head.z - player.z;
+    const length = Math.hypot(dx, dz) / 9;
+    const angle = Math.atan2(dx, dz);
+    for (let i = 1; i <= 5; i++) {
+      const x = player.x + (dx * i) / 6;
+      const z = player.z + (dz * i) / 6;
+      this.cursor.at(n++, x, 0.083, z, 0.095, length, 0x8dffe7, angle);
+    }
+    return n;
+  }
+
+  private showCircuit(game: GameView, footprint: BuildFeedback['footprint']) {
+    let n = 0;
+    if (footprint) {
+      const { tiles } = game.map;
+      for (let i = 0; i < footprint.count; i++) {
+        const { x, z, wet } = tiles[footprint.possible[i]];
+        const color = wet >= 0.25 ? 0x57b0f2 : 0x827fc2;
+        this.circuit.at(n++, x, 0.073, z, 0.84, 0.84, color);
+      }
+      // Only a continuous wet path closes the inner contact.
+      for (let i = 0; i < footprint.connected; i++) {
+        const { x, z } = tiles[footprint.live[i]];
+        this.circuit.at(n++, x, 0.074, z, 0.4, 0.4, 0xd5faff);
+      }
+    }
+    if (n || this.circuit.mesh.count) this.circuit.show(n);
+  }
+
   private feedback(game: GameView, time: number, reduced: boolean, guide?: BuildFeedback) {
     const { build, player, phase, pickup } = game;
     const placement = guide?.preview;
@@ -799,6 +874,7 @@ export class Actors {
       this.buildMarks.at(available++, point.x, 0.06, point.z, size, size, 0x278e68, Math.PI / 4);
     }
     this.buildMarks.show(available);
+    this.showCircuit(game, guide?.footprint);
     let n = 0;
     let marks = 0;
     this.ghost.visible = false;
@@ -823,6 +899,7 @@ export class Actors {
         this.cursor.at(n++, x + side, 0.065, z, 0.045, 0.94, hue);
         this.cursor.at(n++, x, 0.066, z + side, 0.94, 0.045, hue);
       }
+      if (placement.linked) n = this.previewLink(player, placement.at, n);
       if (!placement.valid) {
         this.cursor.at(n++, x, 0.069, z, 0.049, 0.84, hue, Math.PI / 4);
         this.cursor.at(n++, x, 0.07, z, 0.049, 0.84, hue, -Math.PI / 4);
@@ -831,12 +908,14 @@ export class Actors {
       const { x, z } = player.aim;
       const range = Math.hypot(x - player.x, z - player.z);
       if (range > 0.8 && Math.abs(x) < WIDTH / 2 && Math.abs(z) < DEPTH / 2) {
-        const hue = player.spraying ? water : blue;
+        const hue = player.spraying ? water : 0x8dffe7;
         for (const edge of [-0.26, 0.26]) {
+          this.cursor.at(n++, x + edge, 0.081, z, 0.25, 0.094, 0x060e19);
+          this.cursor.at(n++, x, 0.081, z + edge, 0.094, 0.25, 0x060e19);
           this.cursor.at(n++, x + edge, 0.082, z, 0.19, 0.035, hue);
           this.cursor.at(n++, x, 0.082, z + edge, 0.035, 0.19, hue);
         }
-        this.symbols.at(marks++, x, 0.084, z, 0.104, 0.104, paper);
+        this.symbols.at(marks++, x, 0.084, z, 0.104, 0.104, 0xf3f9ff);
       }
       if (range > 0.14) {
         const ux = (x - player.x) / range;

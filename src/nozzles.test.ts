@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { UNITS } from './content';
 import { Game, STEP } from './game';
 import type { Input } from './model';
-import { NOZZLES, NOZZLE_ORDER, type NozzleId } from './nozzles';
+import { NOZZLES, NOZZLE_ORDER, rotorOffset, type NozzleId } from './nozzles';
 import { cellAt, distance } from './world';
 
 const spray: Input = {
@@ -191,7 +191,190 @@ test('inertia affects range, aiming and hits, not just stream art', () => {
   expect(g.player.streamLanes).toHaveLength(0);
 });
 
-test('rotor sweeps without input; hammer alternates recoil and rest; water is metered per valve, not lane', () => {
+test('Twin Rotor reaches both flanks, but neither strand washes through a wall', () => {
+  const game = yard('rotary');
+  const left = target(game, 6.5, 2.4);
+  const right = target(game, 6.5, -1.4);
+  const outside = target(game, 2.5, 2.4);
+  ticks(game, 66);
+  expect(left.hp).toBeLessThan(100);
+  expect(right.hp).toBeLessThan(100);
+  expect(outside.hp).toBe(100);
+
+  const blocked = yard('rotary');
+  for (const tile of blocked.map.tiles) if (tile.x === 3.5) tile.solid = true;
+  const rear = target(blocked, 6.5, 2.4);
+  ticks(blocked, 66);
+  expect(rear.hp).toBe(100);
+  expect(blocked.map.tiles[cellAt(5, 0)].wet).toBe(0);
+  for (const lane of blocked.player.streamLanes) expect(lane.at.x).toBeCloseTo(3);
+});
+
+test('Twin Rotor damage and shove halve at twice the throat width', () => {
+  function contact(distance: number) {
+    const game = yard('rotary');
+    const unit = target(game, 0.5 + distance, 0.5);
+    for (let i = 0; i < 60 && unit.hp === 100; i++) ticks(game, 1);
+    expect(unit.hp).toBeLessThan(100);
+    return { damage: 100 - unit.hp, push: unit.vx };
+  }
+  const near = contact(0.5);
+  // Solve 0.18x + 0.04x² = 0.32, measured from the end of the throat.
+  const double = contact(0.5 + (Math.sqrt(0.18 ** 2 + 4 * 0.04 * 0.32) - 0.18) / 0.08);
+  expect(double.damage).toBeCloseTo(near.damage / 2, 8);
+  expect(double.push).toBeCloseTo(near.push / 2, 8);
+  const far = contact(6);
+  expect(far.damage).toBeLessThan(double.damage);
+  expect(far.push).toBeLessThan(double.push);
+});
+
+test('tied hulls stop both rotor strands at a chord boundary and take only one Rust dose', () => {
+  for (const reverse of [false, true]) {
+    const g = yard('rotary');
+    g.survivors.rank.rust = 1;
+    const first = target(g, 0.75 + UNITS.clerk.radius, 0.5);
+    const tied = target(g, first.x, first.z);
+    const rear = target(g, 2.5, 0.5);
+    if (reverse) g.enemies.reverse();
+    ticks(g, 10);
+    expect(first.corrosion).toBeCloseTo(STEP * 10, 8);
+    expect(tied.hp).toBe(100);
+    expect(rear.hp).toBe(100);
+    for (const lane of g.player.streamLanes) expect(lane.spiral?.length).toBeCloseTo(0.25, 8);
+    first.hp = 0;
+    ticks(g, 1);
+    expect(tied.hp).toBeLessThan(100);
+  }
+});
+
+test('both rotor strands stop at a breaking prop and wash the shared throat only once', () => {
+  const game = new Game();
+  const prop = game.scenery.props.find((p) => p.kind === 'sawhorse')!;
+  Object.assign(game.player, { x: prop.x - 1, z: prop.z, nozzle: 'rotary' });
+  const road = game.map.tiles[cellAt(game.player.x, game.player.z)];
+  road.dirt = 1;
+  const input = { ...spray, aim: prop };
+  ticks(game, 1, input);
+  expect(prop.capacity - prop.hp).toBeCloseTo(33 * STEP * NOZZLES.rotary.damage, 8);
+  expect(road.dirt).toBeCloseTo(1 - 1.45 * STEP, 8);
+  prop.hp = 0.01;
+  ticks(game, 1, input);
+  expect(prop.hp).toBe(0);
+  for (const lane of game.player.streamLanes) expect(lane.spiral?.length).toBeCloseTo(0.5);
+  ticks(game, 1, input);
+  for (const lane of game.player.streamLanes) expect(lane.spiral!.length).toBeGreaterThan(0.5);
+});
+
+test('rotor practice crosses all three plates and restarts from the same phase without abilities', () => {
+  const g = new Game();
+  const input = { ...spray, pulse: true, burst: true, aim: { x: 0.5, z: 18.5 } };
+  Object.assign(g.player, { x: 0.5, z: 8.5, nozzle: 'rotary' });
+  for (let shot = 0; shot < 2; shot++) {
+    const misses = new Set([-1.28, 0, 1.28]);
+    const before = g.liters;
+    for (let tick = 0; tick * STEP < 1.44; tick++) {
+      g.stepPractice(Math.min(STEP, 1.44 - tick * STEP), input);
+      if (!tick) expect(g.player.streamLanes[0].spiral?.phase).toBeCloseTo(7.5 * STEP);
+      for (const { spiral, width } of g.player.streamLanes) {
+        if (!spiral || spiral.length < 4) continue;
+        const x = -rotorOffset(4, spiral.phase) * spiral.scale;
+        for (const plate of misses) if (Math.abs(plate - x) <= width) misses.delete(plate);
+      }
+    }
+    expect(misses.size).toBe(0);
+    expect(g.liters - before).toBeCloseTo(9 * 1.44 * NOZZLES.rotary.consumption, 8);
+    g.stepPractice(0, { ...spray, spray: false });
+    expect(g.player.streamLanes).toHaveLength(0);
+  }
+});
+
+test('only practice resets an interrupted Hammer beat; a swap drops old spiral geometry', () => {
+  const g = yard('rotary');
+  ticks(g, 4);
+  g.player.nozzle = 'narrow';
+  ticks(g, 1);
+  expect(g.player.streamLanes[0].spiral).toBeUndefined();
+  g.player.nozzle = 'hammer';
+  ticks(g, 8);
+  expect(g.player.spraying).toBe(false);
+  g.stepPractice(0, { ...spray, spray: false });
+  ticks(g, 1);
+  expect(g.player.spraying).toBe(true);
+
+  const live = yard('hammer');
+  live.skip();
+  for (let i = 0; i < 13; i++) live.step(STEP, spray);
+  live.stopHose();
+  live.step(STEP, { ...spray, spray: false });
+  live.step(STEP, spray);
+  expect(live.player.spraying).toBe(false);
+});
+
+test.each(['standard', 'saver', 'backstop'] as const)(
+  'Hammer kicks once per open beat through a release and swap (%s)',
+  (modifier) => {
+    const game = yard('hammer');
+    game.skip();
+    const p = game.player;
+    p.gliding = true;
+    p.glideVelocity.x = 13;
+    p.mutator = modifier;
+    for (let tick = 0; tick < 35; tick++) {
+      if (tick === 2) game.stopHose();
+      p.nozzle = tick === 4 ? 'narrow' : 'hammer';
+      const coast = p.glideVelocity.x - 12 * STEP;
+      game.step(STEP, tick === 2 ? { ...spray, spray: false } : spray);
+      const kick = tick === 0 || tick === Math.ceil(0.48 / STEP);
+      expect(p.glideVelocity.x).toBeCloseTo(coast - (kick ? 1.5 : 0), 8);
+      if (tick === 0) expect(p.x).toBeCloseTo(0.5 + (STEP * (13 + coast)) / 2, 8);
+    }
+  },
+);
+
+test('a dry Hammer cannot kick, and starting at rest never stores recoil for a glide', () => {
+  const game = yard('hammer');
+  game.skip();
+  const p = game.player;
+  game.step(STEP, spray);
+  expect(p.glideVelocity.x).toBe(0);
+  p.gliding = true;
+  p.glideVelocity.x = 13;
+  game.step(STEP, spray);
+  expect(p.glideVelocity.x).toBeCloseTo(13 - 12 * STEP);
+  p.water = 0;
+  for (let i = 2; i < 35; i++) game.step(STEP, spray);
+  expect(p.glideVelocity.x).toBeCloseTo(13 - 34 * 12 * STEP);
+});
+
+test('a funded Hammer beat ends Dash after movement and caps the resulting glide', () => {
+  const game = yard('hammer');
+  game.skip();
+  const p = game.player;
+  p.gliding = true;
+  p.glideVelocity.x = 10;
+  game.step(STEP, { ...spray, dash: true, aim: { x: -8, z: 0.5 } });
+  expect(p.x).toBeCloseTo(0.5 + 24 * STEP);
+  expect(p.dashTime).toBe(0);
+  expect(p.glideVelocity.x).toBeCloseTo(17);
+  expect(p.gliding).toBe(true);
+});
+
+test('leaving combat clears a live spiral even on an immediate defeat', () => {
+  for (const lose of [false, true]) {
+    const game = yard('rotary');
+    game.skip();
+    game.step(STEP, spray);
+    expect(game.player.streamLanes[0].spiral).toBeDefined();
+    if (lose) game.player.hp = 0;
+    else game.timer = STEP;
+    game.step(STEP, spray);
+    expect(game.phase).toBe(lose ? 'defeat' : 'upgrade');
+    expect(game.player.spraying).toBe(false);
+    expect(game.player.streamLanes).toHaveLength(0);
+  }
+});
+
+test('the hammer alternates recoil and rest; water is metered per valve, not lane', () => {
   for (const nozzle of NOZZLE_ORDER) {
     const g = yard(nozzle);
     const center = target(g, 2, nozzle === 'rotary' ? -2 : 0.5);
@@ -207,8 +390,10 @@ test('rotor sweeps without input; hammer alternates recoil and rest; water is me
       expect(rest).toBe(g.player.water);
     }
     if (nozzle === 'rotary') {
-      expect(Math.abs(g.player.streamLanes[0].at.z - end)).toBeGreaterThan(0.3);
-      expect(g.player.streamLanes).toHaveLength(2);
+      const [a, b] = g.player.streamLanes;
+      expect(Math.abs(a.at.z - end)).toBeGreaterThan(0.3);
+      expect(a.at.z + b.at.z).toBeCloseTo(2 * g.player.z, 8);
+      expect(a.at.x).toBeCloseTo(b.at.x, 8);
     }
     ticks(g, nozzle === 'hammer' ? 100 : 104);
     expect(g.liters).toBeGreaterThan(14);
@@ -235,6 +420,63 @@ test('sustained per-target pressure trades damage for coverage and accounts for 
   expect(damage[0]).toBeCloseTo(36.3);
   for (let i = 1; i < damage.length; i++) expect(damage[i]).toBeLessThan(damage[i - 1]);
   expect(damage.at(-1)).toBeCloseTo(21.12);
+});
+
+test.each(['standard', 'saver'] as const)('Conductor meters one continuous jet (%s)', (modifier) => {
+  const game = yard('conductor');
+  game.player.mutator = modifier;
+  const left = target(game, 4.5, -0.78);
+  const right = target(game, 4.5, 1.78);
+  ticks(game, 12);
+  expect(game.player.streamLanes).toHaveLength(1);
+  expect(game.player.streamEnd.x).toBeCloseTo(0.5 + 7.6 * 0.9, 8);
+  const center = target(game, 4.5, 0.5);
+  game.survivors.rank.abrasion = 4;
+  game.survivors.rank.rust = 1;
+  ticks(game, 48);
+  expect(game.liters).toBeCloseTo(9 * 1.15 * (modifier === 'saver' ? 0.8 : 1), 8);
+  expect(center.hp).toBeCloseTo(100 - 48 * STEP * 33 * 0.7, 8);
+  expect(center.corrosion).toBeCloseTo(48 * STEP, 8);
+  expect([left.hp, right.hp]).toEqual([100, 100]);
+  expect(game.events.some((e) => e.kind === 'arc')).toBe(false);
+});
+
+test.each([false, true])('Street Fan into three Conductor hops (charged=%s)', (charged) => {
+  const game = yard('wide');
+  game.skip();
+  const kit = game.survivors;
+  if (charged) {
+    kit.capacitor = true;
+    for (const x of [1.5, 2.5, 3.5]) {
+      game.threats.push({ x, z: 0.5, dx: -1, dz: 0, speed: 9, damage: 10, remaining: 8, pass: 'new' });
+    }
+    game.step(STEP, { ...spray, burst: true });
+    expect(game.threats).toHaveLength(0);
+    expect(game.liters).toBe(19);
+    expect(kit.capacitorCharge).toBe(3);
+  }
+  const pack = [0.5, 1.4, 2.3, -0.5].map((z) => {
+    const unit = target(game, 4.5, z);
+    unit.stun = 2;
+    return unit;
+  });
+  for (let i = 0; i < 8; i++) game.step(STEP, spray);
+  for (const unit of pack) expect(unit.wet).toBeGreaterThan(0);
+  const before = pack.map((unit) => unit.hp);
+  game.stopHose();
+  game.player.nozzle = 'conductor';
+  for (let i = 0; i < 8; i++) game.step(STEP, spray);
+  expect(pack[0].hp).toBeLessThan(before[0]);
+  const losses = pack.map((unit, i) => before[i] - unit.hp);
+  expect(losses.slice(1)).toEqual(charged ? [12, 9, 6] : [9, 6, 3]);
+  expect(kit.capacitorCharge).toBe(charged ? 2 : 0);
+  expect(game.events.filter((e) => e.kind === 'crackle')).toHaveLength(1);
+  const arcs = game.events.filter((e) => e.kind === 'arc');
+  expect(arcs).toHaveLength(3);
+  for (const [i, edge] of arcs.entries()) {
+    expect(distance(edge.from!, pack[i])).toBeLessThan(0.1);
+    expect(distance(edge.at, pack[i + 1])).toBeLessThan(0.1);
+  }
 });
 
 test('Bank Shot reflects off either wall face, clips the second leg to one hull and pushes away from the wall', () => {
@@ -300,4 +542,104 @@ test('Bank Shot trades reach and water for a turn; Flow Saver trades shove for w
   expect(saver.water / base.water).toBeCloseTo(0.8);
   expect(saver.vx / base.vx).toBeCloseTo(0.7);
   expect(saver.hp).toBe(base.hp);
+});
+
+type PinScene = {
+  x?: number;
+  z?: number;
+  wall?: [number, number] | null;
+  angle?: number;
+  canal?: boolean;
+  barrier?: boolean;
+  shield?: boolean;
+  plated?: boolean;
+};
+
+function hammerShot(scene: PinScene, backstop: boolean) {
+  const game = yard('hammer');
+  const { x = 2.5, z = 0.5, angle = 0, wall = [3.5, 0.5] } = scene;
+  if (scene.canal) game.map.district = 'europe';
+  if (scene.barrier) {
+    game.select('barrier');
+    expect(game.place({ x: 3.5, z })).toBe(true);
+  } else if (wall) game.map.tiles[cellAt(wall[0], wall[1])].solid = true;
+
+  const dx = Math.cos(angle);
+  const dz = Math.sin(angle);
+  Object.assign(game.player, {
+    x: x - 2 * dx,
+    z: z - 2 * dz,
+    mutator: backstop ? 'backstop' : 'standard',
+  });
+  game.survivors.rank.rust = 1;
+  game.survivors.rank.abrasion = 4;
+  game.survivors.grinding = true;
+  const victim = target(game, x, z);
+  if (scene.plated) victim.kind = 'market';
+  if (scene.shield) target(game, 2.65, z).kind = 'courier';
+  ticks(game, 6, { ...spray, aim: { x: x + dx, z: z + dz } });
+
+  if (scene.shield) {
+    const rear = game.enemies[1];
+    expect(rear.hp).toBe(100);
+    expect(rear.wet).toBe(0);
+    expect(rear.corrosion ?? 0).toBe(0);
+  }
+  expect(game.map.tiles[cellAt(x + dx, z + dz)].wet).toBe(0);
+  return {
+    damage: 100 - victim.hp,
+    liters: game.liters,
+    shove: Math.hypot(victim.vx, victim.vz),
+    rust: victim.corrosion,
+    flash: game.events.some((event) => event.kind === 'compress'),
+  };
+}
+
+const edge = 3 - UNITS.clerk.radius - 0.75;
+const pinScenes: [string, boolean, PinScene][] = [
+  ['wall', true, {}],
+  ['barricade', true, { barrier: true }],
+  ['exactly 0.75 tile behind the hull', true, { x: edge }],
+  ['just beyond the threshold', false, { x: edge - 0.001 }],
+  ['plated diagonal hit', true, { plated: true, x: 2, z: 0, angle: Math.PI / 4, wall: [3.5, 1.5] }],
+  ['side wall', false, { wall: [3.5, 1.5] }],
+  ['open street', false, { wall: null }],
+  ['rim', false, { x: 25.5, wall: [26.5, 0.5] }],
+  ['canal', false, { canal: true, x: 1.5, z: -15.5, wall: [2.5, -15.5] }],
+  ['intervening hull', false, { x: 1.89, shield: true }],
+];
+
+test.each(pinScenes)('Backstop: %s', (_, pinned, scene) => {
+  const base = hammerShot(scene, false);
+  const mod = hammerShot(scene, true);
+  expect(base.damage).toBeGreaterThan(0);
+  expect(base.flash).toBe(false);
+  expect(mod.damage).toBeCloseTo(base.damage * (pinned ? 1.4 : 1), 8);
+  expect(mod.shove).toBeCloseTo(base.shove, 8);
+  expect(mod.liters).toBe(base.liters);
+  expect(mod.rust).toBe(base.rust);
+  expect(mod.flash).toBe(pinned);
+  if (scene.plated) {
+    const contacts = 5;
+    expect(mod.damage).toBeCloseTo(contacts * STEP * 33 * NOZZLES.hammer.damage * 1.4 * 0.45, 8);
+    expect(mod.rust).toBeCloseTo(contacts * STEP, 8);
+  }
+});
+
+test('Backstop shortens Hammer reach without changing its valve or affecting Needle', () => {
+  for (const nozzle of ['hammer', 'narrow'] as const) {
+    const normal = yard(nozzle);
+    const modified = yard(nozzle);
+    modified.player.mutator = 'backstop';
+    for (let n = 0; n < 65; n++) {
+      ticks(normal, 1);
+      ticks(modified, 1);
+      expect(modified.player.spraying).toBe(normal.player.spraying);
+      expect(modified.liters).toBe(normal.liters);
+    }
+    const reach = distance(normal.player, normal.player.streamEnd);
+    expect(distance(modified.player, modified.player.streamEnd)).toBeCloseTo(
+      reach * (nozzle === 'hammer' ? 0.85 : 1),
+    );
+  }
 });

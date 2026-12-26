@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { chromium, type Locator, type Page } from 'playwright-core';
 import { createServer } from 'vite';
+import type { Game } from '../src/game';
+
+type QueueWindow = typeof window & { queueGame: Game };
 
 // Follow the real HUD, input and report paths; seed salvage, Pulse targets and fixture time.
 async function installSalvageFixture(page: Page) {
@@ -39,6 +42,8 @@ async function installSalvageFixture(page: Page) {
         if (this.phase !== 'combat' || this.wave !== 1) return step.call(this, dt, input);
         if (!seeded) {
           seeded = true;
+          window.queueGame = this;
+          Object.assign(this.player, { x: -5.5, z: -0.5 });
           for (let i = 0; i < 18; i++) this.survivors.drop(this.player, 2);
         }
         if (report) {
@@ -95,6 +100,70 @@ async function clickable(button: Locator, width: number, height: number, touch: 
   );
 }
 
+async function checkPicker(sheet: Locator, level: number, pending: number) {
+  const caption = await sheet.locator('header p').innerText();
+  assert.match(caption, new RegExp(`Level ${level} · ${pending} ready`));
+  const reachable = await sheet.evaluate((dialog) => {
+    const options = dialog.querySelector('.kit-options')!;
+    const later = dialog.querySelector('#field-later')!;
+    const rect = later.getBoundingClientRect();
+    const center = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    return (
+      options.scrollWidth <= options.clientWidth &&
+      options.getBoundingClientRect().bottom <= rect.top &&
+      rect.width >= 44 &&
+      rect.height >= 44 &&
+      rect.bottom <= innerHeight &&
+      later.contains(center)
+    );
+  });
+  assert(reachable, 'all offers fit horizontally and Later remains reachable while scrolling');
+  const first = sheet.locator('[data-field-card]').first();
+  assert(await first.evaluate((el) => el === document.activeElement));
+}
+
+async function draftDuringDash(page: Page, sheet: Locator) {
+  const status = page.locator('#dash-status');
+  const motion = () =>
+    page.evaluate(() => {
+      const { x, water, dashTime, dashCooldown } = (window as QueueWindow).queueGame.player;
+      return { x, water, dashTime, dashCooldown };
+    });
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+  await page.keyboard.down('d');
+  await page.keyboard.down('Shift');
+  for (let i = 0; i < 4; i++) await page.clock.fastForward(100);
+  await page.keyboard.up('Shift');
+  await page.keyboard.up('d');
+  assert.equal(await status.getAttribute('data-dash'), 'ready');
+
+  const ready = await motion();
+  await page.keyboard.press('x');
+  await page.keyboard.press('f');
+  assert(await sheet.isVisible());
+  await page.keyboard.press('x');
+  await page.keyboard.press('Escape');
+  await page.clock.fastForward(50);
+  assert.equal((await motion()).water, ready.water, 'F discards pending and in-draft presses');
+  assert.equal(await status.getAttribute('data-dash'), 'ready');
+
+  await page.keyboard.press('x');
+  await page.clock.fastForward(50);
+  const paid = await motion();
+  assert(paid.dashTime > 0 && paid.dashCooldown > 0 && paid.water === ready.water - 12);
+  await page.keyboard.press('f');
+  assert(await sheet.isVisible());
+  await page.clock.fastForward(1900);
+  assert.deepEqual(await motion(), paid, 'draft freezes the dash and its recovery');
+  await page.keyboard.press('Escape');
+  await page.clock.fastForward(50);
+  const resumed = await motion();
+  assert(resumed.x > paid.x && resumed.dashTime > 0 && resumed.dashTime < paid.dashTime);
+  assert(resumed.dashCooldown < paid.dashCooldown && resumed.water === paid.water);
+  await page.keyboard.press('f');
+  await page.clock.resume();
+}
+
 const server = await createServer({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'silent' });
 await server.listen();
 try {
@@ -121,8 +190,9 @@ try {
       page.on('pageerror', (e) => errors.push(e.message));
       try {
         await installSalvageFixture(page);
+        if (!touch) await page.clock.install();
         await page.goto(new URL('?short=1', url).href);
-        await act(page.locator('#start-prep'));
+        await page.locator('#hud[data-phase="prep"]').waitFor();
         await act(page.locator('#skip-prep'));
         const sheet = page.getByRole('dialog', { name: 'Choose your field kit' });
         const cue = page.locator('#field-upgrades');
@@ -142,8 +212,9 @@ try {
           assert.notEqual(await nozzle.getAttribute('data-nozzle'), initial);
           assert(await sheet.isHidden(), 'switching nozzles next to the cue stays in combat');
           await act(cue);
-        } else await page.keyboard.press('f');
+        } else await draftDuringDash(page, sheet);
         await sheet.waitFor();
+        await checkPicker(sheet, 2, 2);
         const cards = sheet.locator('[data-field-card]');
         const original = await cards.evaluateAll((items) =>
           items.map((item) => item.getAttribute('data-field-card')),
@@ -152,16 +223,30 @@ try {
         await act(sheet.locator('#field-later'));
         await sheet.waitFor({ state: 'hidden' });
         await ready(2).waitFor();
+        assert(await page.locator('#street').evaluate((el) => el === document.activeElement));
         await page.evaluate(() => window.dispatchEvent(new Event('qa:report')));
         await page.locator('#upgrade-caption').filter({ hasText: 'Wave 1 cleared' }).waitFor();
+        if (!touch) {
+          const recovery = await page.evaluate(
+            () => (window as QueueWindow).queueGame.player.dashCooldown,
+          );
+          assert.equal(recovery, 0, 'combat exit clears recovery');
+        }
         assert(await cue.isHidden(), 'the equipment report has its own choices');
-        await act(page.locator('#upgrade-choices button').first());
+        const rewards = page.locator('#upgrade-choices button');
+        assert.equal(await rewards.count(), 3);
+        for (const reward of await rewards.all()) {
+          assert.match(await reward.locator('.upgrade-level').innerText(), /Level 1\/3/);
+          assert(await reward.locator('.item-demo').isVisible());
+        }
+        await act(rewards.first());
         await page.locator('#hud[data-phase=prep]').waitFor();
         await ready(3).waitFor();
         assert(await sheet.isHidden(), 'picking up leftover salvage in prep does not auto-open');
         if (touch) await act(cue);
         else await page.keyboard.press('f');
         await sheet.waitFor();
+        await checkPicker(sheet, 2, 3);
         assert.deepEqual(
           await cards.evaluateAll((items) => items.map((item) => item.getAttribute('data-field-card'))),
           original,
@@ -178,11 +263,13 @@ try {
         await clickable(cue, width, height, touch);
         await act(cue);
         await sheet.waitFor();
+        await checkPicker(sheet, 3, 2);
         await act(cards.first());
         await sheet.waitFor({ state: 'hidden' });
         await ready(1).waitFor();
         await act(cue);
         await sheet.waitFor();
+        await checkPicker(sheet, 4, 1);
         const rust = sheet.locator('[data-field-card="rust"]');
         assert.match(await rust.innerText(), /RANK 1\/4/);
         assert.match(await rust.innerText(), /36%/);

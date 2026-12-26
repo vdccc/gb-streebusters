@@ -1,124 +1,184 @@
-/* A compact equipment belt. The ground preview, not the belt, is the main surface. */
-.expanded-district .hud-bottom .build-tools {
-  width: min(390px, 100%);
-  padding: 5px 7px 7px;
-  background: #192b32f5;
-  border: 1px solid #6e807d;
-  border-bottom: 3px solid #16262b;
-  box-shadow: 0 3px 12px #1c22276b;
+.build-tools {
+  width: min(810px, 100%);
+  padding: 5px;
+  /* Keep the shelf out of Chromium's opaque-region culling over the WebGL canvas. */
+  background: color-mix(in srgb, var(--deep) 98%, transparent);
+  font-size: 0.875rem;
 }
-.expanded-district .build-heading {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 8px;
-  min-height: 34px;
-  margin-bottom: 2px;
-}
-.expanded-district .build-heading p {
-  margin: 0;
-  color: #e2e8de;
-  font-size: 0.81rem;
-  font-weight: 650;
-}
-.expanded-district
-  .build-tools:is([data-placement='invalid'], [data-placement='costly'])
-  .build-heading
-  p {
-  color: #ffd1b8;
-}
-.expanded-district .build-buttons {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 2px;
-}
-.expanded-district .hud .build-button {
-  display: grid;
-  grid-template: auto auto / 1fr auto;
-  align-content: center;
-  justify-items: start;
-  min-height: 47px;
-  margin: 0;
-  gap: 1px 3px;
-  padding: 3px 5px;
-  color: #e6e5d6;
-  background: #263d43;
-  border-bottom: 2px solid #607c7b;
-  box-shadow: none;
-}
-.expanded-district .build-button[data-kind='tap']::before {
-  display: none;
-}
-.expanded-district .build-button svg {
-  grid-area: 1 / 1;
-  width: 23px;
-  height: 23px;
-  color: #c2dddd;
-}
-.expanded-district .build-button kbd {
-  grid-area: 1 / 2;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: currentColor;
-  box-shadow: none;
-}
-.expanded-district .build-button .tool-name {
-  grid-area: 2 / 1;
-  font-size: clamp(0.69rem, 1.55vw, 0.8rem);
-  line-height: 1;
-}
-.expanded-district .build-button .tool-cost {
-  grid-area: 2 / 2;
-  justify-self: end;
-  font-size: 0.75rem;
-  font-weight: 800;
-}
-.expanded-district .hud .build-button[aria-pressed='true'] {
-  color: #ffe2aa;
-  background: #463d2b;
-  border-bottom-color: #f2b66a;
-}
-.expanded-district .build-button[aria-pressed='true'] svg {
-  color: #ffd38a;
-}
-.expanded-district .hud .build-button:disabled {
-  opacity: 0.54;
-  border-bottom-color: #62706d;
-}
-#placement-actions {
+.build-heading {
   display: flex;
   align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 6px 4px;
+}
+#build-title {
+  font-size: 0.9375rem;
+}
+#build-price,
+#build-hint {
+  white-space: nowrap;
+}
+#build-effect {
+  color: var(--secondary);
+}
+#build-hint {
+  margin-left: auto;
+  font-weight: 650;
+  color: var(--ready);
+}
+.build-tools:is([data-placement='invalid'], [data-placement='costly']) #build-hint {
+  color: var(--hazard);
+}
+.build-buttons {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
 }
-#placement-confirm,
-#placement-cancel {
-  min-height: 44px;
-  cursor: pointer;
-  font-size: 0.84rem;
-  font-weight: 850;
-  color: #1c2a2a;
-  background: #fac172;
+.build-button {
+  position: relative;
+  display: grid;
+  grid-template: 'art label label' auto 'art key cost' auto / auto 1fr auto;
+  align-items: center;
+  align-content: center;
+  justify-items: start;
+  gap: 3px 6px;
+  padding: 5px 8px;
+  min-height: 56px;
+  color: var(--reading);
+  font-weight: 650;
+  background: var(--inset);
+  border: 1px solid #577591;
+  line-height: 1.15;
 }
-#placement-cancel {
-  width: 44px;
-  padding: 0;
-  color: #f5e8c9;
-  background: #2f464c;
-  font-size: 1.35rem;
+.build-button svg {
+  grid-area: art;
+  color: var(--water);
+  width: 32px;
+  height: 32px;
 }
-#placement-confirm {
-  min-width: 62px;
-  padding: 0 10px;
+.build-button kbd {
+  grid-area: key;
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 1px 5px;
 }
-#placement-confirm:disabled {
-  opacity: 0.5;
+.tool-name {
+  grid-area: label;
+  text-align: left;
 }
-#placement-actions button:focus-visible {
-  outline-color: #ffe0a2;
+.tool-cost {
+  grid-area: cost;
+  color: var(--secondary);
+}
+.tool-cost::after {
+  content: ' CP';
+}
+.build-button:hover:enabled {
+  background: var(--line);
+}
+.build-button[aria-pressed='true'] {
+  border-color: var(--ready);
+  color: var(--ready);
+  background: #193449;
+}
+.build-button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  border: 5px solid transparent;
+  border-top-color: var(--ready);
+  border-right-color: var(--ready);
+}
+.build-button[data-affordable='false'] {
+  border-color: var(--line);
+  color: var(--secondary);
+  background: var(--panel);
+}
+.build-button[data-affordable='false'] .tool-cost {
+  color: var(--hazard);
 }
 
-/* The general dispatch message must not sit on top of a placement preview. */
-.expanded-district .hud[data-phase='prep']:has(.build-button[aria-pressed='true']) #notice {
+/* Keep the street center clear for placement, including in the district overview. */
+@media (min-height: 691px) {
+  .hud[data-dashboard='wide'] .build-tools {
+    position: absolute;
+    bottom: calc(var(--clearance) + 18px);
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+@media (max-height: 690px) {
+  .hud[data-dashboard='wide'] .build-tools {
+    position: relative;
+    margin: 4px auto 0;
+  }
+}
+.hud[data-dashboard='compact'] .build-tools {
+  position: relative;
+  margin: 4px auto 0;
+  width: min(420px, 100%);
+  padding: 3px;
+}
+.hud[data-dashboard='compact'] .build-heading {
+  padding: 0 3px 3px;
+  min-height: 22px;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+}
+.hud[data-dashboard='compact'] #build-effect,
+.hud[data-dashboard='compact'] .build-tools:not([data-placement='choose']) #build-title {
   display: none;
+}
+.hud[data-dashboard='compact'] .build-buttons {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+}
+.hud[data-dashboard='compact'] .build-button {
+  grid-template: 'key art cost' auto 'label label label' auto / 1fr auto 1fr;
+  justify-items: center;
+  min-height: 44px;
+  padding: 1px 2px;
+  gap: 2px;
+  font-size: 0.75rem;
+  line-height: 1.05;
+}
+.hud[data-dashboard='compact'] .build-button svg {
+  width: 20px;
+  height: 20px;
+}
+.hud[data-dashboard='compact'] .tool-name {
+  text-align: center;
+}
+.hud[data-dashboard='compact'] .build-button kbd {
+  padding: 1px 3px;
+}
+@media (min-height: 740px) {
+  .hud[data-dashboard='compact']:has(#policy-notice[hidden]) .build-heading {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .hud[data-dashboard='compact']:has(#policy-notice[hidden]) #build-effect:not(:empty) {
+    display: block;
+    order: 4;
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 359px), (max-height: 690px) {
+  .hud[data-dashboard='compact'] .tool-cost::after {
+    content: '';
+  }
+}
+@media (max-height: 690px) and (min-width: 540px) {
+  .hud[data-dashboard='compact'] {
+    --shelf-width: clamp(228px, 32vw, 316px);
+  }
+  .hud[data-dashboard='compact'] .build-tools {
+    position: absolute;
+    top: 94px;
+    left: 0;
+    margin: 0;
+    width: var(--shelf-width);
+  }
 }

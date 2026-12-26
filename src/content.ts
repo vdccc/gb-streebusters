@@ -26,6 +26,13 @@ export const BUILD = {
     hp: 28,
     description: 'Softens bots and cleans pavement. Clustered heads share one line and lose pressure.',
   },
+  cabinet: {
+    name: 'Switchbox',
+    cost: 14,
+    hp: 24,
+    description:
+      'Shocks up to three bots for 8 each along wet pavement. Three connected tiles, no diagonals. Recharges in 2 s.',
+  },
   tap: {
     name: 'Field tap',
     cost: 22,
@@ -115,28 +122,33 @@ export const POLICY: Partial<Record<number, string>> = {
 
 export const CLANKER = [
   {
+    art: 'action:spray',
     question: 'How does this shit work?',
     answer:
       'Hold LMB to spray. Press RMB to fire Counterjet and shove clankers. Space fires Pulse. Buy defenses during prep. I can write your work order, but I cannot get the hose wet for you.',
   },
   {
+    art: 'action:refill',
     question: 'Why is my water gone?',
     answer:
       "Stop spraying beside an active blue tap to refill automatically. An empty tank still gives you a weak trickle. You're absolutely right. Water should not have a token limit.",
   },
   {
+    art: 'enemy:clerk',
     question: 'Why are there more bots?',
     answer:
       'More units are budgeted each wave. A cleaner district earns more civic points but attracts more investment. I regret to inform you that your street has scaled.',
   },
   {
+    art: 'action:clanker',
     question: 'Can I win?',
     answer:
       'Keep an objective standing through ten waves to complete the run. Rezoning still goes through. I can help draft an appeal, but not a lease.',
   },
   {
+    art: 'build:sprinkler',
     question: 'Fix my build.',
     answer:
       'Put a barrier and a sprinkler near the objective, leaving a lane open. Use the pulse to buy time to refill. I have prepared a patch. Permission to turn on the tap?',
   },
-];
+] as const;

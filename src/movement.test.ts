@@ -9,24 +9,148 @@ import {
   GLIDE_LAUNCH_ACCEL,
   GLIDE_MAX_SPEED,
   GLIDE_REVERSE_BRAKE,
+  isSlipstream,
 } from './movement';
 import { cellAt } from './world';
 
 const idle: Input = { x: 0, z: 0, aim: { x: 0.5, z: 13 }, spray: false, burst: false, pulse: false };
 const east = { ...idle, x: 1, glide: true };
 
-function field() {
+function field(wet = 0) {
   const game = new Game(false, 0x53425553, true);
   // A clear runway isolates propulsion from the street's destructible props and taps.
   game.scenery = new StreetScenery(() => {});
   game.map.taps = [];
-  for (const tile of game.map.tiles) tile.solid = false;
+  for (const tile of game.map.tiles) {
+    tile.solid = tile.claimed = false;
+    tile.ground = 'road';
+    tile.dirt = 0;
+    tile.wet = wet;
+  }
   return game;
 }
 
 function advance(game: Game, n: number, input: Input) {
   for (let i = 0; i < n; i++) game.step(STEP, input);
 }
+
+function gliding(wet = 0) {
+  const game = field(wet);
+  advance(game, 24, east);
+  game.skip();
+  return game;
+}
+
+test.each([0, 0.8])('Dash travels 4.8 tiles on one payment at wetness %f', (wet) => {
+  const game = gliding(wet);
+  const p = game.player;
+  const { x, z, water } = p;
+  const spent = game.liters;
+  game.step(STEP, { ...east, dash: true });
+  expect(p.dashAge).toBe(0);
+  expect(p.dashTime).toBeCloseTo(0.2 - STEP);
+  expect(p.glideVelocity).toEqual({ x: 24, z: 0 });
+  expect(p.thrusting).toBe(false);
+  expect(p.boosted).toBe(false);
+
+  // Neither held thrust nor a second press can redirect the funded impulse.
+  game.step(STEP, { ...east, x: -1, dash: true });
+  advance(game, 10, { ...east, x: 0, z: -1 });
+  expect(p.x - x).toBeCloseTo(4.8, 8);
+  expect(p.z).toBe(z);
+  expect(p.water).toBeCloseTo(water - 12, 8);
+  expect(game.liters - spent).toBeCloseTo(12, 8);
+  expect(p.glideVelocity.x).toBeCloseTo(wet ? 15 : 13);
+  expect(p.dashTime).toBe(0);
+  expect(p.dashCooldown).toBeCloseTo(1.4);
+  expect(p.dashAge).toBeCloseTo(11 * STEP);
+
+  game.step(STEP, { ...idle, dash: true });
+  expect(p.dashAge).toBe(Infinity);
+  expect(p.glideVelocity.x).toBeLessThan(wet ? 15 : 13);
+  expect(game.events.filter((e) => e.kind === 'dash')).toHaveLength(1);
+});
+
+test('Dash cannot start from prep, rest, walking or a fresh Glide, and never queues', () => {
+  const game = field();
+  const press = { ...idle, dash: true };
+  advance(game, 24, east);
+  game.step(STEP, press);
+  expect(game.player.dashTime).toBe(0);
+  advance(game, 80, idle);
+  game.skip();
+  game.step(STEP, press);
+  expect(game.player.moving).toBe(false);
+  advance(game, 6, { ...idle, x: 1 });
+  game.step(STEP, press);
+  expect(game.player.gliding).toBe(false);
+  game.step(STEP, { ...east, dash: true });
+  advance(game, 20, east);
+  expect(game.player.glideVelocity.x).toBeGreaterThan(8);
+  expect(game.player.dashCooldown).toBe(0);
+  expect(game.events.some((e) => e.kind === 'dash')).toBe(false);
+});
+
+test('Dash requires both the speed and fuel thresholds and follows the coast, not aim', () => {
+  const game = gliding();
+  const p = game.player;
+  const press = { ...idle, x: -0.49, dash: true };
+  p.glideVelocity.x = 6.499;
+  p.water = 12;
+  game.step(STEP, press);
+  expect(p.water).toBe(12);
+  p.glideVelocity.x = 6.5;
+  p.water = 11.999;
+  game.step(STEP, press);
+  expect(p.water).toBe(11.999);
+  expect(p.dashCooldown).toBe(0);
+  p.glideVelocity.x = 6.5;
+  p.water = 12;
+  game.step(STEP, press);
+  expect(p.water).toBe(0);
+  expect(p.glideVelocity.x).toBeCloseTo(24);
+  expect(p.glideVelocity.z).toBe(0);
+});
+
+test('a half-strength diagonal Dash wins a fresh Kickturn without spending or restoring it', () => {
+  for (const spent of [false, true]) {
+    const game = gliding();
+    const p = game.player;
+    if (spent) {
+      game.step(STEP, { ...idle, x: -1 });
+      advance(game, 8, { ...east, x: -1 });
+    }
+    const before = p.water;
+    game.step(STEP, { ...idle, x: spent ? 0.4 : -0.4, z: 0.3, dash: true });
+    expect(p.water).toBeCloseTo(before - 12);
+    expect(p.glideVelocity.x).toBeCloseTo(spent ? 19.2 : -19.2);
+    expect(p.glideVelocity.z).toBeCloseTo(14.4);
+    expect(game.kickturnsRemaining).toBe(spent ? 0 : 1);
+  }
+});
+
+test('a wall ends Dash, cancels the follow-up, and keeps only the sliding axis', () => {
+  const game = gliding();
+  const p = game.player;
+  p.x = 0.5;
+  p.z = 0.5;
+  for (let z = 0; z < 5; z++) game.map.tiles[cellAt(2.5, z + 0.5)].solid = true;
+  game['fight']['spawn']('clerk', { x: 1, z: 1 });
+  game.enemies[0].hp = 1;
+  game.step(STEP, { ...idle, x: 1, z: 1, dash: true });
+  expect(p.dashChain).toBe(1);
+  advance(game, 4, idle);
+  expect(p.dashChain).toBe(0);
+  expect(p.dashTime).toBe(0);
+  expect(p.dashCooldown).toBeGreaterThan(1.4);
+  expect(p.glideVelocity.x).toBe(0);
+  expect(p.glideVelocity.z).toBeGreaterThan(12);
+  expect(p.glideVelocity.z).toBeLessThanOrEqual(13);
+  expect(p.x).toBeLessThanOrEqual(1.75);
+  advance(game, 4, idle);
+  expect(p.z).toBeGreaterThan(2.5);
+  expect(p.glideVelocity.x).toBe(0);
+});
 
 test('a forward glide launches quickly, spends fuel continuously, and caps speed', () => {
   const game = field();
@@ -48,6 +172,96 @@ test('a forward glide launches quickly, spends fuel continuously, and caps speed
   expect(p.water).toBeCloseTo(p.tank - GLIDE_DRAIN * 1.5);
   expect(game.liters).toBeCloseTo(GLIDE_DRAIN * 1.5);
   expect(game.events.filter((e) => e.kind === 'glide')).toHaveLength(1);
+});
+
+test('only clean, open, unclaimed road carries thrust at the wetness threshold', () => {
+  const game = field(0.25);
+  const tile = game.map.tiles[cellAt(game.player.x, game.player.z)];
+  expect(isSlipstream({ ...tile, solid: true })).toBe(false);
+  advance(game, 1, east);
+  expect(game.player.boosted).toBe(true);
+  expect(game.liters).toBeCloseTo(15.2 * STEP, 8);
+
+  for (const change of [{ wet: 0.249 }, { dirt: 0.01 }, { claimed: true }, { ground: 'paving' }]) {
+    const g = field(0.8);
+    Object.assign(g.map.tiles[cellAt(g.player.x, g.player.z)], change);
+    g.player.glideVelocity.x = GLIDE_MAX_SPEED;
+    advance(g, 1, east);
+    expect(g.player.boosted).toBe(false);
+    expect(g.player.glideVelocity.x).toBeCloseTo(GLIDE_MAX_SPEED);
+    expect(g.liters).toBeCloseTo(GLIDE_DRAIN * STEP, 8);
+  }
+});
+
+test('spray prepares the next step, not the current one, and residual shine expires', () => {
+  const game = field();
+  const p = game.player;
+  const tile = game.map.tiles[cellAt(p.x, p.z)];
+  game.stepPractice(STEP, { ...east, spray: true });
+  expect(tile.wet).toBeCloseTo(0.8);
+  expect(p.boosted).toBe(false);
+  const spent = game.liters;
+  game.stepPractice(STEP, east);
+  expect(p.boosted).toBe(true);
+  expect(game.liters - spent).toBeCloseTo(15.2 * STEP, 8);
+
+  advance(game, 52, idle);
+  expect(tile.wet).toBeGreaterThan(0);
+  expect(tile.wet).toBeLessThan(0.25);
+  advance(game, 1, east);
+  expect(p.boosted).toBe(false);
+});
+
+test('a nearby sprinkler prepares a route without independent player spray', () => {
+  const game = field();
+  const p = game.player;
+  game.skip();
+  game.deployables.push({ kind: 'sprinkler', x: p.x + 1, z: p.z, hp: 20, capacity: 20 });
+  advance(game, 13, idle);
+  advance(game, 1, east);
+  expect(p.boosted).toBe(true);
+  expect(game.liters).toBeCloseTo(15.2 * STEP, 8);
+});
+
+test('diagonal thrust samples the departure tile, then decelerates normally on dry road', () => {
+  const game = field();
+  const p = game.player;
+  p.x = p.z = 0.95;
+  game.clean(cellAt(p.x, p.z), 1);
+  p.gliding = true;
+  p.glideVelocity.x = p.glideVelocity.z = 15 * Math.SQRT1_2;
+  const diagonal = { ...east, z: 1 };
+  advance(game, 1, diagonal);
+  expect(p.x).toBeGreaterThan(1);
+  expect(p.x).toBeCloseTo(p.z);
+  expect(p.boosted).toBe(true);
+  expect(game.liters).toBeCloseTo(15.2 * STEP, 8);
+  advance(game, 1, diagonal);
+  expect(p.boosted).toBe(false);
+  expect(Math.hypot(p.glideVelocity.x, p.glideVelocity.z)).toBeCloseTo(15 - GLIDE_ACCEL * STEP);
+  expect(game.liters).toBeCloseTo(1.8 * GLIDE_DRAIN * STEP, 8);
+  advance(game, 10, diagonal);
+  expect(Math.hypot(p.glideVelocity.x, p.glideVelocity.z)).toBeCloseTo(GLIDE_MAX_SPEED);
+});
+
+test.each([0, 0.8])('half-funded thrust at wetness %f coasts for the remaining half tick', (wet) => {
+  const game = field(wet);
+  const p = game.player;
+  const fuel = (wet ? 15.2 : 19) * STEP * 0.5;
+  p.water = fuel;
+  p.gliding = true;
+  p.glideVelocity.x = 12;
+  const x = p.x;
+  const held = { ...idle, glide: true };
+  advance(game, 1, held);
+  expect(p.water).toBe(0);
+  expect(p.thrusting).toBe(false);
+  expect(p.boosted).toBe(false);
+  expect(p.glideVelocity.x).toBeCloseTo(12 + ((GLIDE_ACCEL - GLIDE_BRAKE) * STEP) / 2, 8);
+  expect(p.x - x).toBeCloseTo((12 + (GLIDE_ACCEL * STEP) / 4) * STEP, 8);
+  advance(game, 1, held);
+  expect(p.glideVelocity.x).toBeCloseTo(12 - GLIDE_BRAKE * STEP);
+  expect(game.liters).toBeCloseTo(fuel, 8);
 });
 
 test('stationary takeoff uses the aim direction, then retains momentum without steering input', () => {
@@ -157,7 +371,7 @@ test('empty tank auto-refills on release, stops outside range, and ignores a dis
   game.stepPractice(STEP, idle);
   expect(p.water).toBeCloseTo(48 * STEP);
   expect(p.refilling).toBe(true);
-  expect(game.interaction?.label).toBe('Auto-refilling');
+  expect(game.interaction?.label).toBe('Refilling');
   const filled = p.water;
   game.map.taps[0].active = false;
   game.stepPractice(STEP, idle);
@@ -235,13 +449,18 @@ test('Kickturn banks momentum on release without a speed boost, teleport or invu
   expect(g.events.filter((e) => e.kind === 'glide')).toHaveLength(2);
 });
 
-test('Kickturn accepts late countersteer but cannot chain on a quick thrust re-tap', () => {
-  const g = field();
+test.each([0, 0.8])('Kickturn at wetness %f accepts late countersteer but cannot chain', (wet) => {
+  const g = field(wet);
   const p = g.player;
   advance(g, 36, east);
   advance(g, 8, idle);
+  const before = p.glideVelocity.x;
+  const cost = g.liters;
   advance(g, 1, west);
   expect(p.glideVelocity.x).toBeLessThan(-8);
+  expect(p.glideVelocity.x).toBeCloseTo(-before * 0.8 + 24 * STEP);
+  expect(g.liters - cost).toBeCloseTo(4);
+  expect(p.boosted).toBe(false);
   advance(g, 2, { ...west, glide: true });
   const water = p.water;
   advance(g, 1, { ...idle, x: 1 });
@@ -267,6 +486,68 @@ test('late, pre-held, slow, weak or unaffordable reversals brake normally', () =
     advance(g, 1, reason === 'weak' ? { ...idle, x: -0.2 } : west);
     expect(p.glideVelocity.x).toBeCloseTo(before - GLIDE_REVERSE_BRAKE * STEP);
     expect(p.water).toBe(water);
+  }
+});
+
+test.each([0, 1, 2, 3])('Bearings %i reduce drag only for wet coasting without input', (rank) => {
+  for (const wet of [0, 0.8]) {
+    const g = field(wet);
+    g.survivors.rank.bearings = rank;
+    const p = g.player;
+    p.gliding = true;
+    p.glideVelocity.x = 12;
+    advance(g, 1, idle);
+    const drag = GLIDE_BRAKE * (wet ? 1 - 0.08 * rank : 1);
+    expect(p.glideVelocity.x).toBeCloseTo(12 - drag * STEP, 8);
+    const speed = p.glideVelocity.x;
+    advance(g, 1, west);
+    expect(p.glideVelocity.x).toBeCloseTo(speed - GLIDE_REVERSE_BRAKE * STEP, 8);
+    expect(g.liters).toBe(0);
+  }
+});
+
+test.each([true, false])('both wake flanks respect cover and range (wall=%s)', (wall) => {
+  const game = field(0.8);
+  game.skip();
+  game.survivors.rider = true;
+  const p = game.player;
+  p.gliding = p.thrusting = true;
+  p.glideVelocity.x = 10;
+  for (const offset of [-2, 2, 3]) {
+    game['fight']['spawn']('clerk', { x: p.x, z: p.z + offset });
+  }
+  game.map.tiles[cellAt(p.x, p.z + 1)].solid = wall;
+  advance(game, 1, west);
+  const [north, south, far] = game.enemies;
+  expect(north.vz).toBeCloseTo(-5 * (1 - 6 * STEP));
+  expect(south.vz).toBeCloseTo(wall ? 0 : -north.vz);
+  expect(far.vz).toBe(0);
+  expect(game.enemies.every((e) => e.hp === e.capacity && !e.directHit && !e.wet)).toBe(true);
+  advance(game, 2, west);
+  expect(game.liters).toBe(4);
+  const wakes = game.events.filter((e) => e.kind === 'wake');
+  expect(wakes).toHaveLength(2);
+  expect(Math.min(...wakes.map((e) => e.at.z))).toBeCloseTo(p.z - 2.5);
+  expect(Math.max(...wakes.map((e) => e.at.z))).toBeCloseTo(p.z + (wall ? 0.5 : 2.5));
+});
+
+test('upgraded Kickturn sends a fresh wake on each paid wet combat release only', () => {
+  const game = field(1);
+  game.survivors.rider = true;
+  game.survivors.rank.kickturn = 1;
+  advance(game, 32, east);
+  advance(game, 1, west);
+  expect(game.events.some((e) => e.kind === 'wake')).toBe(false); // Prep
+  game.skip();
+  for (const [i, x] of [1, -1, 1, -1].entries()) {
+    advance(game, 6, { ...east, x: -x });
+    const p = game.player;
+    game.map.tiles[cellAt(p.x, p.z)].wet = i === 2 ? 0 : 0.8;
+    if (i === 3) p.water = 3.99;
+    const before = game.liters;
+    advance(game, 2, { ...idle, x });
+    expect(game.liters - before).toBeCloseTo(i === 3 ? 0 : 4);
+    expect(game.events.filter((e) => e.kind === 'wake')).toHaveLength(i === 0 ? 2 : 4);
   }
 });
 

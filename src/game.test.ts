@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { defenseInput, idle, prepareShortWave, upgradePriority } from '../scripts/qa-drive';
+import { conductingCells } from './conduction';
 import { BUILD } from './content';
 import { Game, STEP } from './game';
 import type { Input } from './model';
 import { NOZZLES } from './nozzles';
-import { cellAt, distance, Flow } from './world';
+import { cellAt, distance, Flow, WIDTH } from './world';
 
 function tick(game: Game, seconds: number, input: Input = idle) {
   for (let i = 0; i < Math.round(seconds / STEP); i++) game.step(STEP, input);
@@ -133,6 +134,26 @@ describe('street shift', () => {
     expect(game.place({ x: -2.5, z: 0.5 })).toBe(false);
   });
 
+  test('the starting budget buys a walkable Switchbox and sprinkler but not another head', () => {
+    const game = new Game();
+    const site = { x: 2.5, z: 0.5 };
+    const cell = cellAt(site.x, site.z);
+    game.select('cabinet');
+    for (const blocked of [game.map.helper, game.map.gates[0], game.player, game.map.buildings[0]]) {
+      expect(game.place(blocked)).toBe(false);
+    }
+    expect(game.points).toBe(36);
+    expect(game.place(site)).toBe(true);
+    expect(game.obstacle(cell)?.kind).toBe('cabinet');
+    expect(game.blocked(cell)).toBe(false);
+    expect(build(game, site.x, site.z)).toBe(false);
+    expect(build(game, 3.5, 0.5)).toBe(true);
+    expect(game.points).toBe(4);
+    game.select('cabinet');
+    expect(game.place({ x: -2.5, z: 0.5 })).toBe(false);
+    expect(game.points).toBe(4);
+  });
+
   test('leaves a route to threatened properties and updates the flow after a barrier breaks', () => {
     const game = new Game(true);
     const square = game.map.objectives[2];
@@ -216,5 +237,76 @@ describe('street shift', () => {
     tick(game, 4.5);
     expect(game.phase).toBe('summary');
     expectFresh(new Game(game.short));
+  });
+});
+
+describe('Switchbox footprint', () => {
+  function circuit() {
+    const { map } = new Game();
+    const cells = new Int16Array(25);
+    const parents = new Int8Array(25);
+    const depths = new Uint8Array(25);
+    const closed = new Set<number>();
+    const blocked = (cell: number) => closed.has(cell);
+    function trace(source: number, requireWet = true) {
+      const count = conductingCells(map, source, blocked, cells, parents, depths, requireWet);
+      return Array.from(cells.slice(0, count));
+    }
+    return { trace, parents, depths, closed, tiles: map.tiles };
+  }
+
+  test('the wet diamond has unique cells, shortest paths and NESW tie breaking', () => {
+    const { tiles, trace, parents, depths } = circuit();
+    const source = cellAt(0, 0);
+    for (const tile of tiles) Object.assign(tile, { solid: false, wet: 0.25, dirt: 1 });
+    const cells = trace(source);
+    expect(new Set(cells).size).toBe(25);
+    expect(cells.slice(0, 5)).toEqual([source, source - WIDTH, source + 1, source + WIDTH, source - 1]);
+    expect(parents[0]).toBe(-1);
+    expect(depths[0]).toBe(0);
+    expect(parents[cells.indexOf(source - WIDTH + 1)]).toBe(1);
+    for (let i = 1; i < cells.length; i++) {
+      const tile = tiles[cells[i]];
+      const parent = parents[i];
+      expect(parent).toBeLessThan(i);
+      expect(distance(tile, tiles[cells[parent]])).toBe(1);
+      expect(depths[i]).toBe(depths[parent] + 1);
+      expect(depths[i]).toBe(Math.abs(tile.x - 0.5) + Math.abs(tile.z - 0.5));
+      expect(depths[i]).toBeLessThanOrEqual(3);
+    }
+  });
+
+  test('neither direction wraps at the grid seam, even on flooded exterior cells', () => {
+    const { tiles, trace } = circuit();
+    const seam = WIDTH * 2;
+    for (const i of [seam - 1, seam]) Object.assign(tiles[i], { wet: 1, solid: false });
+    expect(trace(seam - 1)).toEqual([seam - 1]);
+    expect(trace(seam)).toEqual([seam]);
+    expect(trace(-1)).toEqual([]);
+    expect(trace(tiles.length)).toEqual([]);
+  });
+
+  test('only preview ignores dryness; neither mode can traverse closed sources or gaps', () => {
+    const { tiles, trace, closed } = circuit();
+    const start = cellAt(2.5, 0.5);
+    const middle = start + 1;
+    const end = start + 2;
+    for (const i of [start, middle, end]) tiles[i].wet = 1;
+    expect(trace(start)).toEqual([start, middle, end]);
+    tiles[middle].wet = 0.249;
+    expect(trace(start)).toEqual([start]);
+    expect(trace(middle)).toEqual([]);
+    expect(trace(start, false)).toContain(end);
+    tiles[middle].wet = 1;
+
+    for (const cause of ['claimed', 'solid', 'blocked'] as const) {
+      if (cause === 'blocked') closed.add(middle);
+      else tiles[middle][cause] = true;
+      for (const wet of [true, false]) {
+        expect(trace(middle, wet)).toEqual([]);
+        expect(trace(start, wet)).not.toContain(end);
+      }
+      Object.assign(tiles[middle], { claimed: false, solid: false });
+    }
   });
 });

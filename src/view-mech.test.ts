@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import * as T from 'three';
-import { Game } from './game';
-import { NOZZLE_ORDER } from './nozzles';
+import { Game, STEP } from './game';
+import { NOZZLE_ORDER, rotorOffset } from './nozzles';
 import { cabHeading, DRIVE, nozzle, RescueMech } from './view-mech';
 import { Waterworks } from './view-water';
 
@@ -13,7 +13,7 @@ test('swapping fittings displays one matching silhouette and anchors each lane o
   p.aim = { x: p.x, z: p.z + 5 };
   rig.group.rotation.y = cabHeading(p);
   const shapes = new Set<string>();
-  const lanes = { narrow: 1, triple: 3, wide: 5, rotary: 2, hammer: 1 };
+  const lanes = { narrow: 1, triple: 3, wide: 5, rotary: 2, hammer: 1, conductor: 1 };
   for (const id of NOZZLE_ORDER) {
     p.nozzle = id;
     rig.pose(p, 0, false, false);
@@ -32,7 +32,50 @@ test('swapping fittings displays one matching silhouette and anchors each lane o
     }
     expect(origins.size).toBe(lanes[id]);
   }
-  expect(shapes.size).toBe(5);
+  expect(shapes.size).toBe(NOZZLE_ORDER.length);
+});
+
+test('Twin Rotor follows both simulated tips and leaves no spiral on a fresh Needle shot', () => {
+  const game = new Game();
+  const water = new Waterworks();
+  const jets = water.group.getObjectByName('Traveling water') as T.Mesh<T.InstancedBufferGeometry>;
+  const input = {
+    x: 0,
+    z: 0,
+    aim: { x: 0.5, z: 18.5 },
+    spray: true,
+    pulse: false,
+    burst: false,
+    refill: false,
+    glide: false,
+  };
+  const player = game.player;
+  player.z = 8.5;
+  player.nozzle = 'rotary';
+  for (let i = 0; i < 7; i++) game.stepPractice(STEP, input);
+  water.draw(game, STEP, false);
+
+  const geometry = jets.geometry;
+  const coil = geometry.getAttribute('coil');
+  const tip = geometry.getAttribute('tip');
+  expect(geometry.instanceCount).toBe(2);
+  for (let i = 0; i < 2; i++) {
+    const axial = tip.getZ(i) - player.z;
+    expect(axial).toBeGreaterThan(4);
+    expect(coil.getZ(i)).toBeCloseTo(axial);
+    expect(coil.getX(i)).toBeCloseTo(Math.PI / 2);
+    expect(coil.getW(i)).toBeGreaterThan(0);
+    const offset = rotorOffset(axial, coil.getY(i)) * coil.getW(i);
+    expect(tip.getX(i)).toBeCloseTo(player.x - offset);
+  }
+  expect(Math.cos(coil.getY(0) - coil.getY(1))).toBeCloseTo(-1);
+
+  player.nozzle = 'narrow';
+  game.stepPractice(STEP, input);
+  water.draw(game, STEP, false);
+  expect(geometry.instanceCount).toBe(1);
+  expect(coil.getW(0)).toBe(0);
+  expect(tip.getX(0)).toBeCloseTo(player.x);
 });
 
 test('both jets spool along travel rather than aim, then stop on coast without affecting momentum', () => {
@@ -69,6 +112,26 @@ test('both jets spool along travel rather than aim, then stop on coast without a
   p.thrusting = true;
   water.draw(g, 0.016, true, 0);
   expect(geo.instanceCount).toBe(2);
+});
+
+test('both thrusters return to dry colors on leaving the washed road, even with reduced motion', () => {
+  const game = new Game();
+  const water = new Waterworks();
+  const jets = water.group.getObjectByName('Traveling water') as T.Mesh<T.InstancedBufferGeometry>;
+  const style = jets.geometry.getAttribute('style');
+  const p = game.player;
+  p.gliding = p.thrusting = true;
+  p.glideVelocity = { x: 15, z: 0 };
+  water.draw(game, STEP, true);
+  const dry = style.getW(0);
+  p.boosted = true;
+  water.draw(game, STEP, true);
+  expect(style.getW(0)).not.toBe(dry);
+  expect(style.getW(1)).toBe(style.getW(0));
+  p.boosted = false;
+  water.draw(game, STEP, true);
+  expect(style.getW(0)).toBe(dry);
+  expect(style.getW(1)).toBe(dry);
 });
 
 test('faceted armor leaves clearance below the player marker without adding draw calls', () => {

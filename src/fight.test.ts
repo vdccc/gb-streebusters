@@ -1,6 +1,4 @@
 import { expect, test } from 'bun:test';
-import { berthFor } from './landing';
-import { districtRadius } from './island';
 import { IMPACTS } from './content';
 import { Fight } from './fight';
 import { Game, STEP } from './game';
@@ -48,17 +46,15 @@ function place(game: Game, kind: BuildKind, at: Point) {
 test('a blocked fleet holds its boss aboard until a legal ramp opens', () => {
   const game = new Game(true, 1);
   const fight = new Fight(game);
-  const east = berthFor(districtRadius('croatia'), 'east');
-  const south = berthFor(districtRadius('croatia'), 'south');
-  const west = berthFor(districtRadius('croatia'), 'west');
-  const entrances = game.map.tiles.filter(
-    (t) => distance(t, east.apron) <= 1 || distance(t, south.apron) <= 1 || distance(t, west.apron) <= 1,
+  const south = game.map.berths[4];
+  const entrances = game.map.berths.flatMap((berth) =>
+    berth.files.map(([at]) => game.map.tiles[cellAt(at.x, at.z)]),
   );
   for (const tile of entrances) tile.solid = true;
   fight.begin(11, 'permit');
   tick(fight, 4);
   expect(fight.enemies).toEqual([]);
-  expect(fight.landings.vessels).toHaveLength(3);
+  expect(fight.landings.vessels).toHaveLength(2);
   for (const tile of entrances) if (distance(tile, south.apron) <= 1) tile.solid = false;
   advanceUntil(fight, () => fight.enemies.length > 0);
   expect(fight.enemies[0].kind).toBe('permit');
@@ -334,11 +330,270 @@ test('sprinklers spray over low planters without making them passable or clearin
   expect(damage('wall')).toBe(0);
 });
 
-test('ordinary clankers can dismantle an unattended sprinkler and resume the siege', () => {
+const boxSite = { x: 2.5, z: 0.5 };
+
+function boxLane(x = 4.5, z = 0.5) {
+  const { game, fight, unit } = encounter('clerk', { x, z });
+  Object.assign(unit, { stun: 5, hp: 40 });
+  place(game, 'cabinet', boxSite);
+  const [box] = game.deployables;
+  function flood(...points: Point[]) {
+    for (const point of points) game.map.tiles[cellAt(point.x, point.z)].wet = 0.8;
+  }
+  return { game, fight, unit, box, flood };
+}
+
+test('a Switchbox waits for a connected wet bend and recovers after two combat seconds', () => {
+  const { game, fight, unit, box, flood } = boxLane(4.5, 1.5);
+  const east = { x: 3.5, z: 0.5 };
+  const bend = { x: 3.5, z: 1.5 };
+  tick(fight, 0.2);
+  flood(box, bend, unit);
+  tick(fight, 0.2);
+  expect(unit.hp).toBe(40);
+  expect(box.chargeCooldown ?? 0).toBe(0);
+
+  flood(east);
+  tick(fight, 0.2);
+  expect(unit.hp).toBe(32);
+  expect(unit.directHit).toBeUndefined();
+  expect(unit.wet).toBe(0);
+  expect(unit.stun).toBeCloseTo(4.4);
+  expect(box.chargeCooldown).toBeCloseTo(2);
+  const edges = game.events.filter((e) => e.kind === 'arc');
+  expect(edges).toHaveLength(3);
+  const route = [boxSite, east, bend, { x: 4.5, z: 1.5 }];
+  for (let i = 1; i < route.length; i++) {
+    const edge = edges.find((e) => e.from && distance(e.from, route[i - 1]) === 0);
+    expect(edge?.at).toMatchObject(route[i]);
+  }
+
+  tick(fight, 2 - STEP);
+  expect(unit.hp).toBe(32);
+  tick(fight, STEP);
+  expect(unit.hp).toBe(24);
+  expect(game.events.filter((e) => e.kind === 'crackle')).toHaveLength(2);
+});
+
+test.each(['barrier', 'broken', 'claimed', 'fourth hop', 'airborne'] as const)(
+  'no Switchbox discharge with a wet but ineligible path: %s',
+  (reason) => {
+    const { game, fight, unit, box, flood } = boxLane(reason === 'fourth hop' ? 6.5 : 4.5);
+    const gap = { x: 3.5, z: 0.5 };
+    if (reason === 'barrier') place(game, 'barrier', gap);
+    if (reason === 'broken') game.damageBuild(box, 24);
+    if (reason === 'claimed') game.map.tiles[cellAt(gap.x, gap.z)].claimed = true;
+    if (reason === 'airborne') unit.kind = 'drone';
+    flood(box, gap, { x: 4.5, z: 0.5 }, { x: 5.5, z: 0.5 }, unit);
+    tick(fight, 0.4);
+    expect(unit.hp).toBe(40);
+    expect(box.chargeCooldown ?? 0).toBe(0);
+    expect(game.events.some((e) => e.kind === 'crackle' || e.kind === 'arc')).toBe(false);
+  },
+);
+
+test('fresh sprinkler water closes the circuit on the same tick without splitting pressure', () => {
+  const { game, fight, unit } = boxLane();
+  place(game, 'sprinkler', { x: 3.5, z: 0.5 });
+  expect(game.points).toBe(4);
+  tick(fight, 0.2);
+  expect(unit.hp).toBeCloseTo(40 - 6.5 * 0.2 - 8);
+  expect(game.events.filter((e) => e.kind === 'crackle')).toHaveLength(1);
+});
+
+test('overlapping Switchboxes spend only the lowest cell on a shared target', () => {
+  const { game, fight, unit, box, flood } = boxLane(3.5);
+  expect(game.place({ x: 4.5, z: 0.5 })).toBe(true);
+  const other = game.deployables[1];
+  game.deployables.reverse();
+  flood(box, unit, other);
+  tick(fight, 0.2);
+  expect(unit.hp).toBe(32);
+  expect(box.chargeCooldown).toBeCloseTo(2);
+  expect(other.chargeCooldown ?? 0).toBe(0);
+  expect(game.events.filter((e) => e.kind === 'crackle')).toMatchObject([{ at: boxSite }]);
+  tick(fight, 0.2);
+  expect(unit.hp).toBe(24);
+  expect(other.chargeCooldown).toBeCloseTo(2);
+});
+
+test('a Switchbox chooses three targets by depth then ID and shares the trunk arc', () => {
+  const { game, fight, unit, box, flood } = boxLane(5.5);
+  fight['spawn']('clerk', { x: 4.5, z: -0.5 });
+  fight['spawn']('clerk', { x: 4.5, z: 0.5 });
+  fight['spawn']('clerk', { x: 3.5, z: 0.5 });
+  const [, tied, middle, near] = fight.enemies;
+  for (const enemy of fight.enemies) Object.assign(enemy, { stun: 1, hp: 40 });
+  flood(box, ...fight.enemies);
+  fight.enemies.reverse();
+  tick(fight, 0.2);
+  expect([near.hp, middle.hp, unit.hp, tied.hp]).toEqual([32, 32, 32, 40]);
+  expect(game.events.filter((e) => e.kind === 'arc')).toHaveLength(3);
+  expect(game.events.filter((e) => e.kind === 'crackle')).toHaveLength(1);
+});
+
+const conduct = { ...idle, spray: true, aim: { x: 8.5, z: 0.5 } };
+
+function chainLane() {
+  const game = new Game(true, 23);
+  game.skip();
+  Object.assign(game.player, { x: 0.5, z: 0.5, nozzle: 'conductor' });
+  function hull(x: number, z: number, kind: EnemyKind = 'clerk') {
+    game['fight']['spawn'](kind, { x, z });
+    const unit = game.enemies.at(-1)!;
+    Object.assign(unit, { stun: 2, wet: 1, hp: 100 });
+    return unit;
+  }
+  const primary = hull(1.3, 0.5);
+  return { game, primary, hull, kit: game.survivors };
+}
+
+test.each([false, true])(
+  'lethal wet contact conducts once by distance then ID (reverse=%s)',
+  (reverse) => {
+    const { game, primary, hull, kit } = chainLane();
+    kit.rank.rust = 1;
+    kit.rank.echo = 3;
+    primary.hp = 0.1;
+    const first = hull(1.3, 2);
+    const tied = hull(1.3, -1);
+    const second = hull(1.3, 3.5, 'market');
+    const third = hull(1.3, 6.5);
+    const extra = hull(1.3, 7.5);
+    for (const unit of [first, second, third]) unit.wet = 0.5;
+    if (reverse) game.enemies.reverse();
+    game.step(STEP, conduct);
+    expect(game.disabled).toBe(1);
+    expect(game.enemies).not.toContain(primary);
+    expect(first.hp).toBe(91);
+    expect(second.hp).toBeCloseTo(100 - 6 * 0.45);
+    expect([third.hp, tied.hp, extra.hp]).toEqual([97, 100, 100]);
+    for (const unit of [first, second, third]) {
+      expect(unit.directHit).toBeUndefined();
+      expect(unit.corrosion).toBeUndefined();
+      expect([unit.vx, unit.vz]).toEqual([0, 0]);
+      expect(unit.wet).toBeCloseTo(0.5 - STEP * 2.5);
+    }
+    expect(game.events.some((e) => e.kind === 'echo')).toBe(false);
+  },
+);
+
+test('a dry primary needs a second paid contact; dead, dry, airborne and screened hulls cannot relay', () => {
+  const { game, primary, hull } = chainLane();
+  primary.wet = 0;
+  const dry = hull(1.3, -0.5);
+  dry.wet = 0;
+  const drone = hull(1.3, 1.5, 'drone');
+  const hidden = hull(3.3, 0.5);
+  game.map.tiles[cellAt(2.3, 0.5)].solid = true;
+  const open = hull(1.3, 3.4);
+  const outside = hull(1.3, 6.401);
+  game.step(STEP, conduct);
+  expect(primary.wet).toBeGreaterThan(0);
+  expect(open.hp).toBe(100);
+  const dead = hull(1.3, -0.25);
+  dead.hp = 0;
+  game.step(STEP, conduct);
+  expect(open.hp).toBe(91);
+  expect([dry.hp, drone.hp, hidden.hp, outside.hp]).toEqual([100, 100, 100, 100]);
+  expect(game.events.filter((e) => e.kind === 'arc')).toHaveLength(1);
+});
+
+test('a trickle, screened primary, miss and lone hit preserve the charge and leave the chain ready', () => {
+  const { game, primary, hull, kit } = chainLane();
+  kit.capacitor = true;
+  kit.capacitorCharge = 1;
+  const other = hull(1.3, 2);
+  game.player.water = 0;
+  game.step(STEP, conduct);
+  expect(other.hp).toBe(100);
+  const dryHit = primary.hp;
+  expect(dryHit).toBeLessThan(100);
+
+  game.player.water = 30;
+  primary.x = 2.5;
+  const wall = game.map.tiles[cellAt(1.5, 0.5)];
+  wall.solid = true;
+  for (let i = 0; i < 4; i++) game.step(STEP, conduct);
+  expect(primary.hp).toBe(dryHit);
+  wall.solid = false;
+  game.stopHose();
+  game.step(STEP, { ...conduct, aim: { x: -5, z: 0.5 } });
+  game.stopHose();
+
+  other.wet = 0;
+  const before = primary.hp;
+  for (let i = 0; i < 4; i++) game.step(STEP, conduct);
+  expect(primary.hp).toBeLessThan(before);
+  expect(kit.capacitorCharge).toBe(1);
+  expect(game.events.some((e) => e.kind === 'arc')).toBe(false);
+  other.wet = 1;
+  game.step(STEP, conduct);
+  expect(other.hp).toBe(88);
+  expect(kit.capacitorCharge).toBe(0);
+});
+
+test('draft, release and swaps cannot shorten the 24-step recharge', () => {
+  const { game, hull, kit } = chainLane();
+  kit.capacitor = true;
+  kit.capacitorCharge = 3;
+  kit.xp = kit.goal;
+  const other = hull(1.3, 2);
+  other.wet = 0.8;
+  game.step(STEP, conduct);
+  expect(other.hp).toBe(88);
+  expect(game.openFieldDraft()).toBe(true);
+  const time = game.timer;
+  for (let i = 0; i < 30; i++) game.step(STEP, conduct);
+  expect(game.timer).toBe(time);
+  expect(kit.capacitorCharge).toBe(2);
+  expect(game.closeFieldDraft()).toBe(true);
+
+  game.player.nozzle = 'wide';
+  game.step(STEP, idle);
+  game.stopHose();
+  game.player.nozzle = 'conductor';
+  const fresh = hull(1.3, -0.5);
+  for (let i = 2; i <= 23; i++) game.step(STEP, conduct);
+  expect(fresh.hp).toBe(100);
+  expect(other.hp).toBe(88);
+  expect(kit.capacitorCharge).toBe(2);
+  game.step(STEP, conduct);
+  expect(fresh.hp).toBe(88);
+  expect(other.hp).toBe(88);
+  expect(kit.capacitorCharge).toBe(1);
+});
+
+test('a new wave clears arc recovery but retains Bank charge; a restart clears both', () => {
+  const { game, hull, kit } = chainLane();
+  kit.capacitor = true;
+  kit.capacitorCharge = 2;
+  const previous = hull(1.3, 2);
+  game.step(STEP, conduct);
+  expect(previous.hp).toBe(88);
+
+  game.timer = STEP;
+  game.step(STEP, idle);
+  expect(game.buyUpgrade(game.choices[0])).toBe(true);
+  game.skip();
+  expect(kit.capacitorCharge).toBe(1);
+  expect(kit.capacitor).toBe(true);
+  const restart = new Game(true, 23);
+  expect(restart.survivors.capacitor).toBe(false);
+  expect(restart.survivors.capacitorCharge).toBe(0);
+
+  hull(1.3, 0.5);
+  const next = hull(1.3, 2);
+  game.step(STEP, conduct);
+  expect(next.hp).toBe(88);
+  expect(kit.capacitorCharge).toBe(0);
+});
+
+test.each(['sprinkler', 'cabinet'] as const)('clankers dismantle an unattended %s', (kind) => {
   const site = { x: 3.5, z: 3.5 };
   const { game, fight, unit } = encounter('clerk', { x: 3.5, z: 5.15 });
   Object.assign(game.player, farShore);
-  place(game, 'sprinkler', site);
+  place(game, kind, site);
   const [head] = game.deployables;
   const square = game.map.objectives[2];
   advanceUntil(fight, () => head.hp < head.capacity, 3.5);
@@ -458,6 +713,86 @@ test('a pursuing clerk takes the street around a wall instead of hitting through
   expect(game.map.objectives.every((objective) => objective.hp === objective.capacity)).toBe(true);
 });
 
+function rollerLane() {
+  const game = new Game(true, 23);
+  const fight = new Fight(game);
+  Object.assign(game.player, { x: 4.5, z: 0.5 });
+  fight['spawn']('dozer', { x: 0.5, z: 0.5 }, false, false, false, false, true);
+  const [unit] = fight.enemies;
+  unit.cooldown = 0;
+  return { game, fight, unit };
+}
+
+test('bait a Roller through a light hull into a barricade without damaging cover', () => {
+  const { game, fight, unit } = rollerLane();
+  place(game, 'barrier', { x: 6.5, z: 0.5 });
+  const barrier = game.obstacle(cellAt(6.5, 0.5))!;
+  fight['spawn']('clerk', { x: 3.5, z: 0.8 });
+  const light = fight.enemies[1];
+  Object.assign(light, { hp: 60, stun: 2 });
+  tick(fight, STEP);
+  expect(unit.roll!.length).toBeGreaterThan(4);
+  expect(unit.roll!.length).toBeLessThan(5.5);
+  game.player.z += 2;
+  advanceUntil(fight, () => light.hp < 60);
+  expect(light.vz).toBeGreaterThan(0);
+  advanceUntil(fight, () => !unit.roll);
+
+  expect(light.hp).toBe(44);
+  expect(light.wet).toBe(0);
+  expect(light.directHit).toBeUndefined();
+  expect(game.player.hp).toBe(100);
+  expect(unit.x).toBeLessThan(6);
+  expect(unit.hp).toBe(unit.capacity - 20);
+  expect(unit.stun).toBeCloseTo(0.8);
+  expect(unit.cooldown).toBeCloseTo(2.5);
+  expect(barrier.hp).toBe(barrier.capacity);
+  expect(game.events.filter((event) => event.kind === 'crash')).toHaveLength(1);
+});
+
+test('a heavy stops the Roller before a covered light hull or mech can be hit', () => {
+  const { fight, unit, game } = rollerLane();
+  fight['spawn']('dozer', { x: 2.5, z: 0.5 });
+  fight['spawn']('clerk', { x: 3.5, z: 0.5 });
+  const [, heavy, light] = fight.enemies;
+  heavy.stun = light.stun = 2;
+  tick(fight, 1.3);
+  expect(unit.x).toBeLessThan(heavy.x);
+  expect(unit.hp).toBe(unit.capacity - 20);
+  expect(heavy.hp).toBe(heavy.capacity);
+  expect(light.hp).toBe(light.capacity);
+  expect(game.player.hp).toBe(100);
+});
+
+test('a paid Counterjet shoves the Roller but its bolt guard cannot parry the drum', () => {
+  const { fight, unit, game } = rollerLane();
+  advanceUntil(fight, () => distance(unit, game.player) <= 1.1);
+  game.player.aim = { x: unit.x, z: unit.z };
+  tick(fight, STEP, { ...idle, burst: true });
+  expect(unit.vx).toBeLessThan(0);
+  expect(game.player.burstCooldown).toBeGreaterThan(0);
+  tick(fight, 0.15);
+  expect(game.player.hp).toBe(84);
+  expect(unit.roll).toBeUndefined();
+  expect(game.events.some((event) => event.kind === 'perfect')).toBe(false);
+});
+
+test('knockback moves the locked corridor; killing the shooter cancels the charge', () => {
+  const { fight, unit, game } = rollerLane();
+  tick(fight, STEP);
+  game.map.tiles[cellAt(3.5, 1.5)].solid = true;
+  unit.vz = 6;
+  tick(fight, 0.3);
+  expect(unit.z).toBeGreaterThan(1);
+  expect(unit.roll!.dz).toBeCloseTo(0);
+  expect(unit.roll!.length).toBeLessThan(3);
+  unit.hp = 0;
+  tick(fight, 1.5);
+  expect(fight.enemies).toHaveLength(0);
+  expect(game.player.hp).toBe(100);
+  expect(game.events.some((e) => e.kind === 'crash')).toBe(false);
+});
+
 test('fast glides sweep through robot hitboxes, shoving and damaging once per contact window', () => {
   const { game, fight, unit } = encounter('clerk', { x: 4.5, z: 5.5 });
   const from = { x: 2.5, z: 5.5 };
@@ -480,6 +815,23 @@ test('fast glides sweep through robot hitboxes, shoving and damaging once per co
   fight.ramGlide(from, to, 11);
   expect(unit.hp).toBe(damaged);
   expect(game.events.filter((e) => e.kind === 'ram')).toHaveLength(1);
+});
+
+test('a hard ram bowls a surviving clerk into a barrier without battering the barrier', () => {
+  const { game, fight, unit } = encounter('clerk', { x: 5.5, z: 0.5 });
+  place(game, 'barrier', { x: 6.5, z: 0.5 });
+  const barrier = game.obstacle(cellAt(6.5, 0.5))!;
+  unit.hp = unit.capacity = 60;
+  unit.stun = 1;
+  fight.ramGlide({ x: 4.5, z: 0.5 }, { x: 5.4, z: 0.5 }, 13);
+  const afterRam = unit.hp;
+  tick(fight, 0.3);
+
+  expect(unit.hp).toBeCloseTo(afterRam - 12);
+  expect(unit.x).toBeLessThan(6);
+  expect(unit.vx).toBeCloseTo(0);
+  expect(barrier.hp).toBe(barrier.capacity);
+  expect(game.events.filter((e) => e.kind === 'skid')).toHaveLength(1);
 });
 
 test('gentle glide contact respects cover and grounded targets and cannot shove while retreating', () => {

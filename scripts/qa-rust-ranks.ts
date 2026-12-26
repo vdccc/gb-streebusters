@@ -73,7 +73,7 @@ try {
         };
         await page.goto(url);
         await press('#start-run');
-        await press('#start-prep');
+        await page.locator('#hud[data-phase="prep"]').waitFor();
         const cue = page.locator('#field-upgrades').filter({ hasText: '1' });
         await cue.waitFor();
         if (touch) await cue.tap();
@@ -81,12 +81,22 @@ try {
         const rust = page.locator('[data-field-card="rust"]');
         await rust.waitFor();
         assert.match(await rust.innerText(), /RANK 4\/4/);
-        assert.match(await rust.innerText(), /stuns a bot for 0\.5s, once/);
+        assert.match(await rust.innerText(), /stuns a bot for 0\.5 s, once/);
         if (touch) await rust.tap();
         else await rust.click();
         await page
           .locator('[data-kind="rust"][aria-label="Rust Injector, rank 4"]')
           .waitFor({ state: 'attached' });
+        await press('#pause-game');
+        await press('#pause-equipment summary');
+        await press('#pause-equipment [data-entry="field:rust"]');
+        const details = page.locator('#pause-equipment .catalogue-detail');
+        assert.match(await details.locator('.catalogue-state').innerText(), /Rank 4\/4/);
+        assert.match(await details.locator('.catalogue-spec').innerText(), /Wave 7, kit 10/);
+        assert.match(await details.innerText(), /Rank IV stuns for 0\.5 s/);
+        await page.keyboard.press('Escape');
+        await page.locator('#pause-equipment details[open]').waitFor({ state: 'hidden' });
+        await press('#resume-game');
         await press('#skip-prep');
         await page.locator('#hud[data-phase=combat]').waitFor();
 

@@ -3,43 +3,66 @@ import { blue, gold, ink, noise, paper, rust, Sculpt, shade, water } from './vie
 
 export const palettes = {
   croatia: {
-    backdrop: 0x346d73,
-    rim: 0x465854,
-    stone: 0xcfbfa1,
-    road: 0x677573,
-    green: 0x91a578,
-    plaster: [0xdcca9d, 0xdc9b7a, 0xaac7b7, 0xe9bd87],
-    roofs: [0xb34f35, 0x9d4c36, 0xc36a45],
-    trim: 0xead8b2,
-    shutter: 0x44796f,
+    backdrop: 0x164872,
+    abyss: 0x173452,
+    bounce: 0x74e9df,
+    rim: 0x659eac,
+    stone: 0xcbdede,
+    road: 0x526878,
+    lane: 0xbedadf,
+    green: 0x65b39c,
+    foliage: [0x16695e, 0x228776, 0x41a681],
+    plaster: [0xcbdede, 0x8ecbc9, 0x5daebd, 0xe9f3ef],
+    roofs: [0xed6255, 0xd95350, 0xfa7863],
+    trim: 0xedf8f6,
+    shutter: 0x2053ae,
+    glass: 0x164872,
+    reflection: 0x81d8ed,
+    sign: 0x43e1d4,
+    vehicle: 0x0baca4,
   },
   europe: {
-    backdrop: 0x525d57,
-    rim: 0x594c48,
-    stone: 0xb9a78d,
-    road: 0x646973,
-    green: 0x95a17a,
-    plaster: [0xd9ae6b, 0xb97466, 0xadb59b, 0xd5b98d],
-    roofs: [0x52655d, 0x555361, 0x76504c],
-    trim: 0xe9cc9d,
-    shutter: 0x496b62,
+    backdrop: 0x303365,
+    abyss: 0x211a43,
+    bounce: 0xb8a2fb,
+    rim: 0x646892,
+    stone: 0x989eb8,
+    road: 0x494e68,
+    lane: 0xb5b8d5,
+    green: 0x668786,
+    foliage: [0x264f5b, 0x47726b, 0x699078],
+    plaster: [0x944c87, 0xad6588, 0x726294, 0xa39cbf],
+    roofs: [0x393664, 0x52647a, 0x56487b],
+    trim: 0xd3daee,
+    shutter: 0x393664,
+    glass: 0x252948,
+    reflection: 0x99a9ea,
+    sign: 0xbfdf58,
+    vehicle: 0x944c87,
   },
   canada: {
-    backdrop: 0x546c7c,
-    rim: 0x52616d,
-    stone: 0xb8bec0,
-    road: 0x657785,
-    green: 0xbaccc8,
-    plaster: [0xb17764, 0xc0ad9a, 0x9faeb0, 0x98887b],
-    roofs: [0x4c626b, 0x596573, 0x666671],
-    trim: 0xdedbd0,
-    shutter: 0x3c6170,
+    backdrop: 0x163c55,
+    abyss: 0x213f56,
+    bounce: 0x9acdee,
+    rim: 0x9acdee,
+    stone: 0xabc8df,
+    road: 0x4d6379,
+    lane: 0xe2eefb,
+    green: 0xdef2ff,
+    foliage: [0x0e4848, 0x15665e, 0x278273],
+    plaster: [0xeb493e, 0x53959b, 0x9acdee, 0x347372],
+    roofs: [0x15665e, 0x376680, 0xa4383d],
+    trim: 0xdef2ff,
+    shutter: 0x15665e,
+    glass: 0x244961,
+    reflection: 0x9acdee,
+    sign: 0xff8776,
+    vehicle: 0xeb493e,
   },
 };
 
-const glass = 0x314d51;
-const timber = 0x68534a;
-const foliage = [0x547757, 0x658449, 0x809957];
+type Palette = (typeof palettes)[District];
+const timber = 0x554751;
 
 function window(
   paint: Sculpt,
@@ -48,19 +71,19 @@ function window(
   z: number,
   w: number,
   h: number,
-  trim: number,
-  shutter = 0,
+  palette: Palette,
+  shutters = false,
 ) {
+  const { trim, shutter, glass, reflection } = palette;
   paint.box(x, y, z, w + 0.09, h + 0.09, 0.044, trim);
-  // Some panes catch the sky; occupied rooms glow honey-orange. Deterministic
-  // per opening so a district rebuild never re-rolls the street's character.
-  const lamp = noise(x, y, z * 101) > 0.71;
-  paint.box(x, y, z + 0.03, w, h, 0.023, lamp ? 0xe8a95c : 0x426674);
-  paint.box(x, y + h * 0.25, z + 0.043, w * 0.95, h * 0.24, 0.004, lamp ? 0xffda8c : 0x86a8aa);
+  // Keep the same lit rooms across terrain rebuilds.
+  const lit = noise(x, y, z * 101) > 0.71;
+  paint.box(x, y, z + 0.03, w, h, 0.023, lit ? reflection : glass);
+  paint.box(x, y + h * 0.25, z + 0.043, w * 0.95, h * 0.24, 0.004, lit ? trim : reflection);
   paint.box(x, y, z + 0.046, 0.025, h, 0.012, shade(trim, 0.8));
   paint.box(x, y + h * 0.11, z + 0.047, w, 0.025, 0.014, shade(trim, 0.8));
   paint.box(x, y - h / 2 - 0.032, z + 0.055, w + 0.14, 0.065, 0.097, trim);
-  if (!shutter) return;
+  if (!shutters) return;
 
   const side = w * 0.68;
   for (const sign of [-1, 1]) {
@@ -112,7 +135,7 @@ function pitchedRoof(paint: Sculpt, lot: Building, y: number, rise: number, red:
 }
 
 /** A leaded skylight lies on the actual right-hand roof plane, not a billboard. */
-function rooflight(paint: Sculpt, lot: Building, y: number, rise: number) {
+function rooflight(paint: Sculpt, lot: Building, y: number, rise: number, palette: Palette) {
   const pitch = Math.atan2(rise, (lot.w + 0.22) / 2);
   const x = lot.x + lot.w * 0.23;
   const z = lot.z - lot.d * 0.1;
@@ -142,14 +165,15 @@ function rooflight(paint: Sculpt, lot: Building, y: number, rise: number) {
       -pitch,
     );
   };
-  plate(0, 0, 0.092, span, 0.12, depth, 0x484f53);
-  plate(0, 0, 0.159, span * 0.91, 0.022, depth * 0.92, 0x447884);
-  plate(-span * 0.23, -depth * 0.23, 0.173, span * 0.4, 0.009, depth * 0.39, 0x87a9ac);
-  plate(0, 0, 0.179, 0.035, 0.021, depth, 0xb9beac);
-  plate(0, 0, 0.179, span, 0.021, 0.032, 0xb9beac);
+  plate(0, 0, 0.092, span, 0.12, depth, palette.shutter);
+  plate(0, 0, 0.159, span * 0.91, 0.022, depth * 0.92, palette.glass);
+  plate(-span * 0.23, -depth * 0.23, 0.173, span * 0.4, 0.009, depth * 0.39, palette.reflection);
+  plate(0, 0, 0.179, 0.035, 0.021, depth, palette.trim);
+  plate(0, 0, 0.179, span, 0.021, 0.032, palette.trim);
 }
 
-function pediment(paint: Sculpt, lot: Building, y: number, rise: number, color: number, trim: number) {
+function pediment(paint: Sculpt, lot: Building, y: number, rise: number, color: number) {
+  const { trim } = palettes.europe;
   const { x, z, w, d } = lot;
   const front = z + d / 2 + 0.2;
   for (let step = 0; step < 4; step++) {
@@ -158,29 +182,30 @@ function pediment(paint: Sculpt, lot: Building, y: number, rise: number, color: 
     paint.box(x, level + rise * 0.086, front, width, rise * 0.2, 0.17, color);
     paint.box(x, level + rise * 0.18, front, width + 0.075, 0.05, 0.224, trim);
   }
-  window(paint, x, y + rise * 0.27, front + 0.112, 0.23, 0.21, trim);
+  window(paint, x, y + rise * 0.27, front + 0.112, 0.23, 0.21, palettes.europe);
 }
 
-function flatRoof(paint: Sculpt, lot: Building, y: number, roof: number, snowy: boolean) {
+function flatRoof(paint: Sculpt, lot: Building, y: number, roof: number) {
+  const { trim, glass, rim } = palettes.canada;
   const { x, z, w, d } = lot;
   paint.box(x, y, z, w + 0.19, 0.12, d + 0.19, roof);
-  paint.box(x, y + 0.065, z, w - 0.15, 0.035, d - 0.14, snowy ? 0xc8d7dc : shade(roof, 1.18));
+  paint.box(x, y + 0.065, z, w - 0.15, 0.035, d - 0.14, trim);
   for (const side of [-1, 1]) {
     paint.box(x + (side * w) / 2, y + 0.09, z, 0.125, 0.17, d + 0.12, shade(roof, 0.86));
     paint.box(x, y + 0.09, z + (side * d) / 2, w, 0.17, 0.11, shade(roof, 0.86));
   }
-  paint.box(x + w * 0.19, y + 0.16, z - d * 0.19, 0.27, 0.23, 0.36, 0x899490);
+  paint.box(x + w * 0.19, y + 0.16, z - d * 0.19, 0.27, 0.23, 0.36, rim);
   for (let vent = 0; vent < 3; vent++) {
     paint.box(x + w * 0.19, y + 0.19 + vent * 0.036, z - d * 0.19 + 0.186, 0.19, 0.013, 0.018, glass);
   }
 }
 
-function flowerbox(paint: Sculpt, x: number, y: number, z: number) {
+function flowerbox(paint: Sculpt, x: number, y: number, z: number, palette: Palette) {
   paint.box(x, y, z, 0.41, 0.11, 0.16, rust);
   for (let i = 0; i < 3; i++) {
     const bloomX = x + (i - 1) * 0.115;
-    paint.part('rock', bloomX, y + 0.088, z + 0.011, 0.16, 0.15, 0.13, foliage[i]);
-    paint.part('rock', bloomX, y + 0.142, z + 0.037, 0.095, 0.08, 0.08, i % 2 ? gold : 0xb65a52);
+    paint.part('rock', bloomX, y + 0.088, z + 0.011, 0.16, 0.15, 0.13, palette.foliage[i]);
+    paint.part('rock', bloomX, y + 0.142, z + 0.037, 0.095, 0.08, 0.08, i % 2 ? palette.trim : 0xef6b81);
   }
 }
 
@@ -190,20 +215,20 @@ const neighbors = [
   { coat: 0xa66447, scarf: 0x78b7b9, skin: 0x875648, hair: 0x2d2929 },
 ] as const;
 
-function occupiedWindow(paint: Sculpt, x: number, z: number, index: number) {
+function occupiedWindow(paint: Sculpt, x: number, z: number, index: number, palette: Palette) {
   const { coat, scarf, skin, hair } = neighbors[index % neighbors.length];
   paint.box(x, 0.61, z + 0.06, 0.85, 0.82, 0.1, ink);
-  paint.box(x, 0.61, z + 0.12, 0.73, 0.72, 0.04, 0xffcf70);
+  paint.box(x, 0.61, z + 0.12, 0.73, 0.72, 0.04, palette.reflection);
   paint.part('bevel', x, 0.395, z + 0.17, 0.48, 0.29, 0.14, coat);
   paint.part('tube', x, 0.52, z + 0.19, 0.29, 0.08, 0.17, scarf);
   paint.part('ball', x, 0.676, z + 0.21, 0.337, 0.34, 0.2, skin);
   paint.part('ball', x, 0.785, z + 0.18, 0.35, 0.19, 0.22, hair);
   for (const side of [-1, 1]) {
     paint.box(x + side * 0.065, 0.668, z + 0.304, 0.04, 0.037, 0.021, ink);
-    paint.box(x + side * 0.325, 0.61, z + 0.18, 0.071, 0.73, 0.08, rust);
+    paint.box(x + side * 0.325, 0.61, z + 0.18, 0.071, 0.73, 0.08, palette.shutter);
     paint.part('ball', x + side * 0.21, 0.34, z + 0.29, 0.109, 0.097, 0.12, skin);
   }
-  paint.box(x, 0.252, z + 0.2, 0.93, 0.087, 0.38, paper);
+  paint.box(x, 0.252, z + 0.2, 0.93, 0.087, 0.38, palette.trim);
 }
 
 export function house(paint: Sculpt, lot: Building, district: District, civic = false) {
@@ -218,7 +243,7 @@ export function house(paint: Sculpt, lot: Building, district: District, civic = 
   const front = z + d / 2;
   paint.box(x, 0.12, z, w + 0.12, 0.24, d + 0.12, shade(wall, 0.81));
   paint.box(x, wallH / 2, z, w, wallH, d, wall);
-  brickwork(paint, lot, front + 0.008, district === 'canada' ? wallH : 0.45, wall);
+  brickwork(paint, lot, front + 0.008, district === 'croatia' ? 0.45 : wallH, wall);
   paint.box(x, wallH - 0.09, z, w + 0.11, 0.11, d + 0.11, palette.trim);
   for (const side of [-1, 1]) {
     paint.box(x + side * (w / 2 - 0.05), wallH / 2, front + 0.02, 0.1, wallH, 0.08, palette.trim);
@@ -233,14 +258,15 @@ export function house(paint: Sculpt, lot: Building, district: District, civic = 
 
   const columns = Math.max(2, Math.floor(w / 0.6));
   const bays = w / (columns + 0.24);
-  const shutters = district === 'croatia' ? palette.shutter : 0;
+  const shutters = district === 'croatia';
   for (let row = 0; row < stories; row++) {
     for (let bay = 0; bay < columns; bay++) {
       const u = x + (bay - (columns - 1) / 2) * bays;
       if (lot.inhabited && row === 0 && (bay === 0 || bay === columns - 1)) {
         // Part of the facade batch, with no labels or pavement interaction.
         const pair = district === 'croatia' ? 0 : district === 'europe' ? 1 : 2;
-        occupiedWindow(paint, x + Math.sign(u - x) * (w / 2 - 0.5), front, pair + Number(bay !== 0));
+        const center = x + Math.sign(u - x) * (w / 2 - 0.5);
+        occupiedWindow(paint, center, front, pair + Number(bay !== 0), palette);
         continue;
       }
       if (row === 0 && bay === Math.floor(columns / 2)) {
@@ -250,8 +276,8 @@ export function house(paint: Sculpt, lot: Building, district: District, civic = 
         continue;
       }
       const v = 0.66 + row * 0.66;
-      window(paint, u, v, front + 0.029, 0.26, 0.35, palette.trim, shutters);
-      if ((bay + row + style) % 4 === 0) flowerbox(paint, u, v - 0.244, front + 0.129);
+      window(paint, u, v, front + 0.029, 0.26, 0.35, palette, shutters);
+      if ((bay + row + style) % 4 === 0) flowerbox(paint, u, v - 0.244, front + 0.129, palette);
     }
   }
 
@@ -260,7 +286,7 @@ export function house(paint: Sculpt, lot: Building, district: District, civic = 
     for (let bay = 1; bay <= Math.floor(d / 0.79); bay++) {
       const v = z - d / 2 + (bay - 0.4) * 0.69;
       paint.box(x + (side * w) / 2, 0.75, v, 0.051, 0.36, 0.32, palette.trim);
-      paint.box(x + side * (w / 2 + 0.027), 0.77, v, 0.019, 0.255, 0.217, glass);
+      paint.box(x + side * (w / 2 + 0.027), 0.77, v, 0.019, 0.255, 0.217, palette.glass);
     }
   }
 
@@ -270,8 +296,8 @@ export function house(paint: Sculpt, lot: Building, district: District, civic = 
       sy = Math.min(1.34, wallH - 0.18);
     paint.box(sx, sy, front + 0.23, 0.041, 0.047, 0.47, ink);
     paint.box(sx, sy - 0.16, front + 0.34, 0.08, 0.26, 0.27, ink);
-    paint.box(sx, sy - 0.16, front + 0.34, 0.086, 0.2, 0.21, civic ? gold : palette.shutter);
-    paint.box(sx, sy - 0.16, front + 0.34, 0.09, 0.062, 0.135, paper);
+    paint.box(sx, sy - 0.16, front + 0.34, 0.086, 0.2, 0.21, palette.sign);
+    paint.box(sx, sy - 0.16, front + 0.34, 0.09, 0.062, 0.135, palette.glass);
   }
   const rise = low
     ? 0.34
@@ -279,18 +305,18 @@ export function house(paint: Sculpt, lot: Building, district: District, civic = 
       ? 0.92 + (style % 2) * 0.17
       : 0.56 + (style % 2) * 0.22;
   if (district === 'canada') {
-    flatRoof(paint, lot, wallH, roof, true);
+    flatRoof(paint, lot, wallH, roof);
   } else {
     pitchedRoof(paint, lot, wallH, rise, roof);
-    if (!civic && style % 3 !== 2 && w >= 3 && d >= 2.5) rooflight(paint, lot, wallH, rise);
+    if (!civic && style % 3 !== 2 && w >= 3 && d >= 2.5) rooflight(paint, lot, wallH, rise, palette);
     if (district === 'europe' && style % 3 !== 2) {
-      pediment(paint, lot, wallH, rise, wall, palette.trim);
+      pediment(paint, lot, wallH, rise, wall);
     } else if (district === 'croatia' && style % 3 === 2) {
       const u = x + w * 0.23;
       const base = wallH + rise * 0.49;
       paint.box(u, base, z + d * 0.35, 0.5, 0.31, 0.48, palette.trim);
       paint.part('ridge', u, base + 0.144, z + d * 0.35, 0.59, 0.25, 0.57, roof);
-      window(paint, u, base, z + d * 0.35 + 0.247, 0.18, 0.19, wall, palette.shutter);
+      window(paint, u, base, z + d * 0.35 + 0.247, 0.18, 0.19, palette, true);
     }
     paint.box(x - w * 0.29, wallH + rise * 0.57, z - d * 0.23, 0.22, 0.58, 0.25, shade(wall, 0.82));
     paint.box(
@@ -308,13 +334,14 @@ export function house(paint: Sculpt, lot: Building, district: District, civic = 
     paint.box(x, 0.25, front + 0.12, w * 0.76, 0.12, 0.33, palette.trim);
     paint.box(x, wallH - 0.25, front + 0.083, w * 0.56, 0.17, 0.08, ink);
     for (let i = -2; i < 3; i++)
-      paint.box(x + i * w * 0.071, wallH - 0.25, front + 0.128, w * 0.04, 0.045, 0.04, gold);
+      paint.box(x + i * w * 0.071, wallH - 0.25, front + 0.128, w * 0.04, 0.045, 0.04, palette.sign);
   } else if (style % 3 === 1 && district !== 'canada') {
     const u = x - w * 0.19;
-    const canopy = style % 2 ? 0xb5634a : 0x568378;
+    const canopy = style % 2 ? palette.vehicle : palette.shutter;
     paint.part('box', u, 0.94, front + 0.21, w * 0.53, 0.07, 0.39, canopy, 0.12);
     for (let i = -2; i <= 2; i++) {
-      paint.part('box', u + i * w * 0.094, 0.982, front + 0.21, w * 0.035, 0.012, 0.39, paper, 0.12);
+      const stripe = u + i * w * 0.094;
+      paint.part('box', stripe, 0.982, front + 0.21, w * 0.035, 0.012, 0.39, palette.trim, 0.12);
     }
   }
 }
@@ -324,7 +351,7 @@ function fountain(paint: Sculpt, lot: Building, stone: number) {
   const size = Math.min(w, d);
   paint.part('tube', x, 0.09, z, size * 0.96, 0.18, size * 0.96, shade(stone, 0.83));
   paint.part('tube', x, 0.22, z, size * 0.78, 0.23, size * 0.78, stone);
-  paint.part('tube', x, 0.344, z, size * 0.65, 0.025, size * 0.65, 0x438f9c);
+  paint.part('tube', x, 0.344, z, size * 0.65, 0.025, size * 0.65, palettes.croatia.vehicle);
   paint.part('tube', x, 0.49, z, 0.23, 0.34, 0.23, shade(stone, 0.86));
   paint.part('bevel', x, 0.7, z, 0.46, 0.1, 0.46, stone, Math.PI);
   paint.part('tube', x, 0.758, z, 0.34, 0.025, 0.34, water);
@@ -355,18 +382,19 @@ function unionSquare(paint: Sculpt, { x, z, w, d }: Building, stone: number) {
   }
   paint.part('bevel', x, 0.107, z, 1.21, 0.21, 1.21, stone);
   paint.box(x, 0.42, z, 0.73, 0.54, 0.65, shade(stone, 0.8));
-  paint.box(x, 0.47, z + 0.336, 0.31, 0.18, 0.028, gold);
-  paint.part('rock', x, 0.99, z, 0.62, 0.74, 0.53, 0x587a6b);
+  paint.box(x, 0.47, z + 0.336, 0.31, 0.18, 0.028, palettes.europe.sign);
+  paint.part('rock', x, 0.99, z, 0.62, 0.74, 0.53, palettes.europe.roofs[1]);
 }
 
 function libraryCommons(paint: Sculpt, { x, z, w, d }: Building, stone: number) {
   paint.part('bevel', x, 0.103, z, w * 0.69, 0.19, d * 0.55, shade(stone, 0.81));
-  paint.box(x, 0.22, z, w * 0.57, 0.065, d * 0.47, 0xdce9ec);
+  paint.box(x, 0.22, z, w * 0.57, 0.065, d * 0.47, palettes.canada.rim);
   for (let i = 0; i < 3; i++) {
     const height = 0.53 + i * 0.21;
     const u = x + (i - 1) * 0.37;
-    paint.part('box', u, height / 2 + 0.23, z, 0.24, height, 0.48, 0x598093, 0, i * 0.19, 0.08);
-    paint.box(u - 0.026, height + 0.23, z + 0.024, 0.23, 0.06, 0.41, 0xe7eeed);
+    const paintwork = i === 1 ? palettes.canada.vehicle : palettes.canada.shutter;
+    paint.part('box', u, height / 2 + 0.23, z, 0.24, height, 0.48, paintwork, 0, i * 0.19, 0.08);
+    paint.box(u - 0.026, height + 0.23, z + 0.024, 0.23, 0.06, 0.41, stone);
   }
 }
 
@@ -377,28 +405,32 @@ export function plaza(paint: Sculpt, lot: Building, district: District) {
   else libraryCommons(paint, lot, stone);
 }
 
-export function condo(paint: Sculpt, lot: Building, index: number, snowy = false) {
+export function condo(paint: Sculpt, lot: Building, index: number, district: District) {
   const { x, z, w, d } = lot;
   const stories = (z > 3 ? 3 : 5) + (index % 2);
   const height = stories * 0.53 + 0.34;
-  const concrete = 0xc7cbc3;
-  paint.box(x, 0.16, z, w + 0.18, 0.31, d + 0.18, 0x627374);
-  paint.box(x, height / 2, z, w * 0.94, height, d * 0.92, 0x668d97);
-  paint.box(x - w * 0.29, (height + 0.33) / 2, z, w * 0.43, height + 0.33, d * 0.9, concrete);
-  paint.box(x, height + 0.04, z, w + 0.05, 0.13, d, concrete);
-  paint.box(x + w * 0.21, height + 0.16, z - d * 0.18, w * 0.35, 0.29, d * 0.46, 0x859e9f);
-  if (snowy) paint.box(x, height + 0.113, z + d * 0.16, w * 0.96, 0.033, d * 0.61, 0xdce5e6);
+  const palette = palettes[district];
+  const { rim, glass, trim, reflection, shutter } = palette;
+  const snowy = district === 'canada';
+  const spine = snowy ? palette.plaster[index % palette.plaster.length] : trim;
+  paint.box(x, 0.16, z, w + 0.18, 0.31, d + 0.18, shutter);
+  paint.box(x, height / 2, z, w * 0.94, height, d * 0.92, glass);
+  paint.box(x - w * 0.29, (height + 0.33) / 2, z, w * 0.43, height + 0.33, d * 0.9, spine);
+  paint.box(x, height + 0.04, z, w + 0.05, 0.13, d, rim);
+  paint.box(x + w * 0.21, height + 0.16, z - d * 0.18, w * 0.35, 0.29, d * 0.46, shutter);
+  if (snowy) paint.box(x, height + 0.113, z + d * 0.16, w * 0.96, 0.033, d * 0.61, trim);
+
   for (let i = 0; i < stories; i++) {
     const y = 0.37 + i * 0.53;
-    paint.box(x + w * 0.18, y, z + d * 0.48, w * 0.64, 0.08, d * 0.18, concrete);
+    paint.box(x + w * 0.18, y, z + d * 0.48, w * 0.64, 0.08, d * 0.18, trim);
     if (snowy) {
-      paint.box(x + w * 0.41, y + 0.054, z + d * 0.51, w * 0.17, 0.033, d * 0.12, 0xe4ebe8);
+      paint.box(x + w * 0.41, y + 0.054, z + d * 0.51, w * 0.17, 0.033, d * 0.12, trim);
     }
-    paint.box(x + w * 0.18, y + 0.13, z + d * 0.56, w * 0.59, 0.15, 0.028, 0x8ba9ae);
+    paint.box(x + w * 0.18, y + 0.13, z + d * 0.56, w * 0.59, 0.15, 0.028, reflection);
     for (let j = -1; j <= 1; j++) {
-      paint.box(x + w * (0.12 + j * 0.18), y + 0.235, z + d * 0.468, 0.027, 0.39, 0.03, 0x365a66);
+      paint.box(x + w * (0.12 + j * 0.18), y + 0.235, z + d * 0.468, 0.027, 0.39, 0.03, shutter);
     }
-    window(paint, x - w * 0.31, y + 0.18, z + d * 0.46, Math.min(0.25, w * 0.19), 0.28, concrete);
+    window(paint, x - w * 0.31, y + 0.18, z + d * 0.46, Math.min(0.25, w * 0.19), 0.28, palette);
   }
 }
 
@@ -424,34 +456,45 @@ export function tap(paint: Sculpt, { x, z }: Point, state: 'open' | 'closed' | '
   }
 }
 
-export function tree(paint: Sculpt, x: number, z: number, size: number, snowy: boolean, seed: number) {
+export function tree(
+  paint: Sculpt,
+  x: number,
+  z: number,
+  size: number,
+  district: District,
+  seed: number,
+) {
+  const { foliage, trim } = palettes[district];
+  const snowy = district === 'canada';
   paint.part('tube', x, size * 0.28, z, size * 0.115, size * 0.56, size * 0.115, 0x63594b);
   for (let i = 0; i < 3; i++) {
     const angle = i * 2.4 + seed;
-    const u = x + Math.sin(angle) * size * 0.25;
-    const v = z + Math.cos(angle) * size * 0.21;
+    const u = snowy ? x : x + Math.sin(angle) * size * 0.25;
+    const v = snowy ? z : z + Math.cos(angle) * size * 0.21;
+    const spread = snowy ? size * (1 - i * 0.22) : size;
+    const level = size * (snowy ? 0.5 + i * 0.32 : 0.64 + i * 0.13);
     paint.part(
       'rock',
       u,
-      size * (0.64 + i * 0.13),
+      level,
       v,
-      size * 0.74,
+      spread * 0.74,
       size * 0.79,
-      size * 0.68,
+      spread * 0.68,
       foliage[i],
-      0.3,
+      snowy ? 0 : 0.3,
       angle,
     );
     if (snowy)
       paint.part(
         'rock',
         u - 0.034,
-        size * (0.9 + i * 0.13),
+        level + size * 0.23,
         v,
-        size * 0.55,
+        spread * 0.55,
         size * 0.34,
-        size * 0.48,
-        0xdbe3df,
+        spread * 0.48,
+        trim,
       );
   }
 }

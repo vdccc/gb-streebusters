@@ -1,3 +1,4 @@
+import { itemArt } from './upgrade-art';
 import { EMERGENCY_TANK, type Game } from './game';
 import './tank-rack.css';
 
@@ -18,6 +19,7 @@ export class TankRack {
       <button type="button" id="use-tank" aria-label="Use emergency tank, +${liters} L" title="Use one emergency tank (R)" aria-keyshortcuts="R">
         <kbd>R</kbd> +${liters} L
       </button>`;
+    this.root.querySelector('span')!.prepend(itemArt('action:reserve', 'mark'));
     this.count = this.root.querySelector('strong')!;
     this.buy = this.root.querySelector('#buy-tank')!;
     this.use = this.root.querySelector('#use-tank')!;

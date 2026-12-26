@@ -1,9 +1,12 @@
-import type { Input, Player, Point } from './model';
+import type { Input, Player, Point, Tile } from './model';
 
 /** Propulsion in liters per second and tile units per simulation second. */
 export const GLIDE_DRAIN = 19;
 export const GLIDE_RAM_SPEED = 6.5;
 export const GLIDE_MAX_SPEED = 13;
+export const SLIPSTREAM_SPEED = 15;
+export const SLIPSTREAM_DRAIN = GLIDE_DRAIN * 0.8;
+export const RECOIL_LIMIT = 17;
 export const GLIDE_ACCEL = 12;
 export const GLIDE_LAUNCH_ACCEL = 33;
 const GLIDE_LAUNCH_LIMIT = GLIDE_MAX_SPEED * 0.78;
@@ -12,6 +15,17 @@ export const GLIDE_MIN_SPEED = 0.25;
 export const GLIDE_REVERSE_BRAKE = 48;
 const COAST_STEER = 24;
 const WALK_ACCEL = 108;
+export const COAST_REDUCTION = 0.08;
+export const WAKE_REACH = 2.5;
+export const DASH_SPEED = 24;
+export const DASH_SECONDS = 0.2;
+export const DASH_COST = 12;
+export const DASH_COOLDOWN = 1.6;
+export const DASH_MIN_SPEED = GLIDE_RAM_SPEED;
+
+export function isSlipstream(tile: Tile) {
+  return tile.ground === 'road' && !tile.solid && !tile.claimed && tile.dirt === 0 && tile.wet >= 0.25;
+}
 
 /** Limit velocity changes as a vector so diagonal thrust has the same power. */
 export function approachVelocity(
@@ -21,6 +35,8 @@ export function approachVelocity(
   dt: number,
   mode: 'thrust' | 'coast' | 'walk',
   allowLaunch = true,
+  boosted = false,
+  coastRank = 0,
 ) {
   let delta = WALK_ACCEL * dt;
   if (mode !== 'walk') {
@@ -28,9 +44,11 @@ export function approachVelocity(
     const speed = Math.hypot(velocity.x, velocity.z);
     const alignment =
       speed * targetSpeed > 1e-8 ? (velocity.x * x + velocity.z * z) / (speed * targetSpeed) : 1;
-    const rate = mode === 'thrust' ? GLIDE_ACCEL : targetSpeed > 0 ? COAST_STEER : GLIDE_BRAKE;
+    const drag = GLIDE_BRAKE * (1 - COAST_REDUCTION * coastRank);
+    const rate = mode === 'thrust' ? GLIDE_ACCEL : targetSpeed > 0 ? COAST_STEER : drag;
     // Reverse input digs in progressively; perpendicular turns retain their drift.
     delta = (rate + Math.max(0, -alignment) * (GLIDE_REVERSE_BRAKE - rate)) * dt;
+    if (mode === 'thrust' && boosted) delta *= 1 - 0.15 * Math.max(0, 1 - 2 * Math.abs(alignment));
     if (allowLaunch && mode === 'thrust' && speed < GLIDE_LAUNCH_LIMIT) {
       const forward = Math.max(0, Math.min(1, (alignment - 0.9) / 0.08));
       const boost = 1 + forward * (GLIDE_LAUNCH_ACCEL / GLIDE_ACCEL - 1);
@@ -59,6 +77,10 @@ export class Kickturn {
   private window = 0;
   private used = 0;
   private braking = false;
+
+  cancelWindow() {
+    this.window = 0;
+  }
 
   reset() {
     this.window = 0;

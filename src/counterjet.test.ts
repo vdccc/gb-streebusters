@@ -37,14 +37,116 @@ test('instant right-click deflects a near contact before damage without spending
   expect(player.hurt).toBe(0);
   expect(player.water).toBe(30 - BURST_LITERS);
   expect(player.pulseCooldown).toBe(0);
+  expect(game.events.some((e) => e.kind === 'perfect')).toBe(false);
   expect(game.liters).toBe(BURST_LITERS);
   expect(game.events.filter((e) => e.kind === 'counterjet')).toHaveLength(1);
   expect(game.events.some((e) => e.kind === 'pulse')).toBe(false);
   bolt(1.02, player.z, -1);
+  bolt(-0.2); // A perfect catch while Pulse was ready already spent this cast's window.
   fight.step(STEP, { ...idle, pulse: true });
   expect(player.hp).toBeLessThan(79);
   expect(player.water).toBe(30 - BURST_LITERS - 8);
   expect(game.events.some((e) => e.kind === 'pulse')).toBe(true);
+  expect(player.pulseCooldown).toBe(5);
+  expect(game.events.some((e) => e.kind === 'perfect')).toBe(false);
+});
+
+test.each([false, true])('Bank stores catches even with Pulse ready (return=%s)', (returnJet) => {
+  const { game, player, fight, bolt } = setup();
+  const kit = game.survivors;
+  kit.capacitor = true;
+  kit.returnJet = returnJet;
+  player.water = 60;
+  bolt(-0.2);
+  bolt(-2);
+  fight.step(STEP, trigger);
+  expect(kit.capacitorCharge).toBe(2);
+  expect(player.pulseCooldown).toBe(0);
+  expect(fight.threats.bolts.filter((b) => b.returned)).toHaveLength(returnJet ? 2 : 0);
+  for (let i = 0; i < 5; i++) fight.step(STEP, idle);
+  expect(kit.capacitorCharge).toBe(2);
+
+  bolt(-1.5);
+  fight.step(STEP, idle);
+  expect(kit.capacitorCharge).toBe(3);
+  for (let i = 0; i < 75; i++) fight.step(STEP, idle);
+  bolt(-0.3);
+  fight.step(STEP, trigger);
+  expect(game.liters).toBe(2 * BURST_LITERS);
+  expect(player.hp).toBe(79);
+  expect(kit.capacitorCharge).toBe(3);
+});
+
+test('a paid miss, an uninstalled Bank and a dry guard each store nothing', () => {
+  const { game, fight, bolt, player } = setup();
+  bolt(-0.3);
+  fight.step(STEP, trigger);
+  expect(fight.threats.bolts).toHaveLength(0);
+  expect(game.survivors.capacitorCharge).toBe(0);
+  game.survivors.capacitor = true;
+  player.water = BURST_LITERS;
+  for (let i = 0; i < 75; i++) fight.step(STEP, idle);
+  fight.step(STEP, trigger);
+  expect(player.water).toBe(0);
+  expect(game.survivors.capacitorCharge).toBe(0);
+  for (let i = 0; i < 75; i++) fight.step(STEP, idle);
+  bolt(-0.02);
+  fight.step(STEP, trigger);
+  expect(player.hp).toBeLessThan(79);
+  expect(game.survivors.capacitorCharge).toBe(0);
+});
+
+test.each([
+  [0, 1, 0.5],
+  [0.079, 1.5, 0.5],
+  [0.08, 1.49, 0],
+  [0.081, 1.49, 0],
+  [0.079, 1.51, 0],
+])('guard age %f and distance %f refund %f seconds once', (age, d, refund) => {
+  const { fight, player, bolt, game } = setup();
+  player.pulseCooldown = 3;
+  fight.step(age, trigger);
+  bolt(player.x - d);
+  bolt(player.x - d);
+  fight.step(STEP, idle);
+  bolt(player.x - d);
+  fight.step(STEP, idle);
+  expect(fight.threats.bolts).toHaveLength(0);
+  expect(player.pulseCooldown).toBe(3 - refund);
+  expect(player.perfectFlash > 0).toBe(!!refund);
+  expect(game.events.filter((e) => e.kind === 'perfect')).toHaveLength(Number(!!refund));
+});
+
+test('only a fresh paid cast can earn another perfect and never more than the remaining cooldown', () => {
+  const { fight, player, bolt, game } = setup();
+  player.water = 60;
+  player.pulseCooldown = 0.6;
+  bolt(-0.3);
+  fight.step(STEP, trigger);
+  expect(player.pulseCooldown).toBeCloseTo(0.1);
+  fight.step(0.25, idle);
+  bolt(-0.02);
+  fight.step(STEP, trigger);
+  expect(player.pulseCooldown).toBeCloseTo(0.1);
+  expect(player.hp).toBeLessThan(79);
+  fight.step(1, idle);
+  bolt(-0.3);
+  fight.step(STEP, trigger);
+  expect(player.pulseCooldown).toBe(0);
+  expect(game.events.filter((e) => e.kind === 'perfect')).toHaveLength(2);
+});
+
+test('screened and departing shots at close range cannot earn or consume the perfect catch', () => {
+  const { fight, player, bolt, game } = setup();
+  player.pulseCooldown = 3;
+  game.map.tiles[cellAt(-0.5, player.z)].solid = true;
+  bolt(-0.6);
+  bolt(0.25, player.z, -1);
+  fight.step(STEP, trigger);
+  expect(player.pulseCooldown).toBe(3);
+  bolt(0.01);
+  fight.step(STEP, idle);
+  expect(player.pulseCooldown).toBe(2.5);
 });
 
 test('one shared budget of three across ticks, nearest incoming bolts first', () => {
@@ -76,6 +178,7 @@ test('side, departing, distant and screened bolts survive; fan stops at cover', 
 test('guard expires after 0.2s or on wave clear; dry and idle input never deflect', () => {
   for (const reason of ['time', 'clear', 'dry', 'idle']) {
     const { fight, bolt, player, game } = setup();
+    player.pulseCooldown = 3;
     if (reason === 'time' || reason === 'clear') {
       fight.step(STEP, trigger);
       if (reason === 'clear') fight.clear();
@@ -85,6 +188,7 @@ test('guard expires after 0.2s or on wave clear; dry and idle input never deflec
     bolt(-0.02);
     fight.step(STEP, reason === 'dry' ? trigger : idle);
     expect(player.hp).toBeLessThan(79);
+    expect(player.pulseCooldown).toBe(3);
     if (reason === 'dry' || reason === 'idle') expect(game.liters).toBe(0);
   }
 });
@@ -228,3 +332,44 @@ test('a wall across the mouth clips both the shoulder and outer pressure fan', (
   expect(event.fan!.some((point) => point.z < player.z - 3)).toBe(true);
   expect(distance(player, event.at)).toBeCloseTo(5);
 });
+
+test('the same paid press brakes, accelerates or redirects only a moving glide', () => {
+  for (const [gliding, x, z, vx, vz] of [
+    [true, 1, 0, 6, 0],
+    [true, -1, 0, 14, 0],
+    [true, 0, -1, 10, 4],
+    [false, 1, 0, 0, 0],
+  ] as const) {
+    const { player: p, fight } = setup();
+    p.gliding = gliding;
+    p.glideVelocity.x = gliding ? 10 : 0;
+    p.aim = { x: p.x + x * 4, z: p.z + z * 4 };
+    fight.step(STEP, trigger);
+    expect(p.glideVelocity).toEqual({ x: vx, z: vz });
+    fight.step(STEP, trigger);
+    expect(p.glideVelocity).toEqual({ x: vx, z: vz });
+  }
+});
+
+test.each([38, 39])(
+  'Dash moves first, then Pulse and only a funded Counterjet kicks at %i L',
+  (water) => {
+    const { game, player: p } = setup();
+    game.skip();
+    Object.assign(p, { water, gliding: true });
+    p.glideVelocity.x = 10;
+    game.step(STEP, { ...trigger, dash: true, pulse: true });
+    const fired = water === 39;
+    const spent = 12 + 8 + (fired ? BURST_LITERS : 0);
+    expect(p.x).toBeCloseTo(0.9);
+    expect(p.pulseCooldown).toBe(5);
+    expect(p.water).toBe(water - spent);
+    expect(game.liters).toBe(spent);
+    expect(p.glideVelocity.x).toBeCloseTo(fired ? 17 : 24);
+    expect(p.dashTime > 0).toBe(!fired);
+    expect(p.dashCooldown).toBeGreaterThan(1.5);
+    expect(p.gliding).toBe(true);
+    game.step(STEP, idle);
+    expect(p.x - 0.9).toBeCloseTo(fired ? 17 * STEP : 0.4, 2);
+  },
+);

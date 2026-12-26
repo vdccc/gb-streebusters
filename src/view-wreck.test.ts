@@ -26,6 +26,41 @@ test('shutdown flashes once, keeps hot sparks and puff for longer, and then clea
   expect(v.mesh.visible).toBe(false);
 });
 
+test('a crossfire hit sparks without a shutdown flash or delayed sparks after reduced motion', () => {
+  const fx = new WreckEffects();
+  const clack: GameEvent = { kind: 'clack', at: { x: 2, z: 1 } };
+  fx.draw([clack], 0.02, false, 1);
+  expect(kinds(fx)).toEqual([0, 0, 0, 0]);
+  fx.draw([], 0.16, false, 1);
+  expect(fx.mesh.visible).toBe(false);
+  fx.draw([clack], 0.02, true, 1);
+  fx.draw([shutdown], 0.02, false, 1);
+  const ordinary = new WreckEffects();
+  ordinary.draw([shutdown], 0.02, false, 1);
+  expect(kinds(fx)).toEqual(kinds(ordinary));
+});
+
+test('a body check leaves one stationary directional skid, even with reduced effects', () => {
+  const skid: GameEvent = { kind: 'skid', at: { x: 2, z: 1 }, from: { x: 2, z: 3 } };
+  for (const reduced of [false, true]) {
+    const fx = new WreckEffects();
+    fx.draw([ram, ram, ram, skid], 0.02, reduced, 0.3);
+    const types = kinds(fx);
+    expect(types.filter((k) => k === 6)).toHaveLength(1);
+    const m = new Matrix4();
+    fx.mesh.getMatrixAt(types.indexOf(6), m);
+    expect(m.elements[2]).toBeLessThan(0);
+    expect(m.elements[12]).toBeCloseTo(skid.at.x);
+    expect(m.elements[14]).toBeGreaterThan(skid.at.z);
+    const pose = m.clone();
+    fx.draw([], 0.1, reduced, 0.3);
+    fx.mesh.getMatrixAt(kinds(fx).indexOf(6), m);
+    expect(m.equals(pose)).toBe(true);
+    fx.draw([], 0.14, reduced, 0.3);
+    expect(kinds(fx)).not.toContain(6);
+  }
+});
+
 test('ram contact throws a directional shower through the robot', () => {
   const v = new WreckEffects();
   v.draw([ram], 0.043, false, 1);

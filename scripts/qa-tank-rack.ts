@@ -74,11 +74,21 @@ try {
           assert.equal(await meter.evaluate((el: HTMLProgressElement) => el.value), Math.ceil(liters));
         };
         const use = page.locator('#use-tank');
+        const budget = async (points: number) => {
+          await page.waitForFunction(
+            (value) =>
+              document.querySelector('#civic-points')?.textContent === value &&
+              document.querySelector('#dash-points-value')?.textContent === value,
+            String(points),
+          );
+        };
         await page.goto(url);
         await press('#start-run');
-        await press('#start-prep');
+        await page.locator('#hud[data-phase="prep"]').waitFor();
         await reserve(0, 5);
+        await budget(36);
         await press('#buy-tank');
+        await budget(24);
         for (const liters of [300, 299.8]) {
           await water(liters);
           assert(await use.isDisabled());
@@ -93,18 +103,24 @@ try {
         await reserve(0, 5);
         assert.equal(await meter.evaluate((el: HTMLProgressElement) => el.value), 260);
         await press('#buy-tank');
+        await budget(12);
 
         for (let limit = 6; limit <= 8; limit++) {
           await press('#skip-prep');
           const card = page.getByRole('button', { name: /Reserve Rack/i });
           await card.waitFor();
           await (touch ? card.tap() : card.click());
+          await page.locator('#hud[data-phase=prep]').waitFor();
           await reserve(1, limit);
+          await page.locator('#gadget-1[data-kind=reserve]').waitFor();
+          assert.equal(await page.locator('#dash-gadget-rank-1').textContent(), String(limit - 5));
         }
         await page.evaluate(() => (document.documentElement.dataset.qaReserveBudget = '120'));
+        await budget(120);
         for (let count = 2; count <= 8; count++) {
           await press('#buy-tank');
           await reserve(count, 8);
+          await budget(120 - (count - 1) * 12);
         }
         assert(await page.locator('#buy-tank').isDisabled());
         if (!touch) {
@@ -120,13 +136,26 @@ try {
             assert(segment.width >= 6);
             if (i) assert(segment.left - segments[i - 1].right >= 2);
           }
-          await water(100);
+        }
+
+        await water(100);
+        if (touch) await press('#use-tank');
+        else {
           await page.keyboard.down('r');
           await page.keyboard.down('r'); // Repeat must not spend a second bottle.
           await page.keyboard.up('r');
-          await reserve(7, 8);
-          assert.equal(await meter.evaluate((el: HTMLProgressElement) => el.value), 140);
         }
+        await reserve(7, 8);
+        assert.equal(await meter.evaluate((el: HTMLProgressElement) => el.value), 140);
+        assert.equal(await page.locator('#water-value').textContent(), '140');
+        await budget(36);
+
+        await press('#pause-game');
+        await press('#pause-restart');
+        await page.locator('#hud[data-phase=prep]').waitFor();
+        await reserve(0, 5);
+        assert(await use.isDisabled());
+        assert.equal(await meter.evaluate((el: HTMLProgressElement) => el.value), 300);
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
         assert.deepEqual(failures, []);
         console.log(

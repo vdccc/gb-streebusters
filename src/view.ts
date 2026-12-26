@@ -7,7 +7,9 @@ import { ThreatView } from './view-threats';
 import { Actors } from './view-actors';
 import { palettes } from './view-architecture';
 import { DistrictScene } from './view-streets';
+import { GarageView } from './view-garage';
 import { districtRadius } from './island';
+import { CAMERA_Y, CAMERA_Z, GROUND_SCALE, overviewHalfWidth } from './island-camera';
 import { Waterworks } from './view-water';
 import { RustStains } from './view-rust';
 import { StreetImpact } from './view-impact';
@@ -15,19 +17,24 @@ import { DestructionView } from './view-destruction';
 import { FieldKitView } from './view-survivors';
 import { GraphicsQuality, graphicsProfiles, pixelDensity, type GraphicsMode } from './graphics';
 
-const CAMERA_Y = 25;
-const CAMERA_Z = 24;
 const HALF_HEIGHT = 11.9;
 const HALF_WIDTH = 17.5;
 export type CameraMode = 'district' | 'field' | 'follow' | 'attract';
 
+function fieldPan(position: number, span: number, deadZone: number) {
+  const drift = Math.max(0, Math.abs(position) - span * deadZone);
+  return Math.sign(position) * drift;
+}
+
 export class Streets {
+  garageHits = 0;
   private readonly renderer: T.WebGLRenderer;
   private readonly scene = new T.Scene();
-  private readonly camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 110);
+  private readonly camera = new T.OrthographicCamera();
+  private readonly offset = new T.Vector3(0, CAMERA_Y, CAMERA_Z);
   private readonly backdrop = new T.Color();
-  private readonly aerialHaze = new T.Fog(0xabb9b8, 39, 93);
-  private readonly streetAngle = new T.Quaternion();
+  private readonly aerialHaze = new T.Fog(0xffffff);
+  private readonly bounce = new T.DirectionalLight(0xffffff, 0.74);
   private readonly ray = new T.Raycaster();
   private readonly screen = new T.Vector2();
   private readonly plane = new T.Plane(new T.Vector3(0, 1, 0), 0);
@@ -45,9 +52,12 @@ export class Streets {
   private readonly debris = new DestructionView();
   private readonly fieldKit = new FieldKitView();
   private readonly quality = new GraphicsQuality();
+  private readonly observer = new ResizeObserver(() => (this.needsResize = true));
+  private garage?: GarageView;
   private needsResize = true;
   private dpr = 0;
   private district: DistrictScene | null = null;
+  private bounds!: DOMRect;
   private width = 0;
   private height = 0;
   private density = 0;
@@ -64,24 +74,22 @@ export class Streets {
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = T.SRGBColorSpace;
-    this.camera.position.set(0, CAMERA_Y, CAMERA_Z);
+    this.camera.position.copy(this.offset);
     this.camera.lookAt(0, 0, 0);
-    this.streetAngle.copy(this.camera.quaternion);
     this.camera.updateMatrixWorld();
     this.up.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
     this.actors = new Actors(this.camera.quaternion);
 
-    const sky = new T.HemisphereLight(0xfff0d7, 0x879597, 2.25);
-    const sun = new T.DirectionalLight(0xffe6c6, 2.05);
-    const bounce = new T.DirectionalLight(0xbde7ef, 0.72);
+    const sky = new T.HemisphereLight(0xe4f0ff, 0x8597ae, 1.75);
+    const sun = new T.DirectionalLight(0xffffff, 1.94);
     sun.position.set(-11, 24, 13);
-    bounce.position.set(16, 8, -14);
+    this.bounce.position.set(16, 8, -14);
     this.scene.background = this.backdrop;
     this.scene.fog = this.aerialHaze;
     this.scene.add(
       sky,
       sun,
-      bounce,
+      this.bounce,
       this.actors.group,
       this.water.group,
       this.rust.mesh,
@@ -91,7 +99,7 @@ export class Streets {
       this.debris.group,
       this.fieldKit.group,
     );
-    new ResizeObserver(() => (this.needsResize = true)).observe(canvas);
+    this.observer.observe(canvas);
     this.resize();
   }
 
@@ -99,11 +107,19 @@ export class Streets {
     const aspect = this.width / this.height;
     const horizontal =
       this.mode === 'district'
-        ? Math.max(this.radius + 7.8, (this.radius * Math.abs(this.up.z) + 5.6) * aspect)
+        ? overviewHalfWidth(this.radius, aspect)
         : this.mode === 'field'
           ? Math.max(HALF_WIDTH, HALF_HEIGHT * aspect)
-          : Math.max(this.mode === 'attract' ? 8.5 : 6.4, 7.4 * aspect);
+          : Math.max(6.4, 7.4 * aspect);
     const vertical = horizontal / aspect;
+    // Pull back along the viewing axis so even the near street fits on tall displays.
+    // Move the fog with the camera, keeping its onset fixed relative to the street.
+    const depth = vertical * (CAMERA_Z / CAMERA_Y);
+    const distance = Math.max(Math.hypot(CAMERA_Y, CAMERA_Z), depth + 20);
+    this.offset.setLength(distance);
+    this.aerialHaze.near = distance + 25;
+    this.aerialHaze.far = distance + 80;
+    this.camera.far = distance + Math.max(90, depth + 24);
     this.camera.left = -horizontal;
     this.camera.right = horizontal;
     this.camera.top = vertical;
@@ -114,19 +130,22 @@ export class Streets {
   private resize() {
     const dpr = window.devicePixelRatio || 1;
     if (!this.needsResize && dpr === this.dpr) return;
+    this.bounds = this.canvas.getBoundingClientRect();
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
     if (width <= 0 || height <= 0) return;
     this.needsResize = false;
     this.dpr = dpr;
     const density = pixelDensity(this.quality.tier, width, height, dpr);
-    if (width === this.width && height === this.height && density === this.density) return;
     const aspectChanged = width !== this.width || height !== this.height;
-    this.width = width;
-    this.height = height;
-    this.density = density;
-    this.renderer.setDrawingBufferSize(width, height, density);
-    if (aspectChanged) this.projection();
+    if (aspectChanged || density !== this.density) {
+      this.width = width;
+      this.height = height;
+      this.density = density;
+      this.renderer.setDrawingBufferSize(width, height, density);
+    }
+    if (this.mode === 'attract') this.garage!.resize(this.renderer);
+    else if (aspectChanged) this.projection();
   }
 
   setGraphics(mode: GraphicsMode) {
@@ -144,25 +163,58 @@ export class Streets {
     this.needsResize = true;
   }
 
-  screenPoint(at: Point, height = 0) {
-    this.projected.set(at.x, height, at.z).project(this.camera);
-    return {
-      x: (this.projected.x + 1) * this.width * 0.5,
-      y: (1 - this.projected.y) * this.height * 0.5,
-    };
+  project(point: Point, out: Point): void {
+    this.resize();
+    this.projected.set(point.x, 0, point.z).project(this.camera);
+    const { left, top, width, height } = this.bounds;
+    out.x = left + (this.projected.x + 1) * width * 0.5;
+    out.z = top + (1 - this.projected.y) * height * 0.5;
   }
 
   aim(clientX: number, clientY: number): Point | null {
-    const bounds = this.canvas.getBoundingClientRect();
+    this.resize();
+    const bounds = this.bounds;
     if (!bounds.width || !bounds.height) return null;
     const x = (clientX - bounds.left) / bounds.width;
     const y = (clientY - bounds.top) / bounds.height;
     if (x < 0 || x > 1 || y < 0 || y > 1) return null;
-    this.resize();
     this.screen.set(x * 2 - 1, 1 - y * 2);
     this.ray.setFromCamera(this.screen, this.camera);
     if (!this.ray.ray.intersectPlane(this.plane, this.hit)) return null;
     return { x: this.hit.x, z: this.hit.z };
+  }
+
+  clearPractice() {
+    this.garageHits = 0;
+    if (this.mode === 'attract') this.water.clear();
+  }
+
+  private releaseDistrict() {
+    if (!this.district) return;
+    this.scene.remove(this.district.group);
+    this.district.dispose();
+    this.actors.clearRide();
+    this.district = null;
+  }
+
+  private drawGarage(game: GameView, dt: number, reduced: boolean) {
+    if (!this.garage) {
+      this.garage = new GarageView(game.player);
+      this.observer.observe(this.garage.stage);
+    }
+    if (this.mode !== 'attract') {
+      this.mode = this.canvas.dataset.camera = 'attract';
+      this.releaseDistrict();
+      this.tracked = null;
+      this.water.clear();
+      this.garage.scene.add(this.water.group);
+      this.renderer.setClearColor(0x060e19);
+      this.renderer.autoClear = false;
+      this.needsResize = true;
+    }
+    this.resize();
+    this.water.draw(game, dt, reduced, graphicsProfiles[this.quality.tier].effects);
+    this.garage.draw(this.renderer, game.player, reduced, this.garageHits);
   }
 
   draw(
@@ -173,6 +225,8 @@ export class Streets {
     placement?: BuildFeedback,
   ) {
     reduced ||= this.motionPreference.matches;
+    if (mode === 'attract') return this.drawGarage(game, dt, reduced);
+    const leavingGarage = this.mode === 'attract';
     if (this.tracked !== game.player) {
       this.impact.reset();
       this.airdrop.clear();
@@ -182,81 +236,65 @@ export class Streets {
     this.radius = radius;
     this.mode = mode;
     this.resize();
+    if (leavingGarage) {
+      this.renderer.autoClear = true;
+      this.renderer.setViewport(0, 0, this.width, this.height);
+      this.renderer.setScissor(0, 0, this.width, this.height);
+      this.scene.add(this.water.group);
+    }
     if (switched) {
       this.projection();
       this.canvas.dataset.camera = mode;
     }
     const follow = mode === 'follow';
-    const xLimit = Math.max(0, this.radius - this.camera.right + 4);
-    const zLimit = Math.max(0, this.radius - this.camera.top / Math.abs(this.up.z) + 4);
     const field = mode === 'field';
-    // Match the original street camera in town; drift only when walking out to the shore.
-    const edgePan = (p: number, deadZone: number, max: number) =>
-      Math.sign(p) * Math.min(max, Math.max(0, Math.abs(p) - deadZone));
-    const title = mode === 'attract';
-    const wideTitle = title && this.width / this.height >= 1.22;
-    const targetX = wideTitle
-      ? game.player.x - this.camera.right * 0.37
-      : follow
-        ? game.player.x
-        : field
-          ? edgePan(game.player.x, this.camera.right * 0.66, xLimit)
-          : 0;
-    const targetZ = title
-      ? game.player.z + (wideTitle ? -2.3 : 4)
-      : follow
-        ? game.player.z
-        : field
-          ? edgePan(game.player.z, (this.camera.top / Math.abs(this.up.z)) * 0.64, zLimit)
-          : 0;
+    // Pan before the player reaches the instruments; keep the central streets stationary.
+    const targetX = follow
+      ? game.player.x
+      : field
+        ? fieldPan(game.player.x, this.camera.right, 0.56)
+        : 0;
+    const targetZ = follow
+      ? game.player.z
+      : field
+        ? fieldPan(game.player.z, this.camera.top / GROUND_SCALE, game.player.z > 0 ? 0.32 : 0.54)
+        : 0;
     const ease = switched || this.tracked !== game.player || reduced ? 1 : 1 - Math.exp(-18 * dt);
     this.focus.x += (targetX - this.focus.x) * ease;
     this.focus.z += (targetZ - this.focus.z) * ease;
     this.tracked = game.player;
     if (this.district?.map !== game.map) {
-      if (this.district) {
-        this.scene.remove(this.district.group);
-        this.district.dispose();
-      }
+      this.releaseDistrict();
       this.district = new DistrictScene(game.map, this.camera.quaternion);
       this.scene.add(this.district.group);
-      this.backdrop.setHex(palettes[game.map.district].backdrop);
+      const palette = palettes[game.map.district];
+      this.bounce.color.setHex(palette.bounce);
+      this.backdrop.setHex(game.map.surrounding === 'island' ? palette.backdrop : palette.abyss);
       this.aerialHaze.color.copy(this.backdrop);
       this.water.clear();
       this.rust.clear();
     }
 
     this.time += dt;
-    this.district.update(game, this.time, reduced, title);
-    this.actors.draw(game, this.time, reduced, placement);
     const detail = graphicsProfiles[this.quality.tier].effects;
-    this.landing.draw(
-      game.phase === 'combat' && !title ? (game.landings ?? []) : [],
-      this.time,
-      reduced,
-      detail,
-    );
-    if (game.phase === 'combat' && !title)
+    this.district.update(game, this.time, reduced, detail);
+    this.actors.draw(game, this.time, reduced, placement);
+    const combat = game.phase === 'combat';
+    this.landing.draw(combat ? (game.landings ?? []) : [], this.time, reduced, detail);
+    if (combat) {
       this.airdrop.draw(game.airdrops, game.events, dt, reduced, detail);
-    else if (this.airdrop.group.visible) this.airdrop.clear();
-    if (game.phase === 'combat' && !title)
       this.threats.draw(game.enemies, game.threats, reduced, game.flameJet);
-    else this.threats.hide();
-    if (!title) this.rust.draw(game, dt);
+    } else {
+      if (this.airdrop.group.visible) this.airdrop.clear();
+      this.threats.hide();
+    }
+    this.rust.draw(game, dt);
     this.water.draw(game, dt, reduced, detail);
     this.debris.draw(game.scenery, dt, reduced, detail);
-    this.fieldKit.draw(title ? undefined : game.survivors, game.player, reduced);
+    this.fieldKit.draw(game.survivors, game.player, reduced);
 
-    if (title) {
-      // A low three-quarter angle for the title only. Play retains its original projection.
-      const drift = reduced ? 0 : Math.sin(this.time * 0.28) * 0.55;
-      this.camera.position.set(this.focus.x + 12 + drift, 18, this.focus.z + 24);
-      this.camera.lookAt(this.focus.x, 0, this.focus.z);
-    } else {
-      this.camera.quaternion.copy(this.streetAngle);
-      this.camera.position.set(this.focus.x, CAMERA_Y, CAMERA_Z + this.focus.z);
-    }
-    this.impact.step(dt, game.events, game.player, reduced || title);
+    this.camera.position.set(this.focus.x, this.offset.y, this.focus.z + this.offset.z);
+    this.impact.step(dt, game.events, game.player, reduced);
     const { x, y } = this.impact;
     // Keep input picking, aim and touch placement on the unshaken projection between renders.
     const pos = this.camera.position;

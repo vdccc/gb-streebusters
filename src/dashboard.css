@@ -1,6 +1,6 @@
 /* Local dark backing joins instruments without covering the open space above and below. */
 .hud {
-  --dash-back: #0c1928;
+  --dash-back: var(--panel);
   --dash-width: min(1060px, 63vw, 113vh);
   --dash-bottom: calc(max(8px, env(safe-area-inset-bottom)) - var(--edge));
   --dash-height: calc(var(--dash-width) * 0.2218);
@@ -18,6 +18,90 @@
   transform: translateX(-50%);
   pointer-events: none;
   user-select: none;
+}
+/* Above the fitting dock on the full wing; below the water value on the cropped dial. */
+#dash-status {
+  position: absolute;
+  left: 16%;
+  top: 37%;
+  transform: translate(-50%, -100%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  padding: 3px 6px;
+  background: var(--dash-back);
+  color: var(--secondary);
+  font-size: 0.8125rem;
+  font-weight: 680;
+  line-height: 1.2;
+  pointer-events: none;
+}
+#dash-status .item-mark {
+  width: 20px;
+  height: 20px;
+}
+#dash-status kbd {
+  padding: 0 3px;
+  font-size: inherit;
+}
+#dash-status b {
+  min-width: 5.2ch;
+  text-align: center;
+  text-transform: capitalize;
+}
+#dash-status[data-dash='ready'] {
+  color: var(--ready);
+}
+#dash-status[data-dash='active'] {
+  background: var(--ready);
+  color: var(--deep);
+}
+#dash-status[data-dash='chain'] {
+  color: var(--evolved);
+}
+#dash-status[data-dash='dry'] {
+  color: var(--hazard);
+}
+.hud[data-dashboard='compact'] #dash-status {
+  left: max(48px, 14.84%);
+  top: 78%;
+  transform: translateX(-50%);
+  padding: 2px 4px;
+  font-size: 0.6875rem;
+}
+.hud:not([data-phase='combat']) #dash-status,
+.hud[data-dashboard='compact'] #dash-status .item-mark,
+.touch-play #dash-status kbd {
+  display: none;
+}
+#impeller-ready {
+  position: absolute;
+  left: 29.42%;
+  top: calc(26.46% - 5px);
+  transform: translate(-50%, -100%);
+  padding: 3px;
+  background: var(--dash-back);
+  border-radius: 50%;
+  color: var(--hazard);
+}
+#impeller-ready .item-mark {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+.hud[data-dashboard='wide'][data-phase='prep'] #impeller-ready {
+  left: calc(50% - 90px);
+  top: 35%;
+  transform: translate(-100%, -50%);
+}
+.hud[data-dashboard='compact'] #impeller-ready {
+  left: 14.84%;
+  top: 0;
+  transform: translate(-50%, -50%);
+}
+.hud[data-dashboard='compact'][data-phase='prep'] #impeller-ready {
+  top: -30px;
 }
 #open-bench,
 #repair-mech {
@@ -122,6 +206,81 @@
   width: 100%;
   min-height: 37px;
 }
+/* Follow the fitted slot on the wide wing, even when the other jet is active. */
+#dash-capacitor:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ready);
+  background: var(--dash-back);
+  pointer-events: none;
+}
+.dashboard > #dash-capacitor {
+  position: absolute;
+  left: 11.74%;
+  top: 47.77%;
+  transform: translate(-100%, -50%);
+  padding: 2px 6px;
+}
+.dashboard > #dash-capacitor[data-slot='1'] {
+  top: 63.92%;
+}
+#dash-capacitor .item-mark {
+  width: 20px;
+  height: 20px;
+}
+#dash-capacitor i {
+  width: 7px;
+  height: 13px;
+  border: 1px solid var(--secondary);
+}
+#dash-capacitor i[data-filled='true'] {
+  border-color: currentColor;
+  background: currentColor;
+}
+/* Share the switch's two rows, so the Bank follows the active or standby label. */
+#dashboard-switch-home:has(#dash-capacitor:not([hidden])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+}
+#dashboard-switch-home:has(#dash-capacitor:not([hidden])) .field-loadout {
+  grid-area: 1 / 1 / 3 / 2;
+  grid-template-rows: subgrid;
+  padding-inline: 3px;
+}
+#dashboard-switch-home #dash-capacitor:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(3, 5px);
+  grid-area: 1 / 1;
+  gap: 1px 2px;
+  place-self: center end;
+  margin-right: 3px;
+  background: transparent;
+}
+#dashboard-switch-home #dash-capacitor[data-active='false'] {
+  grid-row: 2;
+}
+#dashboard-switch-home #dash-capacitor .item-mark {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: 15px;
+  height: 14px;
+}
+#dashboard-switch-home #dash-capacitor i {
+  width: 5px;
+  height: 4px;
+}
+#swap-nozzle:has(+ #dash-capacitor[data-active='true']:not([hidden])) > strong,
+#swap-nozzle:has(+ #dash-capacitor[data-active='false']:not([hidden])) > span {
+  padding-right: 22px;
+}
+@media (max-width: 690px) and (min-aspect-ratio: 4/3) {
+  #dashboard-switch-home:has(#dash-capacitor:not([hidden])) .field-loadout {
+    line-height: 1;
+    row-gap: 1px;
+  }
+}
 .hud[data-dashboard='compact'] #dashboard-art .dash-wing {
   display: none;
 }
@@ -179,6 +338,9 @@
 .dash-water:is([data-pressure='hose'], [data-pressure='jet'], [data-pressure='dual']) .dash-dial-body {
   animation: dash-ratchet 320ms ease-in-out infinite;
 }
+.dash-water:not([data-boosted='true']) #dash-boost {
+  display: none;
+}
 #dash-splashes {
   fill: #57b0f2;
   display: none;
@@ -229,11 +391,7 @@
   }
 }
 
-/* Leave the control gutter free below the dash; move transitory messages above it. */
-.hud .hud-bottom {
-  position: absolute;
-  inset: auto 0 calc(var(--dash-height) + var(--dash-bottom) + 7px);
-}
+/* Wide instruments supply these readings; retain the HTML values for assistive tech. */
 .hud[data-dashboard='wide'] :is(.status-civic, .tank-rack > span) {
   position: absolute;
   width: 1px;
@@ -244,39 +402,22 @@
   white-space: nowrap;
 }
 :root:not(.touch-play) .hud[data-dashboard='wide'] .tank-rack {
+  position: absolute;
   top: auto;
-  right: auto;
+  right: calc(50% + var(--dash-width) * 0.287);
   bottom: var(--dash-bottom);
-  left: calc(50% - var(--dash-width) * 0.347);
-  transform: translateX(-50%);
-  width: min(140px, var(--dash-width) * 0.12);
+  left: auto;
+  width: max-content;
+  min-width: min(140px, var(--dash-width) * 0.12);
+  padding: 0;
   border: 0;
   background: transparent;
   box-shadow: none;
-}
-.hud[data-dashboard='wide'] .mission-strip .status-readouts {
-  grid-template-columns: minmax(0, 1fr);
-}
-:root:not(.touch-play) .hud .mission-strip {
-  position: absolute;
-  inset: 49px 0 auto auto;
-}
-.hud[data-dashboard='wide'] .build-heading {
-  margin-bottom: 0;
-}
-.hud[data-dashboard='wide']:not(.hud-left-stacked) .hud-bottom #build-tools {
-  justify-self: start;
-}
-:root .hud .hud-bottom .bulletins {
-  justify-self: end;
 }
 .touch-play .hud[data-dashboard='compact'] {
   --dash-width: min(410px, calc(100vw - 2 * var(--edge)), 87vw);
   --dash-bottom: 118px;
   --dash-height: calc(var(--dash-width) * 0.2917);
-}
-.touch-play .hud .hud-bottom {
-  padding-bottom: 0;
 }
 .touch-play #dashboard-switch-home .field-loadout {
   min-height: 44px;
@@ -291,41 +432,38 @@
   }
 }
 
-.touch-play .hud .hud-bottom .bulletins {
-  width: min(162px, 43vw);
-}
-@media (min-aspect-ratio: 4/3) {
-  .touch-play .hud .hud-bottom .bulletins {
-    width: min(190px, 42vw);
-    margin-right: clamp(32px, 9vw, 78px);
-  }
-  .touch-play .hud .build-button {
-    min-height: 45px;
-  }
-}
-
 .dash-back {
   fill: var(--dash-back);
 }
 .dash-dial-face,
 .dash-module {
-  fill: #112232;
+  fill: var(--inset);
+}
+.dash-water .dash-warning {
+  color: var(--hazard);
+}
+.dash-health .dash-warning {
+  color: var(--damage);
+}
+:is(.dash-water, .dash-health):not([data-low='true']) .dash-warning,
+#dash-overflow:has(#dash-more:empty) {
+  display: none;
 }
 /* Keep the growing desktop panel centered alongside the health dial. */
-.hud[data-dashboard='wide'] #gadget-dock:has(#gadget-5[data-empty='false']) {
+.hud[data-dashboard='wide'] #dash-gadgets:has(#gadget-5[data-empty='false']) {
   transform: translateY(-23px);
 }
-.hud[data-dashboard='wide'] #gadget-dock:has(#gadget-7[data-empty='false']) {
+.hud[data-dashboard='wide'] #dash-gadgets:has(#gadget-7[data-empty='false']) {
   transform: translateY(-46px);
 }
-#gadget-dock:not(:has(#gadget-1[data-empty='false'])) #dash-gadget-upper,
-#gadget-dock:not(:has(#gadget-2[data-empty='false'])) #dash-gadget-upper-extension,
-#gadget-dock:not(:has(#gadget-3[data-empty='false'])) #dash-gadget-lower,
-#gadget-dock:not(:has(#gadget-4[data-empty='false'])) #dash-gadget-lower-extension,
-#gadget-dock:not(:has(#gadget-5[data-empty='false'])) #dash-gadget-third,
-#gadget-dock:not(:has(#gadget-6[data-empty='false'])) #dash-gadget-third-extension,
-#gadget-dock:not(:has(#gadget-7[data-empty='false'])) #dash-gadget-fourth,
-#gadget-dock:not(:has(#gadget-8[data-empty='false'])) #dash-gadget-fourth-extension {
+#dash-gadgets:not(:has(#gadget-1[data-empty='false'])) #dash-gadget-upper,
+#dash-gadgets:not(:has(#gadget-2[data-empty='false'])) #dash-gadget-upper-extension,
+#dash-gadgets:not(:has(#gadget-3[data-empty='false'])) #dash-gadget-lower,
+#dash-gadgets:not(:has(#gadget-4[data-empty='false'])) #dash-gadget-lower-extension,
+#dash-gadgets:not(:has(#gadget-5[data-empty='false'])) #dash-gadget-third,
+#dash-gadgets:not(:has(#gadget-6[data-empty='false'])) #dash-gadget-third-extension,
+#dash-gadgets:not(:has(#gadget-7[data-empty='false'])) #dash-gadget-fourth,
+#dash-gadgets:not(:has(#gadget-8[data-empty='false'])) #dash-gadget-fourth-extension {
   display: none;
 }
 #dash-reserve-segments {
@@ -366,6 +504,13 @@
 #dash-pulse[data-state='cooldown'] .dash-bolt {
   fill: #a7bacc;
 }
+#dash-pulse[data-flash='true'] #dash-pulse-fill {
+  fill: var(--ready);
+}
+#dash-pulse[data-flash='true'] #dash-pulse-track {
+  stroke: var(--ready);
+  stroke-width: 2;
+}
 #dashboard-switch-home .field-loadout {
   border: 0;
   border-radius: 5px;
@@ -384,6 +529,8 @@
   color: #fff;
 }
 :root:not(.touch-play) .hud[data-dashboard='wide'] .tank-rack :is(button, #buy-tank) {
+  flex: 1 0 auto;
+  line-height: 1.15;
   min-height: 28px;
   padding-inline: 3px;
   white-space: nowrap;

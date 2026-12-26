@@ -1,6 +1,8 @@
+import type { Berth } from './landing';
 import type { HoseLane, Mutator, NozzleId } from './nozzles';
 
 export type Point = { x: number; z: number };
+export type Surrounding = 'island' | 'canyon';
 export type District = 'croatia' | 'europe' | 'canada';
 export type Phase = 'prep' | 'combat' | 'upgrade' | 'eviction' | 'defeat' | 'summary';
 export type Ground = 'road' | 'paving' | 'garden' | 'rail' | 'construction';
@@ -16,7 +18,7 @@ export type EnemyKind =
   | 'permit'
   | 'fund'
   | 'market';
-export type BuildKind = 'planter' | 'barrier' | 'sprinkler' | 'tap';
+export type BuildKind = 'planter' | 'barrier' | 'sprinkler' | 'tap' | 'cabinet';
 export type UpgradeId =
   | 'width'
   | 'reach'
@@ -37,6 +39,7 @@ export interface Tile extends Point {
   wet: number;
   claimed: boolean;
   solid: boolean;
+  landingFile?: true;
 }
 
 export interface Building extends Point {
@@ -58,12 +61,14 @@ export interface Tap extends Point {
 }
 
 export interface DistrictMap {
+  surrounding: Surrounding;
   district: District;
   tiles: Tile[];
   buildings: Building[];
   objectives: Objective[];
   taps: Tap[];
   gates: Point[];
+  berths: readonly Berth[];
   helper: Point;
   start: Point;
 }
@@ -73,11 +78,21 @@ export interface Player extends Point {
   water: number;
   tank: number;
   pulseCooldown: number;
+  perfectFlash: number;
   /** Seconds until Counterjet can fire again. */
   burstCooldown: number;
+  dashTime: number;
+  dashCooldown: number;
+  /** 0: first dash, 1: follow-up earned, 2: follow-up spent. */
+  dashChain: number;
+  /** Age at the start of this movement step, or Infinity outside a dash. */
+  dashAge: number;
+  dodged: boolean;
+  dodgeFlash: number;
   /** Shared ground velocity; walking, thrust and coasting never exchange or reset it. */
   glideVelocity: Point;
   thrusting: boolean;
+  boosted: boolean;
   gliding: boolean;
   refilling: boolean;
   hurt: number;
@@ -120,6 +135,8 @@ export interface ThreatBolt extends Point {
 }
 
 export interface Enemy extends Point {
+  roller?: boolean;
+  roll?: { dx: number; dz: number; left: number; length: number };
   airdropped?: boolean;
   landed?: boolean;
   id: number;
@@ -141,6 +158,7 @@ export interface Enemy extends Point {
 
 export interface Deployable extends Point {
   kind: BuildKind;
+  chargeCooldown?: number;
   hp: number;
   capacity: number;
 }
@@ -148,11 +166,28 @@ export interface Deployable extends Point {
 export type Signal =
   | 'flyover'
   | 'airdrop'
+  | 'rotors'
+  | 'hoist'
+  | 'spring'
+  | 'latch'
   | 'foghorn'
   | 'landing-ramp'
+  | 'spool'
+  | 'crash'
   | 'volley'
   | 'spray'
   | 'glide'
+  | 'dash'
+  | 'dodge'
+  | 'graze'
+  | 'perfect'
+  | 'relay'
+  | 'wake'
+  | 'compress'
+  | 'arc'
+  | 'crackle'
+  | 'clack'
+  | 'skid'
   | 'ram'
   | 'burst'
   | 'pulse'
@@ -205,6 +240,7 @@ export interface CallStatus {
 }
 
 export interface GameView {
+  readonly route: number;
   readonly streak?: import('./streak').ScrapStreak;
   readonly survivors?: import('./survivors').FieldKit;
   readonly scrap?: import('./enemy-scrap').EnemyScrap;
@@ -235,7 +271,7 @@ export interface GameView {
   notice: Notice | null;
   interaction: ContextAction | null;
   build: BuildKind | null;
-  placement: { at: Point; valid: boolean } | null;
+  placement: { at: Point; valid: boolean; linked: boolean } | null;
   choices: readonly UpgradeId[];
   levels: Readonly<Record<UpgradeId, number>>;
   pickup: Point | null;
@@ -255,7 +291,8 @@ export type Input = {
   /** Legacy input; taps refill automatically. */
   refill?: boolean;
   glide?: boolean;
-  /** Held trigger. Only an explicit release may fire; cancellation never does. */
+  /** One-step press during an existing Glide. */
+  dash?: boolean;
   /** One-step Counterjet press, not a held button. */
   burst: boolean;
   pulse: boolean;

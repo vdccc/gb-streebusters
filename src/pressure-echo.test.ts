@@ -22,12 +22,12 @@ function district(wave = 9, rank = 3) {
 }
 
 test.each([
-  [(PULSE_RADIUS * 2) / 3 - 0.001, true],
-  [(PULSE_RADIUS * 2) / 3, true],
-  [(PULSE_RADIUS * 2) / 3 + 0.001, false],
+  [1.799, true],
+  [1.8, true],
+  [1.801, false],
   [PULSE_RADIUS - 0.1, false],
 ] as const)(
-  'a Pulse kill at %f m only starts an echo in the inclusive inner two-thirds',
+  'a manual Pulse kill at %f m only starts an echo within 1.8 tiles inclusive',
   (offset, qualifies) => {
     const { game, bot, echoes } = district();
     game.skip();

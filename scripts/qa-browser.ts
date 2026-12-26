@@ -1,4 +1,5 @@
 import { ISLAND_RADIUS } from '../src/island';
+import { overviewHalfWidth } from '../src/island-camera';
 import assert from 'node:assert/strict';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { createServer, preview } from 'vite';
@@ -94,7 +95,7 @@ async function checkHose(page: Page) {
 }
 
 async function checkFreshShift(page: Page) {
-  await checkText(page, '#phase-name', 'Preparation');
+  await checkText(page, '#phase-name', 'Prep');
   await checkText(page, '#wave-number', 'Wave 1');
   await checkText(page, '#civic-points', '36');
   await page.waitForFunction(() =>
@@ -107,21 +108,18 @@ async function checkFreshShift(page: Page) {
 
 async function smoke(page: Page, url: string) {
   await page.goto(url);
-  const controls = page.locator('#dispatch .controls');
-  assert.equal(await controls.getAttribute('open'), null);
-  const controlToggle = page.locator('#dispatch .controls summary');
-  await controlToggle.focus();
+  await page.locator('#open-briefing').focus();
   await page.keyboard.press('Enter');
-  await controls.getByText('Interact', { exact: true }).waitFor();
-  await page.keyboard.press('Enter');
-  await controls.getByText('Interact', { exact: true }).waitFor({ state: 'hidden' });
+  await page.locator('#briefing').getByText('Interact', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('#briefing').waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Back to dispatch' }).click();
+  await page.getByRole('button', { name: 'Back to garage' }).click();
   const start = page.getByRole('button', { name: /Short shift/ });
   await start.click();
-  await page.locator('#start-prep').click();
-  await checkText(page, '#phase-name', 'Preparation');
+  await page.locator('#hud[data-phase="prep"]').waitFor();
+  await checkText(page, '#phase-name', 'Prep');
   await checkText(page, '#civic-points', '36');
   await checkPlacement(page);
   console.log('PASS browser: boot and pointer placement');
@@ -133,7 +131,7 @@ async function smoke(page: Page, url: string) {
   await page.keyboard.press('Escape');
   await page.getByRole('heading', { name: 'Shift paused' }).waitFor();
   await page.getByRole('button', { name: 'Restart', exact: true }).click();
-  await page.locator('#start-prep').click();
+  await page.locator('#hud[data-phase="prep"]').waitFor();
   await checkFreshShift(page);
   await page.keyboard.down('Shift');
   try {
@@ -175,12 +173,12 @@ async function checkTouchPlay(browser: Browser, url: string) {
   };
   try {
     await page.goto(url);
-    await page.locator('#dispatch .controls summary').tap();
-    await page.getByText('Use the left stick to move.', { exact: false }).waitFor();
-    await page.locator('#dispatch .controls summary').tap();
+    await page.locator('#open-briefing').tap();
+    await page.locator('#briefing').getByText('Left stick', { exact: true }).waitFor();
+    await page.locator('#close-briefing').tap();
     if (process.env.QA_TOUCH_SCREENSHOTS) await page.screenshot({ path: '/tmp/sb-arcade-menu.png' });
     await page.locator('#start-run').tap();
-    await page.locator('#start-prep').tap();
+    await page.locator('#hud[data-phase="prep"]').waitFor();
     await checkFreshShift(page);
     const rig = page.locator('#hud .touch-rig');
     await rig.waitFor();
@@ -195,10 +193,7 @@ async function checkTouchPlay(browser: Browser, url: string) {
     await street.and(page.locator('[data-camera=district]')).waitFor();
     await page.locator('.build-button[data-kind="sprinkler"]').tap();
     const map = await box('#street');
-    const horizontal = Math.max(
-      ISLAND_RADIUS + 3,
-      (ISLAND_RADIUS * (25 / Math.hypot(25, 24)) + 2.2) * (map.width / map.height),
-    );
+    const horizontal = overviewHalfWidth(ISLAND_RADIUS, map.width / map.height);
     const scale = map.width / (2 * horizontal);
     const referenceScale = 800 / (2 * 11.9 * 1.6);
     const floor = [
@@ -213,6 +208,20 @@ async function checkTouchPlay(browser: Browser, url: string) {
     await checkText(page, '#civic-points', '36');
     await page.touchscreen.tap(...floor);
     await checkText(page, '#civic-points', '18');
+
+    await page.locator('.build-button[data-kind=cabinet]').tap();
+    await checkText(page, '#build-price', '14 CP');
+    await page.touchscreen.tap(...floor);
+    await tools.and(page.locator('[data-placement=invalid][data-preview=blocked]')).waitFor();
+    await checkText(page, '#build-hint', 'Tile blocked');
+    const next = [floor[0] + Math.round(scale), floor[1]] as const;
+    await page.touchscreen.tap(...next);
+    await tools.and(page.locator('[data-placement=confirm][data-preview=valid]')).waitFor();
+    await checkText(page, '#civic-points', '18');
+    await page.touchscreen.tap(...next);
+    await checkText(page, '#civic-points', '4');
+    await checkText(page, '#build-hint', 'Not enough CP');
+
     await mapView.tap();
     assert.equal(await mapView.getAttribute('aria-pressed'), 'false');
     await street.and(page.locator('[data-camera=follow]')).waitFor();
@@ -226,8 +235,14 @@ async function checkTouchPlay(browser: Browser, url: string) {
     await page.locator('#close-helper').tap();
     await rig.waitFor();
 
-    await down(1, pad.x + 16, pad.y + 16);
-    await checkText(page, '#interaction-label', 'Tank full');
+    // Approach at part stick and sample every frame: locator backoff can walk past the tap.
+    const offset = pad.width / 2 - 11;
+    await down(1, pad.x + offset, pad.y + offset);
+    await page.waitForFunction(
+      () =>
+        !document.getElementById('interaction')!.hidden &&
+        document.getElementById('interaction-label')!.textContent === 'Tank full',
+    );
     await up(1);
     await page.locator('#skip-prep').tap();
     await checkText(page, '#phase-name', 'Defense');
@@ -322,7 +337,7 @@ async function pickUpgrade(page: Page, wave: number, checkImmediate?: 'click' | 
   if (checkImmediate) {
     await page.locator('#upgrade').waitFor({ state: 'hidden' });
     // Sample the first visible field, not a later state reached after a timed intermission.
-    assert.equal(await page.locator('#phase-name').textContent(), 'Preparation');
+    assert.equal(await page.locator('#phase-name').textContent(), 'Prep');
     assert.equal(await page.locator('#wave-number').textContent(), `Wave ${wave + 1}`);
     assert.equal(
       await page.locator('#street').evaluate((node) => node === document.activeElement),
@@ -333,7 +348,7 @@ async function pickUpgrade(page: Page, wave: number, checkImmediate?: 'click' | 
 
 async function checkEarlyDefeat(page: Page) {
   await page.locator('#start-run').click();
-  await page.locator('#start-prep').click();
+  await page.locator('#hud[data-phase="prep"]').waitFor();
   await checkFreshShift(page);
   await setDrive(page, 'idle');
   const summary = page.locator('#summary');
@@ -347,7 +362,7 @@ async function checkEarlyDefeat(page: Page) {
   assert(Number(await page.locator('#record-waves').textContent()) < 10);
   await setDrive(page, null);
   await page.locator('#summary-restart').click();
-  await page.locator('#start-prep').click();
+  await page.locator('#hud[data-phase="prep"]').waitFor();
   await checkFreshShift(page);
   await page.keyboard.press('Escape');
   await page.locator('#pause-menu').click();
@@ -357,8 +372,8 @@ async function checkEarlyDefeat(page: Page) {
 
 async function checkDockedHud(page: Page) {
   await page.setViewportSize({ width: 1366, height: 768 });
-  const rail = page.locator('#hud.hud-left-stacked .hud-overview');
-  await rail.locator('#policy-notice').waitFor();
+  const header = page.locator('#hud .hud-top');
+  await header.locator('#policy-notice').waitFor();
   const box = async (selector: string) => {
     const rect = await page.locator(selector).boundingBox();
     assert(rect, `Missing HUD element: ${selector}`);
@@ -376,48 +391,66 @@ async function checkDockedHud(page: Page) {
         '#dash-points-value',
       ].map(box),
     );
-    assert(await rail.locator('.objectives').isVisible());
-    assert(await rail.locator('#build-buttons [data-kind=sprinkler]').isVisible());
+    assert(await header.locator('.objectives').isVisible());
+    assert(await page.locator('.hud-bottom #build-buttons [data-kind=sprinkler]').isVisible());
     await page.locator('#gadget-1[data-empty=false]').waitFor();
-    assert.match((await page.locator('#dash-gadget-rank-1').textContent()) ?? '', /^[1-3]$/);
+    assert.match((await page.locator('#dash-gadget-rank-1').textContent()) ?? '', /^[1-4]$/);
     assert(await page.locator('#dash-gadget-icon-1').isVisible());
-    assert(build.y + build.height <= policy.y, 'policy follows the compact tool hints');
+    assert(policy.y + policy.height < build.y, 'policy stays with the clock');
+    assert(build.y + build.height <= dash.y, 'prep tools clear the gauges');
     const cx = (r: typeof dash) => r.x + r.width / 2;
     const cy = (r: typeof dash) => r.y + r.height / 2;
     assert(Math.abs(cx(dash) - 1366 / 2) < 2 && dash.y > 768 / 2);
     assert(cx(water) < cx(pulse) && cx(pulse) < cx(health));
     assert(Math.abs(cy(water) - cy(health)) < 2);
     assert(points.y > cy(health), 'points have their own readout below the health dial');
-    const streak = await page.locator('#scrap-chain').evaluate((node: HTMLElement) => {
-      // Sample the layout without changing this campaign's real streak score.
-      node.hidden = false;
-      const { x, y, width } = node.getBoundingClientRect();
-      node.hidden = true;
-      return { x, y, width };
-    });
-    assert(Math.abs(streak.x + streak.width / 2 - 1366 / 2) < 3, 'streak at the horizontal center');
-    assert(streak.y < 60, 'streak uses the free top-center slot');
   } finally {
     await page.setViewportSize(viewport);
   }
-  await page.locator('#hud:not(.hud-left-stacked) .hud-bottom #build-tools').waitFor();
-  console.log('PASS browser: annotated wide HUD positions and compact fallback');
+  await page.locator('#hud[data-dashboard=compact] .hud-bottom #build-tools').waitFor();
+  console.log('PASS browser: fixed objectives, prep shelf, policy and compact cockpit');
 }
 
-async function checkCompletion(page: Page) {
-  await page.locator('#start-short').click();
-  await page.locator('#start-prep').click();
+async function checkCompletion(page: Page, short: boolean) {
+  await page.locator(short ? '#start-short' : '#start-run').click();
+  await page.locator('#hud[data-phase="prep"]').waitFor();
   await checkFreshShift(page);
+  page.setDefaultTimeout(20000);
+  if (short) {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    // Sample a live streak, never reveal the hidden badge on the prep screen.
+    await page.evaluate(() => {
+      const chain = document.getElementById('scrap-chain')!;
+      const watch = new MutationObserver(() => {
+        if (chain.hidden) return;
+        const box = chain.getBoundingClientRect();
+        window.sessionStorage.setItem('qa-streak', JSON.stringify([box.x + box.width / 2, box.y]));
+        watch.disconnect();
+      });
+      watch.observe(chain, { attributes: true, attributeFilter: ['hidden'] });
+    });
+  } else {
+    await page.keyboard.press('q');
+    assert.equal(await page.locator('#swap-nozzle').getAttribute('data-nozzle'), 'wide');
+  }
   await setDrive(page, 'defend');
   await pickUpgrade(page, 1, 'click');
   await setDrive(page, 'defend');
   await pickUpgrade(page, 2, 'keyboard');
-  await checkDockedHud(page);
+  if (short) await checkDockedHud(page);
   await setDrive(page, 'defend');
+  if (short) await page.setViewportSize({ width: 1366, height: 768 });
   for (let wave = 3; wave < 10; wave++) await pickUpgrade(page, wave);
 
   await checkText(page, '#summary-title', 'YOU HAVE BEEN EVICTED');
   await checkText(page, '#record-waves', '10');
+  if (short) {
+    const [center, top] = await page.evaluate(() =>
+      JSON.parse(sessionStorage.getItem('qa-streak') || '[]'),
+    );
+    assert(Math.abs(center - 683) < 3 && top < 60, 'real streak at the top center');
+    await page.setViewportSize(viewport);
+  }
   assert(
     Number(await page.locator('#record-chain').textContent()) >= 3,
     'hose play should earn a streak',
@@ -435,13 +468,15 @@ async function checkCompletion(page: Page) {
   );
   await setDrive(page, null);
   await page.locator('#summary-restart').click();
-  await page.locator('#start-prep').click();
+  await page.locator('#hud[data-phase="prep"]').waitFor();
   await checkFreshShift(page);
 
   await page.reload();
   await page.locator('#start-short').waitFor();
   assert.equal(await page.locator('#menu-distinction, #summary-distinction').count(), 0);
-  console.log('PASS browser: equipment click/key advances immediately, full shift and clean restart');
+  console.log(
+    `PASS browser: equipment click/key, full ${short ? 'short' : 'normal'} shift and clean restart`,
+  );
 }
 
 async function checkPage(browser: Browser, check: (page: Page) => Promise<void>) {
@@ -476,7 +511,8 @@ async function checkCampaign(browser: Browser) {
       });
       await page.goto(url);
       await checkEarlyDefeat(page);
-      await checkCompletion(page);
+      await checkCompletion(page, true);
+      await checkCompletion(page, false);
     });
   } finally {
     await dev.close();
@@ -521,7 +557,7 @@ try {
           );
           assert.equal(await page.locator('#prototype-link, #depot, #summary-bonglandia').count(), 0);
           await page.locator('#start-short').click();
-          await page.locator('#start-prep').click();
+          await page.locator('#hud[data-phase="prep"]').waitFor();
           await checkFreshShift(page);
         }
         console.log('PASS browser: retired launch URLs return to campaign selection');

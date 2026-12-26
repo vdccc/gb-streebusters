@@ -1,12 +1,14 @@
-import { stampUpgrade } from './upgrade-art';
+import { itemArt, replayArt, stampUpgrade } from './upgrade-art';
 import { ControlsHelp } from './controls-help';
 import type { Dashboard } from './dashboard';
 import './streak.css';
 import { graphicsMode, type GraphicsMode } from './graphics';
 import { MECH_REPAIR } from './game';
 import type { BuildFeedback } from './build-guide';
-import { BUILD, CLANKER, DISTRICTS, POLICY, UPGRADES } from './content';
+import { BOSSES, BOSS_TACTICS, BUILD, CLANKER, DISTRICTS, POLICY, UPGRADES } from './content';
+import { bearingFor } from './landing';
 import type { BuildKind, GameView, Phase, UpgradeId } from './model';
+import { surroundingFor } from './world';
 
 export type Settings = {
   volume: number;
@@ -17,7 +19,6 @@ export type Settings = {
 };
 export type DeskActions = {
   start: (short: boolean) => void;
-  startPrep: () => void;
   resume: () => void;
   pause: () => void;
   openBench: () => void;
@@ -36,14 +37,14 @@ type Overlay = PausePanel | 'briefing' | 'helper' | 'upgrade' | 'stamp' | 'evacu
 type Surface = Overlay | 'dispatch' | 'field';
 
 const PHASE: Record<Phase, string> = {
-  prep: 'Preparation',
+  prep: 'Prep',
   combat: 'Defense',
   upgrade: 'Equipment',
   eviction: 'Rezoned',
   defeat: 'Evacuation',
   summary: 'Report',
 };
-const TOOLS = ['planter', 'barrier', 'sprinkler', 'tap'] as const;
+const TOOLS = ['planter', 'barrier', 'sprinkler', 'tap', 'cabinet'] as const;
 const numbers = new Intl.NumberFormat();
 const formatNumber = (value: number) => numbers.format(Math.round(value));
 const formatPercent = (value: number) => `${Math.round(value * 100)}%`;
@@ -123,12 +124,7 @@ function mountTool(
   choice.setAttribute('aria-description', inputCopy(tool.description));
   choice.setAttribute('aria-pressed', 'false');
 
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  const use = document.createElementNS(svg.namespaceURI, 'use');
-  svg.setAttribute('aria-hidden', 'true');
-  use.setAttribute('href', `#${kind}-icon`);
-  svg.append(use);
-  choice.append(svg);
+  choice.append(itemArt(`build:${kind}`, 'mark'));
 
   const key = String(index + 1);
   choice.setAttribute('aria-keyshortcuts', key);
@@ -139,16 +135,13 @@ function mountTool(
   return { choice, kind, cost: tool.cost };
 }
 
-function warningFor(game: GameView): string {
-  if (game.map.objectives.some(({ hp, capacity }) => hp > 0 && hp <= capacity * 0.25)) {
-    return 'An objective is close to being claimed.';
-  }
-  if (game.player.hp <= 28) return 'Low health. Keep clear of the machines.';
-  if (game.player.water <= game.player.tank * 0.2) return 'Low water. Refill at a blue tap.';
-  return '';
-}
-
-type ObjectiveGauge = { row: HTMLElement; value: HTMLElement; bar: HTMLProgressElement; shown: number };
+type ObjectiveGauge = {
+  row: HTMLElement;
+  value: HTMLElement;
+  bar: HTMLProgressElement;
+  alert: HTMLElement;
+  shown: number;
+};
 
 const SHORT_PROPERTY: Record<string, string> = {
   'Marina Flats': 'Marina',
@@ -162,9 +155,11 @@ const SHORT_PROPERTY: Record<string, string> = {
   'Library Commons': 'Library',
 };
 
-function mountObjective(parent: HTMLElement, name: string): ObjectiveGauge {
+function mountObjective(parent: HTMLElement, map: GameView['map'], index: number): ObjectiveGauge {
+  const { name } = map.objectives[index];
   const row = document.createElement('div');
   row.className = 'objective';
+  row.append(itemArt(`objective:${map.district}:${index as 0 | 1 | 2}`, 'mark'));
   addText(row, 'span', name, 'objective-full');
   addText(row, 'span', SHORT_PROPERTY[name] ?? name, 'objective-short').setAttribute(
     'aria-hidden',
@@ -175,8 +170,10 @@ function mountObjective(parent: HTMLElement, name: string): ObjectiveGauge {
   const bar = document.createElement('progress');
   bar.setAttribute('aria-label', `${name} integrity`);
   row.append(bar);
+  const alert = addText(row, 'span', '', 'sr-only');
+  alert.setAttribute('role', 'status');
   parent.append(row);
-  return { row, value, bar, shown: -1 };
+  return { row, value, bar, alert, shown: -1 };
 }
 
 class FieldHud {
@@ -188,7 +185,12 @@ class FieldHud {
   private phase = label<Phase>('phase-name', (phase) => PHASE[phase]);
   private wave = label<number>('wave-number', (value) => `Wave ${value}`);
   private time = label('wave-clock', clock);
-  private districtCode = label('district-code');
+  private districtTag = el('district-tag');
+  private districtMotif = label('district-motif');
+  private districtBearings = label<number>(
+    'district-bearings',
+    (wave) => `${bearingFor(wave, 0)} / ${bearingFor(wave, 1)}`,
+  );
   private districtName = label('district-name');
   private readonly chain = el('scrap-chain');
   private readonly chainCount = label<number>('scrap-chain-count', (count) => `${count}×`);
@@ -199,11 +201,19 @@ class FieldHud {
   private gauges: ObjectiveGauge[] = [];
   private build = el('build-tools');
   private tools: ToolButton[];
+  private effect = label('build-effect');
+  private price = label<number>('build-price', (cost) => (cost ? `${cost} CP` : ''));
   private hint = label('build-hint');
   private interaction = el('interaction');
   private interactionKey = el('interaction-key');
+  private interactionMarks = {
+    refill: itemArt('action:refill', 'mark'),
+    repair: itemArt('action:repair', 'mark'),
+    helper: itemArt('action:clanker', 'mark'),
+    pickup: itemArt('action:fragrance', 'mark'),
+  };
+  private interactionMark?: SVGSVGElement;
   private interactionLabel = label('interaction-label');
-  private warning = el('warning');
   private notice = el('notice');
   private noticeSpeaker = label('notice-speaker');
   private noticeText = label('notice-text');
@@ -218,59 +228,20 @@ class FieldHud {
     this.tools = TOOLS.map((kind, index) => mountTool(toolbar, kind, index, actions.select));
     button('skip-prep', actions.skip);
     button('open-bench', actions.openBench);
+    this.repair.querySelector('strong')!.prepend(itemArt('action:repair', 'mark'));
     button('repair-mech', () => actions.repairMech('field'));
     button('pause-game', actions.pause);
-    this.measureHudHeader();
-    this.mountLeftRail();
-  }
-
-  private measureHudHeader() {
-    const header = this.root.querySelector<HTMLElement>('.hud-top');
-    if (!header) return;
-    new ResizeObserver(() => {
-      if (this.root.hidden) return;
-      const end = header.getBoundingClientRect().bottom - this.root.getBoundingClientRect().top;
-      this.root.style.setProperty('--hud-header-end', `${Math.ceil(end)}px`);
-    }).observe(header);
-  }
-
-  private mountLeftRail() {
-    const rail = this.root.querySelector<HTMLElement>('.hud-overview');
-    const objectives = this.objectives.closest<HTMLElement>('.objectives');
-    if (!rail || !objectives) return;
-    const roomy = matchMedia('(min-width: 1100px) and (min-height: 720px)');
-    const sections = [objectives, this.build, this.policy].map((node) => {
-      const home = document.createComment('Compact HUD position');
-      node.before(home);
-      return { node, home };
-    });
-    let stacked = false;
-    const arrange = () => {
-      const swap = roomy.matches && !touchMode();
-      if (swap === stacked) return;
-      stacked = swap;
-      const focus = document.activeElement;
-      for (const { node, home } of sections) {
-        if (stacked) rail.append(node);
-        else home.after(node);
-      }
-      this.root.classList.toggle('hud-left-stacked', stacked);
-      if (focus instanceof HTMLElement && document.activeElement !== focus && this.root.contains(focus))
-        focus.focus({ preventScroll: true });
-    };
-    roomy.addEventListener('change', arrange);
-    new MutationObserver(arrange).observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['class'],
-    });
-    arrange();
   }
 
   draw(game: GameView, subtitles: boolean, placement: BuildFeedback): void {
     const { phase } = game;
     const district = DISTRICTS[game.map.district];
     if (this.root.dataset.phase !== phase) this.root.dataset.phase = phase;
-    this.districtCode(district.code);
+    hide(this.districtTag, phase !== 'prep');
+    if (phase === 'prep') {
+      this.districtMotif(game.map.surrounding);
+      this.districtBearings(game.wave);
+    }
     this.districtName(district.site);
     this.phase(phase);
     this.wave(game.wave);
@@ -282,8 +253,9 @@ class FieldHud {
 
     this.drawChain(game);
 
-    this.drawObjectives(game.map.objectives);
+    this.drawObjectives(game.map);
     this.drawTools(game, placement);
+    this.drawInteraction(game.interaction);
     this.drawBulletins(game, subtitles);
   }
 
@@ -320,29 +292,44 @@ class FieldHud {
     hide(this.chain, false);
   }
 
-  private drawObjectives(objectives: GameView['map']['objectives']): void {
+  private drawObjectives(map: GameView['map']): void {
+    const { objectives } = map;
     if (this.trackedObjectives !== objectives) {
       this.trackedObjectives = objectives;
       this.objectives.replaceChildren();
-      this.gauges = objectives.map(({ name }) => mountObjective(this.objectives, name));
+      this.gauges = objectives.map((_, index) => mountObjective(this.objectives, map, index));
     }
     for (let i = 0; i < objectives.length; i++) {
-      const { hp, capacity } = objectives[i];
+      const { name, hp, capacity } = objectives[i];
       const gauge = this.gauges[i];
       const { row, value, bar } = gauge;
       const current = Math.max(0, Math.ceil(hp));
+      const state = hp <= 0 ? 'lost' : hp <= capacity * 0.25 ? 'low' : 'intact';
+      if (row.dataset.state !== state) {
+        row.dataset.state = state;
+        const warning = state === 'lost' ? 'lost' : 'integrity low';
+        text(gauge.alert, state === 'intact' ? '' : `${name}: ${warning}`);
+      }
       if (gauge.shown === current && bar.max === capacity) continue;
       gauge.shown = current;
-      const state = current === 0 ? 'lost' : current <= capacity * 0.25 ? 'low' : 'intact';
-      if (row.dataset.state !== state) row.dataset.state = state;
+      bar.setAttribute('aria-valuetext', `${current} of ${capacity}`);
       text(value, current ? String(current) : 'Lost');
       meter(bar, current, capacity);
     }
   }
 
   private drawTools(game: GameView, placement: BuildFeedback): void {
-    const inPrep = game.phase === 'prep';
-    hide(this.build, !inPrep);
+    if (game.phase !== 'prep') {
+      if (!this.build.hidden) {
+        this.build.hidden = true;
+        for (const { choice } of this.tools) choice.disabled = true;
+      }
+      return;
+    }
+    hide(this.build, false);
+    const tool = game.build && BUILD[game.build];
+    this.effect(tool?.description ?? '');
+    this.price(tool?.cost ?? 0);
     if (this.build.dataset.placement !== placement.state) this.build.dataset.placement = placement.state;
     const preview = placement.preview ? (placement.preview.valid ? 'valid' : 'blocked') : 'none';
     if (this.build.dataset.preview !== preview) this.build.dataset.preview = preview;
@@ -351,35 +338,53 @@ class FieldHud {
     this.hint(placement.hint);
     for (const { choice, kind, cost } of this.tools) {
       const active = kind === game.build;
-      const disabled = !inPrep || (!active && game.points < cost);
+      const affordable = game.points >= cost;
+      const available = String(affordable);
+      if (choice.dataset.affordable !== available) choice.dataset.affordable = available;
+      const disabled = !active && !affordable;
       if (choice.disabled !== disabled) choice.disabled = disabled;
       setPressed(choice, active);
     }
   }
 
-  private drawBulletins(game: GameView, subtitles: boolean): void {
-    const { interaction, notice } = game;
-    if (interaction) {
-      const touch = touchMode();
-      this.interactionLabel(inputCopy(interaction.label));
-      hide(this.interactionKey, touch || interaction.kind === 'refill');
-    }
+  private drawInteraction(interaction: GameView['interaction']): void {
     hide(this.interaction, !interaction);
+    if (!interaction) return;
+    const mark = this.interactionMarks[interaction.kind];
+    if (mark !== this.interactionMark) {
+      this.interactionMark?.remove();
+      this.interaction.prepend(mark);
+      this.interactionMark = mark;
+    }
+    this.interactionLabel(inputCopy(interaction.label));
+    hide(this.interactionKey, touchMode() || interaction.kind === 'refill');
+  }
 
-    const warning = warningFor(game);
-    text(this.warning, warning);
-    hide(this.warning, !warning);
+  private drawBulletins(game: GameView, subtitles: boolean): void {
+    if (game.phase !== 'prep') {
+      hide(this.policy, true);
+      hide(this.notice, true);
+      return;
+    }
 
-    const policy = game.phase === 'prep' ? POLICY[game.wave] : undefined;
+    const policy = POLICY[game.wave];
     if (policy) this.policyText(policy);
     hide(this.policy, !policy);
 
-    const showNotice = notice && notice.text !== policy && (!notice.subtitle || subtitles);
-    if (showNotice) {
+    const { notice } = game;
+    const boss = BOSSES[game.wave];
+    const tactic = boss && BOSS_TACTICS[boss];
+    if (notice && !notice.grant && notice.text !== policy && (!notice.subtitle || subtitles)) {
       this.noticeSpeaker(notice.speaker);
       this.noticeText(inputCopy(notice.text));
+    } else if (tactic) {
+      this.noticeSpeaker('Forecast');
+      this.noticeText(tactic);
+    } else {
+      hide(this.notice, true);
+      return;
     }
-    hide(this.notice, !showNotice);
+    hide(this.notice, false);
   }
 }
 
@@ -421,17 +426,19 @@ function mountSettings(settings: Settings, update: DeskActions['settings']): voi
 
 class ClankerDesk {
   private answer = el('answer');
+  private demo = itemArt('action:clanker', 'demo');
   private forecast = label('clanker-forecast');
   private grant = el('clanker-grant');
   private selected: HTMLButtonElement | null = null;
 
   constructor(close: () => void) {
+    this.answer.before(this.demo);
     const list = el('questions');
-    for (const { question, answer } of CLANKER) {
+    for (const entry of CLANKER) {
       const item = createButton(list);
-      item.textContent = question;
+      item.append(itemArt(entry.art, 'mark'), entry.question);
       item.setAttribute('aria-pressed', 'false');
-      item.addEventListener('click', () => this.reply(item, answer));
+      item.addEventListener('click', () => this.reply(item, entry));
     }
     button('close-helper', close);
   }
@@ -439,18 +446,28 @@ class ClankerDesk {
   reset({ forecast, notice }: GameView): void {
     if (this.selected) setPressed(this.selected, false);
     this.selected = null;
+    this.showDemo('action:clanker');
     text(this.answer, 'Choose a question to get field advice.');
     this.forecast(forecast);
     if (notice?.grant) text(this.grant, notice.text);
     hide(this.grant, !notice?.grant);
   }
 
-  private reply(item: HTMLButtonElement, answer: string): void {
-    if (this.selected === item) return;
+  private showDemo(key: (typeof CLANKER)[number]['art']) {
+    if (this.demo.dataset.art === key) return;
+    const diagram = itemArt(key, 'demo');
+    this.demo.replaceWith(diagram);
+    this.demo = diagram;
+  }
+
+  private reply(item: HTMLButtonElement, entry: (typeof CLANKER)[number]): void {
+    if (this.selected === item) return replayArt(this.demo);
     if (this.selected) setPressed(this.selected, false);
     this.selected = item;
     setPressed(item, true);
-    text(this.answer, inputCopy(answer));
+    this.showDemo(entry.art);
+    text(this.answer, inputCopy(entry.answer));
+    replayArt(this.demo);
   }
 }
 
@@ -556,6 +573,7 @@ export class Desk {
   private summaryBest = label('summary-best', formatNumber);
   private surface: Surface = 'dispatch';
   private configuring = false;
+  private guideInvoker: HTMLElement | null = null;
 
   constructor(
     private actions: DeskActions,
@@ -570,7 +588,12 @@ export class Desk {
 
     button('start-run', () => actions.start(false));
     button('start-short', () => actions.start(true));
-    button('start-prep', actions.startPrep);
+    for (const id of ['open-briefing', 'pause-controls']) {
+      button(id, () => {
+        this.guideInvoker = el(id);
+      });
+    }
+    button('close-briefing', () => this.closeGuide());
     button('open-settings', () => this.configure(true));
     button('settings-back', () => this.configure(false));
     button('resume-game', actions.resume);
@@ -589,9 +612,8 @@ export class Desk {
     helper: boolean,
     best: number,
     placement: BuildFeedback,
-    pendingShift: boolean | null,
   ): void {
-    const next = surfaceFor(game, paused, helper, this.configuring, pendingShift !== null);
+    const next = surfaceFor(game, paused, helper, this.configuring, !!this.guideInvoker);
     if (!game) this.menuBest(best);
     const entering = next !== this.surface;
     if (next === 'summary' && game) {
@@ -605,8 +627,7 @@ export class Desk {
       if (this.cover.dataset.departing !== departing) this.cover.dataset.departing = departing;
     }
     if (entering) {
-      if (next === 'briefing') text(el('briefing-mode'), pendingShift ? 'Short Shift' : 'Classic');
-      if (next === 'settings') this.drawSettings(!!game);
+      if (next === 'settings') this.drawSettings(game);
       if (game && next === 'helper') this.clanker.reset(game);
       if (game && next === 'upgrade') this.drawUpgrade(game);
     }
@@ -615,16 +636,31 @@ export class Desk {
     if (entering && next === 'briefing') el('briefing-body').scrollTop = 0;
   }
 
+  private closeGuide() {
+    const opener = this.guideInvoker;
+    if (!opener) return;
+    this.guideInvoker = null;
+    const paused = opener.id === 'pause-controls';
+    this.show(paused ? 'settings' : 'dispatch', paused);
+    opener.focus({ preventScroll: true });
+  }
+
   private configure(open: boolean): void {
     this.configuring = open;
-    if (open) this.drawSettings(false);
+    if (open) this.drawSettings(null);
     this.show(open ? 'settings' : 'dispatch', false);
   }
 
-  private drawSettings(paused: boolean): void {
+  private drawSettings(game: GameView | null): void {
+    const paused = !!game;
+    const caption = game
+      ? (['croatia', 'europe', 'canada'] as const)
+          .map((district) => `${DISTRICTS[district].site}: ${surroundingFor(district, game.route)}`)
+          .join(' · ')
+      : 'Adjust audio, aim, effects and subtitles.';
     this.controlsHelp.drawPause(paused);
     text(el('settings-title'), paused ? 'Shift paused' : 'Settings');
-    text(el('settings-caption'), 'Adjust audio, aim, effects and subtitles.');
+    text(el('settings-caption'), caption);
     hide(el('settings-back'), paused);
     hide(el('resume-game'), !paused);
     hide(el('pause-restart'), !paused);
@@ -678,13 +714,18 @@ export class Desk {
 
   private modalKeys(event: KeyboardEvent): void {
     if (this.cover.hidden) return;
+    if (event.key === 'Escape' && this.guideInvoker) {
+      event.preventDefault();
+      this.closeGuide();
+      return;
+    }
     if (event.key === 'Escape' && this.configuring) {
       this.configure(false);
       return;
     }
     if (event.key !== 'Tab') return;
     const selectors =
-      'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], details > summary, #briefing-body';
+      'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], details > summary, #briefing-body, .catalogue-detail';
     const panel = this.cover.querySelector<HTMLElement>(':scope > :not([hidden])');
     const stops = Array.from(panel?.querySelectorAll<HTMLElement>(selectors) ?? []).filter(
       (control) => control.getClientRects().length > 0,

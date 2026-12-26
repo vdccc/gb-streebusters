@@ -1,19 +1,14 @@
 import vector from './dashboard.svg?raw';
-import { equippedGadgets, gadgetIds, GADGET_SLOTS } from './gadgets';
-import { upgradePath } from './upgrade-art';
+import { GadgetCache, gadgetIds, GADGET_SLOTS, type Gadget } from './gadgets';
+import { actionArt } from './art-actions';
+import { itemArt, jetPath, upgradePath } from './upgrade-art';
 import { EMERGENCY_TANK } from './game';
 import { PULSE_SECONDS, PULSE_LITERS } from './fight';
+import { DASH_COST, DASH_MIN_SPEED } from './movement';
 import type { GameView, Player } from './model';
-import { NOZZLES } from './nozzles';
+import { MUTATORS, NOZZLES } from './nozzles';
 import type { NozzlePair } from './nozzle-pair';
 
-const jets = {
-  narrow: 'M12 12H34',
-  triple: 'M12 12H35M12 10L32 4M12 14L32 20',
-  wide: 'M12 12H34M12 9L29 2M12 15L29 22',
-  rotary: 'M12 9C20 0 25 21 34 10M12 15C20 24 25 3 34 14',
-  hammer: 'M12 12H19M24 12H31M12 9H19M12 15H19',
-};
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 const put = (node: Element, value: string) => {
   if (node.textContent !== value) node.textContent = value;
@@ -21,6 +16,17 @@ const put = (node: Element, value: string) => {
 const attribute = (node: Element, name: string, value: string) => {
   if (node.getAttribute(name) !== value) node.setAttribute(name, value);
 };
+
+function dashState({ phase, player }: GameView) {
+  if (phase !== 'combat') return 'idle';
+  if (player.dashTime > 0) return 'active';
+  const chain = player.dashChain === 1;
+  if (!chain && player.dashCooldown > 0) return 'cooldown';
+  if (player.water < DASH_COST) return 'dry';
+  const { x, z } = player.glideVelocity;
+  if (!player.gliding || Math.hypot(x, z) < DASH_MIN_SPEED) return 'idle';
+  return chain ? 'chain' : 'ready';
+}
 
 export class Dashboard {
   private readonly root = document.getElementById('dashboard')!;
@@ -34,13 +40,22 @@ export class Dashboard {
   private readonly health = document.querySelector<HTMLProgressElement>('#health-meter')!;
   private readonly pointReadout = document.getElementById('civic-points')!;
   private readonly pressure = document.getElementById('structural-pressure')!;
-  private gadgets: ReturnType<typeof equippedGadgets> | undefined;
+  private readonly rack = new GadgetCache();
+  private gadgets?: readonly Gadget[];
+  private readonly warnings = document.createElement('span');
+  private lowWater = false;
+  private lowHealth = false;
   private pulse: HTMLButtonElement;
   private readonly pulseReadout = document.getElementById('pulse-status')!;
+  private readonly dash = document.createElement('span');
+  private readonly dashValue = document.createElement('b');
+  private readonly capacitor = document.createElement('span');
   private previous = {
     water: -1,
     hp: -1,
     pulse: -1,
+    dashTenths: -1,
+    capacitorCharge: -1,
     points: -1,
     pressure: -1,
     reserves: -1,
@@ -56,20 +71,35 @@ export class Dashboard {
   constructor(pulse: () => void) {
     this.root.insertAdjacentHTML('afterbegin', vector);
     this.art = this.root.querySelector('svg')!;
+    this.warnings.className = 'sr-only';
+    this.warnings.setAttribute('role', 'status');
+    this.dash.id = 'dash-status';
+    const key = document.createElement('kbd');
+    key.textContent = 'X';
+    this.dash.append(itemArt('action:dash', 'mark'), key, ' Dash ', this.dashValue);
+    this.root.append(this.warnings, this.dash);
+    this.capacitor.id = 'dash-capacitor';
+    this.capacitor.hidden = true;
+    this.capacitor.setAttribute('role', 'meter');
+    this.capacitor.setAttribute('aria-valuemin', '0');
+    this.capacitor.setAttribute('aria-valuemax', '3');
+    this.capacitor.append(itemArt('field:capacitor', 'mark'));
+    for (let i = 0; i < 3; i++) this.capacitor.append(document.createElement('i'));
     for (const element of this.art.querySelectorAll('[id]')) this.items.set(element.id, element);
     const defs = this.art.querySelector('defs')!;
     for (const id of gadgetIds) {
       const symbol = document.createElementNS('http://www.w3.org/2000/svg', 'symbol');
       symbol.id = `dash-part-${id}`;
       symbol.setAttribute('viewBox', '0 0 32 32');
-      const path = document.createElementNS(symbol.namespaceURI, 'path');
-      path.setAttribute('d', upgradePath(id));
-      path.setAttribute('stroke', 'currentColor');
-      path.setAttribute('stroke-width', '2.4');
-      path.setAttribute('stroke-linecap', 'round');
-      path.setAttribute('stroke-linejoin', 'round');
-      path.setAttribute('fill', 'none');
-      symbol.append(path);
+      symbol.setAttribute('stroke', 'currentColor');
+      symbol.setAttribute('stroke-width', '2.4');
+      symbol.setAttribute('stroke-linecap', 'round');
+      symbol.setAttribute('stroke-linejoin', 'round');
+      symbol.setAttribute('fill', 'none');
+      symbol.innerHTML =
+        id === 'pump' || id === 'clutch'
+          ? actionArt[`action:${id}`].mark
+          : `<path d="${upgradePath(id)}"/>`;
       defs.append(symbol);
     }
     this.pulse = this.installButton('dash-pulse-mount', 'dash-fire-pulse', 'Fire water pulse', pulse);
@@ -103,15 +133,41 @@ export class Dashboard {
     this.art.setAttribute('width', wide ? '1312' : '768');
     this.art.setAttribute('height', wide ? '291' : '224');
     (wide ? this.item('dash-nozzle-mount') : this.switchHome).append(this.switcher);
+    (wide ? this.root : this.switchHome).append(this.capacitor);
   };
 
   nozzlePair(pair: NozzlePair) {
+    const slot = pair.slots.indexOf('conductor');
+    this.capacitor.dataset.slot = String(slot);
+    this.capacitor.dataset.active = String(slot === pair.active);
+    this.drawCapacitor(this.previous.capacitorCharge);
     for (const i of [0, 1] as const) {
-      put(this.item(`dash-nozzle-${i}`), NOZZLES[pair.slots[i]].label.toUpperCase());
+      const label = NOZZLES[pair.slots[i]].label;
       const mod = pair.mutators[i];
+      put(
+        this.item(`dash-nozzle-${i}`),
+        (mod === 'standard' ? label : `${label} · ${MUTATORS[mod].label}`).toUpperCase(),
+      );
       put(this.item(`dash-mod-${i}`), mod === 'bank' ? '↗' : mod === 'saver' ? 'S' : '');
       attribute(this.item(`nozzle-${i + 1}`), 'data-active', String(i === pair.active));
-      attribute(this.item(`dash-jet-${i}`), 'd', jets[pair.slots[i]]);
+      attribute(this.item(`dash-jet-${i}`), 'd', jetPath(pair.slots[i], mod));
+    }
+  }
+
+  private drawCapacitor(charge: number) {
+    const meter = this.capacitor;
+    this.previous.capacitorCharge = charge;
+    meter.hidden = charge < 0 || meter.dataset.slot === '-1';
+    if (meter.hidden) {
+      this.switcher.removeAttribute('aria-describedby');
+      return;
+    }
+
+    attribute(this.switcher, 'aria-describedby', meter.id);
+    attribute(meter, 'aria-label', `Chain Conductor, Capacitor Bank: ${charge} of 3 charges`);
+    attribute(meter, 'aria-valuenow', String(charge));
+    for (let i = 1; i < meter.children.length; i++) {
+      attribute(meter.children[i], 'data-filled', String(i <= charge));
     }
   }
 
@@ -127,6 +183,28 @@ export class Dashboard {
     const sweep = this.item(`${side}-sweep`);
     attribute(sweep, 'stroke-dashoffset', String(100 - Math.round(ratio * 100)));
     attribute(sweep, 'opacity', ratio > 0 ? '1' : '0');
+  }
+
+  private drawWarnings(player: Player) {
+    const lowWater = player.water <= player.tank * 0.2;
+    const lowHealth = player.hp <= 28;
+    if (lowWater === this.lowWater && lowHealth === this.lowHealth) return;
+    this.lowWater = lowWater;
+    this.lowHealth = lowHealth;
+    attribute(this.item('water'), 'data-low', String(lowWater));
+    attribute(this.item('health'), 'data-low', String(lowHealth));
+    const water = lowWater ? 'Low water.' : '';
+    const health = lowHealth ? 'Low health.' : '';
+    this.warnings.textContent = `${water} ${health}`.trim();
+  }
+
+  private drawDash(game: GameView) {
+    const state = dashState(game);
+    const tenths = state === 'cooldown' ? Math.ceil(game.player.dashCooldown * 10) : 0;
+    if (this.dash.dataset.dash === state && this.previous.dashTenths === tenths) return;
+    this.previous.dashTenths = tenths;
+    attribute(this.dash, 'data-dash', state);
+    put(this.dashValue, tenths ? `${(tenths / 10).toFixed(1)}s` : state);
   }
 
   draw(game: GameView) {
@@ -151,6 +229,9 @@ export class Dashboard {
     const turns = game.kickturnsRemaining ?? 1;
     put(this.item('dash-kickturns'), `TURN ${turns === Infinity ? '∞' : turns}`);
     const tank = this.item('water');
+    const boosted = player.thrusting && player.boosted;
+    attribute(tank, 'data-boosted', String(boosted));
+    attribute(this.water, 'aria-label', boosted ? 'Water tank, Glide boost active' : 'Water tank');
     attribute(
       tank,
       'data-pressure',
@@ -161,9 +242,11 @@ export class Dashboard {
       'data-jet',
       player.thrusting ? 'thrust' : player.gliding ? 'coast' : water ? 'ready' : 'dry',
     );
-    attribute(tank, 'data-low', String(waterRatio <= 20));
+    this.drawWarnings(player);
+    this.drawDash(game);
+    const charge = game.survivors?.capacitor ? game.survivors.capacitorCharge : -1;
+    if (charge !== this.previous.capacitorCharge) this.drawCapacitor(charge);
     const health = this.item('health');
-    attribute(health, 'data-low', String(hp <= 28));
     if (
       this.previousPlayer === player &&
       this.lastHP > hp &&
@@ -229,12 +312,28 @@ export class Dashboard {
       'data-state',
       status === 'READY' ? 'ready' : status === 'DRY' ? 'dry' : 'cooldown',
     );
-    this.pulse.disabled = game.phase !== 'combat' || status !== 'READY';
+    const flash = game.phase === 'combat' && player.pulseCooldown > PULSE_SECONDS - 0.4;
+    attribute(this.item('dash-pulse'), 'data-flash', String(flash));
+    attribute(
+      this.item('dash-perfect'),
+      'visibility',
+      player.perfectFlash > 0 && game.phase === 'combat' ? 'visible' : 'hidden',
+    );
+    const disabled = game.phase !== 'combat' || status !== 'READY';
+    if (this.pulse.disabled !== disabled) this.pulse.disabled = disabled;
     this.drawGadgets(game);
   }
 
   private drawGadgets(game: GameView) {
-    const next = equippedGadgets(game);
+    const next = this.rack.read(game);
+    if (next === this.gadgets) return;
+    const labels = next.map(
+      ({ name, rank, evolved }) => `${name}, rank ${rank}${evolved ? ', evolved' : ''}`,
+    );
+    attribute(this.item('dash-gadgets'), 'aria-label', `Equipment: ${labels.join('; ') || 'none'}`);
+    const extra = next.length - GADGET_SLOTS;
+    put(this.item('dash-more'), extra > 0 ? `+${extra}` : '');
+
     for (let i = 0; i < GADGET_SLOTS; i++) {
       const gadget = next[i];
       const old = this.gadgets?.[i];
@@ -248,9 +347,7 @@ export class Dashboard {
       if (gadget) attribute(icon, 'href', `#dash-part-${gadget.id}`);
       else icon.removeAttribute('href');
       put(this.item(`dash-gadget-rank-${n}`), gadget ? String(gadget.rank) : '');
-      const label = gadget
-        ? `${gadget.name}, rank ${gadget.rank}${gadget.evolved ? ', evolved' : ''}`
-        : 'Empty gadget slot';
+      const label = labels[i] ?? 'Empty gadget slot';
       put(this.item(`dash-gadget-title-${n}`), label);
       attribute(slot, 'aria-label', label);
     }

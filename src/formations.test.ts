@@ -14,8 +14,10 @@ test.each([true, false])('the first ship keeps a broad front inland (short=%j)',
   expect(row).toHaveLength(3);
   expect(row.every((u) => u.landed)).toBe(true);
   const start = row[0].z;
-  for (let i = 0; i < 3 / STEP && row[0].z > 12; i++) game.step(STEP, idle);
-  expect(row.every((u) => u.z < start - 3)).toBe(true);
+  // Measure the first five tiles inland from the row's actual ramp, before
+  // the longer approach reaches the mill yard and splits around scenery.
+  for (let i = 0; i < 3 / STEP && row[0].z > start - 5; i++) game.step(STEP, idle);
+  expect(row.every((u) => u.z < start - 4)).toBe(true);
   expect(new Set(row.map((u) => Math.floor(u.x))).size).toBe(3);
   expect(Math.max(...row.map((u) => u.x)) - Math.min(...row.map((u) => u.x))).toBeGreaterThan(2.4);
 });

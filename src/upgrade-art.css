@@ -1,123 +1,206 @@
-button[data-stamp='jet'] {
-  --part: #66e4ff;
-  --cut: 18% 0, 100% 0, 82% 100%, 0 100%;
-}
-button[data-stamp='works'] {
-  --part: #ffbc64;
-  --cut: 0 0, 100% 0, 100% 74%, 50% 100%, 0 74%;
-}
-button[data-stamp='gear'] {
-  --part: #bda6ff;
-  --cut: 25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%;
-}
-button[data-stamp='supply'] {
-  --part: #77f2b4;
-  --cut: 16% 0, 84% 0, 100% 16%, 100% 84%, 84% 100%, 16% 100%, 0 84%, 0 16%;
-}
-button[data-stamp='evolution'] {
-  --part: #ffdb59;
-  --cut:
-    50% 0, 63% 15%, 92% 8%, 85% 36%, 100% 50%, 85% 64%, 92% 92%, 63% 85%, 50% 100%, 37% 85%, 8% 92%,
-    15% 64%, 0 50%, 15% 36%, 8% 8%, 37% 15%;
-}
-
-:is(.upgrade-sheet, .kit-options) button[data-stamp] {
-  --stamp-size: clamp(40px, 10vw, 56px);
-  display: grid;
-  grid-template-columns: var(--stamp-size) minmax(0, 1fr);
-  align-items: center;
-  gap: 3px 12px;
-  padding: 10px 12px;
-  border: 1px solid #536775;
-  border-left: 4px solid var(--part);
-  border-radius: 3px;
-  color: #fff9eb;
-  background:
-    linear-gradient(110deg, transparent 70%, #132630 100%),
-    radial-gradient(#ffffff25 1px, transparent 1px) left / 5px 5px repeat-y,
-    #203541;
-  box-shadow: 0 3px 0 #0c202a;
-}
-#upgrade-choices button[data-stamp] {
-  grid-template-columns: var(--stamp-size) minmax(0, 1fr) auto;
-}
-button[data-stamp] .part-stamp {
-  grid-row: 1 / span 2;
-  display: grid;
-  place-items: center;
-  width: var(--stamp-size);
-  aspect-ratio: 1;
-  background: linear-gradient(155deg, transparent 62%, #0002 62%), var(--part);
-  clip-path: polygon(var(--cut));
-  pointer-events: none;
-}
-.kit-options button[data-stamp] .part-stamp {
-  grid-row: 1 / span 3;
-}
-button[data-stamp] .part-stamp svg {
-  width: 72%;
+.item-mark,
+.item-demo {
+  display: block;
+  flex: none;
   height: auto;
+  pointer-events: none;
   fill: none;
-  stroke: #112734;
-  stroke-width: 2.6;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-:is(.upgrade-sheet, .kit-options) button[data-stamp] :is(small, .upgrade-level) {
+.item-mark {
+  width: 32px;
+  stroke: currentColor;
+  stroke-width: 2.25;
+}
+.item-demo {
+  width: 144px;
+  max-width: 100%;
+  aspect-ratio: 144 / 84;
+  background: var(--deep);
+  stroke-width: 2;
+}
+.item-demo text {
+  font:
+    750 12px Bahnschrift,
+    system-ui,
+    sans-serif;
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+  text-transform: none;
+}
+.item-demo :is([data-cue='impact'], [data-cue='expand']) {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.item-demo [data-cue='load'] {
+  transform-box: fill-box;
+  transform-origin: left center;
+}
+.item-demo [data-cue='rise'] {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+.item-demo [data-cue='retarget'] {
+  opacity: 0;
+  --still-opacity: 0;
+}
+/* The settings switch can also be toggled while a demonstration is in progress. */
+:root[data-reduced='true'] .item-demo [data-cue] {
+  transform: none !important;
+  opacity: var(--still-opacity, 1) !important;
+  stroke-dasharray: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .item-demo [data-cue] {
+    transform: none !important;
+    opacity: var(--still-opacity, 1) !important;
+    stroke-dasharray: none !important;
+  }
+}
+
+button[data-stamp='jet'] {
+  --part: var(--water);
+}
+button[data-stamp='works'] {
+  --part: var(--hazard);
+}
+button[data-stamp='gear'],
+button[data-stamp='supply'] {
+  --part: var(--ready);
+}
+button[data-stamp='evolution'] {
+  --part: var(--evolved);
+}
+
+/* The wave reward and field draft share one comparison rack. */
+#upgrade-choices,
+.kit-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 1.25rem;
+}
+button[data-stamp] {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  min-width: 0;
+  padding: 14px;
+  background: var(--inset);
+  color: var(--reading);
+  border: 1px solid var(--secondary);
+  text-align: left;
+}
+button[data-stamp]:is(:focus-visible, :hover) {
+  border-color: var(--part);
+  background: var(--panel);
+}
+button[data-stamp]:focus-visible {
+  outline: 2px solid var(--reading);
+  outline-offset: 2px;
+}
+.part-stamp {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-inline: 6px;
+  background: var(--deep);
   color: var(--part);
-  font-weight: 800;
+  pointer-events: none;
 }
-:is(.upgrade-sheet, .kit-options) button[data-stamp] span:not(.part-stamp, .upgrade-level) {
-  color: #d6e5ea;
+.part-stamp .item-mark {
+  width: 2rem;
 }
-#upgrade-choices .upgrade-level kbd {
+.part-stamp .item-demo {
+  width: calc(100% - 2rem - 6px);
+  height: clamp(5rem, 17dvh, 8rem);
+}
+button[data-stamp] :is(small, .upgrade-level) {
+  grid-row: 2;
+  grid-column: 1;
+  align-self: center;
+  color: var(--part);
+  font-size: 0.875rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.upgrade-level {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.upgrade-level kbd {
   background: var(--part);
-  color: #112734;
+  color: var(--deep);
   border: 0;
 }
-:is(.upgrade-sheet, .kit-options) button[data-stamp]:is(:focus-visible, :hover) {
-  border-color: var(--part);
-  background: #304955;
-  outline: 2px solid #fff9eb;
-  outline-offset: -4px;
+button[data-stamp] strong {
+  font-size: 1.25rem;
+  line-height: 1.2;
+  text-wrap: balance;
 }
-@media (prefers-reduced-motion: no-preference) {
-  html:not([data-reduced='true']) .part-stamp {
-    transition: transform 140ms ease-out;
-  }
-  html:not([data-reduced='true']) button:is(:hover, :focus-visible) .part-stamp {
-    transform: rotate(-6deg) scale(1.06);
-  }
+button[data-stamp] > span:not(.part-stamp, .upgrade-level) {
+  color: var(--secondary);
 }
-@media (max-width: 540px) {
-  #upgrade-choices button[data-stamp] {
-    grid-template-columns: var(--stamp-size) minmax(0, 1fr);
+
+@media (max-width: 40rem) {
+  #upgrade-choices,
+  .kit-options {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin-top: 1rem;
   }
-  #upgrade-choices button[data-stamp] .upgrade-level {
+  button[data-stamp] {
+    grid-row: auto;
+    grid-template-rows: auto auto auto;
+    grid-template-columns: minmax(0, 34%) minmax(0, 1fr);
+    gap: 5px 10px;
+    padding: 10px;
+  }
+  button[data-stamp] :is(small, .upgrade-level) {
     grid-row: 1;
-    font-size: 0.75rem;
+    grid-column: 2;
   }
-  #upgrade-choices button[data-stamp] .part-stamp {
-    grid-row: 1 / span 3;
+  .part-stamp {
+    grid-area: 1 / 1 / span 3;
+    align-self: stretch;
+    flex-direction: column;
+    padding: 0;
+  }
+  .part-stamp .item-mark {
+    width: 26px;
+  }
+  .part-stamp .item-demo {
+    width: 100%;
+    height: auto;
+  }
+  button[data-stamp] strong {
+    font-size: 1.125rem;
   }
 }
-@media (max-height: 440px) and (min-width: 540px) {
-  .kit-draft .kit-options button[data-stamp] {
-    --stamp-size: 31px;
+@media (max-height: 30rem) and (min-width: 40rem) {
+  #upgrade-choices,
+  .kit-options {
+    gap: 8px;
+    margin-top: 8px;
+  }
+  button[data-stamp] {
     gap: 4px;
-    padding: 7px;
-    align-content: start;
+    padding: 8px;
   }
-  .kit-options button[data-stamp] .part-stamp {
-    grid-row: 1;
+  button[data-stamp] strong {
+    font-size: 1.125rem;
   }
-  .kit-options button[data-stamp] :is(strong, span:not(.part-stamp)) {
-    grid-column: 1 / -1;
+  button[data-stamp] > span:not(.part-stamp, .upgrade-level) {
+    font-size: 0.875rem;
   }
-}
-@media (min-width: 541px) {
-  #upgrade-choices button[data-stamp] .upgrade-level {
-    grid-column: 3;
-    white-space: nowrap;
+  .part-stamp .item-demo {
+    height: 4.25rem;
   }
 }

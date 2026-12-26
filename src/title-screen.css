@@ -1,195 +1,271 @@
-/* Title and commands share the game scene, rather than a menu card. */
 #dispatch {
-  --title-cream: #fff0c9;
-  --title-amber: #ffba68;
-  --title-blue: #a7dce1;
-  --title-quiet: #becfd1;
-  position: relative;
-  min-height: 100svh;
-  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
-    max(24px, env(safe-area-inset-bottom)) clamp(30px, 7vw, 106px);
+  color: var(--reading);
+  justify-items: stretch;
+  align-items: stretch;
+  --gutter: clamp(12px, 3vw, 56px);
+  height: 100dvh;
+  display: grid;
+  grid-template: auto minmax(124px, 1fr) auto / minmax(0, 1fr);
+  pointer-events: auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+.bay-header,
+.bay-header nav,
+.bay-test {
+  display: flex;
   align-items: center;
-  justify-items: start;
-  isolation: isolate;
+  gap: clamp(8px, 1.6vw, 30px);
 }
-
-#dispatch::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background:
-    linear-gradient(90deg, #0b1821fa, #0b1821e9 23%, #0b18217c 44%, transparent 69%),
-    linear-gradient(0deg, #0b1821a8, transparent 37%, #10242c4a);
-}
-
-#street[data-camera='attract'] {
-  filter: saturate(1.09) brightness(0.94) contrast(1.1);
-}
-
-#dispatch .dispatch-sheet {
-  display: block;
-  width: min(100%, 400px);
-  max-width: none;
-  padding: 0;
-  justify-self: auto;
-  background: none;
-  box-shadow: none;
-  color: var(--title-cream);
-}
-
-#dispatch .wordmark {
-  width: min(100%, 360px);
-  margin: 0 0 12px;
-  fill: var(--title-cream);
-  filter: drop-shadow(0 3px #162c33) drop-shadow(0 5px #b15d3c);
-}
-#dispatch .dispatch-art {
-  display: block;
-  width: min(100%, 400px);
-  height: auto;
-  aspect-ratio: 2 / 1;
-  background: #10242c;
-  outline: 1px solid #a7dce150;
-  outline-offset: -1px;
-  pointer-events: none;
-}
-#dispatch .dispatch-actions {
-  width: min(100%, 325px);
-  gap: 0;
-  margin-top: clamp(10px, 3vh, 23px);
-}
-#dispatch .dispatch-button {
+.bay-header {
+  background: var(--deep);
+  padding: 12px var(--gutter);
+  border-bottom: 1px solid var(--line);
   position: relative;
-  justify-content: flex-start;
-  align-items: baseline;
-  min-height: 46px;
-  padding: 8px 8px 8px 22px;
-  color: var(--title-cream);
-  box-shadow: none;
+  z-index: 1;
+}
+.wordmark {
+  margin: 0;
+  display: block;
+  width: clamp(110px, 12vw, 174px);
+  fill: var(--reading);
+}
+.wordmark g + g {
+  fill: var(--water);
+}
+.bay-score {
+  margin-left: auto;
+  font-size: 0.875rem;
+  color: var(--secondary);
+}
+#menu-best {
+  margin-left: 6px;
+  color: var(--reading);
+  font-size: 1.125rem;
+}
+.bay-header nav button {
   background: transparent;
+  min-height: 44px;
+  padding: 12px 4px;
+  color: var(--reading);
+  font-size: 0.9375rem;
+  font-weight: 650;
 }
-#dispatch .dispatch-button strong {
-  font-size: clamp(1.02rem, 3vw, 1.24rem);
-  font-weight: 820;
+.bay-header nav button:hover {
+  color: var(--ready);
 }
-#dispatch .dispatch-button.primary {
-  color: var(--title-amber);
+#dispatch :focus-visible {
+  outline-color: var(--reading);
 }
-#dispatch .dispatch-button.primary::before,
-#dispatch .dispatch-button:focus-visible::before,
-#dispatch .dispatch-button:hover:not(:disabled)::before {
+#garage-stage {
+  position: relative;
+}
+#test-readout {
+  position: absolute;
+  bottom: 8px;
+  left: var(--gutter);
+  padding: 6px 12px;
+  color: var(--ready);
+  background: var(--deep);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.bay-console {
+  display: grid;
+  grid-template: auto auto / minmax(0, 1fr) clamp(220px, 22vw, 340px);
+  gap: 12px var(--gutter);
+  padding: clamp(12px, 2.4vh, 32px) var(--gutter);
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+#fittings {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+}
+#fittings button {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  padding: 0 4px 8px;
+  background: var(--inset);
+  color: var(--secondary);
+  font-size: 0.875rem;
+  font-weight: 650;
+  border: 1px solid #576f87;
+  outline-offset: -4px;
+}
+#fittings .item-demo {
+  width: 100%;
+  height: clamp(58px, 9.5vh, 100px);
+}
+#fittings button:hover,
+#fittings button[aria-pressed='true'] {
+  background: #193449;
+  border-color: var(--ready);
+  color: var(--ready);
+}
+#fittings button[aria-pressed='true']::after {
   content: '';
   position: absolute;
-  left: 3px;
-  top: 16px;
-  width: 10px;
-  height: 11px;
-  background: currentColor;
-  clip-path: polygon(
-    0 0,
-    40% 0,
-    40% 20%,
-    70% 20%,
-    70% 39%,
-    100% 39%,
-    100% 61%,
-    70% 61%,
-    70% 80%,
-    40% 80%,
-    40% 100%,
-    0 100%
-  );
+  right: 0;
+  top: 0;
+  border: 7px solid transparent;
+  border-top-color: currentColor;
+  border-right-color: currentColor;
 }
-#dispatch .dispatch-button:hover:not(:disabled),
-#dispatch .dispatch-button:focus-visible {
-  color: var(--title-amber);
+.bay-test {
+  justify-content: space-between;
 }
-#dispatch .dispatch-footer {
-  margin-top: 7px;
-  border: 0;
-  padding: 0;
-  width: min(100%, 325px);
-  color: var(--title-quiet);
-  font-size: 0.83rem;
+#test-name {
+  font-size: 1.25rem;
 }
-#dispatch .dispatch-footer strong {
-  color: var(--title-cream);
+#test-effect {
+  color: var(--secondary);
+  font-size: 0.9375rem;
 }
-#dispatch .controls {
-  margin-top: 0;
-  border-color: transparent;
-  max-width: 360px;
+#dispatch .dispatch-actions {
+  margin: 0;
+  grid-column: 2;
+  grid-row: 1 / 3;
+  display: grid;
+  gap: 10px;
 }
-#dispatch .controls[open] {
-  background: #101f28e8;
-  padding-inline: 8px;
+#dispatch .dispatch-button {
+  justify-content: center;
+  text-align: center;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  padding: 8px;
+  min-height: 52px;
+  background: var(--inset);
+  color: var(--reading);
+  box-shadow: inset 0 0 0 1px var(--secondary);
 }
-#dispatch .controls summary {
-  color: var(--title-blue);
-  font-size: 0.83rem;
+.dispatch-button strong {
+  font-size: clamp(1.05rem, 1.7vw, 1.5rem);
 }
-#dispatch :is(a, button, summary):focus-visible {
-  outline: 2px solid var(--title-blue);
-  outline-offset: 3px;
+.dispatch-button small {
+  font-size: 0.875rem;
 }
-#dispatch .text-button:hover {
-  color: var(--title-blue);
+#dispatch .dispatch-button.primary {
+  background: var(--ready);
+  color: var(--deep);
+  box-shadow: none;
 }
-
-@media (min-aspect-ratio: 4/3) and (max-height: 520px) {
-  #dispatch {
-    padding: max(15px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
-      max(13px, env(safe-area-inset-bottom)) max(26px, env(safe-area-inset-left));
-  }
-  #dispatch .dispatch-sheet {
-    display: grid;
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
-    gap: 0 clamp(14px, 4vw, 36px);
-    width: min(100%, 690px);
-  }
-  #dispatch .dispatch-sheet > :is(h1, .dispatch-actions, .dispatch-footer, .controls) {
-    grid-column: 1;
+#dispatch .dispatch-button.primary:hover:not(:disabled) {
+  background: var(--reading);
+}
+.dispatch-button.secondary:hover:not(:disabled) {
+  background: var(--line);
+}
+@media (max-width: 900px) and (min-height: 521px) {
+  .bay-console {
+    grid-template: repeat(3, auto) / minmax(0, 1fr);
   }
   #dispatch .dispatch-actions {
-    grid-row: 2;
+    margin: 0;
+    grid-area: auto;
+    grid-template-columns: 1fr 1fr;
   }
-  #dispatch .dispatch-art {
-    grid-column: 2;
-    grid-row: 1 / span 4;
-    align-self: center;
+}
+@media (max-width: 640px) and (min-height: 521px), (max-height: 520px) {
+  #fittings {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  #dispatch .wordmark {
-    width: min(100%, 258px);
-    margin-block: 0 10px;
+}
+@media (max-width: 640px) and (min-height: 521px) {
+  .bay-header {
+    flex-wrap: wrap;
+    gap: 0;
+    padding-block: 10px 0;
   }
-  #dispatch .dispatch-actions {
-    margin-top: 7px;
+  .bay-header nav {
+    width: 100%;
+    justify-content: space-between;
+    gap: 2px;
+  }
+  .bay-header nav button {
+    font-size: 0.875rem;
+  }
+  .bay-console {
+    gap: 8px;
+  }
+  #fittings .item-demo {
+    height: clamp(36px, 7vh, 68px);
+  }
+  .bay-test {
+    min-height: 92px;
+  }
+  #test-effect {
+    font-size: 0.875rem;
   }
   #dispatch .dispatch-button {
-    min-height: 44px;
-  }
-  #dispatch .controls summary {
-    padding-block: 6px;
-    min-height: 38px;
-  }
-  #dispatch .dispatch-footer button {
-    min-height: 36px;
+    justify-content: center;
+    text-align: center;
+    padding-inline: 2px;
   }
 }
-@media (max-aspect-ratio: 6/5) {
+@media (max-height: 520px) {
   #dispatch {
-    align-items: end;
-    padding: max(58px, 15svh, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
-      max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+    --gutter: 12px;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) min(46vw, 410px);
   }
-  #dispatch::before {
-    background: linear-gradient(0deg, #0b1821 19%, #0b1821eb 38%, #10242c63 68%, #10242c19);
+  .bay-header {
+    grid-column: 1 / -1;
+    padding-block: 4px;
   }
-  #dispatch .wordmark {
-    max-width: 300px;
+  .wordmark {
+    width: 100px;
   }
-  #dispatch .dispatch-art {
-    width: min(100%, 320px, 44svh);
+  .bay-console {
+    padding: 8px;
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+    gap: 6px;
+    border: 0;
+  }
+  #fittings {
+    gap: 4px;
+  }
+  #fittings button {
+    padding: 0 1px 3px;
+    font-size: 0.8125rem;
+    min-height: 44px;
+  }
+  #fittings button span span {
+    display: none;
+  }
+  #fittings .item-demo {
+    height: clamp(28px, 10vh, 52px);
+  }
+  .bay-test {
+    flex-wrap: wrap;
+    gap: 4px;
+    overflow: auto;
+    align-content: safe center;
+  }
+  #test-name {
+    font-size: 1.125rem;
+  }
+  #test-effect {
+    font-size: 0.875rem;
+  }
+  #dispatch .dispatch-actions {
+    margin: 0;
+    grid-area: auto;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  #dispatch .dispatch-button {
+    justify-content: center;
+    text-align: center;
+    padding: 4px;
+  }
+  .dispatch-button small {
+    font-size: 0.8125rem;
   }
 }

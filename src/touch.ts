@@ -1,4 +1,5 @@
 import type { Point } from './model';
+import { itemArt } from './upgrade-art';
 
 export function touchLayout() {
   const pointer = matchMedia('(pointer: coarse)');
@@ -19,6 +20,15 @@ export function touchLayout() {
 
 type Action = { label: string; press: () => void; release?: (cancelled: boolean) => void };
 
+const actionArt = {
+  burst: 'action:counterjet',
+  pulse: 'action:pulse',
+  glide: 'action:glide',
+  dash: 'action:dash',
+  use: 'action:use',
+} as const;
+type TouchAction = keyof typeof actionArt;
+
 export class TouchRig {
   readonly root = document.createElement('div');
   readonly pad = document.createElement('div');
@@ -26,7 +36,7 @@ export class TouchRig {
   readonly buttons = new Map<string, HTMLButtonElement>();
   private releases: (() => void)[] = [];
 
-  constructor(parent: HTMLElement, actions: Record<string, Action>) {
+  constructor(parent: HTMLElement, actions: Record<TouchAction, Action>) {
     this.root.className = 'touch-rig';
     this.root.hidden = true;
     this.pad.className = 'touch-pad';
@@ -61,13 +71,27 @@ export class TouchRig {
       vectorAt,
     );
 
-    for (const [name, action] of Object.entries(actions)) {
+    for (const name of Object.keys(actionArt) as TouchAction[]) {
+      const action = actions[name];
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'touch-action';
       button.dataset.action = name;
-      button.textContent = action.label;
+      const caption = document.createElement('span');
+      caption.textContent = action.label;
+      button.append(itemArt(actionArt[name], 'mark'), caption);
       this.buttons.set(name, button);
+      buttons.append(button);
+
+      // Use may open a modal: consume the tap before its click can hit the new surface.
+      // Other actions fire on press, except for keyboard and assistive clicks.
+      button.addEventListener('click', (event) => {
+        if (this.root.hidden || (name !== 'use' && event.detail !== 0)) return;
+        action.press();
+        action.release?.(false);
+      });
+      if (name === 'use') continue;
+
       this.bind(
         button,
         () => {
@@ -79,13 +103,6 @@ export class TouchRig {
           action.release?.(cancelled);
         },
       );
-      // Keyboard- and accessibility-generated clicks don't have a pointer sequence.
-      button.addEventListener('click', (event) => {
-        if (event.detail !== 0 || this.root.hidden) return;
-        action.press();
-        action.release?.(false);
-      });
-      buttons.append(button);
     }
     this.root.append(this.pad, buttons);
     parent.append(this.root);

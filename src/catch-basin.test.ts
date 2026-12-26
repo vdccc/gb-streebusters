@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { BURST_LITERS, Fight, PULSE_LITERS, PULSE_SECONDS } from './fight';
 import { Game, STEP } from './game';
 import { equippedGadgets } from './gadgets';
-import { FieldKit } from './survivors';
+import { FieldKit, recipeStatus } from './survivors';
 import { idle } from '../scripts/qa-drive';
 
 const origin = { x: 0, z: 0 };
@@ -37,6 +37,8 @@ test('both Bell forks and Fleet fit one draft; choosing either fork closes the o
     kit.level = 4;
     expect(draft(kit)).toEqual(['surge', 'basin', 'wing']);
     expect(kit.choose(choice)).toBe(true);
+    expect(recipeStatus(kit, choice, 4)).toBe('owned');
+    expect(recipeStatus(kit, choice === 'basin' ? 'surge' : 'basin', 4)).toBe('excluded');
     expect(kit.rank.ring).toBe(3);
     if (choice === 'basin')
       expect(equippedGadgets(game)[1]).toEqual({
@@ -49,6 +51,69 @@ test('both Bell forks and Fleet fit one draft; choosing either fork closes the o
     expect(kit.choices).not.toContain('surge');
     expect(kit.choices).not.toContain('basin');
   }
+});
+
+test('five ready recipes keep both forks together and rotate solos only on real draws', () => {
+  const kit = new FieldKit(10);
+  for (let i = 0; i < 4; i++) kit.startWave();
+  Object.assign(kit.rank, {
+    ring: 3,
+    magnet: 1,
+    gate: 1,
+    rotor: 3,
+    coil: 1,
+    bearings: 3,
+    abrasion: 1,
+    rust: 1,
+  });
+  kit.level = 5;
+  expect(draft(kit)).toEqual(['surge', 'basin', 'wing']);
+  expect(kit.choose('rider')).toBe(false);
+  expect(kit.closeDraft()).toBe(true);
+  expect(kit.openDraft()).toBe(true);
+  expect(kit.choices).toEqual(['surge', 'basin', 'wing']);
+  expect(kit.reroll()).toBe(true);
+  expect(kit.choices).toEqual(['surge', 'basin', 'rider']);
+  expect(kit.reroll()).toBe(false);
+  expect(kit.choose('rider')).toBe(true);
+  kit.clearDistrict();
+  kit.startWave();
+  expect(draft(kit)).toEqual(['surge', 'basin', 'grinding']);
+  expect(kit.choose('basin')).toBe(true);
+  expect(draft(kit)).toEqual(['wing', 'grinding', 'echo']);
+  expect(kit.choose('wing')).toBe(true);
+  expect(draft(kit)).toEqual(['grinding', 'rust', 'patch']);
+});
+
+test('a lone fork joins the FIFO and leaves it when the second fork qualifies', () => {
+  const kit = new FieldKit(14);
+  for (let i = 0; i < 4; i++) kit.startWave();
+  Object.assign(kit.rank, {
+    ring: 3,
+    gate: 1,
+    rotor: 3,
+    coil: 1,
+    bearings: 3,
+    abrasion: 1,
+    rust: 1,
+  });
+  kit.level = 5;
+  expect(draft(kit)).toEqual(['surge', 'wing', 'rider']);
+  kit.rank.magnet = 1;
+  expect(kit.reroll()).toBe(true);
+  expect(kit.choices).toEqual(['surge', 'basin', 'grinding']);
+  expect(kit.choose('grinding')).toBe(true);
+  expect(draft(kit)).toEqual(['surge', 'basin', 'wing']);
+});
+
+test('the Rust introduction reserves space ahead of the Bell pair without rotating Fleet', () => {
+  const kit = new FieldKit(9);
+  for (let i = 0; i < 4; i++) kit.startWave();
+  Object.assign(kit.rank, { ring: 3, magnet: 1, gate: 1, rotor: 3, coil: 1, bearings: 3 });
+  kit.level = 3;
+  expect(draft(kit)).toEqual(['surge', 'basin', 'rust']);
+  expect(kit.choose('rust')).toBe(true);
+  expect(draft(kit)).toEqual(['surge', 'basin', 'wing']);
 });
 
 test('Bell still rings but never echoes or reels salvage automatically with Basin', () => {

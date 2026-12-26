@@ -1,13 +1,15 @@
-import { ABRASION_WAVES, abrasionBonus } from './abrasion';
-import { RUST_GATES, RUST_STUN, rustSlow } from './corrosion';
-import { stampUpgrade } from './upgrade-art';
+import { fieldOffer } from './catalogue';
+import { itemArt, stampUpgrade } from './upgrade-art';
 import type { Game } from './game';
-import { KIT, type FieldCard } from './survivors';
+import type { FieldCard } from './survivors';
 import './survivors.css';
 
 export class FieldKitHUD {
   private queue = document.querySelector<HTMLButtonElement>('#field-upgrades')!;
   private count = this.queue.querySelector('span')!;
+  private pending = 0;
+  private xp = -1;
+  private level = 0;
   private meter = document.createElement('div');
   private label = document.createElement('span');
   private bar = document.createElement('progress');
@@ -21,19 +23,19 @@ export class FieldKitHUD {
     this.queue.onclick = openDraft;
     this.meter.className = 'kit-meter';
     this.bar.setAttribute('aria-label', 'Salvage experience');
-    this.meter.append(this.label, this.bar);
+    this.meter.append(itemArt('action:salvage', 'mark'), this.label, this.bar);
     document.querySelector('.mission-strip')!.append(this.meter);
     this.meter.title =
       'Collect turquoise salvage to bank upgrades. Violet reels and gold boss caches attract the whole street.';
     this.sheet.className = 'kit-draft';
     this.sheet.setAttribute('aria-labelledby', 'kit-heading');
+    this.caption.id = 'kit-caption';
+    this.sheet.setAttribute('aria-describedby', this.caption.id);
     const header = document.createElement('header'),
-      kicker = document.createElement('small'),
       heading = document.createElement('h2');
-    kicker.textContent = 'STREET WORKS  /  FIELD REQUISITION';
     heading.id = 'kit-heading';
     heading.textContent = 'Choose your field kit';
-    header.append(kicker, heading, this.caption);
+    header.append(heading, this.caption);
     this.options.className = 'kit-options';
     this.reroll.type = 'button';
     this.reroll.className = 'kit-reroll';
@@ -42,8 +44,10 @@ export class FieldKitHUD {
       this.draw(this.game);
     };
     const actions = document.createElement('footer');
+    actions.className = 'sheet-actions';
     const later = document.createElement('button');
     later.id = 'field-later';
+    later.className = 'text-button';
     later.type = 'button';
     later.textContent = 'Later';
     later.setAttribute('aria-keyshortcuts', 'Escape');
@@ -88,28 +92,31 @@ export class FieldKitHUD {
     if (!game || !card || !game.chooseFieldCard(card)) return;
     this.returnToField(game);
   }
+  private drawMeter(field: Game['survivors']) {
+    if (this.xp === field.xp && this.level === field.level) return;
+    this.xp = field.xp;
+    this.level = field.level;
+    const goal = field.goal;
+    this.label.textContent = `KIT ${this.level} · ${this.xp}/${goal} XP`;
+    this.bar.max = goal;
+    this.bar.value = Math.min(this.xp, goal);
+  }
+  private drawQueue(pending: number) {
+    if (this.pending === pending) return;
+    this.pending = pending;
+    this.queue.hidden = !pending;
+    if (!pending) return;
+    this.count.textContent = String(pending);
+    const label = pending + (pending === 1 ? ' upgrade' : ' upgrades');
+    this.queue.setAttribute('aria-label', label + ' ready');
+  }
   draw(game: Game | null) {
     this.game = game;
     const field = game?.survivors;
-    this.meter.hidden = game?.phase !== 'prep' && game?.phase !== 'combat';
-    if (field && !this.meter.hidden) {
-      const progress = Math.min(field.xp, field.goal);
-      const meter = 'KIT ' + field.level + '  ·  ' + progress + '/' + field.goal + ' XP';
-      if (this.label.textContent !== meter) {
-        this.label.textContent = meter;
-        this.bar.max = field.goal;
-        this.bar.value = progress;
-      }
-    }
-    const pending = field && !this.meter.hidden && !field.choices.length ? field.pending : 0;
-    if (this.queue.hidden !== !pending) this.queue.hidden = !pending;
-    if (pending) {
-      if (this.count.textContent !== String(pending)) {
-        this.count.textContent = String(pending);
-        const label = pending + (pending === 1 ? ' upgrade' : ' upgrades');
-        this.queue.setAttribute('aria-label', label + ' ready');
-      }
-    }
+    const hidden = game?.phase !== 'prep' && game?.phase !== 'combat';
+    if (this.meter.hidden !== hidden) this.meter.hidden = hidden;
+    if (field && !hidden) this.drawMeter(field);
+    this.drawQueue(field && !hidden && !field.choices.length ? field.pending : 0);
     if (!field || !field.choices.length || this.meter.hidden) {
       if (this.sheet.open) this.sheet.close();
       this.cards = null;
@@ -117,7 +124,7 @@ export class FieldKitHUD {
     }
     if (this.cards === field.choices) return;
     this.cards = field.choices;
-    this.caption.textContent = `Level ${field.draftLevel} · ${field.pending} ready. Pick one to resume, or save it for later.`;
+    this.caption.textContent = `Level ${field.draftLevel} · ${field.pending} ready. Pick one to resume or save it for later.`;
     this.options.replaceChildren();
     field.choices.forEach((card, i) => {
       const b = document.createElement('button'),
@@ -128,33 +135,10 @@ export class FieldKitHUD {
       b.dataset.fieldCard = card;
       b.setAttribute('aria-keyshortcuts', String(i + 1));
       stampUpgrade(b, card);
-      const isRank = card in field.rank;
-      number.textContent =
-        i +
-        1 +
-        '  /  ' +
-        (card === 'kickturn'
-          ? 'RANK 2/2'
-          : card === 'abrasion'
-            ? `RANK ${field.rank.abrasion + 1}/${ABRASION_WAVES.length}`
-            : card === 'rust'
-              ? 'RANK ' + (field.rank.rust + 1) + '/4'
-              : isRank
-                ? 'RANK ' + (field.rank[card as keyof typeof field.rank] + 1) + '/3'
-                : card === 'wing' || card === 'surge' || card === 'basin' || card === 'grinding'
-                  ? 'EVOLUTION'
-                  : card === 'returnJet' || card === 'breakaway'
-                    ? 'GADGET'
-                    : 'SUPPLY');
-      title.textContent = KIT[card][0];
-      details.textContent =
-        card === 'abrasion'
-          ? `Pressurized Narrow spray: +${Math.round(100 * abrasionBonus(field.rank.abrasion + 1))}% bot damage and bypasses that share of armor reduction.`
-          : card === 'rust' && field.rank.rust > 0
-            ? field.rank.rust === RUST_GATES.length - 1
-              ? `Full corrosion briefly stuns a bot for ${RUST_STUN}s, once until the rust wears off.`
-              : `Sustained hose spray slows movement by up to ${Math.round(rustSlow(field.rank.rust + 1) * 100)}%, even on bosses.`
-            : KIT[card][1];
+      const offer = fieldOffer(card, field);
+      number.textContent = `${i + 1}  /  ${offer.kind}`;
+      title.textContent = offer.name;
+      details.textContent = offer.effect;
       b.append(number, title, details);
       b.onclick = () => this.choose(i);
       this.options.append(b);
@@ -164,6 +148,7 @@ export class FieldKitHUD {
       ? 'Redraw requisition · 1 this wave'
       : 'Redraw spent this wave';
     if (!this.sheet.open) this.sheet.showModal();
+    this.options.scrollTop = 0;
     this.options.querySelector('button')?.focus({ preventScroll: true });
   }
 }

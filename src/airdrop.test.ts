@@ -3,7 +3,6 @@ import { DROP_COUNT, DROP_WARNING } from './airdrop';
 import { MAX_ENEMIES, UNITS } from './content';
 import { Fight } from './fight';
 import { Game, STEP } from './game';
-import { berthFor } from './landing';
 import { cellAt, distance } from './world';
 
 const idle = { x: 0, z: 0, aim: { x: 1, z: 0 }, spray: false, burst: false, pulse: false };
@@ -15,7 +14,7 @@ function encounter(wave = 2) {
   // Keep the invasion open, but delay the boat beyond this airborne fixture.
   fight.begin(11);
   fight.landings.clear();
-  fight.landings.schedule(berthFor(21, 'south'), [{ kind: 'clerk', escort: false }], 60);
+  fight.landings.schedule(game.map.berths[4], [{ kind: 'clerk', escort: false }], 60);
   return { game, fight };
 }
 
@@ -82,8 +81,8 @@ test('capacity pressure postpones a dispatch; landing craft cannot consume the f
   }
   expect(advance(fight, () => fight.airdrops.length > 0, 4)).toBe(false);
   // Hold the ramps, free five seats, then reopen the ramps during the warning.
-  const entrances = game.map.tiles.filter((t) =>
-    fight.landings.vessels.some((v) => distance(t, v.berth.apron) <= 1),
+  const entrances = game.map.berths.flatMap((berth) =>
+    berth.files.map(([head]) => game.map.tiles[cellAt(head.x, head.z)]),
   );
   for (const tile of entrances) tile.solid = true;
   fight.enemies.length = MAX_ENEMIES - DROP_COUNT;

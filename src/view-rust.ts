@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { districtRadius, ISLAND_RADIUS, shoreDistance } from './island';
+import { districtRadius, ISLAND_RADIUS, rimDistance } from './island';
 import type { GameEvent, GameView, Point } from './model';
 import { oxideNoise } from './view-oxide';
 import { cellAt, DEPTH, WIDTH } from './world';
@@ -88,8 +88,8 @@ export class RustStains {
         if(density < .014 || texture2D(openTiles, uv).r < .5) discard;
         // Exact masks keep the bilinear filter from revealing rust across walls or waves.
         float theta = atan(p.y,p.x);
-        float shore = islandRadius + .43*sin(3.*theta+.58) + .26*cos(5.*theta-.8);
-        if(length(p) > shore-.035) discard;
+        float rim = islandRadius + .43*sin(3.*theta+.58) + .26*cos(5.*theta-.8);
+        if(length(p) > rim-.035) discard;
 
         // Break up the concentration field with a jagged edge and dry, pitted oxide.
         // Nearby deposits still share a single coverage field rather than stacking decals.
@@ -223,7 +223,7 @@ export class RustStains {
         const source = t < 0.5 ? nearby : at;
         if (
           !this.openSegment(source.x, source.z, px, pz) ||
-          shoreDistance({ x: px, z: pz }, this.previous?.district) <= 0.035
+          rimDistance({ x: px, z: pz }, this.previous?.district) <= 0.035
         )
           continue;
         const add = Math.round(edge * edge * (3 - 2 * edge) * (128 + 16 * Math.sin(t * 27 + wave)));
@@ -243,7 +243,7 @@ export class RustStains {
         mz = (at.z + other.z) * 0.5;
       if (
         this.densityAt(mx, mz) > 89 ||
-        shoreDistance({ x: mx, z: mz }, this.previous?.district) <= 0.045 ||
+        rimDistance({ x: mx, z: mz }, this.previous?.district) <= 0.045 ||
         !this.openSegment(other.x, other.z, at.x, at.z)
       )
         continue;
@@ -264,7 +264,9 @@ export class RustStains {
   }
 
   private leave(at: Point) {
-    if (!this.open(at.x, at.z) || shoreDistance(at, this.previous?.district) <= 0.045) return;
+    if (!this.open(at.x, at.z)) return;
+    const edge = rimDistance(at, this.previous?.district);
+    if (edge <= 0.045) return;
     const i = this.serial++;
     const angle = i * 2.399;
     const c = Math.cos(angle),
@@ -274,7 +276,7 @@ export class RustStains {
     const cx = rasterX(at.x),
       cz = rasterZ(at.z);
     const expires = this.clock + LIFETIME;
-    const verifyShore = shoreDistance(at, this.previous?.district) < radius + 0.2;
+    const verifyRim = edge < radius + 0.2;
     for (let z = Math.max(0, Math.ceil(cz - bound)); z <= Math.min(H - 1, cz + bound); z++) {
       for (let x = Math.max(0, Math.ceil(cx - bound)); x <= Math.min(W - 1, cx + bound); x++) {
         const dx = (x - cx) / RES,
@@ -291,7 +293,7 @@ export class RustStains {
           pz = worldZ(z);
         if (
           !this.openSegment(at.x, at.z, px, pz) ||
-          (verifyShore && shoreDistance({ x: px, z: pz }, this.previous?.district) <= 0.035)
+          (verifyRim && rimDistance({ x: px, z: pz }, this.previous?.district) <= 0.035)
         )
           continue;
         this.deposit(z * W + x, add, expires);

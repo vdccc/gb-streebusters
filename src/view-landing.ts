@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { CRAFT_LIMIT, type LandingCraft } from './landing';
+import { Airfreight } from './view-airfreight';
 import { clay, gold, ink, paper, sculpt, shade } from './view-craft';
+import { rollerDrum } from './view-models';
 
 const hullBlue = 0x254953;
 const redOxide = 0xad524b;
@@ -10,6 +12,8 @@ const pad = 0x415558;
 const amber = 0xffc267;
 const MESHES_PER_CRAFT = 12;
 const WAKE_COUNT = 12;
+const HINGE = 2.32;
+const RUN = 2.5;
 const mod = new T.Object3D();
 
 function hull() {
@@ -39,12 +43,33 @@ function hull() {
   return a;
 }
 
+// Bracket the rows in hazard paint, distinct from a targeted drop's red circle.
+function approachMark() {
+  const mark = sculpt((p) => {
+    for (const side of [-1, 1]) {
+      const x = side * 1.91;
+      p.box(x, 0, 0, 0.33, 0.012, 2.45, ink);
+      for (let i = -2; i <= 2; i++)
+        p.part('box', x, 0.012, i * 0.46, 0.34, 0.01, 0.23, amber, 0, side * 0.38);
+      p.box(side * 1.66, 0.012, 1.22, 0.84, 0.01, 0.14, amber);
+      for (const z of [-0.56, 0.34]) {
+        p.part('box', side * 0.77, 0, z, 1.94, 0.01, 0.56, ink, 0, side * 0.46);
+        p.part('box', side * 0.77, 0.01, z, 1.78, 0.01, 0.29, amber, 0, side * 0.46);
+      }
+    }
+  });
+  mark.name = 'landing-apron';
+  return mark;
+}
+
 function vessel() {
   const root = new T.Group();
   root.name = 'clanker-landing-craft';
   root.visible = false;
   const frame = new T.Group();
-  root.add(frame, hull());
+  const ship = new T.Group();
+  ship.name = 'landing-ship';
+  ship.add(frame, hull());
   frame.add(
     sculpt((p) => {
       p.box(0, 0.2, 0.1, 3.45, 0.25, 6.05, nonskid);
@@ -85,7 +110,7 @@ function vessel() {
   );
 
   const ramp = new T.Group();
-  ramp.position.set(0, 0.31, 2.32);
+  ramp.position.set(0, 0.31, HINGE);
   ramp.name = 'landing-ramp';
   ramp.add(
     sculpt((p) => {
@@ -113,6 +138,10 @@ function vessel() {
   cargo.instanceMatrix.setUsage(T.DynamicDrawUsage);
   cargo.frustumCulled = false;
   frame.add(cargo);
+  const drum = rollerDrum.clone();
+  drum.name = 'landing-roller-drum';
+  drum.scale.setScalar(0.35);
+  cargo.add(drum);
 
   const warningLamp = new T.Mesh(
     new T.SphereGeometry(0.135, 8, 6),
@@ -126,7 +155,7 @@ function vessel() {
   );
   lens.position.set(-0.74, 1.7, -1.32);
   frame.add(lens);
-  // A soft spill on the water/quay, not a dynamic light or an enemy attack lane.
+  // A soft spill across the deck, not a dynamic light or an enemy attack lane.
   const beamGeometry = new T.BufferGeometry();
   beamGeometry.setAttribute(
     'position',
@@ -158,8 +187,8 @@ function vessel() {
     }),
   );
   beam.name = 'landing-approach-light';
-  beam.position.set(-0.5, 0.052, 3.06);
-  root.add(beam);
+  beam.position.set(0, 0.052, 3.06);
+  ship.add(beam);
   const wake = new T.InstancedMesh(
     new T.PlaneGeometry(1, 1),
     new T.MeshBasicMaterial({
@@ -174,8 +203,74 @@ function vessel() {
   wake.name = 'landing-craft-wake';
   wake.instanceMatrix.setUsage(T.DynamicDrawUsage);
   wake.frustumCulled = false;
-  root.add(wake);
-  return { root, frame, ramp, cargo, wake, warningLamp, beam };
+  const mark = approachMark();
+  ship.add(wake);
+  const air = new Airfreight();
+  root.add(ship, air.root, mark);
+  return { root, ship, air, frame, ramp, cargo, drum, wake, warningLamp, beam, mark };
+}
+
+function loadRow(
+  cargo: T.InstancedMesh,
+  drum: T.Mesh,
+  deck: T.Object3D,
+  data: LandingCraft,
+  reduced: boolean,
+) {
+  const ship = data.transport === 'ship';
+  if (cargo.parent !== deck) deck.add(cargo);
+  const capacity = ship ? MESHES_PER_CRAFT : 9;
+  const pending = data.cargo.length - data.unloaded;
+  const count = data.phase === 'depart' ? 0 : Math.min(capacity, pending);
+  cargo.count = count;
+  drum.visible = false;
+  if (!count) return;
+  const { outward, files } = data.berth;
+  const origin = ship ? data : data.berth.apron;
+  const crossing = data.phase === 'unload' ? data.crossing : 0;
+  for (let n = 0; n < count; n++) {
+    const index = data.unloaded + n;
+    const side = 1 - (index % 3);
+    const row = Math.floor(n / 3);
+    const size = data.cargo[index].escort ? 0.86 : 1;
+    // Phase-locked footfalls stop with the row when a landing file is blocked.
+    const step = reduced || !crossing ? 0 : Math.sin(crossing * Math.PI * 4 + n * Math.PI) * 0.053;
+    let x = side * (ship ? 0.86 : 0.76);
+    let y = ship ? 0.33 : 0.21;
+    let z = ship ? 1.88 - row * 0.86 : 0.64 - row * 0.67;
+
+    if (row === 0 && crossing) {
+      // The first three seats fan out to the same file heads used by the simulation.
+      const target = files[side === 0 ? 0 : side > 0 ? 1 : 2][0];
+      const dx = origin.x - target.x;
+      const dz = origin.z - target.z;
+      const end = dx * outward.x + dz * outward.z - deck.position.z;
+      const across = dx * outward.z - dz * outward.x;
+      z += crossing * (end - z);
+      if (ship) {
+        const spread = Math.max(0, (z - HINGE - RUN) / (end - HINGE - RUN));
+        x += (across - x) * spread;
+        y += 0.12 * Math.min(1, (z - 1.88) / (HINGE - 1.88));
+        y -= 0.42 * T.MathUtils.clamp((z - HINGE) / RUN, 0, 1);
+      } else {
+        x += crossing * (across - x);
+        y -= 0.14 * crossing;
+      }
+    } else z += crossing * (ship ? 0.69 : 0.61);
+
+    mod.position.set(x, y + Math.abs(step), z);
+    mod.rotation.set(step * 0.61, step - side * 0.14 * (1 - crossing), 0);
+    mod.scale.setScalar(size);
+    mod.updateMatrix();
+    cargo.setMatrixAt(n, mod.matrix);
+    if (data.cargo[index].roller) {
+      drum.visible = true;
+      drum.position.copy(mod.position);
+      drum.quaternion.copy(mod.quaternion);
+      drum.translateZ(-0.09); // Tuck the miniature behind the closed pallet latch.
+    }
+  }
+  cargo.instanceMatrix.needsUpdate = true;
 }
 
 export class LandingView {
@@ -195,39 +290,35 @@ export class LandingView {
       const data = craft[i];
       model.root.visible = Boolean(data);
       if (!data) continue;
-      model.root.position.set(data.x, 0, data.z);
+      const ship = data.transport === 'ship';
+      model.ship.visible = ship;
+      model.air.root.visible = !ship;
+      const { apron } = data.berth;
+      model.root.position.set(apron.x, 0, apron.z);
       model.root.rotation.y = data.berth.yaw;
+      model.mark.visible = data.phase !== 'depart';
+      model.mark.position.y = 0.055;
+      model.mark.scale.z = data.phase === 'unload' ? 0.74 : 1;
+      if (!ship) model.air.draw(data, time, reduced, detail);
+      const deck = ship ? model.frame : model.air.deck;
+      loadRow(model.cargo, model.drum, deck, data, reduced);
+      if (!ship) continue;
+
+      const { outward } = data.berth;
+      const dx = data.x - apron.x;
+      const dz = data.z - apron.z;
+      model.ship.position.set(dz * outward.x - dx * outward.z, 0, -dx * outward.x - dz * outward.z);
       const sailing = data.phase === 'approach' || data.phase === 'depart';
       model.frame.position.y = sailing && !reduced ? Math.sin(time * 2.9 + i * 0.71) * 0.04 : 0;
       model.frame.rotation.z = sailing && !reduced ? Math.cos(time * 1.9 + i) * 0.017 : 0;
-      model.ramp.rotation.x = -1.37 + data.ramp * 1.43;
+      const opening = reduced ? Number(data.phase === 'unload') : data.ramp;
+      model.ramp.rotation.x = -1.37 + opening * 1.54;
       model.warningLamp.scale.setScalar(reduced ? 1 : 0.92 + 0.16 * Math.sin(time * 4.1 + i));
       model.beam.visible = data.phase === 'approach' || data.phase === 'ramp';
-      model.beam.rotation.y = reduced ? 0 : Math.sin(time * 1.28 + i * 0.7) * 0.22;
-      model.beam.material.uniforms.glow.value = detail >= 0.5 ? 0.24 : 0.17;
-
-      const count = Math.min(MESHES_PER_CRAFT, data.cargo.length - data.unloaded);
-      model.cargo.count = count;
-      for (let n = 0; n < count; n++) {
-        const seat = data.cargo[data.unloaded + n];
-        const front = n % 3;
-        const row = Math.floor(n / 3);
-        const size = seat.escort ? 0.86 : 1;
-        const crowdMotion =
-          reduced || data.phase !== 'unload' ? 0 : Math.sin(time * 13 + n * 1.87) * 0.053;
-        const crossing = data.phase === 'unload' ? data.crossing : 0;
-        const ahead = row === 0;
-        mod.position.set(
-          (front - 1) * 0.86,
-          0.33 + Math.abs(crowdMotion) - (ahead ? 0.23 * crossing : 0),
-          1.88 - row * 0.86 + crossing * (ahead ? 2.98 : 0.69),
-        );
-        mod.rotation.set(crowdMotion * 0.61, (front - 1) * 0.14 + crowdMotion, 0);
-        mod.scale.set(size, size, size);
-        mod.updateMatrix();
-        model.cargo.setMatrixAt(n, mod.matrix);
+      if (model.beam.visible) {
+        model.beam.rotation.y = reduced ? 0 : Math.sin(time * 1.28 + i * 0.7) * 0.22;
+        model.beam.material.uniforms.glow.value = detail >= 0.5 ? 0.24 : 0.17;
       }
-      model.cargo.instanceMatrix.needsUpdate = true;
 
       const useWake = !reduced && data.wake > 0.018;
       const limit = useWake ? (detail >= 0.8 ? WAKE_COUNT : detail >= 0.5 ? 8 : 4) : 0;
@@ -243,7 +334,7 @@ export class LandingView {
         mod.updateMatrix();
         model.wake.setMatrixAt(n, mod.matrix);
       }
-      model.wake.instanceMatrix.needsUpdate = true;
+      if (limit) model.wake.instanceMatrix.needsUpdate = true;
     }
   }
 }

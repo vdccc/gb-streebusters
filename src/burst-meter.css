@@ -1,5 +1,5 @@
 .cooldown-ring {
-  --signal: #75ffeb;
+  --signal: var(--ready);
   display: inline-block;
   flex: none;
   width: 18px;
@@ -22,12 +22,16 @@
   height: 27px;
 }
 
-.touch-action[data-action='burst'] .cooldown-ring {
-  vertical-align: middle;
-  margin-left: 5px;
+.touch-action[data-action='burst'] {
+  position: relative;
 }
-
-.touch-action[data-action='burst'] .cooldown-ring[hidden] {
-  display: inline-block;
-  visibility: hidden;
+.touch-action[data-action='burst'] .cooldown-ring {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 14px;
+  height: 14px;
+}
+.touch-action[data-action='burst'].is-held .cooldown-ring {
+  --signal: var(--water);
 }

@@ -1,5 +1,6 @@
+import { UNITS } from './content';
 import { JET_HALF_ANGLE, JET_RANGE } from './counterjet';
-import type { EnemyKind, FlameJet, GameEvent, Point, ThreatBolt, ThreatFan } from './model';
+import type { Enemy, EnemyKind, FlameJet, GameEvent, Point, ThreatBolt, ThreatFan } from './model';
 import type { HoseLane } from './nozzles';
 import { cellAt } from './world';
 
@@ -16,6 +17,7 @@ const STAR = Array.from(
   (_, index) => (index * Math.PI * 2) / MAX_THREAT_LANES,
 );
 const HAULER = {
+  crossfire: false,
   offsets: [0],
   reach: 7.7,
   travel: 8,
@@ -26,6 +28,7 @@ const HAULER = {
   turnRate: 1.04,
 };
 const DOZER = {
+  crossfire: true,
   offsets: SPREAD,
   reach: 7.5,
   travel: 9,
@@ -35,9 +38,10 @@ const DOZER = {
   recharge: 1.28,
   turnRate: 0.87,
 };
-const DEVELOPER = { ...DOZER, offsets: [0] };
+const DEVELOPER = { ...DOZER, crossfire: false, offsets: [0] };
 const LATE_DOZER = { ...DOZER, offsets: CROSSFIRE, damage: 12, recharge: 0.7 };
 const REPLICATOR = {
+  crossfire: false,
   offsets: STAR,
   reach: 7,
   travel: 8.5,
@@ -57,6 +61,8 @@ export function threatPattern(kind: EnemyKind, wave: number) {
 
 type Pattern = NonNullable<ReturnType<typeof threatPattern>>;
 type Body = ThreatBolt & {
+  crossfire?: boolean;
+  ownerId?: number;
   remaining: number;
   speed: number;
   damage: number;
@@ -66,6 +72,8 @@ type Blocked = (cell: number) => boolean;
 const HIT_RADIUS = 0.45;
 const GRAZE_RADIUS = HIT_RADIUS + 0.32;
 const GUARD_COS = Math.cos(JET_HALF_ANGLE);
+const GUARD_SECONDS = 0.2;
+const PERFECT_SECONDS = 0.08;
 
 // Cap terrain probes to small slices, including long headless-test ticks.
 function openDistance(blocked: Blocked, x: number, z: number, dx: number, dz: number, limit: number) {
@@ -76,6 +84,55 @@ function openDistance(blocked: Blocked, x: number, z: number, dx: number, dz: nu
     if (blocked(cellAt(x + dx * d, z + dz * d))) return (limit * (n - 1)) / count;
   }
   return limit;
+}
+
+type Crossfire = {
+  enemies: readonly Enemy[];
+  hit: (target: Enemy, damage: number) => void;
+};
+
+function entry(bolt: Body, at: Point, radius: number) {
+  const x = at.x - bolt.x,
+    z = at.z - bolt.z;
+  const outside = x * x + z * z - radius * radius;
+  if (outside <= 0) return 0;
+  const along = x * bolt.dx + z * bolt.dz;
+  const discriminant = along * along - outside;
+  if (along < 0 || discriminant < 0) return Infinity;
+  return along - Math.sqrt(discriminant);
+}
+
+function firstHull(
+  bolt: Body,
+  enemies: readonly Enemy[],
+  moved: number,
+  playerAt: number,
+  blocked: Blocked,
+) {
+  const endX = bolt.x + bolt.dx * moved,
+    endZ = bolt.z + bolt.dz * moved;
+  const minX = Math.min(bolt.x, endX),
+    maxX = Math.max(bolt.x, endX);
+  const minZ = Math.min(bolt.z, endZ),
+    maxZ = Math.max(bolt.z, endZ);
+  let first: Enemy | undefined;
+  let best = playerAt;
+  for (let i = 0; i < enemies.length; i++) {
+    const enemy = enemies[i];
+    if (enemy.id === bolt.ownerId || enemy.hp <= 0) continue;
+    if (enemy.kind !== 'clerk' && enemy.kind !== 'courier' && enemy.kind !== 'sludge') continue;
+    const r = UNITS[enemy.kind].radius;
+    if (enemy.x < minX - r || enemy.x > maxX + r || enemy.z < minZ - r || enemy.z > maxZ + r) continue;
+    const contact = entry(bolt, enemy, r);
+    if (contact > moved || contact > best) continue;
+    if (contact === best && (!first || enemy.id >= first.id)) continue;
+    const x = bolt.x + contact * bolt.dx;
+    const z = bolt.z + contact * bolt.dz;
+    if (openDistance(blocked, x, z, enemy.x - x, enemy.z - z, 1) < 1) continue;
+    first = enemy;
+    best = contact;
+  }
+  return first;
 }
 
 // Keep the hot footprint inside the expanding plume. The smoke tail is cosmetic.
@@ -96,7 +153,7 @@ function flameClash(jet: FlameJet, limit: number, lanes: readonly HoseLane[], bl
       const dx = lane.at.x - lane.from.x;
       const dz = lane.at.z - lane.from.z;
       const square = dx * dx + dz * dz;
-      if (square < 0.01) continue;
+      if (square < 1e-12) continue;
       // Co-flowing water doesn't push the stream back. A cross-stream hit does.
       if (dx * jet.dx + dz * jet.dz > 0.2 * Math.sqrt(square)) continue;
       const t = ((x - lane.from.x) * dx + (z - lane.from.z) * dz) / square;
@@ -112,6 +169,8 @@ function flameClash(jet: FlameJet, limit: number, lanes: readonly HoseLane[], bl
 
 /** One committed telegraph at a time; bullets already in flight stay independently active. */
 export class ThreatRack {
+  constructor(private readonly crossfire?: Crossfire) {}
+
   readonly bolts: Body[] = [];
   flameJet?: FlameJet;
   private flameSource?: Point & { hp?: number };
@@ -180,6 +239,8 @@ export class ThreatRack {
   private owner: number | null = null;
   private recharge = 0;
   private guardTime = 0;
+  private perfectUsed = false;
+  perfectThisStep = false;
   private guardBudget = 0;
   private guardX = 0;
   private guardZ = 0;
@@ -264,6 +325,8 @@ export class ThreatRack {
       };
       body.pass = 'new';
       body.returned = false;
+      body.ownerId = owner;
+      body.crossfire = pattern.crossfire;
       body.x = fan.from.x;
       body.z = fan.from.z;
       body.dx = ray.dx;
@@ -293,14 +356,19 @@ export class ThreatRack {
 
   // The broader pressure wave doesn't widen the projectile parry.
   startCounterjet(ux: number, uz: number) {
-    this.guardTime = 0.2;
+    this.guardTime = GUARD_SECONDS;
+    this.perfectUsed = this.perfectThisStep = false;
     this.guardBudget = 3;
     this.guardX = ux;
     this.guardZ = uz;
   }
 
   sweepCounterjet(dt: number, player: Point, blocked: Blocked, events: GameEvent[], returnJet = false) {
-    if (this.guardTime <= 1e-8) return;
+    this.perfectThisStep = false;
+    if (this.guardTime <= 1e-8 || !this.guardBudget) return 0;
+    // Intercept at the start of this tick, before the bolts advance.
+    const early = this.guardTime > GUARD_SECONDS - PERFECT_SECONDS + 1e-8;
+    const before = this.guardBudget;
     this.guardTime -= dt;
     // Spend the single cast budget nearest first, regardless of pool ordering.
     while (this.guardBudget > 0) {
@@ -318,7 +386,11 @@ export class ThreatRack {
         distance = d;
         nearest = i;
       }
-      if (nearest < 0) return;
+      if (nearest < 0) break;
+      if (early && !this.perfectUsed && distance <= 1.5) {
+        this.perfectUsed = true;
+        this.perfectThisStep = true;
+      }
       const bolt = this.bolts[nearest];
       events.push({ kind: 'splash', at: { x: bolt.x, z: bolt.z }, strength: 1.1 });
       if (returnJet) {
@@ -333,10 +405,12 @@ export class ThreatRack {
       }
       this.guardBudget--;
     }
+    return before - this.guardBudget;
   }
 
   clear() {
     this.guardTime = 0;
+    this.perfectUsed = this.perfectThisStep = false;
     this.clearFlame();
     this.pool.push(...this.bolts);
     this.bolts.length = 0;
@@ -392,6 +466,14 @@ export class ThreatRack {
     const separation = dx * dx + dz * dz;
     const struck =
       separation <= HIT_RADIUS * HIT_RADIUS && !blocked(cellAt(hitX + dx * 0.5, hitZ + dz * 0.5));
+    if (bolt.crossfire && this.crossfire) {
+      const limit = struck ? entry(bolt, player, HIT_RADIUS) : Infinity;
+      const victim = firstHull(bolt, this.crossfire.enemies, moved, limit, blocked);
+      if (victim) {
+        this.crossfire.hit(victim, bolt.damage);
+        return true;
+      }
+    }
     if (struck) hit(bolt.damage);
     // Wait until the closest pass: an approaching bolt can still score a direct hit.
     // A fast glide can carry the player behind the bolt between consecutive steps.

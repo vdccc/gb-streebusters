@@ -1,39 +1,6 @@
-.touch-brief,
-.touch-guide {
-  display: none;
+.touch-play #street {
+  touch-action: none;
 }
-
-.touch-play {
-  --field-edge: 10px;
-  --field-top: max(var(--field-edge), env(safe-area-inset-top));
-  --field-left: max(var(--field-edge), env(safe-area-inset-left));
-  --field-right: max(var(--field-edge), env(safe-area-inset-right));
-  --field-bottom: max(var(--field-edge), env(safe-area-inset-bottom));
-}
-
-.touch-play .touch-brief,
-.touch-play .touch-guide {
-  display: block;
-  font-size: 0.83rem;
-  line-height: 1.4;
-}
-
-.touch-play .touch-brief {
-  margin-top: 9px;
-  color: var(--muted);
-}
-
-.touch-play .touch-guide {
-  margin-bottom: 12px;
-}
-
-.touch-play .keyboard-guide,
-.touch-play .pause-button span,
-.touch-play .pulse,
-.touch-play .build-button kbd {
-  display: none;
-}
-
 .touch-rig {
   position: absolute;
   z-index: 1;
@@ -41,10 +8,8 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 8px;
   pointer-events: none;
 }
-
 .touch-pad,
 .touch-action {
   pointer-events: auto;
@@ -52,268 +17,116 @@
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  border: 1px solid #7595af;
+  color: var(--reading);
+  background: var(--panel);
 }
-
+.touch-pad > *,
+.touch-action > * {
+  pointer-events: none;
+}
 .touch-pad {
-  --pad: clamp(76px, 23vw, 104px);
+  width: clamp(90px, 25vw, 108px);
+  aspect-ratio: 1;
+  border-radius: 50%;
   display: grid;
   place-items: center;
   position: relative;
-  flex: 0 0 var(--pad);
-  width: var(--pad);
-  height: var(--pad);
-  border: 1px solid #f3ead4a6;
-  border-radius: 50%;
-  color: var(--paper-light);
-  background: #193943ed;
 }
-
 .touch-pad::before {
   content: '';
   position: absolute;
   inset: 14%;
-  border: 1px solid #f3ead452;
+  border: 2px solid var(--line);
   border-radius: inherit;
 }
-
 .touch-pad span {
-  width: 34%;
+  width: 35%;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: var(--work);
-  pointer-events: none;
+  background: var(--ready);
 }
-
 .touch-pad small {
   position: absolute;
-  bottom: 5px;
-  font-size: 0.68rem;
-  pointer-events: none;
+  bottom: 4px;
+  font-weight: 650;
 }
-
 .touch-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(62px, auto));
-  gap: 6px;
-  justify-items: stretch;
-}
-
-.touch-action {
-  min-height: 44px;
-  padding: 6px 10px;
-  color: var(--paper-light);
-  background: var(--ink);
-  box-shadow: inset 0 0 0 1px #f3ead499;
-  font-size: 0.82rem;
-  font-weight: 750;
-  white-space: nowrap;
-}
-
-.touch-action[data-action='service'] {
-  grid-column: 1 / -1;
-}
-
-.touch-action[data-action='glide']:not(:disabled) {
-  border-color: #85d9d4;
-  color: #bdfcf2;
-}
-.touch-action[data-action='glide'][data-glide='coast']:not(.is-held) {
-  color: #b7dbe7;
-  border-color: #83b7db;
-}
-.touch-action[data-action='glide'][data-glide='dry']:not(.is-held) {
-  color: #abacaa;
-}
-.touch-action[data-action='glide']:disabled {
-  opacity: 0.56;
-}
-
-.touch-action.is-held {
-  color: var(--ink);
-  background: var(--work);
-}
-
-.touch-play:has(#street.touch-street) {
-  background: #2e656d;
-}
-.touch-play #street.touch-street {
-  inset: calc(var(--field-top) + 108px) 0 auto;
-  height: max(1px, calc(100dvh - var(--field-top) - var(--field-bottom) - 242px));
-  touch-action: none;
-}
-.touch-play .hud {
-  inset: var(--field-top) var(--field-right) var(--field-bottom) var(--field-left);
-  overflow: clip;
-}
-.touch-play .hud-top {
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-areas: 'overview resources' 'objectives objectives';
-  gap: 4px;
-}
-.touch-play .hud-overview {
-  position: relative;
-}
-.touch-play .district-tag {
-  padding: 4px 7px;
-}
-.touch-play .district-tag span {
-  display: none;
-}
-.touch-play .shift-clock {
-  margin-top: 0;
-  padding: 3px 7px;
-  min-height: 32px;
-  gap: 8px;
-}
-.touch-play .shift-clock time {
-  font-size: 1.17rem;
-}
-.touch-play .skip-button {
-  position: absolute;
-  top: calc(100% + 45px);
-  left: 0;
-  z-index: 1;
-  min-height: 44px;
-  margin: 0;
-}
-.touch-play .objectives {
-  width: 100%;
-  padding: 4px 7px 6px;
-}
-.touch-play .objectives h2 {
-  display: none;
-}
-.touch-play .objective-list {
-  gap: 4px 7px;
-  flex-wrap: nowrap;
-}
-.touch-play .objective {
-  flex: 1 1 0;
-  min-width: 0;
-  gap: 2px 3px;
-}
-.touch-play .objective span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.touch-play .objective span,
-.touch-play .objective strong {
-  font-size: 0.66rem;
-}
-.touch-play .hud-right {
-  align-self: start;
-}
-.touch-play .economy {
+  grid-template-columns: 85px 76px;
   gap: 5px;
-  padding: 5px 6px;
 }
-.touch-play .economy span {
-  font-size: 0.58rem;
-  white-space: nowrap;
+.touch-actions:where(:has([data-action='dash']:not([hidden]))) {
+  grid-template-columns: clamp(44px, 16vw, 76px) 85px 76px;
 }
-.touch-play .economy strong {
-  font-size: 0.9rem;
-}
-.touch-play .field-condition {
-  gap: 5px;
-  padding: 5px 6px;
-}
-.touch-play .gauge {
-  gap: 2px;
-}
-.touch-play .gauge span,
-.touch-play .gauge strong {
-  font-size: 0.62rem;
-}
-.touch-play .pause-button {
-  min-width: 44px;
-  min-height: 44px;
-}
-.touch-play .hud-bottom {
-  grid-template: auto auto / 1fr 1fr;
-  grid-template-areas: 'interaction bulletins' 'build build';
-  gap: 4px;
-  padding-bottom: 108px;
-}
-.touch-play .hud-bottom .interaction {
-  justify-self: start;
-  max-width: 100%;
-  padding: 4px 7px;
-  font-size: 0.72rem;
-}
-.touch-play .bulletins {
-  width: min(100%, 220px);
-}
-.touch-play :is(.notice, .warning) {
-  padding: 4px 7px;
-}
-.touch-play .notice p {
-  font-size: 0.69rem;
-}
-.touch-play .build-tools {
-  width: min(100%, 390px);
-  padding: 5px;
-}
-.touch-play .build-heading {
-  margin-bottom: 4px;
-}
-.touch-play .build-heading p {
-  max-width: none;
-}
-.touch-play .build-buttons {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.touch-play .build-button {
-  grid-template: auto auto / minmax(0, 1fr) auto;
-  min-height: 44px;
-  padding: 4px;
-}
-.touch-play .build-button svg {
+.touch-action[data-action='dash'] {
   grid-column: 1;
-  width: 16px;
-  height: 16px;
+  grid-row: 1 / 3;
+  align-self: end;
 }
-.touch-play .tool-name {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  white-space: normal;
-  overflow-wrap: anywhere;
+.touch-action {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  padding: 2px 3px;
+  min-height: 50px;
+  border-radius: 12px;
+  font-size: 0.8125rem;
+  font-weight: 680;
   line-height: 1.15;
-  font-size: 0.65rem;
+  white-space: nowrap;
 }
-.touch-play .tool-cost {
-  grid-column: 2;
-  grid-row: 1;
+.touch-action .item-mark {
+  width: 24px;
+  height: 24px;
+  color: var(--water);
 }
-.touch-play .build-button[data-kind='tap'] {
-  margin-left: 0;
+.touch-action .cooldown-ring {
+  position: absolute;
+  top: 4px;
+  right: 4px;
 }
-.touch-play .build-button[data-kind='tap']::before {
-  display: none;
+.touch-action[data-action='glide'] .item-mark,
+.touch-action[data-action='dash'] .item-mark,
+.touch-action[data-action='pulse'] .item-mark {
+  color: var(--ready);
 }
-
+.touch-action[data-glide='coast'] .item-mark {
+  color: var(--water);
+}
+.touch-action[data-glide='dry'],
+.touch-action[data-glide='dry'] .item-mark {
+  color: var(--hazard);
+}
+.touch-action:is(.is-held, :active) {
+  color: var(--deep);
+  background: var(--ready);
+}
+.touch-action:is(.is-held, :active) .item-mark {
+  color: inherit;
+}
+.touch-action.is-held .cooldown-ring {
+  --signal: var(--water);
+}
 @media (min-aspect-ratio: 4/3) {
-  .touch-play #street.touch-street {
-    top: calc(var(--field-top) + 60px);
-    height: max(1px, calc(100dvh - var(--field-top) - var(--field-bottom) - 104px));
+  .touch-pad {
+    width: clamp(80px, 25vh, 118px);
   }
-  .touch-play .hud-top {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: 'overview objectives resources';
+  .touch-action {
+    min-height: clamp(44px, 12vh, 62px);
+    font-size: clamp(0.6875rem, 1.85vw, 0.8125rem);
+    padding-inline: 1px;
   }
-  .touch-play .objectives {
-    width: auto;
+  .touch-actions {
+    grid-template-columns: clamp(68px, 12vw, 85px) clamp(56px, 10vw, 76px);
+    gap: 4px;
   }
-  .touch-play .skip-button {
-    top: calc(100% + 4px);
-  }
-  .touch-play .hud-bottom {
-    padding-bottom: 0;
-    margin-inline: 112px 146px;
-  }
-  .touch-play .touch-pad {
-    --pad: 82px;
+  .touch-action[data-action='dash'] {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    grid-auto-flow: column;
+    justify-content: center;
+    gap: 5px;
   }
 }

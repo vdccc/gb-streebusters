@@ -1,0 +1,307 @@
+#equipment-dialog,
+#pause-equipment {
+  container-type: inline-size;
+  color: var(--reading);
+  background: var(--panel);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  overflow-wrap: anywhere;
+  scrollbar-color: var(--secondary) var(--deep);
+}
+
+.catalogue-level {
+  padding: 8px 12px;
+  color: var(--ready);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+#equipment-dialog {
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  width: 58rem;
+  max-width: calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right) - 2 * var(--tray-gap));
+  height: 40rem;
+  max-height: calc(
+    100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 2 * var(--tray-gap)
+  );
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  overscroll-behavior: contain;
+}
+
+#equipment-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+#equipment-dialog::backdrop {
+  background: var(--scrim);
+}
+
+#equipment-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+#equipment-dialog h2 {
+  font-size: 1.5rem;
+  line-height: 1.15;
+}
+
+.catalogue {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+  grid-template-columns: minmax(14rem, 32%) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+#pause-equipment .catalogue {
+  grid-template-rows: auto auto;
+}
+
+#pause-equipment .catalogue-list {
+  max-height: clamp(16rem, 55dvh, 30rem);
+  overscroll-behavior-y: auto;
+}
+
+#pause-equipment .catalogue-detail {
+  padding: 0.875rem;
+  gap: 0.75rem;
+  overflow: visible;
+}
+
+#pause-equipment .catalogue-stage .item-demo {
+  height: min(45cqw, 24dvh, 12rem);
+}
+
+.catalogue-groups,
+.catalogue-list,
+.catalogue-detail {
+  overflow: auto;
+  min-width: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.catalogue-groups {
+  grid-column: 1 / -1;
+  display: flex;
+  background: var(--deep);
+  border-bottom: 1px solid var(--line);
+}
+
+#equipment-dialog button,
+#pause-equipment button {
+  min-height: 44px;
+  padding: 0.5rem 0.9rem;
+  color: var(--reading);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+#equipment-dialog header button,
+:is(#equipment-dialog, #pause-equipment) #replay-art {
+  border: 1px solid var(--secondary);
+  background: var(--inset);
+}
+
+.catalogue-groups button {
+  flex: 1 0 auto;
+  white-space: nowrap;
+}
+
+:is(#equipment-dialog, #pause-equipment) .catalogue-groups [aria-pressed='true'] {
+  background: var(--ready);
+  color: var(--deep);
+}
+
+.catalogue-list {
+  border-right: 1px solid var(--line);
+}
+
+.catalogue-list button {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  column-gap: 0.75rem;
+  text-align: left;
+  align-items: center;
+  position: relative;
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+}
+
+.catalogue-list .item-mark {
+  grid-row: 1 / span 2;
+  width: 2rem;
+  height: 2rem;
+  color: var(--water);
+}
+
+.catalogue-list small {
+  color: var(--secondary);
+  font-size: 0.875rem;
+  text-wrap: balance;
+}
+
+:is(#equipment-dialog, #pause-equipment) .catalogue-list [aria-pressed='true'] {
+  background: var(--inset);
+  color: var(--ready);
+}
+
+.catalogue-list [aria-pressed='true']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: calc(50% - 0.5rem);
+  border-block: 0.5rem solid transparent;
+  border-left: 0.5rem solid var(--ready);
+}
+
+:is(#equipment-dialog, #pause-equipment) :is(button:not([aria-pressed='true']), summary):hover,
+:is(#equipment-dialog, #pause-equipment) #replay-art:hover {
+  background: var(--line);
+}
+
+:is(#equipment-dialog, #pause-equipment) :is(button, summary, .catalogue-detail):focus-visible {
+  outline: 2px solid var(--reading);
+  outline-offset: -3px;
+  box-shadow: none;
+}
+
+:is(#equipment-dialog, #pause-equipment) .catalogue-groups [aria-pressed='true']:focus-visible {
+  outline-color: var(--deep);
+}
+
+.catalogue-detail {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem;
+  padding: clamp(1rem, 3cqw, 1.75rem);
+}
+
+.catalogue-stage {
+  grid-column: 1 / -1;
+  display: grid;
+  place-items: center;
+  background: var(--deep);
+  color: var(--water);
+}
+
+.catalogue-stage .item-demo {
+  display: block;
+  width: 100%;
+  height: clamp(8rem, 32dvh, 17rem);
+}
+
+#replay-art {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+}
+
+.catalogue-detail [aria-live] {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.catalogue-detail h3 {
+  font-size: 1.25rem;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.catalogue-detail p {
+  margin-top: 0.6rem;
+}
+
+.catalogue-spec,
+.catalogue-state {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--secondary);
+}
+
+.catalogue-state {
+  color: var(--evolved);
+}
+
+@container (width < 41rem) {
+  .catalogue {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  #pause-equipment .catalogue {
+    grid-template-rows: auto auto auto;
+  }
+
+  .catalogue-list {
+    display: flex;
+    border: 0;
+    scroll-snap-type: x proximity;
+  }
+
+  .catalogue-list button {
+    flex: 0 0 min(13rem, 76%);
+    scroll-snap-align: start;
+  }
+
+  .catalogue-detail {
+    gap: 0.75rem;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.75rem;
+  }
+
+  .catalogue-stage .item-demo {
+    height: min(50cqw, 24dvh);
+  }
+
+  .catalogue-detail #replay-art {
+    grid-column: 1;
+    grid-row: 3;
+    justify-self: start;
+  }
+}
+
+@media (height < 32rem) {
+  #equipment-dialog header {
+    padding: 0.25rem 0.75rem;
+  }
+
+  #equipment-dialog .catalogue-detail {
+    grid-template-columns: minmax(6rem, 32%) minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    padding: 0.625rem;
+    gap: 0.5rem;
+  }
+
+  #equipment-dialog .catalogue-stage .item-demo {
+    height: 27dvh;
+  }
+
+  #equipment-dialog .catalogue-stage {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  #equipment-dialog .catalogue-detail [aria-live] {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  #equipment-dialog #replay-art {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: center;
+  }
+}

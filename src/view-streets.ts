@@ -1,9 +1,11 @@
 import * as T from 'three';
 import type { District, DistrictMap, GameView, Ground, Objective, Point, Tile } from './model';
+import { isSlipstream } from './movement';
 import { streetWidths, WIDTH } from './world';
-import { paintWharves } from './view-wharves';
-import { districtRadius, outsideTown, shoreDistance, shoreRadius } from './island';
+import { paintCanyonPads, paintLandmarks, paintWharves } from './view-wharves';
+import { outsideTown, rimDistance, rimRadius } from './island';
 import { IslandCoast, paintSeamarks } from './view-coast';
+import { Canyon } from './view-canyon';
 import { atlasBounds, roadChip, SurfaceAtlas, whiteChip } from './view-surface-atlas';
 import { bollard, condo, house, palettes, plaza, tap, tree } from './view-architecture';
 import {
@@ -24,9 +26,8 @@ import {
   type SculptMesh,
 } from './view-craft';
 
-const earth = 0xa1866c;
-const rail = 0x484945;
-const stripe = 0xefd4a1;
+const earth = 0x866b69;
+const rail = 0x292d44;
 
 function paver(paint: Sculpt, tile: Tile, color: number, district: District) {
   const { x, z } = tile;
@@ -36,6 +37,7 @@ function paver(paint: Sculpt, tile: Tile, color: number, district: District) {
 
 function roadTile(paint: Sculpt, tile: Tile, color: number, district: District) {
   const { x, z, ground } = tile;
+  const { lane } = palettes[district];
   const across = Math.abs(z) < streetWidths[district].cross || ground === 'rail';
   paint.tile(
     x,
@@ -51,22 +53,21 @@ function roadTile(paint: Sculpt, tile: Tile, color: number, district: District) 
   if (ground === 'rail') {
     for (const side of [-0.25, 0.25]) {
       paint.box(x, 0.008, z + side, 1, 0.011, 0.075, rail);
-      paint.box(x, 0.017, z + side, 1, 0.009, 0.026, 0xb3a68e);
+      paint.box(x, 0.017, z + side, 1, 0.009, 0.026, 0xb7cddd);
     }
-    for (const side of [-0.31, 0.29]) paint.box(x + side, 0.003, z, 0.072, 0.011, 0.78, 0x655b50);
+    for (const side of [-0.31, 0.29]) paint.box(x + side, 0.003, z, 0.072, 0.011, 0.78, 0x373349);
   } else if (avenue && !crossing && x === 0.5 && Math.floor(z) % 2 === 0) {
-    const lane = district === 'canada' ? 0xf0c34c : 0xe7d5a5;
     paint.box(0, 0.006, z, 0.067, 0.009, 0.68, lane);
     if (district === 'canada') paint.box(0.13, 0.006, z, 0.04, 0.009, 0.68, lane);
   } else if (crossing && !avenue && z === -0.5 && Math.floor(x) % 2 === 0) {
-    paint.box(x, 0.005, 0, 0.61, 0.009, 0.057, stripe);
+    paint.box(x, 0.005, 0, 0.61, 0.009, 0.057, lane);
   }
   if (avenue && Math.abs(z) === crossWidth + 0.5) {
-    for (const u of [-0.32, 0, 0.32]) paint.box(x + u, 0.008, z, 0.14, 0.01, 0.54, 0xe2d6bb);
+    for (const u of [-0.32, 0, 0.32]) paint.box(x + u, 0.008, z, 0.14, 0.01, 0.54, lane);
   }
   if (district === 'canada' && avenue && !crossing && Math.abs(x) === avenueWidth - 0.5) {
     const width = 0.14 + noise(x, z, 7) * 0.2;
-    paint.box(x + Math.sign(x) * 0.28, 0.003, z, width, 0.012, 0.98, 0xa2b4bc);
+    paint.box(x + Math.sign(x) * 0.28, 0.003, z, width, 0.012, 0.98, palettes.canada.rim);
   }
 }
 
@@ -84,7 +85,7 @@ function garden(paint: Sculpt, tile: Tile, color: number, district: District) {
   }
   if (variety < 0.12) {
     const size = z < 0 && Math.abs(x) > 12 ? 1.2 + variety : 0.33 + variety;
-    tree(paint, x + 0.24, z - 0.18, size, snow, variety * 30);
+    tree(paint, x + 0.24, z - 0.18, size, district, variety * 30);
   } else if (variety > 0.67) {
     for (let i = 0; i < 3; i++) {
       const u = x + noise(x, z, i + 7) * 0.58 - 0.29;
@@ -97,7 +98,7 @@ function garden(paint: Sculpt, tile: Tile, color: number, district: District) {
         0.29,
         0.15,
         0.2,
-        snow ? 0xe0e7e2 : shade(color, 0.61 + i * 0.09),
+        snow ? palettes.canada.trim : shade(color, 0.61 + i * 0.09),
         0,
         i,
       );
@@ -113,47 +114,49 @@ function trench(paint: Sculpt, { x, z }: Point) {
 }
 
 function frame(paint: Sculpt, district: District) {
-  const snowy = district === 'canada';
-  for (const x of [-14.04, -7.9, -3.2, 3.9, 8.6, 14.06]) {
-    tree(paint, x, -11.39, 0.87 + noise(x, -11.39, 3) * 0.53, snowy, x * 2);
+  for (const x of [-7.2, -4.4, 4.1, 6.8]) {
+    tree(paint, x, -11.39, 0.87 + noise(x, -11.39, 3) * 0.53, district, x * 2);
     bollard(paint, x + 0.44, -11.36);
   }
-  for (const x of [-13.7, -5.3, 5.75, 12.35]) {
-    tree(paint, x, 11.2, 0.54 + noise(x, 11.2, 3) * 0.28, snowy, x * 3);
+  for (const x of [-5.3, 5.75]) {
+    tree(paint, x, 11.2, 0.54 + noise(x, 11.2, 3) * 0.28, district, x * 3);
     bollard(paint, x + 0.56, 11.47);
   }
   if (district === 'europe') streetcar(paint);
 }
 
 function harbor(paint: Sculpt) {
+  const { roofs, vehicle, trim, glass } = palettes.croatia;
   for (const { angle, c } of [
-    { angle: 2.72, c: 0xc36c48 },
-    { angle: -0.35, c: 0xdec89e },
+    { angle: 2.72, c: roofs[0] },
+    { angle: -0.35, c: vehicle },
   ]) {
-    const r = shoreRadius(angle) + 3.5;
+    const r = rimRadius(angle) + 3.5;
     const x = r * Math.cos(angle),
       z = r * Math.sin(angle);
     const deck = -0.41;
     paint.part('bevel', x, deck - 0.11, z, 0.88, 0.27, 2.21, c, Math.PI, 0.05);
-    paint.part('bevel', x, deck + 0.029, z, 0.73, 0.073, 1.97, 0xe9d8b6);
-    paint.box(x, deck + 0.055, z + 0.19, 0.51, 0.05, 0.82, 0x806054);
-    paint.box(x, deck + 0.395, z + 0.17, 0.044, 0.7, 0.047, paper);
-    paint.part('ridge', x + 0.13, deck + 0.167, z + 0.14, 0.43, 0.52, 0.028, 0xeddbc2, 0, 0, -0.19);
+    paint.part('bevel', x, deck + 0.029, z, 0.73, 0.073, 1.97, trim);
+    paint.box(x, deck + 0.055, z + 0.19, 0.51, 0.05, 0.82, glass);
+    paint.box(x, deck + 0.395, z + 0.17, 0.044, 0.7, 0.047, trim);
+    paint.part('ridge', x + 0.13, deck + 0.167, z + 0.14, 0.43, 0.52, 0.028, trim, 0, 0, -0.19);
     for (let i = 0; i < 3; i++)
-      paint.box(x - 0.29 + i * 0.29, -0.47, z + 1.25, 0.192, 0.02, 0.09 + i * 0.06, 0x81a8a4);
+      paint.box(x - 0.29 + i * 0.29, -0.47, z + 1.25, 0.192, 0.02, 0.09 + i * 0.06, trim);
   }
 }
 
 function streetcar(paint: Sculpt) {
   const x = 16.8;
   const z = -2.5;
-  for (const side of [-0.25, 0.25]) paint.box(x, 0.04, z + side, 3.3, 0.06, 0.048, 0x6d6c5a);
-  paint.box(x, 0.45, z, 2.65, 0.34, 0.78, 0xb57b3b);
-  paint.box(x, 0.74, z, 2.49, 0.43, 0.77, 0xdfbd7b);
-  paint.box(x, 0.97, z, 2.54, 0.12, 0.87, 0x565e54);
+  const { vehicle, sign, shutter, glass, trim } = palettes.europe;
+  for (const side of [-0.25, 0.25]) paint.box(x, 0.04, z + side, 3.3, 0.06, 0.048, rail);
+  paint.box(x, 0.45, z, 2.65, 0.34, 0.78, vehicle);
+  paint.box(x, 0.74, z, 2.49, 0.43, 0.77, trim);
+  paint.box(x, 0.97, z, 2.54, 0.12, 0.87, shutter);
+  paint.box(x, 0.94, z + 0.44, 1.08, 0.12, 0.035, sign);
   for (let i = -3; i <= 3; i++) {
-    paint.box(x + i * 0.33, 0.74, z + 0.391, 0.23, 0.24, 0.034, 0x3e5554);
-    paint.box(x + i * 0.33, 0.57, z + 0.404, 0.22, 0.031, 0.035, paper);
+    paint.box(x + i * 0.33, 0.74, z + 0.391, 0.23, 0.24, 0.034, glass);
+    paint.box(x + i * 0.33, 0.57, z + 0.404, 0.22, 0.031, 0.035, sign);
   }
   for (const side of [-0.82, 0.82])
     paint.part('tube', x + side, 0.23, z + 0.22, 0.27, 0.61, 0.27, ink, Math.PI / 2);
@@ -167,7 +170,7 @@ function snowPile(paint: Sculpt, { x, z }: Point) {
     const dx = (i - 1) * 0.31;
     const dz = (noise(x, z, 40 + i) - 0.5) * 0.41;
     const height = 0.28 + noise(x, z, i) * 0.29;
-    const tone = shade(0xe4eeed, 0.88 + i * 0.055);
+    const tone = shade(palettes.canada.trim, 0.88 + i * 0.055);
     paint.part('rock', x + dx, height * 0.37, z + dz, 0.6, height, 0.73, tone, 0, i);
   }
 }
@@ -248,24 +251,25 @@ function worksite(paint: Sculpt, { x, z, w, d }: Objective) {
   }
 }
 
-function placard(title: string, index: number) {
+function placard(title: string, index: number, district: District) {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 92;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#263d40';
+  ctx.fillStyle = '#afc4d6';
   ctx.fillRect(0, 0, 512, 92);
-  ctx.fillStyle = '#f6eacf';
+  ctx.fillStyle = '#0c1928';
   ctx.fillRect(4, 4, 504, 84);
-  ctx.fillStyle = '#e6ab44';
+  ctx.fillStyle = '#' + palettes[district].sign.toString(16).padStart(6, '0');
   ctx.fillRect(4, 4, 79, 84);
-  ctx.fillStyle = '#263d40';
-  ctx.font = 'bold 43px monospace';
+  ctx.fillStyle = '#060e19';
+  ctx.font = 'bold 43px Bahnschrift, system-ui, sans-serif';
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
   ctx.fillText(String(index + 1).padStart(2, '0'), 44, 49);
   ctx.textAlign = 'left';
-  ctx.font = 'bold 39px sans-serif';
+  ctx.fillStyle = '#f3f9ff';
+  ctx.font = 'bold 39px Bahnschrift, system-ui, sans-serif';
   ctx.fillText(title, 100, 48, 390);
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
@@ -276,7 +280,7 @@ function placard(title: string, index: number) {
 }
 
 const barQuad = new T.PlaneGeometry(1, 1);
-const darkBar = new T.MeshBasicMaterial({ color: ink, depthWrite: false, depthTest: false });
+const darkBar = new T.MeshBasicMaterial({ color: 0x060e19, depthWrite: false, depthTest: false });
 
 class Property {
   readonly group = new T.Group();
@@ -295,15 +299,12 @@ class Property {
     });
     this.closed = sculpt((paint) => scars(paint, lot));
     this.site = sculpt((paint) => worksite(paint, lot));
-    this.towers = sculpt((paint) => condo(paint, lot, index, district === 'canada'));
-    this.marker = placard(lot.name, index);
+    this.towers = sculpt((paint) => condo(paint, lot, index, district));
+    this.marker = placard(lot.name, index, district);
     const markerY = index === 2 ? 1.65 : 3.16;
     position(this.marker, lot, markerY);
     this.back = new T.Mesh(barQuad, darkBar);
-    this.fill = new T.Mesh(
-      barQuad,
-      new T.MeshBasicMaterial({ color: gold, depthTest: false, depthWrite: false }),
-    );
+    this.fill = new T.Mesh(barQuad, new T.MeshBasicMaterial({ depthTest: false, depthWrite: false }));
     for (const bar of [this.back, this.fill]) {
       bar.quaternion.copy(facing);
       position(bar, lot, markerY - 0.39);
@@ -324,7 +325,7 @@ class Property {
     );
   }
 
-  update(lot: Objective, stamp: number, reduced: boolean, title: boolean, integrity: boolean) {
+  update(lot: Objective, stamp: number, reduced: boolean, integrity: boolean) {
     const progress = smooth(0.31, 0.72, stamp);
     const active = lot.hp > 0;
     const rising = progress > 0;
@@ -333,13 +334,13 @@ class Property {
     this.site.visible = Boolean(lot.construction) && !rising;
     this.towers.visible = rising;
     this.towers.scale.y = reduced ? 1 : 0.16 + progress * 0.84;
-    this.marker.visible = !rising && !title;
-    this.back.visible = this.fill.visible = !rising && !title && integrity;
+    this.marker.visible = !rising;
+    this.back.visible = this.fill.visible = !rising && integrity;
     const hp = Math.max(0, lot.hp / lot.capacity);
     this.fill.scale.x = 3.44 * hp;
     this.fill.position.x = lot.x - 1.72 * (1 - hp);
-    this.fill.material.color.setHex(hp > 0.55 ? gold : hp > 0.25 ? 0xe38143 : rust);
-    this.marker.material.color.setHex(lot.construction ? 0xf2bc71 : active ? 0xffffff : 0xd08b77);
+    this.fill.material.color.setHex(hp > 0.55 ? 0x8dffe7 : hp > 0.25 ? 0xffbb52 : 0xff7187);
+    this.marker.material.color.setHex(lot.construction ? 0xffcd86 : active ? 0xffffff : 0xff879c);
   }
 
   dispose() {
@@ -363,13 +364,17 @@ const pavement: Record<Ground, (p: Sculpt, tile: Tile, district: District) => vo
 
 function environment(map: DistrictMap) {
   return sculpt((paint) => {
-    paintSeamarks(paint, map.district);
-    paintWharves(paint, map.district);
-    if (map.district === 'croatia') harbor(paint);
+    if (map.surrounding === 'island') {
+      paintSeamarks(paint, map);
+      paintWharves(paint, map);
+      if (map.district === 'croatia') harbor(paint);
+    } else {
+      paintCanyonPads(paint, map);
+    }
+    paintLandmarks(paint, map);
     frame(paint, map.district);
-    const quay = districtRadius(map.district) - 2.5;
     for (const gate of map.gates) {
-      if (Math.abs(gate.x) === quay || gate.z === quay) continue;
+      if (map.berths.some(({ apron }) => gate === apron)) continue;
       entrance(paint, gate);
     }
     clanker(paint, map.helper);
@@ -382,17 +387,20 @@ class Terrain {
   readonly group = new T.Group();
   private readonly ground: Ground[];
   private readonly chunks: SculptMesh[];
+  private readonly slipstreams: SlipstreamLines;
   private readonly atlas = new SurfaceAtlas();
 
   constructor(private readonly map: DistrictMap) {
     this.ground = map.tiles.map((tile) => tile.ground);
     const count = Math.ceil(map.tiles.length / terrainChunkSize);
     this.chunks = Array.from({ length: count }, (_, i) => this.paintChunk(i));
-    this.group.add(...this.chunks);
+    this.slipstreams = new SlipstreamLines(map.tiles.length);
+    this.group.add(...this.chunks, this.slipstreams.mesh);
   }
 
   update() {
     const { tiles } = this.map;
+    this.slipstreams.update(tiles);
     let dirty = 0;
     for (let i = 0; i < tiles.length; i++) {
       const { ground } = tiles[i];
@@ -426,37 +434,27 @@ class Terrain {
     for (let i = start; i < end; i++) {
       const tile = tiles[i];
       if (outsideTown(tile)) {
-        const beach = shoreDistance(tile, district);
-        if (beach < 0) continue;
-        if (tile.ground === 'rail' || (tile.ground === 'road' && beach > 4.1)) {
-          roadTile(paint, tile, palettes[district].road, district);
+        // Both surrounds cover the perimeter ring. Only overlap its innermost
+        // edge by a tile diagonal to keep the curve seamless.
+        if (rimDistance(tile, district) < 3.45) continue;
+        if (tile.ground !== 'garden') {
+          pavement[tile.ground](paint, tile, district);
           continue;
         }
-        const winter = district === 'canada';
-        // Simple, low-poly outer terrain. Keep the busy atlas details in the streets.
+        // The park belt has the same ground as the core with sparser furniture.
         const rough = noise(tile.x, tile.z, 67);
-        const hue =
-          tile.ground === 'garden'
-            ? winter
-              ? 0xb2c6bd
-              : 0x96a67c
-            : tile.ground === 'road'
-              ? winter
-                ? 0x9baba7
-                : 0xbcaa88
-              : winter
-                ? 0xc5cfc4
-                : 0xe3cca0;
+        const hue = palettes[district].green;
+        const cell = district === 'canada' ? 43 : 35;
         paint.tile(
           tile.x,
           -0.003,
           tile.z,
           shade(hue, 0.97 + rough * 0.055),
-          atlasBounds((tile.ground === 'garden' ? (winter ? 43 : 35) : 19) + Math.floor(rough * 8)),
+          atlasBounds(cell + Math.floor(rough * 8)),
         );
-        if (tile.ground === 'garden' && rough > 0.976) {
-          tree(paint, tile.x, tile.z, 0.41 + noise(tile.x, tile.z, 7) * 0.33, winter, rough * 20);
-        } else if (tile.ground === 'garden' && rough < 0.065) {
+        if (rough > 0.976) {
+          tree(paint, tile.x, tile.z, 0.41 + noise(tile.x, tile.z, 7) * 0.33, district, rough * 20);
+        } else if (rough < 0.065) {
           paint.part('rock', tile.x, 0.07, tile.z, 0.3, 0.2, 0.39, shade(hue, 0.8), 0, rough * 32);
         }
         continue;
@@ -472,7 +470,45 @@ class Terrain {
 
   dispose() {
     for (const chunk of this.chunks) chunk.geometry.dispose();
+    this.slipstreams.dispose();
     this.atlas.dispose();
+  }
+}
+
+/** Follow the washed strip, even across a junction. The reflective film outlasts it. */
+export class SlipstreamLines extends GroundBatch {
+  private readonly open: Uint8Array;
+
+  constructor(size: number) {
+    super(size * 2, 0.82, 3.75);
+    this.mesh.name = 'slipstream-lines';
+    this.open = new Uint8Array(size);
+  }
+
+  update(tiles: readonly Tile[]) {
+    let changed = false;
+    for (let i = 0; i < tiles.length; i++) {
+      const open = Number(isSlipstream(tiles[i]));
+      if (this.open[i] === open) continue;
+      this.open[i] = open;
+      changed = true;
+    }
+    if (!changed) return;
+
+    let count = 0;
+    for (let i = 0; i < tiles.length; i++) {
+      if (!this.open[i]) continue;
+      const { x, z } = tiles[i];
+      const col = i % WIDTH;
+      const across = (col ? this.open[i - 1] : 0) + (col < WIDTH - 1 ? this.open[i + 1] : 0);
+      const along = (this.open[i - WIDTH] ?? 0) + (this.open[i + WIDTH] ?? 0);
+      const horizontal = across > along || (across === along && Math.abs(x) > Math.abs(z));
+      for (let side = -0.13; side <= 0.13; side += 0.26) {
+        if (horizontal) this.at(count++, x, 0.032, z + side, 0.72, 0.066, 0x8dffe7);
+        else this.at(count++, x + side, 0.032, z, 0.066, 0.72, 0x8dffe7);
+      }
+    }
+    this.show(count);
   }
 }
 
@@ -497,17 +533,20 @@ export class ClaimBoundaries {
     let changed = false;
     for (let i = 0; i < tiles.length; i++) {
       const tile = tiles[i];
-      const claimed = Number(tile.claimed && !tile.solid);
+      let claimed = 0;
+      if (tile.claimed && !tile.solid) {
+        claimed = tile.ground === 'garden' || tile.ground === 'paving' ? 2 : 1;
+      }
       changed ||= this.claimed[i] !== claimed;
       this.claimed[i] = claimed;
     }
     if (!changed) return;
 
-    const paint = 0xb597f4;
     let count = 0;
     for (let i = 0; i < tiles.length; i++) {
       if (!this.claimed[i]) continue;
       const { x, z } = tiles[i];
+      const paint = this.claimed[i] === 2 ? 0x58299f : 0xd8a2f1;
       const col = i % WIDTH;
       // Do not fill the interior with repeated stripes: draw only the exposed
       // outline of each connected claim and keep the original pavement visible.
@@ -555,7 +594,7 @@ const fountainLight = new T.MeshBasicMaterial({ color: water });
 export class DistrictScene {
   readonly group = new T.Group();
   private readonly scenery: SculptMesh;
-  private readonly coast: IslandCoast;
+  private readonly surround: IslandCoast | Canyon;
   private nextTerrainCheck = 0;
   private nextClaimCheck = 0;
   private readonly terrain: Terrain;
@@ -573,18 +612,19 @@ export class DistrictScene {
     readonly map: DistrictMap,
     labelFacing: T.Quaternion,
   ) {
-    this.coast = new IslandCoast(map.district);
+    this.surround =
+      map.surrounding === 'island' ? new IslandCoast(map.district) : new Canyon(map.district);
     this.scenery = environment(map);
     this.terrain = new Terrain(map);
     const snow = map.district === 'canada';
     this.blocks = sculpt((paint) => {
       map.buildings.forEach((lot, index) => {
-        if (snow && lot.style !== 1 && lot.d > 1) condo(paint, lot, index, snow);
+        if (snow && lot.style !== 1 && lot.d > 1) condo(paint, lot, index, map.district);
         else house(paint, lot, map.district);
       });
     });
     this.newBlocks = sculpt((paint) =>
-      map.buildings.forEach((lot, index) => condo(paint, lot, index, snow)),
+      map.buildings.forEach((lot, index) => condo(paint, lot, index, map.district)),
     );
     this.properties = map.objectives.map((lot, i) => new Property(lot, i, map.district, labelFacing));
     this.taps = map.taps.map((at) => [
@@ -602,7 +642,7 @@ export class DistrictScene {
     this.supplies = new GroundBatch(map.taps.length * 3 + 2, 1, 1);
     this.group.add(
       this.scenery,
-      this.coast.group,
+      this.surround.group,
       this.terrain.group,
       this.blocks,
       this.newBlocks,
@@ -618,14 +658,14 @@ export class DistrictScene {
     this.updateTaps();
   }
 
-  update(game: GameView, time: number, reduced: boolean, title = false) {
+  update(game: GameView, time: number, reduced: boolean, effects: number) {
     const { stamp } = game;
     const progress = smooth(0.42, 0.83, stamp);
     this.blocks.visible = progress === 0;
     this.newBlocks.visible = progress > 0;
     this.newBlocks.scale.y = reduced ? 1 : 0.4 + progress * 0.6;
-    this.coast.update(time, reduced);
-    // Claims and construction change infrequently. Avoid scanning the island every frame.
+    this.surround.update(time, reduced, effects);
+    // Sample washed routes with construction, not with the longer-lived splash film.
     if (time >= this.nextTerrainCheck) {
       this.terrain.update();
       this.nextTerrainCheck = time + 0.2;
@@ -639,11 +679,10 @@ export class DistrictScene {
         this.map.objectives[i],
         stamp,
         reduced,
-        title,
         !game.call || game.call.target === i,
       );
     this.updateTaps();
-    this.updateFountain(time, stamp, reduced);
+    this.updateFountain(time, stamp, reduced, effects);
   }
 
   private updateTaps() {
@@ -657,17 +696,18 @@ export class DistrictScene {
       changed = true;
       const index = i * 3;
       this.supplies.at(index, x, 0.013, z, 0.96, 0.96, active ? blue : ink);
-      this.supplies.at(index + 1, x, 0.016, z, 0.79, 0.79, active ? 0x72aebc : 0xb8a5a0);
-      this.supplies.at(index + 2, x, 0.018, z, 0.66, 0.66, active ? 0xb1c3ba : 0xbac7c8);
+      this.supplies.at(index + 1, x, 0.016, z, 0.79, 0.79, active ? 0x57b0f2 : 0x718497);
+      this.supplies.at(index + 2, x, 0.018, z, 0.66, 0.66, active ? 0xd0f5ff : 0xadbdca);
     }
     if (changed) this.supplies.show(this.taps.length * 3 + 2);
   }
 
-  private updateFountain(time: number, stamp: number, reduced: boolean) {
+  private updateFountain(time: number, stamp: number, reduced: boolean, effects: number) {
     if (!this.spray) return;
     const plaza = this.map.objectives[2];
     this.spray.visible = !reduced && !plaza.construction && plaza.hp > 0 && stamp <= 0.31;
     if (!this.spray.visible) return;
+    this.spray.count = Math.ceil(this.spray.instanceMatrix.count * effects);
     for (let i = 0; i < this.spray.count; i++) {
       const t = (time * 1.3 + i / this.spray.count) % 1;
       const angle = i * 2.4;
@@ -685,7 +725,7 @@ export class DistrictScene {
   }
 
   dispose() {
-    this.coast.dispose();
+    this.surround.dispose();
     this.scenery.geometry.dispose();
     this.terrain.dispose();
     this.blocks.geometry.dispose();

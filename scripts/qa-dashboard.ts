@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
-import { chromium, type Page } from 'playwright-core';
-import { preview } from 'vite';
+import { chromium, type Browser, type Page } from 'playwright-core';
+import { createServer, preview } from 'vite';
+import type { Game } from '../src/game';
 import { GADGET_SLOTS } from '../src/gadgets';
 
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'silent' });
@@ -35,6 +36,50 @@ async function reserveState(page: Page, count: number) {
     })),
   );
 }
+
+async function checkShelf(page: Page, wide: boolean) {
+  const tools = await page.locator('#build-buttons .build-button:visible').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      const target = document.elementFromPoint(x + width / 2, y + height / 2);
+      return { x, y, width, height, reachable: button.contains(target) };
+    }),
+  );
+  assert.equal(tools.length, 5);
+  assert.equal(new Set(tools.map((tool) => tool.x)).size, wide ? 5 : 3);
+  assert.equal(new Set(tools.map((tool) => tool.y)).size, wide ? 1 : 2);
+  for (const tool of tools) {
+    assert(tool.reachable && tool.width >= 44 && tool.height >= 44);
+    assert(Math.abs(tool.width - tools[0].width) < 1, 'equal tool widths');
+  }
+}
+
+async function checkSwitchbox(page: Page, touch: boolean) {
+  const control = page.getByRole('button', { name: 'Switchbox, 14 civic points' });
+  assert.equal(await control.getAttribute('aria-keyshortcuts'), '5');
+  if (touch) await control.tap();
+  else await page.keyboard.press('5');
+  await page.locator('#build-buttons [data-kind=cabinet][aria-pressed=true]').waitFor();
+  await visibleText(page, '#build-price', '14 CP');
+  const tools = await page.locator('#build-buttons').boundingBox();
+  for (const id of ['#build-price', '#build-hint']) {
+    const box = await page.locator(id).boundingBox();
+    assert(box && tools && box.height > 0 && box.y + box.height <= tools.y);
+  }
+
+  if (touch) {
+    // Two tiles east of the mech in the 568 × 320 follow view.
+    await page.touchscreen.tap(327, 160);
+    await page.locator('#build-tools[data-placement=confirm][data-preview=valid]').waitFor();
+    await visibleText(page, '#civic-points', '36');
+    await page.touchscreen.tap(327, 160);
+  } else {
+    // East of the crossroads in the 1366 × 768 field view.
+    await page.mouse.click(764, 398);
+  }
+  await visibleText(page, '#civic-points', '22');
+}
+
 async function cluster(page: Page, width: number, height: number, wide: boolean) {
   const box = await page.locator('#dashboard-art').boundingBox();
   assert(box && box.width > 0 && box.height > 0);
@@ -50,6 +95,8 @@ async function cluster(page: Page, width: number, height: number, wide: boolean)
     assert(face && face.x >= box.x && face.x + face.width <= box.x + box.width);
   }
   assert.equal(await page.locator('#nozzle-1').isVisible(), wide);
+  const mount = wide ? '#dash-nozzle-mount' : '#dashboard-switch-home';
+  assert(await page.locator(`${mount} #swap-nozzle`).isVisible());
   const shown = (selector: string) =>
     page
       .locator(selector)
@@ -63,7 +110,7 @@ async function cluster(page: Page, width: number, height: number, wide: boolean)
     'an empty gadget dock should not paint backing',
   );
   assert.equal(await page.locator('#dashboard [id^="dash-build-"]').count(), 0);
-  assert.equal(await page.locator('#build-buttons .build-button:visible').count(), 4);
+  await checkShelf(page, wide);
   const bench = await page.locator('#open-bench').boundingBox();
   const pulse = await page.locator('#dash-pulse-readout').boundingBox();
   assert(bench && pulse && bench.y >= 0 && bench.y + bench.height < pulse.y);
@@ -240,6 +287,250 @@ async function checkBacking(page: Page) {
   }
 }
 
+type GaugeWindow = typeof window & { gaugeGame: Game };
+
+async function checkEquipment(page: Page) {
+  await page.keyboard.press('Escape');
+  const panel = page.locator('#pause-equipment');
+  await panel.locator('summary').click();
+  await panel.getByRole('button', { name: 'Owned', pressed: true }).waitFor();
+  const owned = await panel
+    .locator('.catalogue-list button')
+    .evaluateAll((buttons) =>
+      Object.fromEntries(
+        buttons.map((b) => [b.getAttribute('data-entry'), b.querySelector('small')?.textContent]),
+      ),
+    );
+  const expected = {
+    'nozzle:narrow': 'Active · Standard',
+    'nozzle:wide': 'Standby · Flow Saver',
+    'mutator:standard': 'Active',
+    'mutator:saver': 'Standby',
+    'field:rotor': 'Rank 3/3',
+    'field:ring': 'Rank 3/3',
+    'field:wing': 'Evolved',
+    'field:surge': 'Evolved',
+    'field:echo': 'Rank 1/3',
+    'field:rust': 'Rank 4/4',
+    'field:abrasion': 'Rank 4/4',
+    'field:kickturn': 'Rank 2/2',
+    'field:gate': 'Rank 1/3',
+    'field:coil': 'Rank 2/3',
+    'field:magnet': 'Rank 2/3',
+    'upgrade:reach': 'Rank 1/3',
+    'action:reserve': '0/5 in reserve',
+  };
+  for (const [key, status] of Object.entries(expected)) assert.equal(owned[key], status, key);
+
+  await panel.locator('[data-entry="upgrade:reach"]').click();
+  assert.equal(await panel.locator('h3').textContent(), 'Extended Jurisdiction');
+  await panel.getByRole('button', { name: 'Gear', exact: true }).click();
+  await panel.locator('[data-entry="field:basin"]').click();
+  assert.match(await panel.locator('.catalogue-spec').innerText(), /Drain Bell III \+ Salvage Reel I/);
+  assert.match(await panel.locator('.catalogue-state').innerText(), /Locked out/);
+  await panel.locator('summary').click();
+  await page.locator('#resume-game').click();
+}
+
+async function checkRack(page: Page, wide: boolean) {
+  const slots = page.locator('.dash-gadget:visible');
+  const more = page.locator('#dash-more');
+  assert.equal(await slots.count(), 0);
+  assert(await more.isHidden());
+  await page.evaluate(() => {
+    (window as GaugeWindow).gaugeGame.survivors.rank.rotor = 1;
+  });
+  await page.locator('#gadget-1[data-kind=rotor]').waitFor();
+  assert.equal(await slots.count(), 1);
+  assert(await more.isHidden());
+
+  await page.evaluate(() => {
+    Object.assign((window as GaugeWindow).gaugeGame.survivors.rank, {
+      rotor: 3,
+      ring: 3,
+      echo: 1,
+      rust: 4,
+      abrasion: 4,
+      kickturn: 1,
+      gate: 1,
+      coil: 2,
+    });
+  });
+  await page.locator('#gadget-8[data-kind=coil]').waitFor();
+  await visibleText(page, '#dash-gadget-rank-1', '3');
+  assert.equal(await slots.count(), 8);
+  assert(await more.isHidden());
+
+  await page.evaluate(() => {
+    const { survivors, levels } = (window as GaugeWindow).gaugeGame;
+    survivors.wing = true;
+    survivors.surge = true;
+    survivors.rank.magnet = 2;
+    levels.reach = 1;
+  });
+  await visibleText(page, '#dash-more', '+2');
+  assert.equal(await slots.count(), 8);
+  assert.equal(await slots.locator('.dash-gadget-sign:visible').count(), 8);
+  assert(await page.locator('#gadget-1[data-kind=wing][data-evolved=true]').isVisible());
+  const titles = [
+    'Wasp Fleet, rank 3, evolved',
+    'Gutter Surge, rank 3, evolved',
+    'Pressure Echo, rank 1',
+    'Rust Injector, rank 4',
+    'Abrasive Jet, rank 4',
+    'Kickturn, rank 2',
+    'Pressure Gate, rank 1',
+    'Return Coil, rank 2',
+  ];
+  assert.deepEqual(await slots.locator('title').allTextContents(), titles);
+  assert.deepEqual(
+    await slots.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('aria-label'))),
+    titles,
+  );
+  const label = await page.locator('#dash-gadgets').getAttribute('aria-label');
+  assert.match(
+    label ?? '',
+    /Wasp Fleet, rank 3, evolved.*Salvage Reel, rank 2.*Extended Jurisdiction, rank 1/,
+  );
+
+  const eighth = await page.locator('#gadget-8').boundingBox();
+  const overflow = await more.boundingBox();
+  assert(eighth && overflow && overflow.x > eighth.x + eighth.width);
+  assert(Math.abs(overflow.y + overflow.height / 2 - eighth.y - eighth.height / 2) < 3);
+  assert(overflow.x + overflow.width <= page.viewportSize()!.width);
+  assert(overflow.y + overflow.height <= page.viewportSize()!.height);
+  await screenshot(page, wide ? 'wide-full-rack' : 'compact-full-rack');
+  await checkEquipment(page);
+}
+
+async function checkAlerts(page: Page) {
+  const status = '#dashboard > [role=status]';
+  const property = '#objective-list .objective:first-child';
+  const bar = page.getByRole('progressbar', { name: 'Marina Flats integrity' });
+  await page.evaluate(() => {
+    const game = (window as GaugeWindow).gaugeGame;
+    game.player.water = 60.1;
+    game.player.hp = 28.1;
+    game.damageObjective(0, 112.375);
+  });
+  await visibleText(page, '#water-value', '61');
+  await visibleText(page, '#health-value', '29');
+  assert.equal(await page.locator('.dash-warning:visible').count(), 0);
+  assert.equal(await page.locator(property).getAttribute('data-state'), 'intact');
+  assert.equal(await bar.getAttribute('aria-valuetext'), '38 of 150');
+  await visibleText(page, `${property} [role=status]`, '');
+
+  // Cross the threshold with a paid Pulse. Sample the flash in the frame it appears.
+  await page.evaluate(() => {
+    (window as GaugeWindow).gaugeGame.player.water = 68;
+  });
+  await visibleText(page, '#water-value', '68');
+  const track = page.locator('#dash-pulse-track');
+  const resting = await track.evaluate((node) => getComputedStyle(node).stroke);
+  await Promise.all([
+    page.waitForFunction((base) => {
+      const lit = document.querySelector('#dash-pulse[data-flash=true] #dash-pulse-track');
+      return lit && getComputedStyle(lit).stroke !== base;
+    }, resting),
+    page.locator('#dash-fire-pulse').click(),
+  ]);
+  await visibleText(page, '#water-value', '60');
+  await visibleText(page, status, 'Low water.');
+  assert(await page.locator('#water .dash-warning').isVisible());
+  assert(await page.locator('#health .dash-warning').isHidden());
+
+  // Both readings of the property round up to 38; only the second is at 25%.
+  await page.evaluate(() => {
+    const game = (window as GaugeWindow).gaugeGame;
+    game.player.hp = 28;
+    game.damageObjective(0, 0.125);
+  });
+  await visibleText(page, status, 'Low water. Low health.');
+  assert.equal(await page.locator('.dash-warning:visible').count(), 2);
+  await visibleText(page, `${property} [role=status]`, 'Marina Flats: integrity low');
+  assert.equal(await bar.getAttribute('aria-valuetext'), '38 of 150');
+  const row = page.locator(`${property}[data-state=low]`);
+  assert.notEqual(await row.evaluate((el) => getComputedStyle(el, '::after').maskImage), 'none');
+  await screenshot(page, `low-instruments-${page.viewportSize()?.width}`);
+  await page.locator('#dash-pulse[data-flash=false]').waitFor();
+  assert.equal(await track.evaluate((node) => getComputedStyle(node).stroke), resting);
+
+  await page.locator('#street').click({ button: 'right' });
+  await visibleText(page, '#water-value', '41');
+  await page.evaluate(() => {
+    (window as GaugeWindow).gaugeGame.damageObjective(0, 37.5);
+  });
+  await visibleText(page, `${property} [role=status]`, 'Marina Flats: lost');
+  const lost = page.locator(`${property}[data-state=lost]`);
+  assert.equal(await lost.locator('strong').innerText(), 'Lost');
+  assert.match(await lost.evaluate((el) => getComputedStyle(el, '::after').clipPath), /^polygon/);
+  assert(await page.locator('#notice').isHidden());
+  await page.waitForFunction(() =>
+    (window as GaugeWindow).gaugeGame.enemies.some((enemy) => enemy.kind === 'permit'),
+  );
+  assert.equal(await page.locator('#notice:visible, #policy-notice:visible').count(), 0);
+}
+
+async function checkLiveRack(browser: Browser, errors: string[]) {
+  const dev = await createServer({
+    server: { host: '127.0.0.1', port: 0, hmr: false },
+    logLevel: 'silent',
+  });
+  const page = await browser.newPage();
+  page.on('pageerror', (error) => errors.push(error.message));
+  try {
+    await dev.listen();
+    const url = dev.resolvedUrls?.local[0];
+    assert(url);
+    await page.route('**/src/main.ts', async (route) => {
+      const response = await route.fetch();
+      const source = await response.text();
+      // Start on the first boss wave with ample prep; combat and restart use the live loop.
+      // Keep software rendering and test round-trips from running through a whole
+      // short shift during the threshold sequence. Never change the fixed step.
+      const capture = `let tick = 0;
+        const step = Game.prototype.step;
+        Game.prototype.step = function (dt, input) {
+          if (window.gaugeGame !== this) {
+            window.gaugeGame = this;
+            this.wave = 3;
+            this.timer = 60;
+          }
+          if (this.phase !== 'combat' || input.pulse || input.burst || ++tick % 4 === 0)
+            return step.call(this, dt, input);
+        };`;
+      await route.fulfill({ response, body: `${capture}\n${source}` });
+    });
+    await page.goto(url);
+    await page.locator('#start-short').click();
+    await page.locator('#hud[data-phase=prep]').waitFor();
+    await page.locator('#open-bench').click();
+    await page.locator('#mutator-b').selectOption('saver');
+    await page.locator('#close-bench').click();
+
+    for (const width of [1030, 1029]) {
+      await page.setViewportSize({ width, height: 610 });
+      await page.locator(`#hud[data-dashboard=${width === 1030 ? 'wide' : 'compact'}]`).waitFor();
+      await page.waitForFunction(() => (window as GaugeWindow).gaugeGame?.phase === 'prep');
+      await checkRack(page, width === 1030);
+      await page.locator('#skip-prep').click();
+      await page.locator('#hud[data-phase=combat]').waitFor();
+      await checkAlerts(page);
+      await page.keyboard.press('Escape');
+      await page.locator('#pause-restart').click();
+      await page.locator('#hud[data-phase=prep]').waitFor();
+      await visibleText(page, '#water-value', '300');
+      assert.equal(await page.locator('.dash-warning:visible, .dash-gadget:visible').count(), 0);
+      assert(await page.locator('#dash-more').isHidden());
+      await visibleText(page, '#dashboard > [role=status]', '');
+      assert.equal(await page.locator('.objective[data-state=intact]').count(), 3);
+    }
+  } finally {
+    await page.close();
+    await dev.close();
+  }
+}
+
 try {
   const address = server.httpServer.address();
   assert(address && typeof address !== 'string');
@@ -254,7 +545,7 @@ try {
     desktop.on('pageerror', (error) => errors.push(error.message));
     await desktop.goto(url);
     await desktop.locator('#start-run').click();
-    await desktop.locator('#start-prep').click();
+    await desktop.locator('#hud[data-phase="prep"]').waitFor();
     await cluster(desktop, 1366, 768, true);
     await checkConnections(desktop, true);
     assert.equal(await desktop.locator('#dash-pulse-segments > path').count(), 14);
@@ -275,7 +566,22 @@ try {
     await reserveState(desktop, 0);
     await visibleText(desktop, '#dash-nozzle-0', 'NEEDLE');
     await screenshot(desktop, 'desktop-prep');
+    await checkSwitchbox(desktop, false);
     await checkBacking(desktop);
+
+    // Software pixel readbacks can consume a full prep period.
+    await desktop.keyboard.press('Escape');
+    await desktop.locator('#pause-restart').click();
+    await desktop.locator('#hud[data-phase=prep]').waitFor();
+    await desktop.setViewportSize({ width: 1030, height: 609 });
+    await desktop.locator('#hud[data-dashboard=compact]').waitFor();
+    await cluster(desktop, 1030, 609, false);
+    await desktop.setViewportSize({ width: 1030, height: 610 });
+    await desktop.locator('#hud[data-dashboard=wide]').waitFor();
+    await cluster(desktop, 1030, 610, true);
+    const swap = await desktop.locator('#swap-nozzle').boundingBox();
+    const buy = await desktop.locator('#buy-tank').boundingBox();
+    assert(swap && buy && swap.y + swap.height < buy.y, 'reserve purchase clears the swap target');
 
     await desktop.locator('#buy-tank').click();
     await visibleText(desktop, '#dash-points-value', '24');
@@ -295,6 +601,7 @@ try {
     assert(await desktop.locator('#nozzle-1 .dash-nozzle-active').isHidden());
     await desktop.keyboard.press('q');
     await desktop.locator('#nozzle-1[data-active=true]').waitFor();
+    await desktop.setViewportSize({ width: 1366, height: 768 });
     await desktop.locator('#open-bench').click();
     await desktop.locator('#nozzle-a').selectOption('hammer');
     await visibleText(desktop, '#dash-nozzle-0', 'WATER HAMMER');
@@ -310,6 +617,7 @@ try {
     assert(Number(await desktop.locator('#dash-pulse-level').getAttribute('width')) < pulseWidth);
     assert.match((await desktop.locator('#pulse-status').textContent()) ?? '', /^[1-5]s$/);
     assert(await desktop.locator('#build-buttons [data-kind=sprinkler]').isDisabled());
+    assert(await desktop.locator('#build-buttons [data-kind=cabinet]').isDisabled());
     await desktop.locator('#use-tank').click();
     await visibleText(desktop, '#water-value', '300');
     await reserveState(desktop, 0);
@@ -329,7 +637,7 @@ try {
     touch.on('pageerror', (error) => errors.push(error.message));
     await touch.goto(url);
     await touch.locator('#start-run').tap();
-    await touch.locator('#start-prep').tap();
+    await touch.locator('#hud[data-phase="prep"]').waitFor();
     await cluster(touch, 390, 740, false);
     await checkConnections(touch, false);
     await visibleText(touch, '#water-value', '300');
@@ -345,13 +653,19 @@ try {
     await cluster(touch, 740, 390, false);
     await checkConnections(touch, false);
     await screenshot(touch, 'touch-landscape');
+    await touch.setViewportSize({ width: 568, height: 320 });
+    await cluster(touch, 568, 320, false);
+    await checkSwitchbox(touch, true);
+    await screenshot(touch, 'touch-small-switchbox');
+    await touch.setViewportSize({ width: 740, height: 390 });
     await touch.locator('#skip-prep').tap();
     await touch.locator('#dash-fire-pulse').tap();
     await visibleText(touch, '#water-value', '292');
     await touch.close();
+    await checkLiveRack(browser, errors);
     assert.deepEqual(errors, []);
     console.log(
-      'PASS cockpit: live instruments, prep actions, both nozzle slots, Pulse, desktop and touch',
+      'PASS cockpit: live instruments, prep actions, both nozzle slots, Pulse, rack overflow, equipment and quiet combat',
     );
   } finally {
     await browser.close();

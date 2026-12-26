@@ -22,9 +22,9 @@ try {
     page.on('console', (m) => {
       if (m.type() === 'error' && /three|webgl|shader/i.test(m.text())) errors.push(m.text());
     });
-    await page.goto(`http://127.0.0.1:${address.port}/`);
+    await page.goto(`http://127.0.0.1:${address.port}/?route=2`);
     await page.locator('#start-run').click();
-    await page.locator('#start-prep').click();
+    await page.locator('#hud[data-phase="prep"]').waitFor();
     const street = page.locator('#street');
     const swap = page.locator('#swap-nozzle');
     const slotA = page.locator('#nozzle-a');
@@ -38,8 +38,9 @@ try {
     assert(await street.evaluate((el) => el === document.activeElement));
     await page.keyboard.press('q');
     assert.equal(await current(), 'narrow');
-    await page.keyboard.press('Escape');
+    await page.locator('#open-bench').click();
     await slotA.waitFor();
+    assert.deepEqual(NOZZLE_ORDER, ['narrow', 'triple', 'wide', 'rotary', 'hammer', 'conductor']);
     for (const slot of [slotA, slotB]) {
       assert.deepEqual(
         await slot.locator('option').allTextContents(),
@@ -49,6 +50,13 @@ try {
     await page.keyboard.press('Tab');
     assert(await slotA.evaluate((e) => e === document.activeElement));
     await page.keyboard.press('Tab');
+    assert(
+      await page
+        .locator('.bench-patterns button')
+        .first()
+        .evaluate((e) => e === document.activeElement),
+    );
+    for (let i = 0; i <= NOZZLE_ORDER.length; i++) await page.keyboard.press('Tab');
     assert(await slotB.evaluate((e) => e === document.activeElement));
     await page.locator('#mutator-a').selectOption('bank');
     await slotA.selectOption('wide');
@@ -56,23 +64,27 @@ try {
     await page.locator('#mutator-a').selectOption('saver');
     assert.equal(await slotB.inputValue(), 'narrow', 'choosing the other fitting swaps slots');
     await slotB.selectOption('rotary');
-    await page.locator('#resume-game').click();
+    await page.locator('#close-bench').click();
     await page.keyboard.press('q');
     assert.equal(await current(), 'rotary');
     await page.reload();
     await page.locator('#start-run').click();
-    await page.locator('#start-prep').click();
+    await page.locator('#hud[data-phase="prep"]').waitFor();
     await swap.waitFor();
     assert.equal(await current(), 'rotary');
     await page.keyboard.press('q');
     assert.equal(await current(), 'wide');
     await page.getByRole('button', { name: 'Map', exact: true }).click();
     await page.locator('#street[data-camera=district]').waitFor();
+    const pins = page.locator('.bearing[data-phase=preview][data-transport=ship]:visible b');
+    await pins.nth(1).waitFor();
+    assert.deepEqual(await pins.allTextContents(), ['S', 'NW']);
     if (process.env.QA_ISLAND_SCREENSHOT) {
       await page.screenshot({ path: process.env.QA_ISLAND_SCREENSHOT });
     }
     await page.getByRole('button', { name: 'Map', exact: true }).click();
     await page.locator('#street[data-camera=field]').waitFor();
+    await page.locator('.bearing:visible').first().waitFor({ state: 'hidden' });
     assert.equal(await swap.getAttribute('data-mutator'), 'saver');
     for (const id of NOZZLE_ORDER) {
       await page.locator('#open-bench').click();
@@ -108,10 +120,10 @@ try {
       });
       assert.equal(await current(), id);
       await page.locator('#pause-restart').click();
-      await page.locator('#start-prep').click();
+      await page.locator('#hud[data-phase="prep"]').waitFor();
     }
     assert.deepEqual(errors, []);
-    console.log('PASS island/horde smoke: full-island map, five firing nozzles, Q and saved loadout');
+    console.log('PASS island/horde smoke: full-island map, six firing nozzles, Q and saved loadout');
   } finally {
     await browser.close();
   }

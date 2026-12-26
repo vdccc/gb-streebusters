@@ -142,6 +142,45 @@ test('Ram Clutch halves the first heavy momentum loss, does not repeat, and rese
   expect(13 * fight.ramGlide(from, to, 13)).toBeCloseTo(11.5);
 });
 
+test('a dash redirect cannot rearm Ram Clutch between heavy impacts in one glide', () => {
+  const { game, fight, unit } = lane('dozer');
+  game.phase = 'combat';
+  game.timer = 20;
+  game.survivors.impeller = 'clutch';
+  const p = game.player;
+  p.gliding = true;
+  p.glideVelocity.x = 13;
+  unit.x = 1.6;
+  game.step(STEP, { ...idle, glide: true, x: 1 });
+  expect(p.glideVelocity.x).toBeCloseTo(11.5);
+
+  game.step(STEP, { ...idle, dash: true, x: -1 });
+  for (let i = 1; i < 12; i++) game.step(STEP, idle);
+  expect(p.glideVelocity.x).toBeCloseTo(-13);
+  fight['spawn']('dozer', { x: p.x - 1, z: p.z });
+  game.step(STEP, { ...idle, glide: true, x: -1 });
+  expect(p.glideVelocity.x).toBeCloseTo(-10);
+  expect(game.events.filter((e) => e.kind === 'ram')).toHaveLength(2);
+});
+
+test('a Grinding Paste dash finishes a rusted boss but cannot chain through it', () => {
+  const { game, fight, unit } = lane();
+  game.phase = 'combat';
+  game.timer = 20;
+  game.survivors.grinding = true;
+  const p = game.player;
+  p.gliding = true;
+  p.glideVelocity.x = 10;
+  Object.assign(unit, { x: 2, corrosion: FULL_RUST, open: false });
+  fight['spawn']('clerk', { x: 3.5, z: 0.5 });
+  game.step(STEP, { ...idle, dash: true });
+  expect(game.disabled).toBe(1);
+  expect(game.events.find((e) => e.kind === 'ram')?.lethalRam).toBe(true);
+  expect(p.glideVelocity.x).toBe(0);
+  expect(p.dashTime).toBe(0);
+  expect(p.dashChain).toBe(0);
+});
+
 test('can hose a boss to full rust, release the hose and glide in for the finish with live movement', () => {
   const { game, unit } = lane('market');
   game.wave = 9;

@@ -1,6 +1,30 @@
-import type { UpgradeId } from './model';
-import type { FieldCard } from './survivors';
+import { actionArt } from './art-actions';
+import { gearEffects } from './art-gear';
+import { enablePreviews } from './art-motion';
+import { fittingArt } from './art-nozzles';
+import { plate, type Plate } from './art-plate';
+import { machineArt, propertyArt } from './art-streets';
+import { transportArt } from './art-transports';
+import type { Transport } from './landing';
+import type { BuildKind, District, EnemyKind, UpgradeId } from './model';
+import type { Mutator, NozzleId } from './nozzles';
+import { KIT, type FieldCard } from './survivors';
 import './upgrade-art.css';
+
+export { jetPath } from './art-nozzles';
+export { replayArt } from './art-motion';
+
+export type ArtKey =
+  | `upgrade:${UpgradeId}`
+  | `field:${FieldCard}`
+  | `build:${BuildKind}`
+  | `nozzle:${NozzleId}`
+  | `mutator:${Mutator}`
+  | `enemy:${EnemyKind}`
+  | 'enemy:roller'
+  | `transport:${Transport}`
+  | `objective:${District}:${0 | 1 | 2}`
+  | Extract<keyof typeof actionArt, `action:${string}`>;
 
 // Each stamped part has a family silhouette and its own pictogram on a 32-unit grid.
 type Stamp = 'jet' | 'works' | 'gear' | 'supply' | 'evolution';
@@ -33,6 +57,7 @@ const stamps: Record<UpgradeId | FieldCard, [Stamp, string]> = {
     'M16 3Q9 12 9 16A7 7 0 0 0 23 16Q23 12 16 3ZM13 16Q13 19 16 19M5 22L11 28H21L27 22M16 24V28',
   ],
   returnJet: ['gear', 'M26 10H12A6 6 0 0 0 12 22H24M20 17L25 22L20 27M24 6L28 10L24 14'],
+  capacitor: ['gear', 'M4 8H26V24H4ZM26 13H29V19H26M9 13V19M15 13V19M21 13V19'],
   breakaway: [
     'gear',
     'M5 16H27L23 27H9ZM16 15V8M16 11Q10 10 8 5Q15 4 16 11M16 11Q22 10 24 5Q17 4 16 11',
@@ -42,9 +67,17 @@ const stamps: Record<UpgradeId | FieldCard, [Stamp, string]> = {
   bumper: ['jet', 'M4 6L14 16L4 26M13 6L23 16L13 26M27 5V27'],
   kickturn: ['jet', 'M26 23H13A8 8 0 0 1 13 7H23M18 2L23 7L18 12M4 23H8M5 28H14'],
   magnet: ['gear', 'M5 6H12V17A4 4 0 0 0 20 17V6H27V17A11 11 0 0 1 5 17ZM5 11H12M20 11H27'],
+  bearings: [
+    'gear',
+    'M4 16A12 12 0 1 1 28 16A12 12 0 1 1 4 16M11 16A5 5 0 1 1 21 16A5 5 0 1 1 11 16M16 7V8M16 24V25M7 16H8M24 16H25M10 10L11 11M21 21L22 22M22 10L21 11M11 21L10 22',
+  ],
   basin: ['evolution', 'M4 14Q6 26 16 26T28 14M16 4V18M10 12L16 18L22 12M11 28H21'],
   surge: ['evolution', 'M16 5L12 16H20L16 27M9 10Q4 16 9 22M23 10Q28 16 23 22'],
   wing: ['evolution', 'M13 13H19V19L16 23L13 19ZM9 13L4 10L7 18L10 19M23 13L28 10L25 18L22 19M16 9V6'],
+  rider: [
+    'evolution',
+    'M9 22A3.5 3.5 0 0 0 16 22V4L11 9M16 4L21 9M12 16H3L7 12M3 16L7 20M20 16H29L25 12M29 16L25 20',
+  ],
   patch: ['supply', 'M12 5H20V12H27V20H20V27H12V20H5V12H12Z'],
   flush: ['supply', 'M16 4Q8 14 8 19A8 8 0 0 0 24 19Q24 14 16 4ZM12 19Q12 23 16 23'],
   voucher: [
@@ -57,17 +90,76 @@ export function upgradePath(id: UpgradeId | FieldCard) {
   return stamps[id][1];
 }
 
+function gear(id: UpgradeId | FieldCard) {
+  return plate(upgradePath(id), gearEffects[id]);
+}
+
+const plates: Record<ArtKey, Plate> = {
+  ...actionArt,
+  ...fittingArt,
+  ...propertyArt,
+  ...machineArt,
+  ...transportArt,
+  'upgrade:width': gear('width'),
+  'upgrade:reach': gear('reach'),
+  'upgrade:force': gear('force'),
+  'upgrade:tank': gear('tank'),
+  'upgrade:reserve': gear('reserve'),
+  'upgrade:refill': gear('refill'),
+  'upgrade:recycle': gear('recycle'),
+  'upgrade:sprinkler': gear('sprinkler'),
+  'upgrade:barrier': gear('barrier'),
+  'upgrade:helper': gear('helper'),
+  'upgrade:permit': gear('permit'),
+  'upgrade:economy': gear('economy'),
+  'field:rotor': gear('rotor'),
+  'field:ring': gear('ring'),
+  'field:gate': gear('gate'),
+  'field:coil': gear('coil'),
+  'field:magnet': gear('magnet'),
+  'field:bearings': gear('bearings'),
+  'field:echo': gear('echo'),
+  'field:rust': gear('rust'),
+  'field:abrasion': gear('abrasion'),
+  'field:bumper': gear('bumper'),
+  'field:kickturn': gear('kickturn'),
+  'field:returnJet': gear('returnJet'),
+  'field:capacitor': gear('capacitor'),
+  'field:breakaway': gear('breakaway'),
+  'field:grinding': gear('grinding'),
+  'field:surge': gear('surge'),
+  'field:basin': gear('basin'),
+  'field:wing': gear('wing'),
+  'field:rider': gear('rider'),
+  'field:patch': gear('patch'),
+  'field:flush': gear('flush'),
+  'field:voucher': gear('voucher'),
+};
+
+export function itemArt(key: ArtKey, size: 'mark' | 'demo'): SVGSVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.classList.add(`item-${size}`);
+  svg.dataset.art = key;
+  svg.setAttribute('viewBox', size === 'mark' ? '0 0 32 32' : '0 0 144 84');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  // Only locally authored plate geometry goes into the SVG, never catalogue or player text.
+  const art = plates[key];
+  svg.innerHTML = size === 'mark' ? art.mark : art.demo();
+  if (size === 'demo') enablePreviews();
+  return svg;
+}
+
+function isFieldCard(id: UpgradeId | FieldCard): id is FieldCard {
+  return id in KIT;
+}
+
 export function stampUpgrade(button: HTMLButtonElement, id: UpgradeId | FieldCard) {
-  const [stamp, path] = stamps[id];
-  button.dataset.stamp = stamp;
+  const key: ArtKey = isFieldCard(id) ? `field:${id}` : `upgrade:${id}`;
+  button.dataset.stamp = stamps[id][0];
   const badge = document.createElement('span');
   badge.className = 'part-stamp';
   badge.setAttribute('aria-hidden', 'true');
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 32 32');
-  const icon = document.createElementNS(svg.namespaceURI, 'path');
-  icon.setAttribute('d', path);
-  svg.append(icon);
-  badge.append(svg);
+  badge.append(itemArt(key, 'mark'), itemArt(key, 'demo'));
   button.prepend(badge);
 }

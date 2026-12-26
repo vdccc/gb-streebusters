@@ -170,7 +170,8 @@ for (const short of [false, true]) {
     // observe the siege with the player well away and no active hose damage.
     siege.points = 12 * BUILD.sprinkler.cost;
     siege.levels.sprinkler = 3;
-    Object.assign(siege.player, { x: 0.5, z: -19.5 });
+    // Observe from the clear gap between the northwest and east approaches.
+    Object.assign(siege.player, { x: 14.5, z: -16.5 });
     assert(!siege.blocked(cellAt(siege.player.x, siege.player.z)));
     siege.select('sprinkler');
     const slots = siege.map.tiles

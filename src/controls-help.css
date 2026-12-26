@@ -1,58 +1,19 @@
-.controls-content .touch-guide {
-  display: none;
-}
-.touch-play .controls-content .touch-guide {
-  display: grid;
-}
-.touch-play .controls-content .keyboard-guide {
-  display: none;
-}
 .controls-content .touch-guide b {
   color: currentColor;
-  white-space: nowrap;
-}
-#pause-controls {
-  margin: 0 0 14px;
-  padding-inline: 10px;
-  border: 1px solid var(--line);
-  background: #e7dcc1;
-}
-#pause-controls summary {
-  width: 100%;
-  min-height: 44px;
-  color: var(--ink-strong);
-}
-#pause-controls[open] .controls-content dl {
-  gap: 8px 14px;
-}
-#pause-controls .controls-content dd {
   overflow-wrap: anywhere;
 }
-@media (min-width: 720px) {
-  #settings:has(#pause-controls[open]:not([hidden])) {
-    display: grid;
-    width: min(100%, 790px);
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    column-gap: 22px;
-  }
-  #settings:has(#pause-controls[open]) > :is(h2, .sheet-caption, .sheet-actions) {
-    grid-column: 1 / -1;
-  }
-  #settings:has(#pause-controls[open]) > .sheet-caption {
-    margin-bottom: 12px;
-  }
-  #settings:has(#pause-controls[open]) > .settings-fields {
-    align-self: start;
-  }
-  #pause-controls[open] {
-    align-self: start;
-    margin-bottom: 0;
-  }
+#pause-controls {
+  min-height: 44px;
+  padding: 8px 14px;
+  margin-block: 12px 8px;
+  background: var(--inset);
+  color: var(--reading);
+  border: 1px solid var(--secondary);
+  font-weight: 700;
 }
-@media (max-width: 360px) {
-  #pause-controls[open] .controls-content dl {
-    grid-template-columns: minmax(0, 1fr);
-  }
+#pause-controls:hover {
+  border-color: var(--ready);
+  color: var(--ready);
 }
 
 /* One sheet, with a pinned action and a readable scroll region on smaller screens. */
@@ -63,17 +24,12 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 12px;
+  background: var(--panel);
+  color: var(--reading);
+  scrollbar-color: var(--secondary) var(--deep);
 }
-#briefing[hidden] {
-  display: none;
-}
-.briefing-kicker {
-  margin-bottom: 4px;
-  color: var(--muted);
-  font-size: 0.69rem;
-  font-weight: 800;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+#briefing-caption {
+  color: var(--secondary);
 }
 .briefing-body {
   display: grid;
@@ -86,7 +42,7 @@
   padding: 3px 4px;
 }
 .briefing-body:focus-visible {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--ready);
   outline-offset: -2px;
 }
 .briefing-body h3 {
@@ -106,23 +62,56 @@
   gap: 8px;
   min-height: 59px;
   padding: 6px 8px 6px 5px;
-  background: #e7dcc1;
-  border-left: 2px solid var(--line);
+  background: var(--inset);
 }
 .briefing-body dt {
-  font-size: 0.8rem;
+  font-size: 0.875rem;
   font-weight: 800;
 }
 .briefing-body dd {
   margin: 0;
-  font-size: 0.79rem;
+  color: var(--secondary);
+  font-size: 0.875rem;
   line-height: 1.35;
 }
-.briefing-body .controls-content dl > div {
+.briefing-body .controls-content {
+  container-type: inline-size;
+}
+.controls-content dl > div {
   display: grid;
-  grid-template-columns: minmax(64px, 25%) minmax(0, 1fr);
-  align-items: start;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  align-items: center;
   gap: 7px;
+}
+.controls-content dt {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.controls-content kbd {
+  font-size: 0.8125rem;
+  color: var(--reading);
+  border-color: var(--line);
+  background: var(--deep);
+  box-shadow: none;
+}
+.controls-content .item-mark {
+  width: 24px;
+  margin-right: auto;
+  color: var(--water);
+}
+@container (max-width: 15rem) {
+  .controls-content dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .controls-content dt {
+    justify-content: flex-start;
+  }
+  .controls-content .item-mark {
+    margin-right: 0;
+  }
 }
 .briefing-footer {
   display: flex;
@@ -131,14 +120,23 @@
   gap: 8px 14px;
   border-top: 1px solid var(--line);
   padding-top: 9px;
-  color: var(--muted);
-  font-size: 0.76rem;
+  color: var(--secondary);
+  font-size: 0.8125rem;
 }
-#start-prep {
+#close-briefing {
+  background: var(--ready);
+  color: var(--deep);
   min-height: 44px;
-  min-width: 124px;
+  min-width: 90px;
   font-weight: 800;
   padding: 7px 12px;
+}
+#close-briefing:hover {
+  background: var(--reading);
+}
+.briefing-actions button:focus-visible {
+  outline-color: var(--ready);
+  box-shadow: none;
 }
 @media (max-width: 719px) {
   .briefing-body {
@@ -199,31 +197,133 @@
   stroke-linecap: round;
   fill: none;
   opacity: 0;
-  animation: nozzle-cycle 8s linear infinite both;
+  animation: nozzle-cycle 9.6s linear infinite both;
 }
 .demo-needle {
   opacity: 1;
 }
 .demo-trident {
-  animation-delay: -6.4s;
+  animation-delay: -8s;
 }
 .demo-fan {
-  animation-delay: -4.8s;
+  animation-delay: -6.4s;
 }
 .demo-rotor {
-  animation-delay: -3.2s;
+  animation-delay: -4.8s;
 }
 .demo-hammer {
+  animation-delay: -3.2s;
+}
+.demo-conductor {
   animation-delay: -1.6s;
 }
 @keyframes nozzle-cycle {
   0%,
-  19.9% {
+  16.66% {
     opacity: 1;
   }
-  20%,
+  16.67%,
   100% {
     opacity: 0;
+  }
+}
+.brief-demo :where([data-from]) {
+  animation: demo-dash 2.8s linear infinite;
+}
+.brief-demo :where([data-from] [data-from]) {
+  animation-name: demo-chain;
+}
+.brief-demo :where([data-cue='retarget']) {
+  animation: demo-target 2.8s linear infinite;
+}
+.brief-demo:where([data-art='action:dodge']) :where([data-from] + [data-from]) {
+  animation-name: demo-bolt;
+}
+.brief-demo:where([data-art='build:cabinet']) :where([data-cue='trace']) {
+  animation: demo-circuit 2s linear infinite;
+}
+.brief-demo:where([data-art='build:cabinet']) :where([data-cue='impact']) {
+  animation: demo-shock 2s ease-out infinite;
+}
+.brief-demo:where([data-art='nozzle:conductor'], [data-art='field:capacitor'])
+  :where([data-cue='trace'], [data-cue='impact'], [data-cue='rise']) {
+  animation: demo-circuit 2.8s linear infinite backwards;
+  animation-delay: calc(attr(data-start type(<number>), 0) * 1ms);
+}
+.brief-demo:where([data-art='nozzle:conductor'], [data-art='field:capacitor'])
+  :where([data-cue='impact'], [data-cue='rise']) {
+  animation-name: demo-shock;
+}
+@keyframes demo-circuit {
+  0%,
+  15% {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 1;
+  }
+  40%,
+  78% {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  90%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes demo-shock {
+  0%,
+  38% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  48%,
+  78% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  90%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes demo-dash {
+  0%,
+  12% {
+    transform: translate(var(--from));
+  }
+  32%,
+  100% {
+    transform: translate(0);
+  }
+}
+@keyframes demo-chain {
+  0%,
+  42% {
+    transform: translate(var(--from));
+  }
+  62%,
+  100% {
+    transform: translate(0);
+  }
+}
+@keyframes demo-target {
+  0%,
+  28% {
+    opacity: 1;
+  }
+  32%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes demo-bolt {
+  0% {
+    transform: translate(var(--from));
+  }
+  66%,
+  100% {
+    transform: translate(0);
   }
 }
 .demo-mech {
@@ -390,12 +490,17 @@
   display: grid;
   gap: 7px;
 }
+.briefing-gear .brief-demo {
+  float: inline-end;
+  width: min(48%, 144px);
+  margin: 0 0 4px 8px;
+}
 .briefing-gear > div,
 .briefing-tip {
   margin: 0;
   padding: 6px 8px;
-  background: #e7dcc1;
-  font-size: 0.79rem;
+  background: var(--inset);
+  font-size: 0.875rem;
   line-height: 1.35;
 }
 .briefing-tip {
@@ -403,10 +508,10 @@
 }
 .brief-key,
 .brief-touch {
-  font-size: 0.67rem;
+  font-size: 0.8125rem;
   font-weight: 800;
   white-space: nowrap;
-  color: #164b58;
+  color: var(--ready);
 }
 .brief-touch,
 .touch-play .brief-key {
@@ -422,7 +527,18 @@
 #briefing-motion {
   min-height: 44px;
   padding: 5px 8px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
+  background: var(--inset);
+  color: var(--reading);
+  border: 1px solid var(--secondary);
+  box-shadow: none;
+}
+#briefing-motion:hover {
+  background: var(--line);
+}
+#briefing-motion[aria-pressed='true'] {
+  border-color: var(--ready);
+  color: var(--ready);
 }
 #briefing[data-static] .brief-demo * {
   animation-play-state: paused;
@@ -449,7 +565,7 @@
   .briefing-actions {
     width: 100%;
   }
-  #start-prep {
+  #close-briefing {
     flex: 1;
   }
 }

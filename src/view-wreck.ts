@@ -8,7 +8,8 @@ const PUFFS = 29;
 const ARCS = 32;
 const EMBERS = 36;
 const RINGS = 8;
-const CAP = SPARKS + CORES + PUFFS + ARCS + RINGS + EMBERS;
+const SKIDS = 16;
+const CAP = SPARKS + CORES + PUFFS + ARCS + RINGS + EMBERS + SKIDS;
 const TAU = Math.PI * 2;
 const X = new T.Vector3(1, 0, 0);
 const quad = new T.PlaneGeometry(1, 1);
@@ -22,10 +23,10 @@ const material = new T.ShaderMaterial({
     void main() {
       vec4 center = modelViewMatrix * instanceMatrix[3];
       vec3 velocity = (modelViewMatrix * vec4(instanceMatrix[0].xyz, 0.)).xyz;
-      bool arc = wreckFx.x > 2.5 && wreckFx.x < 3.5;
-      vec2 right = wreckFx.x < .5 || arc ? normalize(velocity.xy + vec2(.0001,0.)) : vec2(1.,0.);
+      bool segment = (wreckFx.x > 2.5 && wreckFx.x < 3.5) || wreckFx.x > 5.5;
+      vec2 right = wreckFx.x < .5 || segment ? normalize(velocity.xy + vec2(.0001,0.)) : vec2(1.,0.);
       vec2 up = vec2(-right.y, right.x);
-      float span = arc ? length(velocity.xy) : length(instanceMatrix[0].xyz);
+      float span = segment ? length(velocity.xy) : length(instanceMatrix[0].xyz);
       center.xy += position.x * right * span
                 + position.y * up * length(instanceMatrix[1].xyz);
       vLocal = uv * 2. - 1.;
@@ -79,7 +80,7 @@ const material = new T.ShaderMaterial({
         float boil = (1.-smoothstep(.1,.69,edge)) * (1.-vFx.z);
         alpha = max(shell,boil*.8);
         tint = mix(vec3(.93,.07,.012),vec3(1.,.55,.18),shell);
-      } else {
+      } else if(vFx.x < 5.5) {
         // Orange-hot metal carries pale, short-lived points of sizzling spray.
         // Fade the small points, not the whole sprite, to avoid a strobe.
         float angle = vFx.w * 6.28 + vFx.z * 3.5;
@@ -95,6 +96,14 @@ const material = new T.ShaderMaterial({
         }
         alpha = max(max(core,haze),sparks);
         tint = mix(vec3(1.,.20,.018),vec3(1.,.94,.60),max(core,sparks));
+      } else {
+        // Twin scored grooves end in a single folded metal edge at the collision.
+        float grooves = max(abs(abs(p.y)-.35)-.11, p.x-.34);
+        float edge = max(abs(p.x+.49*abs(p.y)-.78)-.10, abs(p.y)-.82);
+        float d = min(grooves,edge);
+        alpha = (1.-smoothstep(.06,.16,d))*smoothstep(-1.,-.51,p.x);
+        vec3 steel = mix(vec3(.54,.72,.86),vec3(1.,.51,.08),step(edge,grooves));
+        tint = mix(steel,vec3(.014,.025,.042),smoothstep(-.04,.05,d));
       }
       gl_FragColor = vec4(tint, alpha * vFx.y);
       #include <tonemapping_fragment>
@@ -121,6 +130,8 @@ export class WreckEffects {
   private readonly smoke = Array.from({ length: PUFFS }, () => particle(2));
   private readonly arcs = Array.from({ length: ARCS }, () => particle(3));
   private readonly rings = Array.from({ length: RINGS }, () => particle(4));
+  private readonly skids = Array.from({ length: SKIDS }, () => particle(6));
+  private skid = 0;
   private arc = 0;
   private ring = 0;
   private spark = 0;
@@ -278,6 +289,45 @@ export class WreckEffects {
     this.active = true;
   }
 
+  private scoreSkid({ at, from }: GameEvent) {
+    if (!from) return;
+    const dx = at.x - from.x;
+    const dz = at.z - from.z;
+    const distance = Math.hypot(dx, dz);
+    if (!distance) return;
+    const span = 1.24 / distance;
+    this.fill(
+      this.skids[this.skid++ % SKIDS],
+      at.x - dx * span * 0.4,
+      0.88,
+      at.z - dz * span * 0.4,
+      0.24,
+      0.52,
+      dx * span,
+      0,
+      dz * span,
+    );
+    this.active = true;
+  }
+
+  private clack({ x, z }: GameEvent['at']) {
+    this.active = true;
+    for (let i = 0; i < 4; i++) {
+      const angle = (i * TAU) / 4 + 0.33;
+      this.fill(
+        this.sparks[this.spark++ % SPARKS],
+        x,
+        0.65,
+        z,
+        0.16,
+        0.11,
+        Math.cos(angle) * 4,
+        1.9,
+        Math.sin(angle) * 4,
+      );
+    }
+  }
+
   draw(
     events: readonly GameEvent[],
     dt: number,
@@ -292,12 +342,19 @@ export class WreckEffects {
         kills = 0;
       // Preserve direct contact feedback before eating the frame budget on a mass shutdown.
       for (const event of events) {
-        if (heavy >= 3) break;
+        if (event.kind === 'skid') {
+          this.scoreSkid(event);
+          continue;
+        }
         // The shutdown event owns the lethal hit, including this kill's chain
         // count and ram direction. Never render a second burst for that contact.
-        if (event.lethalRam) continue;
-        if (event.kind !== 'ram' && !(event.kind === 'stamp' && event.strength !== undefined)) continue;
-        this.burst(event, detail, reduced);
+        if (heavy >= 3 || event.lethalRam) continue;
+        if (event.kind === 'clack') {
+          if (reduced) continue;
+          this.clack(event.at);
+        } else if (event.kind === 'ram' || (event.kind === 'stamp' && event.strength !== undefined)) {
+          this.burst(event, detail, reduced);
+        } else continue;
         heavy++;
       }
       const limit = Math.round(3 + detail * 4);
@@ -314,6 +371,7 @@ export class WreckEffects {
     this.mesh.count = 0;
     const step = Math.min(dt, 0.07);
     this.advance(this.smoke, dt, step, reduced);
+    this.advance(this.skids, dt, step, reduced);
     if (!reduced) {
       this.advance(this.rings, dt, step, false);
       this.advance(this.cores, dt, step, false);
@@ -353,7 +411,8 @@ export class WreckEffects {
       if ((p.age += dt) >= p.life) continue;
       const t = p.age / p.life;
       if (p.type === 0) p.vy -= step * 12.2;
-      if (p.type !== 3) {
+      const segment = p.type === 3 || p.type === 6;
+      if (!segment) {
         p.x += p.vx * step;
         p.y += p.vy * step;
         p.z += p.vz * step;
@@ -379,7 +438,7 @@ export class WreckEffects {
         w *= 0.89 + 0.42 * t;
         h = w;
         opacity = 0.76 * (1 - t) ** 1.28;
-      } else if (p.type === 3) {
+      } else if (segment) {
         this.axis.set(p.vx, p.vy, p.vz);
         w = this.axis.length();
         this.brush.quaternion.setFromUnitVectors(X, this.axis.normalize());
@@ -408,6 +467,8 @@ export class WreckEffects {
     for (const p of this.smoke) p.life = 0;
     for (const p of this.arcs) p.life = 0;
     for (const p of this.rings) p.life = 0;
+    for (const p of this.skids) p.life = 0;
+    this.skid = 0;
     this.spark = this.core = this.puff = this.arc = this.ring = 0;
     this.active = this.mesh.visible = false;
     this.mesh.count = 0;

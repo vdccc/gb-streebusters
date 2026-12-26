@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" id="dashboard-art" width="1312" height="291" viewBox="64 43 1312 291" role="group" aria-labelledby="dashboard-title desktop-hud-description">
   <title id="dashboard-title">Breakwater cockpit</title>
-  <desc id="desktop-hud-description">Live water and health dials, nozzle fittings, reserves, civic points, Pulse recharge, and acquired mech gadgets.</desc>
+  <desc id="desktop-hud-description">Live water and health dials, nozzle fittings, reserves, civic points, Dash and Pulse recovery, and acquired mech gadgets.</desc>
   <defs>
     <clipPath id="water-clip"><circle cx="450" cy="215" r="79"/></clipPath>
     <clipPath id="health-clip"><circle cx="990" cy="215" r="79"/></clipPath>
@@ -10,6 +10,10 @@
     <path id="dash-dial-track" d="M-71 52 A88 88 0 1 1 71 52" pathLength="100"/>
     <g id="dash-dial-ticks" fill="none" stroke="currentColor" stroke-width="2">
       <path d="M0 -77v9 M-37.3 -67.3l2.4 4.4 M37.3 -67.3l-2.4 4.4 M-63.8 -43.1l4.1 2.8 M63.8 -43.1l-4.1 2.8"/>
+    </g>
+    <g id="dash-alert" stroke-linejoin="round" stroke-linecap="round" stroke-width="4">
+      <path d="M0 -16L18 15H-18Z" fill="var(--deep)" stroke="currentColor"/>
+      <path d="M0 -5V3M0 9V9.5" stroke="var(--reading)"/>
     </g>
     <g id="dash-pulse-segments">
       <path d="M608 238h13l-2 10h-13Z"/>
@@ -40,8 +44,9 @@
     <g id="dash-pulse">
       <path id="dash-pulse-recess" d="M558 229L578 244H862L882 229L889 234L874 265L860 275H580L566 265L551 234Z" fill="#122738"/>
       <g id="dash-pulse-readout" transform="translate(0 16.5)">
-        <use href="#dash-pulse-segments" fill="#263d50"/>
-        <use href="#dash-pulse-segments" fill="#6ab7bd" clip-path="url(#dash-pulse-charge)"/>
+        <use id="dash-pulse-track" href="#dash-pulse-segments" fill="#263d50"/>
+        <use id="dash-pulse-fill" href="#dash-pulse-segments" fill="#6ab7bd" clip-path="url(#dash-pulse-charge)"/>
+        <path id="dash-perfect" d="M715 231L723 241L731 231M715 255L723 245L731 255" stroke="#f3f9ff" stroke-width="5" fill="none" visibility="hidden"/>
         <path d="M580 232L571 244H578L575 254L587 240H580L582 232Z" class="dash-bolt" fill="#6ab7bd"/>
       </g>
       <foreignObject id="dash-pulse-mount" x="553" y="236" width="334" height="47"/>
@@ -82,7 +87,7 @@
       <path transform="translate(65 -2)" d="M969 312C965 312 961 314 961 316C961 319 976 319 976 316C976 314 973 312 969 312ZM961 318C963 321 974 321 976 318V321C973 324 964 324 961 321ZM961 323C964 326 973 326 976 323V325C973 328 964 328 961 325Z" fill="#ff8201"/>
       <text id="dash-points-value" x="1007" y="321" font-size="20" text-anchor="middle">36</text>
     </g>
-    <g id="gadget-dock">
+    <g id="dash-gadgets" role="img" aria-label="Equipment: none">
       <!-- The backing only extends under columns that have earned gadgets. -->
       <path id="dash-gadget-upper" class="dash-back dash-wing" d="M1041 185L1089 163H1148L1157 172V209H1041Z"/>
       <path id="dash-gadget-upper-extension" class="dash-back dash-wing" d="M1129 163H1211L1221 173V209H1129Z"/>
@@ -147,10 +152,14 @@
           <use id="dash-gadget-icon-8" x="10" y="4" width="26" height="26" class="dash-gadget-sign"/>
           <text id="dash-gadget-rank-8" x="50" y="23" font-size="17" text-anchor="middle"/>
         </g>
+        <g id="dash-overflow" transform="translate(137 0)">
+          <path class="dash-back" d="M-5 -3H42L49 4V30L42 37H-5L0 29V5Z"/>
+          <text id="dash-more" x="23" y="25" text-anchor="middle" font-size="24"/>
+        </g>
       </g>
     </g>
     <!-- The moving readouts sit inside the fixed chassis. -->
-    <g id="water" class="dash-water" aria-hidden="true">
+    <g id="water" class="dash-water" data-low="false" aria-hidden="true">
       <g class="dash-dial-body">
         <circle id="water-back" class="dash-dial-face" cx="450" cy="215" r="79"/>
         <path id="water-liquid" d="M352 198H548V311H352Z" fill="#57b0f2" fill-opacity="0.35" clip-path="url(#water-clip)"/>
@@ -162,7 +171,9 @@
         <path fill="#57b0f2" transform="translate(0 71)" d="M450 174C448 179 443 183 443 187A7 7 0 0 0 457 187C457 183 452 179 450 174Z"/>
         <text id="dash-kickturns" x="450" y="185" text-anchor="middle" font-size="16" fill="#9bd5ff">TURN 1</text>
         <text id="water-value" x="450" y="235" font-size="44" text-anchor="middle" class="dash-face-value">300</text>
+        <use class="dash-warning" href="#dash-alert" x="450" y="257"/>
       </g>
+      <path id="dash-boost" d="M474 244H483L493 256L483 268H474L484 256ZM488 244H497L507 256L497 268H488L498 256Z" fill="var(--ready)"/>
       <g id="dash-splashes">
         <circle cx="360" cy="176" r="3.3" style="--splash-delay:0.000s"/>
         <circle cx="346" cy="172" r="2.4" style="--splash-delay:-0.048s"/>
@@ -174,7 +185,7 @@
         <circle cx="349" cy="205" r="1.8" style="--splash-delay:-0.336s"/>
       </g>
     </g>
-    <g id="health" class="dash-health" aria-hidden="true">
+    <g id="health" class="dash-health" data-low="false" aria-hidden="true">
       <circle id="health-back" class="dash-dial-face" cx="990" cy="215" r="79"/>
       <path id="health-liquid" d="M892 198H1088V311H892Z" fill="#b50023" fill-opacity="0.57" clip-path="url(#health-clip)"/>
       <g transform="translate(990 215)" fill="none" stroke-width="3.5">
@@ -184,6 +195,7 @@
       <use href="#dash-dial-ticks" transform="translate(990 215)" color="#e14b61" opacity="0.68"/>
       <path fill="#e14b61" transform="translate(0 71)" d="M987.5 176H992.5V181.5H998V186.5H992.5V192H987.5V186.5H982V181.5H987.5Z"/>
       <text id="health-value" x="990" y="235" font-size="44" text-anchor="middle" class="dash-face-value">100</text>
+      <use class="dash-warning" href="#dash-alert" x="990" y="173"/>
     </g>
   </g>
 </svg>

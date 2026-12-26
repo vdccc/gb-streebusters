@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type { StreetProp, StreetScenery } from './destruction';
+import { STREET_PROP_LIMIT, type StreetProp, type StreetScenery } from './destruction';
 
 // Two static batches for the entire district, one transient batch for flying pieces.
 const BOX = new T.BoxGeometry(1, 1, 1);
@@ -29,8 +29,9 @@ function chip() {
 
 export class DestructionView {
   readonly group = new T.Group();
-  private boxes = batch(BOX, 420);
-  private drums = batch(DRUM, 100);
+  // The intact crate uses the most boxes; a drum uses six cylinders.
+  private boxes = batch(BOX, 13 * STREET_PROP_LIMIT);
+  private drums = batch(DRUM, 6 * STREET_PROP_LIMIT);
   private chips = batch(BOX, MAX_CHIPS);
   private pieces = Array.from({ length: MAX_CHIPS }, chip);
   private brush = new T.Object3D();

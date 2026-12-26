@@ -1,6 +1,6 @@
-import type { BuildKind, EnemyKind } from './model';
-import { tap } from './view-architecture';
-import { blue, gold, ink, paper, rust, Sculpt, water } from './view-craft';
+import type { BuildKind, District, EnemyKind } from './model';
+import { palettes, tap } from './view-architecture';
+import { blue, gold, ink, paper, rust, Sculpt, sculpt, water } from './view-craft';
 
 const steel = 0x7d9694;
 const amber = 0xffc364;
@@ -206,6 +206,20 @@ export const machines: Record<EnemyKind, (paint: Sculpt) => void> = {
   },
 };
 
+// The deck miniature and the full-sized Dozer share the same striped compactor.
+export const rollerDrum = sculpt((paint) => {
+  const dark = 0x18202d;
+  const yellow = 0xffd344;
+  paint.part('tube', 0, 0.37, 0.86, 0.7, 1.38, 0.7, dark, 0, 0, AXLE);
+  for (let i = -1; i <= 1; i++)
+    paint.part('tube', i * 0.42, 0.37, 0.86, 0.73, 0.21, 0.73, yellow, 0, 0, AXLE);
+  for (const side of [-1, 1]) {
+    paint.part('box', side * 0.72, 0.37, 0.62, 0.09, 0.16, 0.64, steel, -0.07);
+    paint.part('tube', side * 0.72, 0.37, 0.86, 0.42, 0.095, 0.42, red, 0, 0, AXLE);
+    paint.part('tube', side * 0.78, 0.37, 0.86, 0.22, 0.06, 0.22, yellow, 0, 0, AXLE);
+  }
+});
+
 export function permitStamp(paint: Sculpt) {
   paint.part('box', -0.35, 2.021, 0.24, 0.23, 0.22, 1.32, copper, -0.23);
   paint.part('tube', -0.35, 1.817, 0.852, 0.137, 0.33, 0.137, slate);
@@ -278,27 +292,40 @@ export const equipment: Record<BuildKind, (paint: Sculpt) => void> = {
     paint.box(0, 0.59, 0, 0.61, 0.061, 0.14, blue);
   },
   tap: (paint) => tap(paint, { x: 0, z: 0 }),
+  cabinet(paint) {
+    paint.part('bevel', 0, 0.075, 0, 0.84, 0.15, 0.68, ink);
+    paint.box(0, 0.35, 0, 0.63, 0.47, 0.42, blue);
+    paint.box(0, 0.35, 0.22, 0.52, 0.36, 0.045, 0x57b0f2);
+    paint.box(0.18, 0.35, 0.255, 0.06, 0.17, 0.045, gold);
+    paint.box(0, 0.59, 0, 0.71, 0.08, 0.5, ink);
+    for (const x of [-0.19, 0.19]) {
+      paint.part('tube', x, 0.7, 0, 0.16, 0.16, 0.16, paper);
+      paint.part('tube', x, 0.73, 0, 0.21, 0.05, 0.21, 0x57b0f2);
+      paint.part('bevel', x, 0.817, 0, 0.14, 0.083, 0.14, amber);
+    }
+  },
 };
 
-export function van(paint: Sculpt) {
+export function van(paint: Sculpt, district: District) {
+  const { vehicle, trim, reflection, glass, sign: beacon } = palettes[district];
   paint.box(0, 0.45, 0, 1.35, 0.21, 2.55, slate);
-  paint.box(0, 0.81, 0.699, 1.3, 0.65, 1.23, blue);
-  paint.box(0, 1.16, 0.55, 1.21, 0.47, 0.85, 0x358db0);
-  paint.part('box', 0, 1.197, 0.98, 1.058, 0.323, 0.06, ink, -0.21);
-  paint.box(0, 1.174, -0.53, 1.29, 1.33, 1.47, paper);
-  paint.box(0, 1.81, -0.54, 1.455, 0.124, 1.51, 0xe0d4b8);
+  paint.box(0, 0.81, 0.699, 1.3, 0.65, 1.23, vehicle);
+  paint.box(0, 1.16, 0.55, 1.21, 0.47, 0.85, reflection);
+  paint.part('box', 0, 1.197, 0.98, 1.058, 0.323, 0.06, glass, -0.21);
+  paint.box(0, 1.174, -0.53, 1.29, 1.33, 1.47, trim);
+  paint.box(0, 1.81, -0.54, 1.455, 0.124, 1.51, vehicle);
   paint.box(0.649, 1.176, -0.27, 0.029, 1.12, 0.86, ink);
-  paint.box(0.683, 1.192, -1.087, 0.086, 1.23, 0.39, paper);
-  paint.box(0.728, 0.93, -1.08, 0.036, 0.28, 0.386, blue);
-  paint.box(-0.706, 1.174, -0.53, 0.081, 1.3, 1.47, paper);
-  paint.box(-0.751, 0.93, -0.525, 0.037, 0.28, 1.481, blue);
+  paint.box(0.683, 1.192, -1.087, 0.086, 1.23, 0.39, trim);
+  paint.box(0.728, 0.93, -1.08, 0.036, 0.28, 0.386, vehicle);
+  paint.box(-0.706, 1.174, -0.53, 0.081, 1.3, 1.47, trim);
+  paint.box(-0.751, 0.93, -0.525, 0.037, 0.28, 1.481, vehicle);
   paint.box(-0.756, 1.292, -0.55, 0.031, 0.103, 0.756, steel);
   paint.box(0, 1.884, -0.045, 0.54, 0.061, 0.19, slate);
-  paint.part('bevel', 0, 1.946, -0.045, 0.45, 0.104, 0.142, gold);
-  paint.box(0, 0.927, -1.275, 1.359, 0.25, 0.041, blue);
+  paint.part('bevel', 0, 1.946, -0.045, 0.45, 0.104, 0.142, beacon);
+  paint.box(0, 0.927, -1.275, 1.359, 0.25, 0.041, vehicle);
   paint.box(0, 1.342, -1.281, 0.034, 0.652, 0.047, steel);
   for (const sign of [-1, 1]) {
-    paint.box(sign * 0.66, 1.179, 0.649, 0.031, 0.26, 0.42, ink);
+    paint.box(sign * 0.66, 1.179, 0.649, 0.031, 0.26, 0.42, glass);
     paint.box(sign * 0.66, 0.842, 0.65, 0.03, 0.038, 0.155, steel);
     paint.box(sign * 0.452, 0.727, 1.321, 0.239, 0.13, 0.054, gold);
     paint.box(sign * 0.53, 0.71, -1.287, 0.156, 0.11, 0.065, red);
@@ -306,9 +333,10 @@ export function van(paint: Sculpt) {
   paint.box(0, 0.638, 1.335, 0.451, 0.093, 0.045, slate);
 }
 
-export function vanHatch(paint: Sculpt) {
-  paint.box(0.693, 1.174, -0.344, 0.089, 1.211, 1.104, paper);
-  paint.box(0.743, 0.93, -0.344, 0.037, 0.28, 1.104, blue);
+export function vanHatch(paint: Sculpt, district: District) {
+  const { vehicle, trim } = palettes[district];
+  paint.box(0.693, 1.174, -0.344, 0.089, 1.211, 1.104, trim);
+  paint.box(0.743, 0.93, -0.344, 0.037, 0.28, 1.104, vehicle);
   paint.box(0.744, 1.291, -0.35, 0.029, 0.103, 0.59, steel);
   paint.box(0.763, 1.291, -0.105, 0.034, 0.103, 0.09, ink);
 }

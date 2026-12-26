@@ -1,20 +1,21 @@
 import * as T from 'three';
-import type { NozzleId } from './nozzles';
+import { ROTOR, type NozzleId, type Spiral } from './nozzles';
 import type { Point } from './model';
 
 const CAP = 8; // Five hose lanes, reservoir burst, and two water thrusters.
 export const BURST_LANE = 5;
 export const THRUSTER_LANE = 6;
-const tube = new T.PlaneGeometry(1, 1, 30, 7);
+const tube = new T.PlaneGeometry(1, 1, 64, 7);
 
-// x: core width, y: flattening, z: corkscrew, w: foam.
+// x: core width, y: flattening, z: corkscrew, w: foam (negative for split rails) or thruster boost.
 type StreamStyle = NozzleId | 'burst' | 'thruster';
 const profiles: Record<StreamStyle, readonly [number, number, number, number]> = {
   narrow: [0.8, 1, 0.24, 0.26],
   triple: [0.88, 0.91, 0.35, 0.43],
   wide: [0.76, 0.42, 0.16, 0.63],
-  rotary: [1.01, 0.9, 1.1, 0.53],
+  rotary: [1.32, 1, 0, 0.62],
   hammer: [2.28, 1, 0.36, 1],
+  conductor: [1.12, 0.8, 0, -1],
   burst: [2.35, 1, 0.6, 0.88],
   thruster: [1.06, 1, 0, 0],
 };
@@ -25,12 +26,17 @@ const material = new T.ShaderMaterial({
   side: T.DoubleSide,
   forceSinglePass: true,
   vertexShader: `
-    attribute vec4 mouth, tip, stream, style;
+    attribute vec4 mouth, tip, stream, style, coil;
     attribute vec2 sweep;
     varying vec3 vNormal, vWorld;
     varying vec2 vJet;
     varying float vDrive;
     varying vec3 vTint;
+    varying float vCoil;
+    float orbit(float distance) {
+      float d=max(0.,distance-${ROTOR.throat});
+      return d*(${ROTOR.slope}+${ROTOR.curve}*d)*coil.w;
+    }
     void main(){
       float t=mix(stream.x,stream.y,uv.x), theta=uv.y*6.2831853;
       float flow=stream.z;
@@ -45,6 +51,29 @@ const material = new T.ShaderMaterial({
       center.y=mix(mouth.y+delta.y*t*t+.48*arch,center.y,vDrive);
       center.xz+=sweep*arch;
       center+=style.z*arch*(.23*sin(spiral)*side+.13*cos(spiral)*crown);
+      vCoil=0.;
+      if (coil.w>0.) {
+        // Offsets are relative to the aim line, not the chord to a strand's tip.
+        vec2 forward=vec2(cos(coil.x),sin(coil.x));
+        vec2 across=vec2(-forward.y,forward.x);
+        float distance=t*coil.z;
+        float phase=distance*${ROTOR.pitch}-coil.y;
+        float radius=orbit(distance);
+        float endOffset=orbit(coil.z)*cos(coil.z*${ROTOR.pitch}-coil.y);
+        // Blend out the physical gun mount near the mech. Keeping its offset
+        // along the full hose would shift the bends away from the targets.
+        vec2 mount=mouth.xz-tip.xz+forward*coil.z+across*endOffset;
+        center.xz+=across*(radius*cos(phase)-t*endOffset);
+        center.xz-=mount*(1.-t)*smoothstep(0.,2.5,distance);
+        float lift=min(1.25,radius*.58)*(1.-smoothstep(.88,1.,t));
+        center.y+=lift*(1.+sin(phase));
+        float slope=(${ROTOR.slope}+2.*${ROTOR.curve}*max(0.,distance-${ROTOR.throat}))*coil.w;
+        vec2 tangent=forward+across*(slope*cos(phase)-radius*${ROTOR.pitch}*sin(phase));
+        axis=normalize(vec3(tangent.x,lift*${ROTOR.pitch}*cos(phase),tangent.y));
+        side=normalize(vec3(-axis.z,0.,axis.x));
+        crown=cross(side,axis);
+        vCoil=1.+sin(phase)*.72;
+      }
       vNormal=cos(theta)*side+sin(theta)*crown;
       float width=style.x*mouth.w*(.065+.068*t+.044*t*t);
       width*=1.+(.085+.045*style.z)*sin(spiral+theta*2.)+.07*sin(spiral*1.6-theta*3.);
@@ -63,14 +92,23 @@ const material = new T.ShaderMaterial({
     varying vec3 vNormal,vWorld,vTint;
     varying vec2 vJet;
     varying float vDrive;
+    varying float vCoil;
     void main(){
       vec3 eye=normalize(cameraPosition-vWorld);
       vec3 n=normalize(vNormal);
       float rim=pow(1.-abs(dot(eye,n)),2.);
       float veins=sin(vJet.x*49.-vTint.x*32.+vJet.y*12.56637);
       float flash=pow(max(0.,dot(n,normalize(vec3(-.25,.84,.48)+eye))),12.);
-      float foam=smoothstep(.72,1.,veins)*smoothstep(.15,.95,vJet.x)*vTint.z;
+      float foam=smoothstep(.72,1.,veins)*smoothstep(.15,.95,vJet.x)*max(0.,vTint.z);
       vec3 color=mix(vec3(.015,.39,.62),vec3(.69,.98,1.),clamp(.19+rim*.59+flash*.73+foam*.51,0.,1.));
+      if (vCoil>0.) {
+        color=mix(color,vec3(.025,.25,.72),.58-.31*vCoil);
+        color+=vec3(.06,.21,.17)*vCoil;
+      } else if (vTint.z<0.) {
+        // Two bright shoulders on one water column. Only real hits draw electrical links.
+        float rail=smoothstep(.36,.85,abs(cos(vJet.y*6.2831853)));
+        color=mix(color*vec3(.32,.54,1.),vec3(.55,1.,.92),rail);
+      }
       gl_FragColor=vec4(color,vTint.y*(.69+.24*rim));
       if (vDrive>.5) {
         float t=vJet.x;
@@ -78,6 +116,7 @@ const material = new T.ShaderMaterial({
         float cell=.15*sin(t*22.-vTint.x*15.);
         float core=smoothstep(.22,.62,center-.42*t+cell);
         vec3 plume=mix(vec3(.012,.33,1.),vec3(.11,.9,1.),center);
+        if (vTint.z>.5) plume=mix(vec3(.006,.62,.34),vec3(.26,1.,.8),center);
         gl_FragColor=vec4(mix(plume,vec3(.91,.995,1.),core),vTint.y*(1.-smoothstep(.72,1.,t)));
       }
       #include <tonemapping_fragment>
@@ -103,6 +142,7 @@ interface Lane {
   width: number;
   alpha: number;
   mode: StreamStyle;
+  spiral?: Spiral;
   seen: boolean;
   alive: boolean;
 }
@@ -118,6 +158,7 @@ export class WaterStreamBank {
   private readonly streams = attr(4);
   private readonly styles = attr(4);
   private readonly sweeps = attr(2);
+  private readonly coils = attr(4);
   readonly mesh = new T.Mesh(this.geo, material);
   private readonly lanes: Lane[] = Array.from({ length: CAP }, (_, i) => ({
     x: 0,
@@ -150,6 +191,7 @@ export class WaterStreamBank {
     this.geo.setAttribute('stream', this.streams);
     this.geo.setAttribute('style', this.styles);
     this.geo.setAttribute('sweep', this.sweeps);
+    this.geo.setAttribute('coil', this.coils);
     this.mesh.name = 'Traveling water';
     this.mesh.renderOrder = 6;
     this.mesh.frustumCulled = false;
@@ -165,6 +207,7 @@ export class WaterStreamBank {
     alpha: number,
     dt: number,
     reduced: boolean,
+    spiral?: Spiral,
   ) {
     const l = this.lanes[i];
     const dx = to.x - from.x,
@@ -172,6 +215,7 @@ export class WaterStreamBank {
     const length = Math.hypot(dx, dz);
     if (length < 0.1) {
       l.alive = false;
+      l.spiral = undefined;
       return;
     }
     if (!l.alive || l.mode !== mode || l.tail > 0) {
@@ -179,7 +223,7 @@ export class WaterStreamBank {
       l.lastX = dx;
       l.lastZ = dz;
     }
-    const ease = reduced || mode === 'thruster' ? 1 : -Math.expm1(-dt * 12.5);
+    const ease = reduced || spiral || mode === 'thruster' ? 1 : -Math.expm1(-dt * 12.5);
     l.lastX += (dx - l.lastX) * ease;
     l.lastZ += (dz - l.lastZ) * ease;
     const lx = l.lastX - dx,
@@ -194,6 +238,7 @@ export class WaterStreamBank {
     l.ey = mode === 'thruster' ? from.y - 0.145 : 0.095;
     l.ez = to.z;
     l.mode = mode;
+    l.spiral = spiral;
     l.width = width;
     l.alpha = alpha;
     l.travel = Math.max(0.052, Math.min(0.18, length / (mode === 'hammer' ? 75 : 53)));
@@ -201,7 +246,7 @@ export class WaterStreamBank {
     if (i === BURST_LANE) this.burstTime = 0.18;
   }
 
-  draw(dt: number, reduced: boolean) {
+  draw(dt: number, reduced: boolean, boosted = false) {
     let n = 0;
     for (let i = 0; i < CAP; i++) {
       const l = this.lanes[i];
@@ -211,16 +256,23 @@ export class WaterStreamBank {
       // The simulation already advances the hose front; only the separate burst needs a visual lead.
       l.front = i !== BURST_LANE || reduced ? 1 : Math.min(1, l.front + dt / l.travel);
       // Steam can drift after cut-off, but a glowing jet would falsely indicate water use.
-      if (!pouring) l.tail = reduced || l.mode === 'thruster' ? 1 : Math.min(1, l.tail + dt / l.travel);
+      if (!pouring)
+        l.tail = reduced || l.spiral || l.mode === 'thruster' ? 1 : Math.min(1, l.tail + dt / l.travel);
       if (l.tail >= l.front) {
         l.alive = false;
+        l.spiral = undefined;
         continue;
       }
       if (!reduced) l.flow = (l.flow + dt) % 1024;
       this.mouths.setXYZW(n, l.x, l.y, l.z, l.width);
       this.tips.setXYZW(n, l.ex, l.ey, l.ez, l.alpha * (1 - 0.58 * l.tail));
-      this.streams.setXYZW(n, l.tail, l.front, l.flow, Number(l.mode === 'thruster'));
+      const thruster = l.mode === 'thruster';
+      this.streams.setXYZW(n, l.tail, l.front, l.flow, Number(thruster));
       this.styles.setXYZW(n, ...profiles[l.mode]);
+      if (thruster && boosted) this.styles.setW(n, 1);
+      const coil = l.spiral;
+      if (coil) this.coils.setXYZW(n, coil.heading, coil.phase, coil.length, coil.scale);
+      else this.coils.setW(n, 0);
       this.sweeps.setXY(n++, l.lagX, l.lagZ);
     }
     this.burstTime = Math.max(0, this.burstTime - dt);
@@ -231,12 +283,16 @@ export class WaterStreamBank {
         this.tips.needsUpdate =
         this.streams.needsUpdate =
         this.styles.needsUpdate =
+        this.coils.needsUpdate =
         this.sweeps.needsUpdate =
           true;
   }
 
   clear() {
-    for (const l of this.lanes) l.alive = l.seen = false;
+    for (const l of this.lanes) {
+      l.alive = l.seen = false;
+      l.spiral = undefined;
+    }
     this.burstTime = this.geo.instanceCount = 0;
     this.mesh.visible = false;
   }

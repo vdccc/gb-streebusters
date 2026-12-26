@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium, type Page } from 'playwright-core';
 import { preview } from 'vite';
+import { warmedScene } from './qa-scene';
 
 const viewport = { width: 800, height: 500 };
 
@@ -46,6 +47,7 @@ try {
   });
   try {
     const baseline = !!process.env.QA_GAME_ROOT;
+    if (!baseline) await warmedScene(browser);
     const screenshotDir = process.env.QA_SCREENSHOTS;
     if (screenshotDir) await mkdir(screenshotDir, { recursive: true });
     for (const mode of baseline ? ['baseline'] : ['ultra', 'balanced', 'performance']) {
@@ -54,24 +56,24 @@ try {
         const errors: string[] = [];
         page.on('pageerror', (error) => errors.push(error.message));
         await page.goto(url);
-        if (!baseline) await page.locator('#start-prep').click();
+        await page.locator('#hud[data-phase="prep"]').waitFor();
         const street = page.locator('#street');
-        await page.locator('#phase-name').filter({ hasText: 'Preparation' }).waitFor();
         if (!baseline) {
           await page.keyboard.press('Escape');
           const quality = page.getByLabel('Graphics quality');
           await quality.selectOption(mode);
           await page.getByRole('button', { name: 'Resume shift' }).click();
           await page.reload();
-          await page.locator('#start-prep').click();
+          await page.locator('#hud[data-phase="prep"]').waitFor();
           await page.locator(`#street[data-graphics-tier="${mode}"]`).waitFor();
         }
         await page.getByRole('button', { name: 'End prep' }).click();
         await page.mouse.move(508, 221);
         await page.mouse.down();
-        await page.waitForFunction(
-          () => document.querySelector<HTMLProgressElement>('#water-meter')!.value < 98,
-        );
+        await page.waitForFunction(() => {
+          const meter = document.querySelector<HTMLProgressElement>('#water-meter')!;
+          return meter.value < meter.max * 0.98;
+        });
         const summary = await measure(page);
         if (screenshotDir) await page.screenshot({ path: `${screenshotDir}/${mode}-spray.png` });
         await page.mouse.up();

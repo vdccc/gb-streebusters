@@ -1,4 +1,4 @@
-import { BUILD, IMPACTS } from '../src/content';
+import { BUILD, IMPACTS, UNITS } from '../src/content';
 import { Game, STEP } from '../src/game';
 import type { Input, Point, UpgradeId } from '../src/model';
 import { cellAt, distance, Flow } from '../src/world';
@@ -155,6 +155,69 @@ export function defenseInput(game: Game): Input {
   };
 }
 
+// A long shift needs active repairs, a spread of sprinklers, and room to backpedal.
+function defendTap(game: Game) {
+  const p = game.player,
+    tap = game.map.taps[0];
+  const kit = game.survivors;
+  if (kit.pending) game.openFieldDraft();
+  const card =
+    kit.choices.find((c) => c === 'patch' && p.hp < 70) ??
+    kit.choices.find((c) => c === 'ring' || c === 'rotor' || c === 'magnet' || c === 'wing') ??
+    kit.choices[0];
+  if (card) game.chooseFieldCard(card);
+  if (p.water < 30) game.useEmergencyTank();
+  const input = defenseInput(game);
+  let near = Infinity;
+  let dx = 0,
+    dz = 0;
+  for (const enemy of game.enemies) {
+    const gap = distance(enemy, p);
+    near = Math.min(near, gap);
+    const radius = UNITS[enemy.kind].radius + 1.6;
+    if (gap > radius) continue;
+    const k = (radius - gap) / Math.max(0.1, gap);
+    dx += k * (p.x - enemy.x);
+    dz += k * (p.z - enemy.z);
+  }
+  if (near < 2 && !game.threats.length && !game.enemies.some((e) => e.impact)) {
+    input.x = dx * 3 + (tap.x - p.x) * 0.75;
+    input.z = dz * 3 + (tap.z - p.z) * 0.75;
+  }
+  const need = p.water < 100 && near > 2.5 && distance(p, tap) < 1.8;
+  input.spray &&= !need;
+  input.burst &&= near < 2.1;
+  input.pulse = near < 1.6;
+  return input;
+}
+function fortify(game: Game, step: StepInput) {
+  while (game.canRepairMech) game.repairMech();
+  prepareShortWave(game, step);
+  const tap = game.map.taps[0];
+  const sites = game.map.tiles
+    .filter((t) => distance(t, tap) < 8)
+    .sort((a, b) => distance(a, tap) - distance(b, tap));
+  for (const at of sites) {
+    if (game.points < 18) break;
+    if (game.deployables.every((item) => distance(item, at) > 2.25)) game.place(at, false);
+  }
+  while (game.canBuyTank) game.buyEmergencyTank();
+  // Use prep to refill instead of meeting the next convoy with an empty hose.
+  for (let i = 0; i < 5 / STEP && game.player.water < game.player.tank; i++) {
+    step(idle);
+    if (!game.player.refilling) break;
+  }
+  // Protect the last standing address as well as the tap, without blocking its frontage.
+  for (const site of game.map.objectives) {
+    if (site.hp <= 0 || game.points < BUILD.sprinkler.cost) continue;
+    for (const tile of game.map.tiles) {
+      if (game.points < BUILD.sprinkler.cost) break;
+      if (distance(tile, site) > 4.5) continue;
+      if (game.deployables.every((item) => distance(item, tile) > 1.5)) game.place(tile, false);
+    }
+  }
+}
+
 export type CampaignDrive = 'defend' | 'idle' | null;
 
 // Installed only on the QA page: advance the production simulation without rendering every tick.
@@ -164,18 +227,33 @@ export function installCampaignDrive() {
     drive = (event as CustomEvent<CampaignDrive>).detail;
   });
 
+  let sampledStreak = false;
+  let presenting = false;
   const step = Game.prototype.step;
   Game.prototype.step = function (dt, input) {
+    if (presenting) return;
     if (!drive) return step.call(this, dt, input);
     const phase = this.phase;
     if (phase === 'prep') {
-      if (drive === 'defend') prepareShortWave(this, (controls) => step.call(this, STEP, controls));
+      if (drive === 'defend') {
+        const prepare = this.short ? prepareShortWave : fortify;
+        prepare(this, (controls) => step.call(this, STEP, controls));
+      }
       this.skip();
       return;
     }
     if (phase === 'upgrade' || phase === 'summary') return;
+    const play = this.short ? defenseInput : defendTap;
     for (let i = 0; i < 240 && this.phase === phase; i++) {
-      step.call(this, STEP, drive === 'defend' && phase === 'combat' ? defenseInput(this) : idle);
+      step.call(this, STEP, drive === 'defend' && phase === 'combat' ? play(this) : idle);
+      if (!sampledStreak && this.short && this.streak.badge) {
+        // Present at least one earned chain before batching through its expiry.
+        sampledStreak = presenting = true;
+        requestAnimationFrame(() => {
+          presenting = false;
+        });
+        return;
+      }
     }
   };
 }

@@ -23,7 +23,8 @@ test('a new or corrupted loadout starts with focus and crowd control, preserving
   expect(readPair({ slots: ['triple', 'rotary'], active: 52 }).active).toBe(0);
 });
 
-test('both slots can equip all five nozzles, exchange without duplicates and restore the active slot', () => {
+test('both slots can equip all six nozzles, exchange without duplicates and restore the active slot', () => {
+  expect(NOZZLE_ORDER).toEqual(['narrow', 'triple', 'wide', 'rotary', 'hammer', 'conductor']);
   const pair = readPair({ slots: ['wide', 'narrow'], active: 1 });
   for (const slot of [0, 1] as const) {
     for (const id of NOZZLE_ORDER) {
@@ -39,6 +40,19 @@ test('both slots can equip all five nozzles, exchange without duplicates and res
   expect(pair.slots).toEqual(['wide', 'narrow']);
 });
 
+test('Fan and Conductor exchange with Flow Saver but neither accepts a specialized valve', () => {
+  const pair = readPair({ slots: ['wide', 'conductor'], active: 1 });
+  const saved = tune(pair, 1, 'saver');
+  const swapped = equip(saved, 0, 'conductor');
+  expect(swapped).toEqual({ slots: ['conductor', 'wide'], mutators: ['saver', 'standard'], active: 1 });
+  expect(readPair(JSON.parse(JSON.stringify(swapped)))).toEqual(swapped);
+  expect(equip(swapped, 1, 'conductor')).toEqual(saved);
+  for (const modifier of ['bank', 'backstop'] as const) {
+    expect(tune(pair, 1, modifier)).toEqual(pair);
+    expect(readPair({ ...pair, mutators: [modifier, modifier] })).toEqual(pair);
+  }
+});
+
 test('mutators migrate safely, exchange with their fittings and reject unknown or incompatible values', () => {
   const pair = readPair({ slots: ['narrow', 'wide'], active: 1 });
   expect(pair.mutators).toEqual(['standard', 'standard']);
@@ -48,4 +62,26 @@ test('mutators migrate safely, exchange with their fittings and reject unknown o
   expect(equip(tuned, 0, 'hammer').mutators).toEqual(['standard', 'saver']);
   expect(readPair({ ...pair, mutators: ['oops', 'bank'] })).toEqual(pair);
   expect(tune(pair, 1, 'bank')).toEqual(pair);
+});
+
+test('Backstop follows Hammer through exchanges and reloads without replacing Bank Shot', () => {
+  const pair = readPair({ slots: ['hammer', 'narrow'], active: 1 });
+  const tuned = tune(tune(pair, 1, 'bank'), 0, 'backstop');
+  const swapped = equip(tuned, 1, 'hammer');
+  expect(swapped).toEqual({ slots: ['narrow', 'hammer'], mutators: ['bank', 'backstop'], active: 1 });
+  expect(readPair(JSON.parse(JSON.stringify(swapped)))).toEqual(swapped);
+  expect(equip(swapped, 0, 'hammer')).toEqual(tuned);
+});
+
+test('incompatible Backstop resets to Standard on replacement, selection and import', () => {
+  const tuned = tune(readPair({ slots: ['hammer', 'wide'] }), 0, 'backstop');
+  for (const nozzle of NOZZLE_ORDER) {
+    if (nozzle === 'hammer') continue;
+    const pair = equip(tuned, 0, nozzle);
+    expect(pair.mutators[0]).toBe('standard');
+    expect(tune(pair, 0, 'backstop')).toEqual(pair);
+    expect(readPair({ ...pair, mutators: ['backstop', pair.mutators[1]] })).toEqual(pair);
+  }
+  const saved = { slots: ['hammer', 'wide'], mutators: ['backstop', 'backstop'] };
+  expect(readPair(saved).mutators).toEqual(['backstop', 'standard']);
 });

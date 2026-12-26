@@ -1,15 +1,118 @@
-import { mountBenchArt } from './bench-art';
-import { MUTATORS, NOZZLES, NOZZLE_ORDER, type NozzleId } from './nozzles';
+import {
+  BACKSTOP,
+  compatible,
+  MUTATORS,
+  NOZZLES,
+  NOZZLE_ORDER,
+  type Mutator,
+  type NozzleId,
+} from './nozzles';
 import { equip, tune, type NozzlePair } from './nozzle-pair';
+import { itemArt, jetPath, replayArt, type ArtKey } from './upgrade-art';
 
-// Side silhouettes of each jet pattern, inset against the blue hose ferrule.
-const jets: Record<NozzleId, string> = {
-  narrow: 'M12 12H34',
-  triple: 'M12 10L32 4M12 12H34M12 14L32 20',
-  wide: 'M12 10L26 2M12 11L30 7M12 12H31M12 13L30 17M12 14L26 22',
-  rotary: 'M12 9C20 0 25 21 34 10M12 15C20 24 25 3 34 14',
-  hammer: 'M12 9H19M12 12H19M12 15H19M24 9H30M24 12H30M24 15H30',
+const effects: Record<Mutator, string> = {
+  standard: 'Unmodified flow. Keeps the nozzle’s full reach and shove.',
+  bank: 'Needle only. Bounce once off a wall. −15% reach, +15% water use.',
+  saver: 'Use 20% less water for 30% less shove.',
+  backstop:
+    `Hammer only. −15% reach. Deal ${BACKSTOP.damage}× damage with a wall or barricade ` +
+    `within ${BACKSTOP.distance} tile behind the hull.`,
 };
+
+function mountPart(host: HTMLElement, select: HTMLSelectElement) {
+  const row = document.createElement('div');
+  row.className = 'bench-part';
+  const effect = document.createElement('p');
+  effect.id = `${select.id}-effect`;
+  select.setAttribute('aria-describedby', effect.id);
+  row.append(select.parentElement!, effect);
+  host.append(row);
+
+  let diagram: SVGSVGElement;
+  const replay = () => replayArt(diagram);
+  select.addEventListener('focus', replay);
+  row.addEventListener('pointerenter', replay);
+  return (key: ArtKey, description: string) => {
+    if (diagram?.dataset.art === key) return;
+    diagram?.remove();
+    diagram = itemArt(key, 'demo');
+    row.prepend(diagram);
+    effect.textContent = description;
+    if (!host.closest('[hidden]')) replay();
+  };
+}
+
+function performanceLine(fitting: NozzleId, modifier: Mutator) {
+  const nozzle = NOZZLES[fitting];
+  const mod = MUTATORS[modifier];
+  const reach = Math.round(100 * nozzle.reach * mod.reach);
+  const push = Math.round(100 * nozzle.push * mod.push);
+  const water = Math.round(100 * nozzle.consumption * mod.consumption);
+  const shove = fitting === 'rotary' ? 'Peak shove' : 'Shove';
+  return `Reach ${reach}% · ${shove} ${push}% · Flow ${water}%`;
+}
+
+function mountAssembly(slot: 0 | 1, change: (apply: typeof equip, value: string) => void) {
+  const letter = slot === 0 ? 'a' : 'b';
+  const select = document.querySelector<HTMLSelectElement>(`#nozzle-${letter}`)!;
+  const mod = document.querySelector<HTMLSelectElement>(`#mutator-${letter}`)!;
+  const host = document.createElement('div');
+  host.className = 'hose-assembly';
+  host.setAttribute('role', 'group');
+  host.setAttribute('aria-label', `Slot ${letter.toUpperCase()}`);
+  select.parentElement!.before(host);
+  const status = document.createElement('span');
+  status.id = `${select.id}-status`;
+  select.before(status);
+  host.setAttribute('aria-describedby', status.id);
+
+  const nozzleDemo = mountPart(host, select);
+  const patterns = document.createElement('div');
+  patterns.className = 'bench-patterns';
+  host.append(patterns);
+  const alternatives = NOZZLE_ORDER.map((id) => {
+    const nozzle = NOZZLES[id];
+    select.add(new Option(nozzle.label, id));
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.append(itemArt(`nozzle:${id}`, 'mark'), nozzle.label);
+    button.setAttribute('aria-description', nozzle.description);
+    button.addEventListener('click', () => change(equip, id));
+    patterns.append(button);
+    return button;
+  });
+
+  const modDemo = mountPart(host, mod);
+  for (const [id, part] of Object.entries(MUTATORS)) mod.add(new Option(part.label, id));
+  const line = document.createElement('output');
+  line.htmlFor.add(select.id, mod.id);
+  host.append(line);
+  select.addEventListener('change', () => change(equip, select.value));
+  mod.addEventListener('change', () => change(tune, mod.value));
+
+  return (pair: NozzlePair) => {
+    const fitting = pair.slots[slot];
+    const modifier = pair.mutators[slot];
+    select.value = fitting;
+    for (const option of mod.options)
+      option.disabled = compatible(fitting, option.value) !== option.value;
+    mod.value = modifier;
+    host.dataset.active = String(slot === pair.active);
+    status.textContent = slot === pair.active ? 'Active' : 'Standby';
+    alternatives.forEach((button, index) => {
+      button.setAttribute('aria-pressed', String(NOZZLE_ORDER[index] === fitting));
+    });
+    nozzleDemo(`nozzle:${fitting}`, NOZZLES[fitting].description);
+    modDemo(`mutator:${modifier}`, effects[modifier]);
+    line.value = performanceLine(fitting, modifier);
+  };
+}
+
+function switchLabel(id: NozzleId, modifier: Mutator, label: string) {
+  if (id !== 'conductor') return label;
+  // Match the dial's S for Saver; a pending Field Kit shares this switch's width.
+  return modifier === 'saver' ? 'Chain S' : 'Chain';
+}
 
 export function mountNozzles(
   pair: NozzlePair,
@@ -21,63 +124,40 @@ export function mountNozzles(
   const active = switcher.querySelector('strong')!;
   const standby = switcher.querySelector('small')!;
   const spray = switcher.querySelector('#nozzle-jet')!;
-  const selectors = [
-    document.querySelector<HTMLSelectElement>('#nozzle-a')!,
-    document.querySelector<HTMLSelectElement>('#nozzle-b')!,
-  ] as const;
-
-  const mods = [
-    document.querySelector<HTMLSelectElement>('#mutator-a')!,
-    document.querySelector<HTMLSelectElement>('#mutator-b')!,
-  ] as const;
-
-  const markFittings = mountBenchArt();
+  let stopMark: SVGSVGElement;
+  switcher.querySelector('b')!.replaceChildren(itemArt('action:swap', 'mark'));
+  const assemblies = ([0, 1] as const).map((slot) =>
+    mountAssembly(slot, (apply, value) => {
+      if (atBench()) {
+        pair = apply(pair, slot, value);
+        onChange(pair);
+      }
+      show();
+    }),
+  );
+  document.getElementById('bench-caption')!.textContent =
+    'Pick a nozzle and mutator for each slot. Choosing the other nozzle swaps both fittings. ' +
+    'For a chain, soak a group with Street Fan, then switch to Chain Conductor. ' +
+    'Readings compare open valves to the standard hose.';
 
   function show() {
-    markFittings(pair);
     const id = pair.slots[pair.active];
-    const other = pair.slots[pair.active === 0 ? 1 : 0];
+    const spare = pair.active === 0 ? 1 : 0;
+    const other = pair.slots[spare];
     const mod = pair.mutators[pair.active];
-    const label = NOZZLES[id].label + (mod === 'standard' ? '' : ' · ' + MUTATORS[mod].label);
-    active.textContent = label;
+    const otherMod = pair.mutators[spare];
+    const label = NOZZLES[id].label + (mod === 'standard' ? '' : ` · ${MUTATORS[mod].label}`);
+    active.textContent = switchLabel(id, mod, label);
     switcher.dataset.mutator = mod;
-    standby.textContent = NOZZLES[other].label;
-    spray.setAttribute('d', jets[id]);
+    standby.textContent = switchLabel(other, otherMod, NOZZLES[other].label);
+    if (otherMod === 'backstop') standby.append((stopMark ??= itemArt('mutator:backstop', 'mark')));
+    spray.setAttribute('d', jetPath(id, mod));
     switcher.dataset.nozzle = id;
     switcher.title = label + ': ' + NOZZLES[id].description + ' Edit at the bench between waves.';
-    switcher.setAttribute('aria-label', label + ' equipped. Switch to ' + NOZZLES[other].label);
-    for (const i of [0, 1] as const) {
-      const fitting = pair.slots[i];
-      selectors[i].value = fitting;
-      mods[i].value = pair.mutators[i];
-      mods[i].querySelector<HTMLOptionElement>('[value=bank]')!.disabled = fitting !== 'narrow';
-      selectors[i].title = NOZZLES[fitting].description;
-      selectors[i].parentElement!.dataset.active = String(i === pair.active);
-    }
-  }
-
-  for (const slot of [0, 1] as const) {
-    const select = selectors[slot];
-    for (const id of NOZZLE_ORDER) {
-      const option = new Option(NOZZLES[id].label, id);
-      option.title = NOZZLES[id].description;
-      select.add(option);
-    }
-    for (const [id, mod] of Object.entries(MUTATORS)) mods[slot].add(new Option(mod.label, id));
-    mods[slot].addEventListener('change', () => {
-      if (atBench()) {
-        pair = tune(pair, slot, mods[slot].value);
-        onChange(pair);
-      }
-      show();
-    });
-    select.addEventListener('change', () => {
-      if (atBench()) {
-        pair = equip(pair, slot, select.value);
-        onChange(pair);
-      }
-      show();
-    });
+    const next =
+      NOZZLES[other].label + (otherMod === 'standard' ? '' : ` · ${MUTATORS[otherMod].label}`);
+    switcher.setAttribute('aria-label', label + ' equipped. Switch to ' + next);
+    for (const render of assemblies) render(pair);
   }
 
   function swap() {

@@ -4,16 +4,25 @@ import { BOSSES, BUILD, POLICY, TANK_CAPACITY, TANK_UPGRADE, UPGRADES } from './
 import { Fight } from './fight';
 import {
   approachVelocity,
+  DASH_COOLDOWN,
+  DASH_COST,
+  DASH_MIN_SPEED,
+  DASH_SECONDS,
+  DASH_SPEED,
   GLIDE_DRAIN,
   GLIDE_MAX_SPEED,
   GLIDE_MIN_SPEED,
+  isSlipstream,
   Kickturn,
   KICKTURN_COST,
+  RECOIL_LIMIT,
+  SLIPSTREAM_DRAIN,
+  SLIPSTREAM_SPEED,
 } from './movement';
 import { FieldKit, type FieldCard } from './survivors';
 import { StreetScenery } from './destruction';
 import { CALL_ORDER, MISSED_CALL_LIMIT } from './calls';
-import { districtRadius, shoreDistance } from './island';
+import { ISLAND_RADIUS, outsideTown, rimDistance } from './island';
 import type {
   BuildKind,
   CallStatus,
@@ -30,6 +39,7 @@ import type {
   Point,
   Signal,
   Tap,
+  Tile,
   UpgradeId,
 } from './model';
 import {
@@ -40,6 +50,7 @@ import {
   Flow,
   frontage,
   makeMap,
+  surroundingFor,
   NO_CELL,
 } from './world';
 import { ScrapStreak } from './streak';
@@ -59,6 +70,7 @@ const PROP_PLOW_SPEED = 8;
 const PROP_PLOW_LOSS = 0.75;
 const TAP_FLOW = 48; // L/s, doubling after two seconds at the same tap.
 const TAP_RAMP_SECONDS = 2;
+const REFILLING = { kind: 'refill', label: 'Refilling' } as const;
 const GENERAL_THREAT = 'Protect the marked properties. Keep an open lane to a tap.';
 const TIMINGS = { normal: [20, 90], short: [9, 11] } as const;
 const CALL_TIMINGS = { normal: [20, 46], short: [9, 24] } as const;
@@ -81,22 +93,20 @@ const EMPTY_LEVELS: Record<UpgradeId, number> = {
 /** Retain the old score footprint. The new piers and freight lanes give room
  * to maneuver, not automatic points for an untouched outer ring of clean land. */
 function scoreFootprint(map: DistrictMap) {
-  const edge = districtRadius('croatia') + 1;
-  const report = map.tiles.filter(({ x, z }) => Math.max(Math.abs(x), Math.abs(z)) < edge);
-  return {
-    report,
-    pavement: report.filter((tile) => shoreDistance(tile) >= 0),
-  };
+  const report = map.tiles.filter(
+    (tile) => !tile.solid && rimDistance(tile, 'croatia') >= ISLAND_RADIUS - 21,
+  );
+  return { report, pavement: report };
 }
 
 export class Game implements GameView {
-  map = makeMap('croatia');
-  private scoring = scoreFootprint(this.map);
+  map: DistrictMap;
+  private scoring: { report: Tile[]; pavement: Tile[] };
   readonly scrap = new EnemyScrap();
   readonly streak = new ScrapStreak();
   private scrapBlocked = (x: number, z: number) => this.blocked(cellAt(x, z));
   scenery = this.newScenery();
-  player: Player = this.newPlayer();
+  player: Player;
   phase: Phase = 'prep';
   timer: number;
   wave = 1;
@@ -140,11 +150,12 @@ export class Game implements GameView {
   private defenseScore = 0;
   private cleanWork = 0;
   private efficiencyCredit = 0;
-  private announcedWater = false;
   private glideHeld = false;
   private ramRecovery = 0;
   private ramClutchSpent = false;
   private readonly kickturn = new Kickturn();
+  private readonly travelFrom = { x: 0, z: 0 };
+  private readonly travelTo = { x: 0, z: 0 };
   private hoseBusy = false;
   private refillTap?: Tap | Deployable;
   private refillSeconds = 0;
@@ -155,7 +166,11 @@ export class Game implements GameView {
     readonly short = false,
     seed = 0x53425553,
     oneCall = false,
+    readonly route = 1 + ((seed >>> 0) % 6),
   ) {
+    this.map = makeMap('croatia', surroundingFor('croatia', route));
+    this.scoring = scoreFootprint(this.map);
+    this.player = this.newPlayer();
     this.rng = seed || 1;
     this.survivors = new FieldKit(seed);
     this.survivors.startWave();
@@ -235,9 +250,11 @@ export class Game implements GameView {
   placementAt(at: Point) {
     if (this.phase !== 'prep' || !this.build) return null;
     const index = cellAt(at.x, at.z);
-    return index === NO_CELL
-      ? null
-      : { at: this.map.tiles[index], valid: this.canPlace(this.build, index) };
+    if (index === NO_CELL) return null;
+    const tile = this.map.tiles[index];
+    const valid = this.canPlace(this.build, index);
+    const linked = valid && this.build === 'sprinkler' && this.fight.nearestRelay(tile) === tile;
+    return { at: tile, valid, linked };
   }
 
   step(dt: number, input: Input) {
@@ -250,13 +267,12 @@ export class Game implements GameView {
       return;
     }
 
-    const fetched = this.survivors.impeller === 'carried';
     this.clock(dt);
     this.movePlayer(dt, input);
     if (this.phase === 'combat') {
       this.streak.step(dt);
       this.fight.step(dt, input);
-      if (this.player.water <= 0) this.player.thrusting = false;
+      if (this.player.water <= 0) this.player.boosted = this.player.thrusting = false;
     }
     if (this.player.hp <= 0 || (!this.call && !this.map.objectives.some((o) => o.hp > 0))) {
       this.finish(false);
@@ -265,33 +281,29 @@ export class Game implements GameView {
 
     if (this.phase === 'prep') {
       this.survivors.pickup(dt, this.player);
-      if (!fetched) this.announceImpeller();
       if (this.call) return; // Give the player time to walk the block.
     }
     if (this.call && this.phase === 'combat' && this.map.objectives[this.call.target].hp <= 0) {
       this.resolve(true);
       return;
     }
-    if (this.phase === 'combat') {
-      this.fight.stepGear(dt);
-      if (!fetched) this.announceImpeller();
-    }
+    if (this.phase === 'combat') this.fight.stepGear(dt);
     this.timer = Math.max(0, this.timer - dt);
     // The timer is a survival limit, not a mandatory wait after the last kill.
     if (this.timer <= 1e-8 || (this.phase === 'combat' && this.fight.cleared)) this.advance();
   }
 
-  // Exercise the real controls in simulation tests without advancing a shift.
+  stopHose() {
+    this.hoseBusy = false;
+    this.fight.stopHose();
+  }
+
+  // The garage and simulation tests exercise real controls without advancing a shift.
   stepPractice(dt: number, input: Input) {
     this.clock(dt);
     this.movePlayer(dt, input);
     this.fight.practiceHose(dt, input);
-    if (this.player.water <= 0) this.player.thrusting = false;
-  }
-
-  private announceImpeller() {
-    if (this.survivors.impeller === 'carried')
-      this.say('Dispatch', 'Salvaged Impeller recovered. Fit it at the Bench during prep.', 4.5);
+    if (this.player.water <= 0) this.player.boosted = this.player.thrusting = false;
   }
 
   fitImpeller(fitting: 'pump' | 'clutch') {
@@ -348,9 +360,15 @@ export class Game implements GameView {
   useEmergencyTank() {
     if (!this.canUseTank) return false;
     this.emergencyTanks--;
-    this.player.water = Math.min(this.player.tank, this.player.water + EMERGENCY_TANK.liters);
+    this.topUp(EMERGENCY_TANK.liters);
     this.signal('refill', this.player);
     return true;
+  }
+
+  private topUp(liters: number) {
+    const p = this.player;
+    p.water = Math.min(p.tank, p.water + liters);
+    if (p.water === p.tank) this.stopRefill();
   }
 
   get mechRepairHealth() {
@@ -421,11 +439,7 @@ export class Game implements GameView {
         this.pickup = null;
         this.placementKey = NO_CELL;
         this.points += 9;
-        this.say(
-          'Clanker',
-          'Claude Code Fragrance: +9 CP. Top notes of cedar. Dry-down of permission prompts.',
-          6,
-        );
+        this.signal('build', this.player);
         break;
       case 'repair':
         this.repair(action.target);
@@ -440,8 +454,8 @@ export class Game implements GameView {
 
   openFieldDraft() {
     if (!this.canDraft || !this.survivors.openDraft()) return false;
-    this.player.spraying = false;
-    this.player.thrusting = false;
+    this.stopHose();
+    this.player.boosted = this.player.thrusting = false;
     this.signal('upgrade', this.player);
     return true;
   }
@@ -453,7 +467,7 @@ export class Game implements GameView {
   chooseFieldCard(card: FieldCard) {
     if (!this.canDraft || !this.survivors.choose(card)) return false;
     if (card === 'patch') this.player.hp = Math.min(100, this.player.hp + 25);
-    if (card === 'flush') this.player.water = Math.min(this.player.tank, this.player.water + 40);
+    if (card === 'flush') this.topUp(40);
     if (card === 'voucher') this.points += 12;
     this.signal('stamp', this.player);
     return true;
@@ -491,9 +505,7 @@ export class Game implements GameView {
       this.points += 5;
       this.clankerGrants++;
       this.lastClankerWave = this.wave;
-      this.say('Clanker', 'Field grant issued: +5 CP. I put the rest of the funding in the plan.', 4.5, {
-        grant: true,
-      });
+      this.announceGrant('Field grant issued: +5 CP. I put the rest of the funding in the plan.');
       return;
     }
     if (this.wave - this.lastClankerWave < 4 - this.levels.helper) return;
@@ -508,12 +520,13 @@ export class Game implements GameView {
     this.clankerGrants++;
     this.lastClankerWave = this.wave;
     this.applyUpgrade(utility);
-    this.say(
-      'Clanker',
-      `Free field upgrade: ${UPGRADES[utility].name}. ${UPGRADES[utility].description}`,
-      6,
-      { grant: true },
-    );
+    const upgrade = UPGRADES[utility];
+    this.announceGrant(`Free field upgrade: ${upgrade.name}. ${upgrade.description}`);
+  }
+
+  private announceGrant(text: string) {
+    // The Clanker dialog freezes the clock. Retire the grant on the next step.
+    this.say('Clanker', text, 0, { grant: true });
   }
 
   random() {
@@ -588,11 +601,11 @@ export class Game implements GameView {
       tile.claimed = true;
       tile.dirt = Math.max(tile.dirt, 0.75);
     }
-    this.say('Neon', `${objective.name} has been claimed. Defend the remaining properties.`, 6);
     this.signal('claim', objective);
   }
 
   private removeBuild(item: Deployable) {
+    this.fight.unlink(item);
     this.occupied.delete(cellAt(item.x, item.z));
     this.deployables.splice(this.deployables.indexOf(item), 1);
     this.layoutChanged = true;
@@ -645,9 +658,17 @@ export class Game implements GameView {
       water: TANK_CAPACITY,
       tank: TANK_CAPACITY,
       pulseCooldown: 0,
+      perfectFlash: 0,
       burstCooldown: 0,
+      dashTime: 0,
+      dashCooldown: 0,
+      dashChain: 0,
+      dashAge: Infinity,
+      dodged: false,
+      dodgeFlash: 0,
       glideVelocity: { x: 0, z: 0 },
       thrusting: false,
+      boosted: false,
       gliding: false,
       refilling: false,
       hurt: 0,
@@ -666,11 +687,10 @@ export class Game implements GameView {
       this.phase = 'combat';
       this.timer = this.durations[1];
       this.build = null;
-      this.announcedWater = false;
+      this.notice = null;
       this.refreshRoutes();
       this.fight.begin(this.timer, BOSSES[this.wave]);
       this.signal('wave', this.player);
-      this.say('Neon', ARRIVAL[this.wave] ?? GENERAL_THREAT);
     } else if (this.phase === 'combat') {
       this.resolve();
     }
@@ -686,7 +706,7 @@ export class Game implements GameView {
     this.streak.end();
     this.fight.clear();
     this.player.moving = false;
-    this.player.spraying = false;
+    this.hoseBusy = false;
     this.stopRefill();
     this.stopGlide();
 
@@ -721,11 +741,6 @@ export class Game implements GameView {
       { length: 3 },
       () => pool.splice(Math.floor(this.random() * pool.length), 1)[0],
     );
-    const next = POLICY[this.wave + 1];
-    if (next) this.say('Hydrogen', `Next shift: ${next}`, 8);
-    else if (this.completed === 1) {
-      this.say('Hydrogen', 'Clean streets earn more CP and draw investors.', 8);
-    }
     this.signal('upgrade', this.player);
   }
 
@@ -738,7 +753,7 @@ export class Game implements GameView {
     const next = districtFor(this.wave);
     if (this.map.district !== next) {
       this.survivors.clearDistrict();
-      this.map = makeMap(next);
+      this.map = makeMap(next, surroundingFor(next, this.route));
       this.scoring = scoreFootprint(this.map);
       const { x, z } = this.map.start;
       Object.assign(this.player, { x, z, aim: { x, z: z - 1 }, streamEnd: { x, z } });
@@ -780,7 +795,7 @@ export class Game implements GameView {
     this.streak.end();
     this.evicted = evicted;
     this.player.burstCooldown = 0;
-    this.player.spraying = false;
+    this.stopHose();
     this.stopRefill();
     this.stopGlide();
     this.player.moving = false;
@@ -816,6 +831,7 @@ export class Game implements GameView {
     const playerOffset = Math.max(Math.abs(tile.x - this.player.x), Math.abs(tile.z - this.player.z));
     if (
       tile.solid ||
+      tile.landingFile ||
       tile.claimed ||
       tile.ground === 'construction' ||
       playerOffset <= 0.5 + PLAYER_RADIUS
@@ -857,7 +873,7 @@ export class Game implements GameView {
 
   gatesForCall() {
     return this.map.gates
-      .filter((gate) => this.navigation.distance[cellAt(gate.x, gate.z)] >= 0)
+      .filter((gate) => !outsideTown(gate) && this.navigation.distance[cellAt(gate.x, gate.z)] >= 0)
       .sort(
         (a, b) =>
           this.navigation.distance[cellAt(a.x, a.z)] - this.navigation.distance[cellAt(b.x, b.z)],
@@ -949,6 +965,7 @@ export class Game implements GameView {
     for (let i = 0; i < this.map.tiles.length; i++) {
       if (this.housingCheck.distance[i] < 0) continue;
       const tile = this.map.tiles[i];
+      if (tile.landingFile) continue;
       const offset = distance(preferred, tile);
       if (offset >= best || anchors.some((anchor) => distance(tile, anchor) < gap)) continue;
       nearest = tile;
@@ -961,13 +978,15 @@ export class Game implements GameView {
   private findInteraction() {
     if (this.phase !== 'prep' && this.phase !== 'combat') return null;
     if (this.pickup && distance(this.player, this.pickup) < 1.65) {
-      return { kind: 'pickup', label: 'Collect Claude Code Fragrance' } as const;
+      return { kind: 'pickup', label: 'Collect Claude Code Fragrance · +9 CP' } as const;
     }
     if (distance(this.player, this.map.helper) < 1.8) {
       return { kind: 'helper', label: 'Ask a Clanker' } as const;
     }
-    const target = this.phase === 'prep' ? this.nearRepair() : null;
+    if (this.phase === 'combat') return this.player.refilling ? REFILLING : null;
+    const target = this.nearRepair();
     if (!target) {
+      if (this.player.refilling) return REFILLING;
       if (!this.closestTap()) return null;
       const label =
         this.player.water >= this.player.tank
@@ -978,7 +997,7 @@ export class Game implements GameView {
               ? 'Release glide to refill'
               : this.player.gliding
                 ? 'Refill after coasting'
-                : 'Auto-refilling';
+                : 'Tap ready';
       return { kind: 'refill', label } as const;
     }
     const name = 'name' in target ? target.name : BUILD[target.kind].name;
@@ -1016,22 +1035,95 @@ export class Game implements GameView {
     this.say('Dispatch', 'Repair approved and billed.');
   }
 
+  private startDash(input: Input, stick: number) {
+    const p = this.player;
+    if (!p.gliding || p.water < DASH_COST || (p.dashCooldown > 0 && p.dashChain !== 1)) return;
+    const v = p.glideVelocity;
+    const speed = Math.hypot(v.x, v.z);
+    if (speed < DASH_MIN_SPEED) return;
+
+    const steer = stick >= 0.5;
+    const scale = DASH_SPEED / (steer ? stick : speed);
+    v.x = (steer ? input.x : v.x) * scale;
+    v.z = (steer ? input.z : v.z) * scale;
+    this.kickturn.cancelWindow();
+    p.water -= DASH_COST;
+    this.liters += DASH_COST;
+    p.dashChain = p.dashChain === 1 ? 2 : 0;
+    p.dashTime = DASH_SECONDS;
+    p.dashCooldown = DASH_COOLDOWN;
+    p.dodged = false;
+    this.signal('dash', p);
+  }
+
+  private dash(dt: number, input: Input, stick: number) {
+    const p = this.player;
+    p.dashAge = Infinity;
+    if (input.dash && !p.dashTime) this.startDash(input, stick);
+    if (p.dashCooldown > 0) p.dashCooldown = p.dashCooldown - dt <= 1e-8 ? 0 : p.dashCooldown - dt;
+    if (!p.dashTime) return 0;
+
+    p.dashAge = DASH_SECONDS - p.dashTime;
+    p.boosted = p.thrusting = false;
+    const duration = Math.min(dt, p.dashTime);
+    const spent = this.travel(duration, 0, 0, 'dash');
+    p.dashTime = p.dashTime - spent <= 1e-8 ? 0 : p.dashTime - spent;
+    if (p.dashTime > 0) return spent;
+
+    const v = p.glideVelocity;
+    const speed = Math.hypot(v.x, v.z);
+    const wet = isSlipstream(this.map.tiles[cellAt(p.x, p.z)]);
+    const limit = wet ? SLIPSTREAM_SPEED : GLIDE_MAX_SPEED;
+    if (speed > limit) {
+      v.x *= limit / speed;
+      v.z *= limit / speed;
+    }
+    // A hard stop cannot turn a held Shift into a second launch in the same step.
+    return speed === 0 ? dt : spent;
+  }
+
   private movePlayer(dt: number, input: Input) {
     const p = this.player;
-    const tile = this.map.tiles[cellAt(p.x, p.z)];
-    const speed = WALK_SPEED * (tile.claimed ? 0.69 : 1 - tile.dirt * 0.22);
-    const stick = Math.hypot(input.x, input.z);
     const { x, z } = p;
+    const stick = Math.hypot(input.x, input.z);
+    this.glideHeld = !!input.glide;
+    const dashed = this.phase === 'combat' ? this.dash(dt, input, stick) : 0;
+    const driving = dt - dashed;
+    const inGlide = p.gliding || (driving > 0 && this.glideHeld && p.water > 0);
+    if (driving > 0) this.drive(driving, input, stick, inGlide);
+    else if (dashed && !p.glideVelocity.x && !p.glideVelocity.z) p.gliding = false;
+    if (!p.gliding || !p.dashCooldown) p.dashChain = 0;
+
+    p.moving = Math.abs(p.x - x) + Math.abs(p.z - z) > 0.001;
+    p.aim.x = input.aim.x;
+    p.aim.z = input.aim.z;
+    p.pulseCooldown = Math.max(0, p.pulseCooldown - dt);
+    if (p.perfectFlash > 0) p.perfectFlash = Math.max(0, p.perfectFlash - dt);
+    if (p.dodgeFlash > 0) p.dodgeFlash = Math.max(0, p.dodgeFlash - dt);
+    p.hurt = Math.max(0, p.hurt - dt);
+    this.hoseBusy = input.spray || input.burst || input.pulse;
+    const tap = !this.hoseBusy && !this.glideHeld && !inGlide && p.water < p.tank && this.closestTap();
+    if (tap) this.refill(dt, tap);
+    else this.stopRefill();
+  }
+
+  private drive(dt: number, input: Input, stick: number, inGlide: boolean) {
+    const p = this.player;
+    const { x, z } = p;
+    const tile = this.map.tiles[cellAt(x, z)];
+    const speed = WALK_SPEED * (tile.claimed ? 0.69 : 1 - tile.dirt * 0.22);
     const velocity = p.glideVelocity;
-    const thrustFor = input.glide && p.water > 0 ? Math.min(dt, p.water / GLIDE_DRAIN) : 0;
+    const wet = isSlipstream(tile);
+    const drain = wet ? SLIPSTREAM_DRAIN : GLIDE_DRAIN;
+    const thrustFor = input.glide && p.water > 0 ? Math.min(dt, p.water / drain) : 0;
     const started = !p.thrusting && thrustFor > 0;
     const cruising = Math.hypot(velocity.x, velocity.z) >= GLIDE_MIN_SPEED;
-    const inGlide = thrustFor > 0 || p.gliding;
     if (!p.gliding) this.ramClutchSpent = false;
-    this.glideHeld = !!input.glide;
     if (this.kickturn.steer(p, input, stick, dt, this.survivors.rank.kickturn)) {
       p.water -= KICKTURN_COST;
       this.liters += KICKTURN_COST;
+      if (wet && this.phase === 'combat' && this.survivors.rider)
+        this.fight.wake(-input.z / stick, input.x / stick);
       this.events.push({
         kind: 'glide',
         at: { x, z },
@@ -1039,6 +1131,7 @@ export class Game implements GameView {
       });
     }
     p.thrusting = thrustFor > 0;
+    p.boosted = p.thrusting && wet;
     if (p.thrusting) {
       // With the stick released, stay on the current heading instead of chasing the reticle.
       const moving = stick > 0.08;
@@ -1048,40 +1141,26 @@ export class Game implements GameView {
       dx = length > 0.001 ? dx / length : 0;
       dz = length > 0.001 ? dz / length : -1;
       if (started) this.events.push({ kind: 'glide', at: { x, z }, from: { x: x - dx, z: z - dz } });
-      const spent = Math.min(p.water, thrustFor * GLIDE_DRAIN);
+      const spent = Math.min(p.water, thrustFor * drain);
       p.water = Math.max(0, p.water - spent);
       if (p.water <= 1e-8) p.water = 0;
       this.liters += spent;
-      this.travel(thrustFor, dx * GLIDE_MAX_SPEED, dz * GLIDE_MAX_SPEED, 'thrust');
+      const target = wet ? SLIPSTREAM_SPEED : GLIDE_MAX_SPEED;
+      this.travel(thrustFor, dx * target, dz * target, 'thrust');
     }
     const unpowered = dt - thrustFor;
     if (unpowered > 0 && (stick || velocity.x || velocity.z)) {
       // Feed walking intent into the existing velocity immediately, even during runout.
       const scale = speed / Math.max(1, stick);
-      this.travel(unpowered, input.x * scale, input.z * scale, inGlide ? 'coast' : 'walk');
+      const bearings = wet && !stick ? this.survivors.rank.bearings : 0;
+      this.travel(unpowered, input.x * scale, input.z * scale, inGlide ? 'coast' : 'walk', bearings);
     }
     p.thrusting &&= p.water > 0;
+    p.boosted &&= p.thrusting;
     const remaining = Math.hypot(velocity.x, velocity.z);
     p.gliding =
       p.thrusting || (inGlide && (stick ? remaining > speed + 1e-6 : remaining >= GLIDE_MIN_SPEED));
     if (!stick && remaining < GLIDE_MIN_SPEED && !p.thrusting) velocity.x = velocity.z = 0;
-    p.moving = Math.abs(p.x - x) + Math.abs(p.z - z) > 0.001;
-    p.aim.x = input.aim.x;
-    p.aim.z = input.aim.z;
-    p.pulseCooldown = Math.max(0, p.pulseCooldown - dt);
-    p.hurt = Math.max(0, p.hurt - dt);
-    this.hoseBusy = input.spray || input.burst || input.pulse;
-    const tap = !this.hoseBusy && !this.glideHeld && !inGlide && p.water < p.tank && this.closestTap();
-    if (tap) this.refill(dt, tap);
-    else this.stopRefill();
-    if (this.phase === 'combat' && p.water < p.tank * 0.15 && !this.announcedWater) {
-      this.announcedWater = true;
-      this.say(
-        'Neon',
-        'Low water. Release the hose near a blue tap to refill automatically. The hose still trickles at empty.',
-      );
-    }
-    if (p.water > p.tank * 0.45) this.announcedWater = false;
   }
 
   private refill(dt: number, tap: Tap | Deployable) {
@@ -1110,7 +1189,11 @@ export class Game implements GameView {
     this.ramRecovery = 0;
     this.kickturn.reset();
     this.ramClutchSpent = false;
-    this.player.thrusting = false;
+    this.player.dashTime = this.player.dashCooldown = this.player.dashChain = 0;
+    this.player.dashAge = Infinity;
+    this.player.dodged = false;
+    this.player.dodgeFlash = 0;
+    this.player.boosted = this.player.thrusting = false;
     this.player.gliding = false;
     this.player.glideVelocity.x = this.player.glideVelocity.z = 0;
     this.glideHeld = false;
@@ -1133,7 +1216,7 @@ export class Game implements GameView {
     const props = new Set<number>();
     for (const cell of corners) {
       // Only authored breakable street props yield. Never destroy the player's cover
-      // or open a hole in a foundation, a closed quay or the island boundary.
+      // or open a hole in a foundation, a closed berth or the island boundary.
       if (cell === NO_CELL || this.map.tiles[cell].solid || this.isWallAt(cell)) return false;
       if (this.scenery.blocked(cell)) props.add(cell);
     }
@@ -1158,47 +1241,86 @@ export class Game implements GameView {
     return true;
   }
 
-  private travel(dt: number, targetX: number, targetZ: number, mode: 'thrust' | 'coast' | 'walk') {
+  private travel(
+    dt: number,
+    targetX: number,
+    targetZ: number,
+    mode: 'thrust' | 'coast' | 'walk' | 'dash',
+    coastRank = 0,
+  ) {
     const p = this.player;
     const velocity = p.glideVelocity;
-    // Keep sweeps shorter than the collision radius even when called with a long step.
-    const slices = Math.ceil((dt * GLIDE_MAX_SPEED) / PLAYER_RADIUS);
+    const dashing = mode === 'dash';
+    const fast = velocity.x ** 2 + velocity.z ** 2 > SLIPSTREAM_SPEED ** 2;
+    const limit = dashing ? DASH_SPEED : fast ? RECOIL_LIMIT : SLIPSTREAM_SPEED;
+    const slices = Math.ceil((dt * limit) / PLAYER_RADIUS);
     const step = dt / slices;
     for (let i = 0; i < slices; i++) {
       const vx = velocity.x;
       const vz = velocity.z;
-      // Held thrust should not immediately give back lost speed via the launch boost.
-      approachVelocity(velocity, targetX, targetZ, step, mode, this.ramRecovery <= 0);
+      if (mode !== 'dash') {
+        // Held thrust should not immediately give back lost speed via the launch boost.
+        approachVelocity(
+          velocity,
+          targetX,
+          targetZ,
+          step,
+          mode,
+          this.ramRecovery <= 0,
+          p.boosted,
+          coastRank,
+        );
+      }
       this.ramRecovery = Math.max(0, this.ramRecovery - step);
       const dx = (vx + velocity.x) * step * 0.5;
       const dz = (vz + velocity.z) * step * 0.5;
-      const { x, z } = p;
-      if (dx) {
-        if (
-          this.clearAt(x + dx, z, PLAYER_RADIUS, false) ||
-          (mode !== 'walk' && this.plowStreetProps(x + dx, z, Math.abs(dx) / step))
-        )
-          p.x += dx;
-        else velocity.x = 0;
-      }
-      if (dz) {
-        if (
-          this.clearAt(p.x, z + dz, PLAYER_RADIUS, false) ||
-          (mode !== 'walk' && this.plowStreetProps(p.x, z + dz, Math.abs(dz) / step))
-        )
-          p.z += dz;
-        else velocity.z = 0;
-      }
+      const { travelFrom: from, travelTo: to } = this;
+      from.x = p.x;
+      from.z = p.z;
+      to.x = p.x + dx;
+      to.z = p.z + dz;
+      const clipped = dashing && this.fight.clipDash(from, to);
+      const blocked = this.moveSlice(to, dx, dz, step, mode !== 'walk');
       if (mode === 'walk' || this.phase !== 'combat') continue;
-      const speed = Math.hypot(p.x - x, p.z - z) / step;
-      if (speed < GLIDE_MIN_SPEED) continue;
-      const retained = this.fight.ramGlide({ x, z }, p, speed);
+
+      // Clipping shortens the path, not the impact speed. An initial overlap
+      // still needs a ram even when the heavy stopped us at the starting point.
+      const speed = clipped && !blocked ? Math.hypot(vx, vz) : distance(p, from) / step;
+      const retained = speed >= GLIDE_MIN_SPEED ? this.fight.ramGlide(from, p, speed, dashing) : 1;
       if (retained < 1) {
         velocity.x *= retained;
         velocity.z *= retained;
         this.ramRecovery = 0.3;
       }
+      if (!dashing) continue;
+      if (blocked) p.dashChain = 0;
+      if (blocked || !p.dashTime || Math.hypot(velocity.x, velocity.z) < DASH_MIN_SPEED) {
+        p.dashTime = 0;
+        return (i + 1) * step;
+      }
     }
+    return dt;
+  }
+
+  private moveSlice(to: Point, dx: number, dz: number, step: number, plow: boolean) {
+    const p = this.player;
+    if (to.x !== p.x) {
+      if (
+        this.clearAt(to.x, p.z, PLAYER_RADIUS, false) ||
+        (plow && this.plowStreetProps(to.x, p.z, Math.abs(dx) / step))
+      )
+        p.x = to.x;
+      else p.glideVelocity.x = 0;
+    }
+    if (to.z !== p.z) {
+      if (
+        this.clearAt(p.x, to.z, PLAYER_RADIUS, false) ||
+        (plow && this.plowStreetProps(p.x, to.z, Math.abs(dz) / step))
+      )
+        p.z = to.z;
+      else p.glideVelocity.z = 0;
+    }
+    return p.x !== to.x || p.z !== to.z;
   }
 
   private clock(dt: number) {

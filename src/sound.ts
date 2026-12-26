@@ -3,10 +3,25 @@ import { noTracks, OpusMusic, type MusicCue, type MusicTracks } from './opus-mus
 import type { GameEvent } from './model';
 
 const NOTES = {
+  crackle: [2150, 130, 0.085, 0.09, 'sawtooth'],
+  spool: [67, 384, 0.75, 0.155, 'sawtooth'],
+  crash: [260, 29, 0.31, 0.17, 'square'],
+  dash: [192, 820, 0.125, 0.14, 'sawtooth'],
+  dodge: [1120, 2210, 0.16, 0.14, 'triangle'],
+  wake: [340, 765, 0.2, 0.083, 'triangle'],
+  perfect: [890, 1770, 0.22, 0.18, 'triangle'],
+  compress: [312, 62, 0.12, 0.13, 'sawtooth'],
+  relay: [587, 1174, 0.18, 0.12, 'sine'],
+  hoist: [243, 79, 0.38, 0.15, 'sawtooth'],
+  spring: [84, 635, 0.46, 0.14, 'triangle'],
+  latch: [980, 211, 0.12, 0.085, 'square'],
   airdrop: [142, 31, 0.48, 0.38, 'triangle'],
   'landing-ramp': [112, 42, 0.21, 0.24, 'triangle'],
   volley: [311, 99, 0.28, 0.16, 'sawtooth'],
+  clack: [1340, 187, 0.095, 0.095, 'square'],
+  skid: [1660, 735, 0.14, 0.115, 'sawtooth'],
   glide: [92, 178, 0.19, 0.19, 'triangle'],
+  graze: [840, 1430, 0.095, 0.07, 'sine'],
   ram: [156, 58, 0.16, 0.25, 'square'],
   burst: [170, 55, 0.28, 0.31, 'triangle'],
   counterjet: [320, 1060, 0.19, 0.17, 'triangle'],
@@ -113,10 +128,12 @@ export class Sound {
     const heard = this.heard;
     heard.clear();
     for (const { kind, strength } of events) {
-      if (kind === 'splash' || kind === 'spray' || heard.has(kind)) continue;
+      if (kind === 'arc' || kind === 'splash' || kind === 'spray') continue;
+      if (kind !== 'crackle' && heard.has(kind)) continue;
       heard.add(kind);
       if (kind === 'flyover') this.flyover(ac, this.output, strength ?? 1.65);
       else if (kind === 'foghorn') this.foghorn(ac, this.output);
+      else if (kind === 'rotors') this.rotors(ac, this.output);
       else this.note(ac, this.output, NOTES[kind]);
     }
   }
@@ -260,6 +277,25 @@ export class Sound {
       };
       motor.start(now);
       motor.stop(end + 0.02);
+    }
+  }
+
+  private rotors(ac: AudioContext, output: GainNode) {
+    const now = ac.currentTime;
+    for (const pitch of [64, 73]) {
+      const motor = ac.createOscillator();
+      motor.type = 'triangle';
+      motor.frequency.setValueAtTime(pitch * 1.35, now);
+      motor.frequency.linearRampToValueAtTime(pitch, now + 1);
+      const rotor = ac.createGain();
+      rotor.gain.setValueAtTime(0, now);
+      for (let beat = 0; beat < 12; beat++) {
+        rotor.gain.linearRampToValueAtTime(0.095, now + beat / 12 + 0.02);
+        rotor.gain.linearRampToValueAtTime(0, now + (beat + 1) / 12);
+      }
+      motor.connect(rotor).connect(output);
+      motor.start(now);
+      motor.stop(now + 1);
     }
   }
 

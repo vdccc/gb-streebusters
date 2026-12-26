@@ -1,3 +1,4 @@
+import { districtRadius, outsideTown } from './island';
 import type { DistrictMap, Point } from './model';
 import { cellAt } from './world';
 
@@ -15,36 +16,16 @@ export type StreetProp = Point & {
 // have an open 8-cell ring, so placing an obstacle cannot sever a passage.
 const sites: [number, number, Kind?][] = [
   [2.5, 8.5],
-  [-5.5, -0.5],
   [-9.5, 2.5],
-  [8.5, 1.5],
   [3.5, -5.5],
   [-2.5, -5.5],
   [-4.5, 9.5],
-  [11.5, -1.5],
   [-11.5, -2.5, 'crate'],
   [4.5, 10.5],
-  // Additional corners of the expanded map.
-  [-15.5, -4.5],
-  [15.5, 4.5],
-  [18.5, -11.5],
-  [-15.5, 13.5],
-  [5.5, 14.5],
-  [-22.5, 2.5],
-  [22.5, -2.5],
-  [3.5, -13.5],
-  // Breakable market cut-through and the approach to the freight yard.
+  // Market cut-through.
   [4.5, 7.5],
-  [-9.5, -6.5],
-  [9.5, -6.5],
-  [7.5, -12.5],
-  [-7.5, -12.5],
-  // Cross the sawmill diagonally instead of following the perimeter road.
-  [6.5, 13.5],
-  [9.5, 15.5],
-  [12.5, 17.5],
-  [14.5, 14.5],
 ];
+export const STREET_PROP_LIMIT = sites.length + 8; // One crate and drum per outer quadrant.
 const kinds: readonly Kind[] = ['sawhorse', 'crate', 'drum'];
 const hp = { sawhorse: 12, crate: 19, drum: 30 };
 
@@ -56,37 +37,46 @@ export class StreetScenery {
   constructor(private readonly opened: () => void) {}
 
   populate(map: DistrictMap, protect: readonly Point[]) {
-    for (const [j, [x, z, fixed]] of sites.entries()) {
-      if (protect.some((p) => Math.hypot(p.x - x, p.z - z) < 1.7)) continue;
+    const place = (x: number, z: number, fixed?: Kind) => {
+      const cell = cellAt(x, z);
+      const tile = map.tiles[cell];
+      if (tile.ground !== (outsideTown(tile) ? 'garden' : 'paving')) return;
+      if (protect.some((p) => Math.hypot(p.x - x, p.z - z) < 1.7)) return;
       if (
         map.objectives.some((p) => Math.abs(x - p.x) <= p.w / 2 + 1 && Math.abs(z - p.z) <= p.d / 2 + 1)
       )
-        continue;
-      const cell = cellAt(x, z);
-      const tile = map.tiles[cell];
-      if (!tile || tile.ground !== 'paving') continue;
-      let clear = true;
-      for (let dz = -1; dz <= 1; dz++)
-        for (let dx = -1; dx <= 1; dx++) {
-          const next = cellAt(x + dx, z + dz);
-          if (!map.tiles[next] || map.tiles[next].solid || this.cells.has(next)) clear = false;
-        }
-      if (!clear) continue;
+        return;
+      if (!this.openSite(map, tile)) return;
+
       const kind = fixed ?? kinds[this.props.length % kinds.length];
-      const prop = {
-        x,
-        z,
-        kind,
-        cell,
-        capacity: hp[kind],
-        hp: hp[kind],
-        stage: 0,
-        angle: ((j % 4) * Math.PI) / 2 + 0.13,
-      };
+      const angle = ((this.props.length % 4) * Math.PI) / 2 + 0.13;
+      const prop = { x, z, kind, cell, capacity: hp[kind], hp: hp[kind], stage: 0, angle };
+      tile.ground = 'paving'; // Keep decorative trees off storage pads.
       this.props.push(prop);
       this.cells.set(cell, prop);
+    };
+
+    for (const [x, z, fixed] of sites) place(x, z, fixed);
+    const far = districtRadius(map.district) - 7.5;
+    const near = Math.floor(far * 0.4) + 0.5;
+    for (const side of [-1, 1]) {
+      place(side * far, side * near, 'crate');
+      place(side * (far + 1), side * (near - 2), 'drum');
+      place(-side * near, side * far, 'crate');
+      place(-side * (near - 2), side * (far + 1), 'drum');
     }
     this.revision++;
+  }
+
+  private openSite(map: DistrictMap, { x, z }: Point) {
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const cell = cellAt(x + dx, z + dz);
+        const tile = map.tiles[cell];
+        if (!tile || tile.solid || tile.landingFile || this.cells.has(cell)) return false;
+      }
+    }
+    return true;
   }
 
   blocked(cell: number) {

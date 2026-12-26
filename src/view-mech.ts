@@ -2,17 +2,17 @@ import * as T from 'three';
 import type { Player } from './model';
 import { GLIDE_MAX_SPEED } from './movement';
 import { NOZZLE_ORDER, type NozzleId } from './nozzles';
-import { gold, paper, sculpt, water, type Sculpt } from './view-craft';
+import { gold, sculpt, water, type Sculpt } from './view-craft';
 
-const navy = 0x102e45;
-const frame = 0x28485c;
-const cobalt = 0x185c92;
-const enamel = 0x228cc0;
-const glass = 0x0e3545;
-const amber = 0xf98b34;
-const steel = 0x8db7bd;
-const aqua = 0x7afff1;
-const ceramic = 0xe7f5f6;
+const navy = 0x0b1c34;
+const frame = 0x25445f;
+const cobalt = 0x1558ae;
+const enamel = 0x168fd2;
+const glass = 0x092a43;
+const amber = 0xff803e;
+const steel = 0x99b9d1;
+const aqua = 0x8dffe7;
+const ceramic = 0xe9f7ff;
 const AXLE = Math.PI / 2;
 // The cab faces local +Z, so its pilot's right is local -X. Outlets are measured
 // from the *same* mount on every rig, not from the owner's center of collision.
@@ -25,6 +25,7 @@ const TIP: Record<NozzleId, number> = {
   wide: 0.325,
   rotary: 0.425,
   hammer: 0.365,
+  conductor: 0.465,
 };
 const TRIDENT = [0, 0.19, -0.19];
 const FAN = [0, 0.12, -0.12, 0.24, -0.24];
@@ -63,7 +64,7 @@ function helmet(p: Sculpt) {
   p.part('armor', 0, 1.367, 0.062, 0.435, 0.34, 0.424, navy);
   p.part('armor', 0, 1.438, 0.018, 0.408, 0.235, 0.362, ceramic);
   p.part('armor', 0, 1.407, 0.182, 0.357, 0.145, 0.279, glass, 0.16);
-  p.part('armor', 0, 1.294, 0.142, 0.283, 0.161, 0.324, paper, 0.06);
+  p.part('armor', 0, 1.294, 0.142, 0.283, 0.161, 0.324, steel, 0.06);
   for (const side of [-1, 1]) {
     // Separate angled eyes are visible from the street camera, even in the middle of spray.
     p.part('box', side * 0.067, 1.42, 0.294, 0.128, 0.048, 0.063, aqua, 0.27, side * 0.33, side * 0.22);
@@ -118,13 +119,13 @@ function cab(p: Sculpt) {
     p.part('box', side * 0.244, 1.105, 0.298, 0.141, 0.064, 0.085, aqua, 0.43, side * 0.24, 0);
     p.part('box', side * 0.185, 0.965, -0.288, 0.26, 0.42, 0.24, frame, -0.18);
     p.part('armor', side * 0.204, 1.049, -0.351, 0.3, 0.452, 0.317, enamel, -0.24, Math.PI);
-    p.part('armor', side * 0.204, 1.251, -0.359, 0.238, 0.123, 0.299, paper, -0.24, Math.PI);
+    p.part('armor', side * 0.204, 1.251, -0.359, 0.238, 0.123, 0.299, ceramic, -0.24, Math.PI);
     p.part('box', side * 0.204, 1.067, -0.497, 0.108, 0.186, 0.031, water, -0.22);
   }
   // Opposite the pressure arm: a short, broad pulse drum with a visible cyan aperture.
   p.part('tube', 0.412, 0.842, 0.269, 0.34, 0.47, 0.34, navy, AXLE);
   p.part('bevel', 0.412, 0.842, 0.368, 0.403, 0.243, 0.403, enamel, AXLE);
-  p.part('tube', 0.412, 0.842, 0.518, 0.405, 0.102, 0.405, paper, AXLE);
+  p.part('tube', 0.412, 0.842, 0.518, 0.405, 0.102, 0.405, ceramic, AXLE);
   p.part('tube', 0.412, 0.842, 0.589, 0.36, 0.079, 0.36, glass, AXLE);
   p.part('tube', 0.412, 0.842, 0.64, 0.251, 0.039, 0.251, aqua, AXLE);
   p.part('tube', 0.412, 0.842, 0.67, 0.124, 0.04, 0.124, cobalt, AXLE);
@@ -138,7 +139,7 @@ function drive(p: Sculpt) {
     const y = DRIVE.height;
     p.part('box', x, y, -0.14, 0.244, 0.248, 0.37, frame);
     p.part('bevel', x, y, -0.288, 0.311, 0.285, 0.311, cobalt, AXLE);
-    p.part('tube', x, y, -0.4, 0.299, 0.099, 0.299, paper, AXLE);
+    p.part('tube', x, y, -0.4, 0.299, 0.099, 0.299, steel, AXLE);
     p.part('tube', x, y, -0.473, 0.28, 0.115, 0.28, navy, AXLE);
     p.part('tube', x, y, -DRIVE.back + 0.011, 0.193, 0.04, 0.193, water, AXLE);
   }
@@ -152,7 +153,7 @@ function boot(p: Sculpt) {
   p.part('box', 0, -0.162, 0.19, 0.147, 0.047, 0.036, gold, -0.19);
   p.part('armor', 0, -0.391, 0.066, 0.377, 0.106, 0.514, navy);
   p.part('armor', 0, -0.343, 0.061, 0.363, 0.137, 0.48, enamel, 0.06);
-  p.part('armor', 0, -0.339, 0.225, 0.356, 0.108, 0.267, paper, 0.16);
+  p.part('armor', 0, -0.339, 0.225, 0.356, 0.108, 0.267, ceramic, 0.16);
 }
 
 function cannon(p: Sculpt) {
@@ -163,7 +164,7 @@ function cannon(p: Sculpt) {
   p.part('tube', 0, 0, -0.017, 0.28, 0.105, 0.28, frame, AXLE);
 }
 
-// Build the five couplings just once; only the selected fitting costs a draw.
+// Build the couplings just once; only the selected fitting costs a draw.
 function fitting(id: NozzleId, p: Sculpt) {
   const z = TIP[id];
   switch (id) {
@@ -178,12 +179,12 @@ function fitting(id: NozzleId, p: Sculpt) {
       for (const side of [-1, 0, 1]) {
         const x = side * 0.19;
         p.part('tube', x, 0, 0.269, 0.131, 0.269, 0.131, navy, AXLE);
-        p.part('tube', x, 0, 0.34, 0.156, 0.081, 0.156, paper, AXLE);
+        p.part('tube', x, 0, 0.34, 0.156, 0.081, 0.156, ceramic, AXLE);
         p.part('tube', x, 0, z - 0.018, 0.125, 0.036, 0.125, water, AXLE);
       }
       break;
     case 'wide':
-      p.part('bevel', 0, 0, 0.13, 0.573, 0.24, 0.196, paper, -AXLE);
+      p.part('bevel', 0, 0, 0.13, 0.573, 0.24, 0.196, ceramic, -AXLE);
       p.box(0, 0, 0.25, 0.606, 0.125, 0.123, navy);
       p.box(0, 0, z - 0.022, 0.548, 0.063, 0.044, water);
       for (const side of [-1, 1]) p.box(side * 0.286, 0, 0.259, 0.055, 0.152, 0.14, gold);
@@ -203,16 +204,34 @@ function fitting(id: NozzleId, p: Sculpt) {
       p.part('tube', 0, 0, 0.324, 0.41, 0.052, 0.41, navy, AXLE);
       p.part('tube', 0, 0, z - 0.016, 0.328, 0.032, 0.328, water, AXLE);
       for (const side of [-1, 1]) p.box(side * 0.236, 0, 0.17, 0.066, 0.148, 0.33, steel);
+      break;
+    case 'conductor':
+      p.box(0, 0, 0.104, 0.465, 0.226, 0.17, cobalt);
+      p.part('tube', 0, 0, 0.24, 0.154, 0.22, 0.154, navy, AXLE);
+      p.part('tube', 0, 0, 0.345, 0.116, 0.04, 0.116, water, AXLE);
+      for (const side of [-1, 1]) {
+        const x = side * 0.174;
+        p.box(x, 0, 0.28, 0.09, 0.12, 0.32, steel);
+        p.box(x, 0, 0.225, 0.115, 0.145, 0.058, gold);
+        p.box(x, 0, z - 0.037, 0.103, 0.137, 0.074, aqua);
+      }
   }
 }
 
+// The street and lift need independent poses, not duplicate geometry or materials.
+const cabMesh = sculpt(cab);
+const driveMesh = sculpt(drive);
+const bootMesh = sculpt(boot);
+const cannonMesh = sculpt(cannon);
+const fittings = NOZZLE_ORDER.map((id) => sculpt((p) => fitting(id, p)));
+
 export class RescueMech {
   readonly group = new T.Group();
-  private readonly upper = sculpt(cab);
-  private readonly lower = sculpt(drive);
-  private readonly boots = [sculpt(boot), sculpt(boot)];
-  private readonly arm = sculpt(cannon);
-  private readonly heads = NOZZLE_ORDER.map((id) => sculpt((p) => fitting(id, p)));
+  private readonly upper = cabMesh.clone();
+  private readonly lower = driveMesh.clone();
+  private readonly boots = [bootMesh.clone(), bootMesh.clone()];
+  private readonly arm = cannonMesh.clone();
+  private readonly heads = fittings.map((head) => head.clone());
   private readonly mount = new T.Group();
 
   constructor() {

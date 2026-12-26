@@ -1,6 +1,16 @@
-import type { Building, District, DistrictMap, Ground, Objective, Point, Tile } from './model';
+import type {
+  Building,
+  District,
+  DistrictMap,
+  Ground,
+  Objective,
+  Point,
+  Surrounding,
+  Tile,
+} from './model';
 
-import { canal, coastGround, districtRadius, outsideTown, shoreDistance } from './island';
+import { canal, districtRadius, outerGround, outsideTown, rimDistance } from './island';
+import { BEARINGS, berthFor } from './landing';
 
 // Stable flow/occupancy indices across district changes; exterior cells are solid sea.
 export const WIDTH = (districtRadius('canada') + 1) * 2;
@@ -61,7 +71,7 @@ const blocks = {
   ],
 };
 
-const names = {
+export const objectiveNames = {
   croatia: ['Marina Flats', 'Old Post House', 'Market Square'],
   europe: ['Co-op Housing', 'Tram Depot', 'Union Square'],
   canada: ['Northbank Co-op', 'Maple Court', 'Library Commons'],
@@ -107,12 +117,13 @@ function tileAt(
   const x = (index % WIDTH) - WIDTH / 2 + 0.5;
   const z = Math.floor(index / WIDTH) - DEPTH / 2 + 0.5;
   const tile: Tile = { x, z, ground: 'paving', solid: false, dirt: 0, wet: 0, claimed: false };
-  if (shoreDistance(tile, district) < 0) {
+  const edge = rimDistance(tile, district);
+  if (edge < 0) {
     tile.solid = true;
     return tile;
   }
   if (outsideTown(tile)) {
-    tile.ground = coastGround(tile, district);
+    tile.ground = outerGround(tile, district, edge);
     if (district === 'europe' && canal(tile) === 'water') tile.solid = true;
     if (district === 'canada' && (z === 12.5 || z === 18.5) && x > 9 && x < 13) tile.solid = true;
     // The European tram sits on its siding rather than in the through street.
@@ -130,10 +141,15 @@ function tileAt(
   return tile;
 }
 
-export function makeMap(district: District): DistrictMap {
+export function surroundingFor(district: District, route: number): Surrounding {
+  const bit = district === 'croatia' ? 1 : district === 'europe' ? 2 : 4;
+  return route & bit ? 'canyon' : 'island';
+}
+
+export function makeMap(district: District, surrounding: Surrounding = 'island'): DistrictMap {
   const buildings = blocks[district]();
   buildings.push({ ...structure(-6, 6.5, 4, 1, 0), inhabited: true });
-  const [west, east, square] = names[district];
+  const [west, east, square] = objectiveNames[district];
   const objectives = [
     property(-6.5, -3.5, west, 150, 0),
     property(6.5, -3.5, east, 150, 1),
@@ -150,11 +166,17 @@ export function makeMap(district: District): DistrictMap {
   ];
   if (district === 'europe') gates.push({ x: -14.5, z: 4.5 }, { x: 14.5, z: -4.5 });
 
-  // Keep the familiar gates close to the objectives, with a second route in from each beach.
-  const quay = districtRadius(district) - 2.5;
-  gates.push({ x: -quay, z: -0.5 }, { x: quay, z: -0.5 }, { x: 0.5, z: -quay }, { x: 0.5, z: quay });
+  const berths = BEARINGS.map((bearing) => berthFor(district, bearing, surrounding));
+  for (const berth of berths) {
+    gates.push(berth.apron);
+    for (const file of berth.files) {
+      for (const point of file) tiles[cellAt(point.x, point.z)].landingFile = true;
+    }
+  }
+
   return {
     district,
+    surrounding,
     tiles,
     buildings,
     objectives,
@@ -165,12 +187,17 @@ export function makeMap(district: District): DistrictMap {
     helper: { x: -2.5, z: 5.5 },
     start: { x: 0.5, z: 5.5 },
     gates,
+    berths,
   };
+}
+
+export function isLandingFile(map: DistrictMap, point: Point) {
+  return map.tiles[cellAt(point.x, point.z)]?.landingFile === true;
 }
 
 export function claimConstructionYard(map: DistrictMap) {
   for (const tile of map.tiles) {
-    if (tile.solid || !constructionYard(tile)) continue;
+    if (tile.solid || tile.landingFile || !constructionYard(tile)) continue;
     tile.ground = 'construction';
     tile.claimed = true;
   }

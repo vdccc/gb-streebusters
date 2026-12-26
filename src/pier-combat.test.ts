@@ -3,7 +3,7 @@ import { UNITS } from './content';
 import { Fight } from './fight';
 import { Game, STEP } from './game';
 import type { EnemyKind } from './model';
-import { NO_CELL } from './world';
+import { cellAt, NO_CELL } from './world';
 
 const idle = { x: 0, z: 0, aim: { x: 9.5, z: 0.5 }, spray: false, burst: false, pulse: false };
 
@@ -107,6 +107,155 @@ test('a full-speed sweep counts each kill once at its own streak tier and throws
   expect(game.events.filter((e) => e.kind === 'shutdown').at(-1)?.streak).toBe(0);
 });
 
+test('a recoil-speed coast sweeps each hull once and cannot punch through a wall', () => {
+  const { game, add } = yard();
+  const p = game.player;
+  const heavy = add('dozer', 1.4);
+  const light = add('clerk', 2, 0.5, 2);
+  const screened = add('clerk', 4.5, 0.5, 3);
+  light.hp = 5;
+  game.enemies.push(heavy, light, screened);
+  game.map.tiles[cellAt(3.5, 0.5)].solid = true;
+  p.gliding = true;
+  p.glideVelocity.x = 17;
+  const water = p.water;
+  game.step(0.3, idle);
+
+  expect(p.x).toBeGreaterThan(2.4);
+  expect(p.x).toBeLessThanOrEqual(2.75);
+  expect(p.glideVelocity.x).toBe(0);
+  expect(p.water).toBe(water);
+  expect(heavy.hp).toBeGreaterThan(0);
+  expect(heavy.hp).toBeLessThan(heavy.capacity);
+  expect(light.hp).toBeLessThanOrEqual(0);
+  expect(screened.hp).toBe(screened.capacity);
+  expect(game.events.filter((e) => e.kind === 'ram')).toHaveLength(2);
+  expect(game.events.filter((e) => e.kind === 'shutdown')).toHaveLength(1);
+});
+
+function dashYard() {
+  const { game, add } = yard();
+  const p = game.player;
+  p.gliding = true;
+  p.glideVelocity.x = 11;
+  return { game, p, add };
+}
+
+test('only the first lethal dash buys a fresh, paid redirect in the same glide', () => {
+  const { game, p, add } = dashYard();
+  const water = p.water;
+  game.enemies.push(add('clerk', 1.3));
+  game.step(STEP, { ...idle, dash: true });
+  expect(game.disabled).toBe(1);
+  expect(p.glideVelocity.x).toBeCloseTo(24 - 1.25);
+  expect(p.dashChain).toBe(1);
+  const turn = { ...idle, z: 1, dash: true };
+  game.step(STEP, turn); // Still dashing: this edge cannot spend the follow-up.
+  for (let i = 2; i < 12; i++) game.step(STEP, idle);
+  expect(p.water).toBe(water - 12);
+  expect(p.dashCooldown).toBeCloseTo(1.4);
+  expect(p.z).toBe(0.5);
+
+  const corner = p.x;
+  game.enemies.push(add('courier', corner, p.z + 0.8, 2));
+  game.step(STEP, turn);
+  expect(game.disabled).toBe(2);
+  expect(p.dashChain).toBe(2);
+  expect(p.dashCooldown).toBeCloseTo(1.6 - STEP);
+  for (let i = 1; i < 12; i++) game.step(STEP, idle);
+  game.step(STEP, { ...idle, x: -1, dash: true });
+  expect(p.x).toBeCloseTo(corner, 2);
+  expect(p.z).toBeGreaterThan(5);
+  expect(p.water).toBe(water - 24);
+  expect(p.dashTime).toBe(0);
+  expect(game.events.filter((e) => e.kind === 'dash')).toHaveLength(2);
+});
+
+test.each([0, 0.4])('a Dozer clips a dash before the next hull even with %f s ram lock', (lock) => {
+  const { game, p, add } = dashYard();
+  // Both hulls enter the first 0.2-tile slice. The Clerk's center is closer but its edge is later.
+  const light = add('clerk', 1.12, 0, 1);
+  const heavy = add('dozer', 1.29, 1.1, 2);
+  heavy.ramCooldown = lock;
+  game.enemies.push(light, heavy);
+  game.step(STEP, { ...idle, dash: true });
+  expect(p.x).toBeCloseTo(1.29 - Math.sqrt((0.29 + UNITS.dozer.radius) ** 2 - 0.6 ** 2));
+  expect(p.glideVelocity.x).toBe(0);
+  expect(p.dashTime).toBe(0);
+  expect(p.dashCooldown).toBeGreaterThan(1.5);
+  expect(light.hp).toBe(light.capacity);
+  expect(heavy.hp < heavy.capacity).toBe(!lock);
+  expect(game.events.filter((e) => e.kind === 'ram')).toHaveLength(lock ? 0 : 1);
+});
+
+test('an overlapping heavy resolves the initial impact once without advancing the dash', () => {
+  const { game, p, add } = dashYard();
+  const heavy = add('dozer', 1.3);
+  game.enemies.push(heavy);
+  game.step(STEP, { ...idle, dash: true });
+  expect(p.x).toBe(0.5);
+  expect(p.dashTime).toBe(0);
+  expect(heavy.hp).toBeLessThan(heavy.capacity);
+  expect(game.events.filter((e) => e.kind === 'ram')).toHaveLength(1);
+});
+
+test('a corner screens a heavy from dash contact without stopping the mech', () => {
+  const { game, p, add } = dashYard();
+  const screened = add('dozer', 1.01, -0.2);
+  game.map.tiles[cellAt(0.5, -0.5)].solid = true;
+  game.enemies.push(screened);
+  game.step(STEP, { ...idle, dash: true });
+  expect(screened.hp).toBe(screened.capacity);
+  expect(p.x).toBeCloseTo(0.9);
+  expect(p.dashTime).toBeGreaterThan(0);
+});
+
+test('a simultaneous Pulse kill is not a lethal ram and cannot fund a chain', () => {
+  const { game, p, add } = dashYard();
+  const light = add('clerk', 2.2);
+  light.hp = 1;
+  game.enemies.push(light);
+  game.step(STEP, { ...idle, dash: true, pulse: true });
+  expect(game.disabled).toBe(1);
+  expect(p.dashTime).toBeGreaterThan(0);
+  expect(p.dashChain).toBe(0);
+});
+
+test.each(['wall', 'dozer'])('hitting a %s forfeits an earned dash chain', (blocker) => {
+  const { game, p, add } = dashYard();
+  game.enemies.push(add('clerk', 1.3));
+  game.step(STEP, { ...idle, dash: true });
+  expect(p.dashChain).toBe(1);
+
+  if (blocker === 'wall') game.map.tiles[cellAt(2.5, 0.5)].solid = true;
+  else game.enemies.push(add('dozer', 2.5, p.z, 2));
+  for (let i = 0; i < 4; i++) game.step(STEP, idle);
+  expect(p.x).toBeLessThanOrEqual(1.75);
+  expect(p.glideVelocity.x).toBe(0);
+  expect(p.dashTime).toBe(0);
+  expect(p.dashChain).toBe(0);
+  expect(p.dashCooldown).toBeGreaterThan(1);
+});
+
+test('a wet heavy impact still blocks launch acceleration on the next thrust', () => {
+  const { game, add } = yard();
+  const p = game.player;
+  Object.assign(game.map.tiles[cellAt(p.x, p.z)], { ground: 'road', wet: 0.8, dirt: 0, claimed: false });
+  p.gliding = true;
+  p.glideVelocity.x = 11;
+  game.enemies.push(add('dozer', 1.2));
+  const drive = { ...idle, glide: true, x: 1 };
+  const start = p.x;
+  game.step(STEP, drive);
+  expect(p.boosted).toBe(true);
+  const impactSpeed = (p.x - start) / STEP;
+  const retained = (11 + 12 * STEP) * (1 - 3 / impactSpeed);
+  expect(p.glideVelocity.x).toBeCloseTo(retained);
+  game.step(STEP, drive);
+  expect(p.glideVelocity.x).toBeCloseTo(retained + 12 * STEP);
+  expect(game.events.filter((e) => e.kind === 'ram')).toHaveLength(1);
+});
+
 test('Pulse stays inside the close ring, tapering damage and especially shove to zero', () => {
   const { game, fight, add } = yard();
   const start = game.player.water;
@@ -124,6 +273,104 @@ test('Pulse stays inside the close ring, tapering damage and especially shove to
   expect(bots[2].vx).toBeLessThan(bots[0].vx * 0.25);
   expect(game.player.water).toBe(start - 8);
   expect(game.player.pulseCooldown).toBe(5);
+});
+
+test.each([false, true])(
+  'Counterjet bowls two dry contacts on separate ticks (reverse: %s)',
+  (reverse) => {
+    const { game, add } = yard();
+    // Only the courier is within the five-tile shove, outside the damage core.
+    const first = add('courier', 4.85);
+    const others = [5.67, 6.51, 7.35].map((x, i) => add('clerk', x, 0.5, i + 2));
+    const line = [first, ...others];
+    for (const bot of line) bot.stun = 1;
+    game.enemies.push(...line);
+    if (reverse) game.enemies.reverse();
+    const losses = () => line.map((bot) => bot.capacity - bot.hp);
+
+    game.step(STEP, { ...idle, burst: true });
+    expect(losses()).toEqual([8, 8, 0, 0]);
+    expect(first.vx).toBeCloseTo(0);
+    const speed = (45 * (1 - (4.35 / 5) ** 3)) / UNITS.courier.mass;
+    expect(others[0].vx).toBeCloseTo(speed * 0.6);
+    const skids = game.events.filter((e) => e.kind === 'skid');
+    expect(skids).toHaveLength(1);
+    const { from, at } = skids[0];
+    expect(from!.x).toBeLessThan(at.x);
+    game.step(STEP, idle);
+    expect(losses()).toEqual([8, 16, 8, 0]);
+    for (let i = 0; i < 15; i++) game.step(STEP, idle);
+    expect(losses()).toEqual([8, 16, 8, 0]);
+    expect(game.events.filter((e) => e.kind === 'skid')).toHaveLength(2);
+    expect(line.every((bot) => !bot.directHit && !bot.wet)).toBe(true);
+  },
+);
+
+test.each(['dozer', 'inspector'] as const)('a %s absorbs a collision without damage', (kind) => {
+  const { game, add } = yard();
+  const first = add('clerk', 4.85);
+  const stop = add(kind, 4.85 + UNITS.clerk.radius + UNITS[kind].radius + 0.05, 0.5, 2);
+  game.enemies.push(stop, first);
+  game.step(STEP, { ...idle, burst: true });
+  expect(first.hp).toBe(first.capacity - 12);
+  expect(first.vx).toBeCloseTo(0);
+  expect(stop.hp).toBe(stop.capacity);
+  expect(stop.vx).toBeCloseTo(0);
+});
+
+test('Pulse moves a surviving hull once per tick, then the wall absorbs its launch', () => {
+  const { game, add } = yard();
+  const bot = add('clerk', 2.2);
+  const screened = add('courier', 4.4, 0.5, 2);
+  bot.stun = screened.stun = 1;
+  game.enemies.push(bot, screened);
+  game.map.tiles[cellAt(3.5, 0.5)].solid = true;
+  game.step(STEP, { ...idle, pulse: true });
+  const hp = bot.hp;
+  expect(bot.x).toBeCloseTo(2.2 + 7.3 * 1.2 * STEP);
+  expect(bot.vx).toBeCloseTo(7.3 * 1.2 * 0.9);
+  for (let i = 0; i < 6; i++) game.step(STEP, idle);
+  expect(bot.hp).toBeCloseTo(hp - 12);
+  expect(screened.hp).toBe(screened.capacity);
+  expect(game.events.filter((e) => e.kind === 'skid')).toHaveLength(1);
+});
+
+test('the first ground hull wins a sweep, breaking identical entries by ID', () => {
+  const { game, add } = yard();
+  const launcher = add('courier', 4.85, 0.5, 5);
+  const drone = add('drone', 5.55, 0.5, 1);
+  const farther = add('clerk', 5.84, 0.5, 2);
+  const first = add('clerk', 5.7, 0.5, 3);
+  const tied = add('clerk', 5.7, 0.5, 4);
+  game.enemies.push(drone, farther, tied, first, launcher);
+  game.step(STEP, { ...idle, burst: true });
+
+  expect(first.hp).toBe(first.capacity - 8);
+  for (const bot of [drone, farther, tied]) expect(bot.hp).toBe(bot.capacity);
+});
+
+test('an expired launch keeps sliding but no longer damages a late contact', () => {
+  const { game, add } = yard();
+  const first = add('clerk', 4.85);
+  const late = add('clerk', 7.69, 0.5, 2);
+  first.stun = late.stun = 1;
+  game.enemies.push(first, late);
+  game.step(STEP, { ...idle, burst: true });
+  for (let i = 1; i < 20; i++) game.step(STEP, idle);
+
+  expect(late.x - first.x).toBeLessThan(2 * UNITS.clerk.radius);
+  expect(late.hp).toBe(late.capacity);
+  expect(game.events.some((e) => e.kind === 'skid')).toBe(false);
+});
+
+test('crowd separation and unarmed external velocity cannot deal collision damage', () => {
+  const { game, add } = yard();
+  const pack = Array.from({ length: 8 }, (_, i) => add('clerk', 4 + i * 0.35, 0.5, i + 1));
+  pack[0].vx = 18;
+  game.enemies.push(...pack);
+  for (let i = 0; i < 20; i++) game.step(STEP, idle);
+  expect(pack.every((bot) => bot.hp === bot.capacity)).toBe(true);
+  expect(game.events.some((e) => e.kind === 'skid')).toBe(false);
 });
 
 test('ram spends speed in hull-entry order and runs out inside a dense pack', () => {

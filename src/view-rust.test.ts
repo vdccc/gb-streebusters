@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
 import { Game } from './game';
+import { districtRadius } from './island';
 import type { Point } from './model';
 import { RustStains } from './view-rust';
-import { cellAt, DEPTH, WIDTH } from './world';
+import { cellAt, DEPTH, makeMap, WIDTH } from './world';
 
 const at = { x: 0.83, z: 0.5 };
 const source = { x: -3.5, z: 0.5 };
@@ -152,6 +153,22 @@ test('a live spray event gradually cuts a channel without erasing the surroundin
   expect(ink(rust)).toBe(0);
   expect(ink(rust, side)).toBe(shoulder);
   expect(rust.mesh.visible).toBe(true);
+});
+
+test('rust reaches the expanded streets but clips at the curved rim inside an open cell', () => {
+  const { game, rust } = street();
+  for (const district of ['croatia', 'europe', 'canada'] as const) {
+    game.map = makeMap(district);
+    const west = -districtRadius(district);
+    const inside = { x: west + 0.625, z: 0.5 };
+    const outside = { x: west + 0.1875, z: 0.5 };
+    expect(cell(game, inside)).toBe(cell(game, outside));
+    game.signal('shutdown', inside);
+    draw(game, rust);
+    expect(ink(rust, inside)).toBeGreaterThan(180);
+    expect(ink(rust, outside)).toBe(0);
+    rust.clear();
+  }
 });
 
 test('solid tiles clip the film and the edge of a spray lane, while seawater never stains', () => {

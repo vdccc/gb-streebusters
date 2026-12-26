@@ -250,6 +250,29 @@ test('can repair a damaged field tap while it automatically refills the tank', (
   expect(game.player.water).toBe(game.player.tank);
 });
 
+test('a Switchbox can be serviced but never refills the mech or moves districts', () => {
+  const game = new Game(true);
+  game.select('cabinet');
+  expect(game.place({ x: 3.5, z: 6.5 })).toBe(true);
+  const [box] = game.deployables;
+  game.damageBuild(box, 12);
+  game.player.water -= 10;
+  standAt(game, box);
+  expect(game.interaction?.kind).toBe('repair');
+  game.interact();
+  expect(box.hp).toBe(24);
+  game.step(STEP, idle);
+  expect(game.player.water).toBe(game.player.tank - 10);
+
+  nextShift(game);
+  expect(game.deployables).toContain(box);
+  nextShift(game);
+  nextShift(game);
+  expect(game.map.district).toBe('europe');
+  expect(game.deployables).toHaveLength(0);
+  expect(game.obstacle(cellAt(box.x, box.z))).toBeUndefined();
+});
+
 test('forecasts the incoming wave and changes local advice when water is low', () => {
   const game = new Game(true);
   expect(game.forecast).toContain('Wave 1');
@@ -279,6 +302,63 @@ test.each(['Neon', 'Hydrogen'])(
     expect(game.notice?.text).toBe(warning);
   },
 );
+
+test('prep banter and policy end at dispatch, even on a boss wave', () => {
+  const game = new Game(true);
+  nextShift(game);
+  expect(game.notice?.subtitle).toBe(true);
+  game.skip();
+  expect(game.notice).toBeNull();
+  nextShift(game);
+  expect(game.notice?.text).toContain('15%');
+  expect(game.forecast).toContain('Permit Office');
+  game.timer = STEP;
+  game.step(STEP, idle);
+  expect(game.phase).toBe('combat');
+  expect(game.notice).toBeNull();
+
+  game.player.water = 1;
+  for (let i = 0; i < 4 / STEP && !game.enemies.length; i++) game.step(STEP, idle);
+  expect(game.enemies.some((unit) => unit.kind === 'permit')).toBe(true);
+  expect(game.notice).toBeNull();
+  game.damageObjective(0, game.map.objectives[0].hp);
+  expect(game.events.some((event) => event.kind === 'claim')).toBe(true);
+  expect(game.notice).toBeNull();
+});
+
+test('combat pickups grant CP without advice and Clanker grants last until play resumes', () => {
+  const game = new Game(true);
+  nextShift(game);
+  game.skip();
+  const points = game.points;
+  expect(pressAt(game, game.pickup!)).toBe(false);
+  expect(game.points).toBe(points + 9);
+  expect(game.notice).toBeNull();
+  expect(pressAt(game, game.map.helper)).toBe(true);
+  expect(game.points).toBe(points + 14);
+  expect(game.notice?.grant).toBe(true);
+  game.step(STEP, idle);
+  expect(game.notice).toBeNull();
+});
+
+test('combat taps only report active filling, including when a reserve tops off the tank', () => {
+  const game = new Game(true);
+  game.buyEmergencyTank();
+  standAt(game, game.map.taps[0]);
+  game.skip();
+  expect(game.interaction).toBeNull();
+  game.step(STEP, { ...idle, spray: true });
+  expect(game.interaction).toBeNull();
+  game.player.water -= 5;
+  game.step(STEP, idle);
+  expect(game.interaction).toEqual({ kind: 'refill', label: 'Refilling' });
+  game.step(STEP, { ...idle, burst: true });
+  expect(game.interaction).toBeNull();
+  game.step(STEP, idle);
+  expect(game.player.refilling).toBe(true);
+  expect(game.useEmergencyTank()).toBe(true);
+  expect(game.interaction).toBeNull();
+});
 
 test('residents are scenery in all three districts, not an interaction or income source', () => {
   const game = new Game(true);

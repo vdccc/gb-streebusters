@@ -2,9 +2,11 @@ import * as T from 'three';
 import { IMPACTS } from './content';
 import { MAX_ENEMIES } from './content';
 import { PULSE_RADIUS } from './fight';
+import { ArcBatch } from './view-arcs';
 import { CounterjetFan } from './view-counterjet';
 import type { Enemy, GameEvent, GameView, Point } from './model';
 import { BURST_LANE, THRUSTER_LANE, WaterStreamBank } from './view-water-jets';
+import { orbitRadius, ROTOR, rotorOffset } from './nozzles';
 import { MistBank } from './view-water-mist';
 import { PavementFilm } from './view-water-film';
 import { WreckEffects } from './view-wreck';
@@ -309,11 +311,28 @@ export class Waterworks {
   private readonly droplets = new Droplets();
   private readonly ripples = new Ripples();
   private readonly packets = new SludgePackets();
+  private readonly links = new ArcBatch('link');
+  private readonly forks = new ArcBatch('fork');
   private readonly film = new PavementFilm();
   private readonly wreck = new WreckEffects();
   private detail = 1;
   private readonly jets = new WaterStreamBank();
   private readonly counterjet = new CounterjetFan();
+  private readonly dodge = new T.Mesh(
+    new T.ShapeGeometry(
+      [0, 0.22].map((y) => {
+        const arrow = new T.Shape();
+        arrow.moveTo(-0.33, y);
+        arrow.lineTo(0, y + 0.16);
+        arrow.lineTo(0.33, y);
+        arrow.lineTo(0.33, y - 0.1);
+        arrow.lineTo(0, y + 0.06);
+        arrow.lineTo(-0.33, y - 0.1);
+        return arrow;
+      }),
+    ),
+    new T.MeshBasicMaterial({ color: 0x8dffe7, side: T.DoubleSide, depthTest: false }),
+  );
   private readonly mist = new MistBank();
   private readonly muzzle = new T.Vector3();
   private mistDebt = 0;
@@ -333,11 +352,16 @@ export class Waterworks {
       this.counterjet.mesh,
       this.mist.mesh,
       this.droplets.mesh,
+      this.links.mesh,
+      this.forks.mesh,
       this.ripples.mesh,
       this.film.mesh,
       this.wreck.mesh,
     );
-    this.group.add(this.packets.mesh);
+    this.dodge.visible = false;
+    this.dodge.renderOrder = 8;
+    this.dodge.rotation.x = -Math.PI / 4;
+    this.group.add(this.packets.mesh, this.dodge);
   }
 
   private scatter(at: Point, count: number, force: number, palette: number[], lift = 0.12) {
@@ -391,6 +415,7 @@ export class Waterworks {
         strength * 0.96,
         dt,
         reduced,
+        lanes[i].spiral,
       );
     }
     if (reduced) return;
@@ -402,7 +427,7 @@ export class Waterworks {
       if (plume) this.mistDebt--;
       else this.sprayDebt--;
       const lane = this.laneCursor++ % lanes.length;
-      const { at, width, from } = lanes[lane];
+      const { at, width, from, spiral } = lanes[lane];
       if (lanes[lane].reflected) this.origin.set(player.x, 0.095, player.z);
       else nozzle(player, this.origin, lane);
       const dx = at.x - from.x,
@@ -411,11 +436,23 @@ export class Waterworks {
       if (len < 0.15) continue;
       const impact = plume && Math.random() < 0.67;
       const t = impact ? 0.98 : plume ? 0.35 + Math.random() * 0.61 : 0.09 + Math.random() * 0.87;
-      const barrel = (1 - t) * Math.min(1, len * 0.73);
+      const mount = spiral ? 1 - T.MathUtils.smoothstep(t * spiral.length, 0, 2.5) : 1;
+      const barrel = (1 - t) * Math.min(1, len * 0.73) * mount;
       const shift = (Math.random() - 0.5) * t * Math.min(width * 0.37, 0.34);
-      const x = from.x + dx * t + (this.origin.x - player.x) * barrel + (dz / len) * shift;
-      const z = from.z + dz * t + (this.origin.z - player.z) * barrel - (dx / len) * shift;
-      const y = this.origin.y + (0.095 - this.origin.y) * t * t + 0.48 * t * (1 - t);
+      let x = from.x + dx * t + (this.origin.x - player.x) * barrel + (dz / len) * shift;
+      let z = from.z + dz * t + (this.origin.z - player.z) * barrel - (dx / len) * shift;
+      let y = this.origin.y + (0.095 - this.origin.y) * t * t + 0.48 * t * (1 - t);
+      if (spiral) {
+        const d = spiral.length * t;
+        const offset =
+          (rotorOffset(d, spiral.phase) - t * rotorOffset(spiral.length, spiral.phase)) * spiral.scale;
+        x -= Math.sin(spiral.heading) * offset;
+        z += Math.cos(spiral.heading) * offset;
+        y +=
+          Math.min(1.25, orbitRadius(d) * spiral.scale * 0.58) *
+          (1 + Math.sin(d * ROTOR.pitch - spiral.phase)) *
+          (1 - T.MathUtils.smoothstep(t, 0.88, 1));
+      }
       if (plume) {
         // Rebound curls back from the struck surface; the breeze subsequently takes over.
         const kick = impact ? -0.48 : 1.8;
@@ -455,6 +492,33 @@ export class Waterworks {
     const { at, kind, strength } = event;
     const fewer = reduced ? 0.28 : 1;
     switch (kind) {
+      case 'arc':
+        this.links.add(at, event.from!);
+        break;
+      case 'crackle':
+        this.forks.add(at);
+        break;
+      case 'compress':
+        this.ripples.add(at, 0.68, 0.16, gold, 1, 0.11);
+        if (!reduced) this.scatter(at, 7, 3.8, SPARK, 0.32);
+        break;
+      case 'relay':
+        this.ripples.add(at, 0.85, 0.34, 0x8dffe7, 1, 0.085);
+        this.ripples.add(at, 0.63, 0.32, PALE, 0.95, 0.09);
+        break;
+      case 'wake': {
+        const from = event.from!;
+        const dx = at.x - from.x,
+          dz = at.z - from.z;
+        const count = Math.ceil(Math.hypot(dx, dz) * 3);
+        for (let i = 1; i <= count; i++) {
+          const x = from.x + (dx * i) / count,
+            z = from.z + (dz * i) / count;
+          this.ripples.add({ x, z }, 0.38, 0.24, PALE, 0.9);
+          if (!reduced) this.droplets.add(x, 0.26, z, dx, 1.3, dz, 0.12, 0.24, water);
+        }
+        break;
+      }
       case 'glide': {
         this.ignition = 0;
         this.exhaustWakeDebt = 1;
@@ -472,15 +536,17 @@ export class Waterworks {
         const pressure = strength ?? 1;
         const from = event.from ?? this.origin;
         this.film.wet(at.x, at.z, 0.96, 0.65 * pressure);
-        // Fallout increases towards the impact point instead of wetting a straight flat stripe.
-        for (let i = 1; i <= 5; i++) {
-          const t = 0.42 + i * 0.092;
-          this.film.wet(
-            T.MathUtils.lerp(from.x, at.x, t),
-            T.MathUtils.lerp(from.z, at.z, t),
-            0.34 + t * 0.18,
-            t * t * 0.19 * pressure,
-          );
+        // A straight streak from the muzzle to a rotor tip would cross dry pavement.
+        if (event.nozzle !== 'rotary') {
+          for (let i = 1; i <= 5; i++) {
+            const t = 0.42 + i * 0.092;
+            this.film.wet(
+              T.MathUtils.lerp(from.x, at.x, t),
+              T.MathUtils.lerp(from.z, at.z, t),
+              0.34 + t * 0.18,
+              t * t * 0.19 * pressure,
+            );
+          }
         }
         if (!reduced) this.scatter(at, (strength ?? 1) > 0.5 ? 7 : 2, 1.55, SPRAY);
         this.ripples.add(at, 0.32 + (strength ?? 1) * 0.27, 0.32, PALE, 0.55);
@@ -556,7 +622,8 @@ export class Waterworks {
   /** Burn cones and the rotating hip pods share a travel frame, independent of hose aim. */
   private thrusterWake(game: GameView, dt: number, reduced: boolean, mistLimit: number) {
     const { player } = game;
-    if (!player.thrusting) {
+    const dash = player.dashTime > 0;
+    if (!player.thrusting && !dash) {
       this.exhaustWakeDebt = this.exhaustMistDebt = this.ignition = 0;
       return;
     }
@@ -567,7 +634,7 @@ export class Waterworks {
     const momentum = Math.min(1, Math.hypot(glideVelocity.x, glideVelocity.z) / GLIDE_MAX_SPEED);
     this.ignition = Math.min(1, this.ignition + dt * 10);
     const launch = reduced ? 1 : 0.35 + 0.65 * this.ignition;
-    const length = DRIVE.back + (1.14 + 0.74 * momentum) * launch;
+    const length = DRIVE.back + (dash ? 3.2 : (1.14 + 0.74 * momentum) * launch);
     for (let side = -1; side <= 1; side += 2) {
       this.exhaustMouth.set(
         x - ux * DRIVE.back + uz * DRIVE.side * side,
@@ -581,7 +648,7 @@ export class Waterworks {
         this.exhaustMouth,
         this.exhaustTip,
         'thruster',
-        0.92 + momentum * 0.23,
+        dash ? 0.68 : 0.92 + momentum * 0.23,
         0.98,
         dt,
         reduced,
@@ -618,10 +685,19 @@ export class Waterworks {
     this.detail = T.MathUtils.clamp(detail * (1 - 0.46 * crowd), 0, 1);
     nozzle(game.player, this.origin);
     for (const event of game.events) this.showSignal(event, reduced);
+    if (game.phase === 'combat') {
+      this.links.show(dt, reduced);
+      this.forks.show(dt, reduced);
+    } else {
+      this.links.clear();
+      this.forks.clear();
+    }
     this.wreck.draw(game.events, dt, reduced, this.detail, game.scrap?.parts);
+    this.dodge.visible = game.phase === 'combat' && game.player.dodgeFlash > 0;
+    if (this.dodge.visible) this.dodge.position.set(game.player.x, 1.94, game.player.z);
     this.thrusterWake(game, dt, reduced, mistLimit);
     this.stream(game, dt, reduced, mistLimit);
-    this.jets.draw(dt, reduced);
+    this.jets.draw(dt, reduced, game.player.boosted);
     this.counterjet.draw(dt);
     this.mist.draw(dt);
     this.packets.show(game, reduced);
@@ -633,6 +709,9 @@ export class Waterworks {
   clear() {
     this.jets.clear();
     this.counterjet.mesh.visible = false;
+    this.links.clear();
+    this.forks.clear();
+    this.dodge.visible = false;
     this.mist.clear();
     this.droplets.clear();
     this.ripples.clear();

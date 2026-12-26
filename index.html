@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#183e4c" />
+    <meta name="theme-color" content="#060e19" />
     <meta
       name="description"
       content="A municipal street defense game. The city gave you a hose and a work order."
@@ -30,39 +30,6 @@
         </symbol>
         <symbol id="pause-icon" viewBox="0 0 24 24">
           <path fill="none" stroke="currentColor" stroke-width="2.5" d="M8 5v14m8-14v14" />
-        </symbol>
-        <symbol id="planter-icon" viewBox="0 0 24 24">
-          <path
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linejoin="round"
-            d="M4 12h16l-2 8H6zm8 0V7c0-3 5-4 7-4-1 4-3 6-7 6m0 1C8 10 5 8 5 5c4 0 7 2 7 5"
-          />
-        </symbol>
-        <symbol id="barrier-icon" viewBox="0 0 24 24">
-          <path
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            d="M3 7h18v7H3zm3 7v6m12-6v6M5 14l5-7m1 7 5-7m1 7 4-6"
-          />
-        </symbol>
-        <symbol id="sprinkler-icon" viewBox="0 0 24 24">
-          <path
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            d="M6 20h12m-6 0v-8m-4 0h8M3 11c0-3 2-5 5-5m13 5c0-3-2-5-5-5M9 5l3-2 3 2"
-          />
-        </symbol>
-        <symbol id="tap-icon" viewBox="0 0 24 24">
-          <path
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            d="M3 10h10c3 0 5 2 5 4v1h-4v-1H3m7-4V5m-4 0h8m2 12c-1 2-2 3-2 4a2 2 0 0 0 4 0c0-1-1-2-2-4Z"
-          />
         </symbol>
         <symbol id="anthropipe-mark" viewBox="0 0 32 32">
           <path
@@ -93,7 +60,7 @@
 
     <main id="desk">
       <section id="dispatch" class="dispatch screen" aria-labelledby="game-title">
-        <div class="dispatch-sheet">
+        <header class="bay-header">
           <h1 id="game-title" tabindex="-1">
             <span class="sr-only">Streetbusters</span>
             <svg class="wordmark" viewBox="0 0 310 113" aria-hidden="true">
@@ -116,7 +83,26 @@
               </g>
             </svg>
           </h1>
-          <img class="dispatch-art" src="/src/menu-street.webp" width="400" height="200" alt="" />
+          <span class="bay-score">High score <strong id="menu-best">0</strong></span>
+          <nav aria-label="Garage">
+            <button type="button" id="open-equipment">Equipment</button>
+            <button type="button" id="open-briefing" aria-haspopup="dialog" aria-controls="briefing">
+              Field controls
+            </button>
+            <button type="button" id="open-settings">Settings</button>
+          </nav>
+        </header>
+        <div id="garage-stage">
+          <output id="test-readout" aria-label="Spray test"></output>
+        </div>
+        <section class="bay-console" aria-label="Fitting test">
+          <div id="fittings" role="group" aria-label="Test fittings"></div>
+          <div class="bay-test">
+            <div>
+              <h2 id="test-name"></h2>
+              <p id="test-effect"></p>
+            </div>
+          </div>
           <div class="dispatch-actions">
             <button
               type="button"
@@ -124,8 +110,7 @@
               id="start-run"
               aria-describedby="run-detail"
             >
-              <strong>Start game</strong
-              ><small id="run-detail" class="sr-only">3 districts, about 20 minutes</small>
+              <strong>Start game</strong><small id="run-detail">3 districts · ~20 min</small>
             </button>
             <button
               type="button"
@@ -133,22 +118,10 @@
               id="start-short"
               aria-describedby="short-detail"
             >
-              <strong>Short shift</strong
-              ><small id="short-detail" class="sr-only">Same campaign, shorter waves</small>
+              <strong>Short shift</strong><small id="short-detail">3 districts · ~4 min</small>
             </button>
           </div>
-
-          <footer class="dispatch-footer">
-            <div class="dispatch-links">
-              <button type="button" class="text-button" id="open-settings">Settings</button>
-            </div>
-            <span>High score <strong id="menu-best">0</strong></span>
-          </footer>
-          <details class="controls">
-            <summary>Field controls</summary>
-            <div class="controls-content" data-field-controls></div>
-          </details>
-        </div>
+        </section>
       </section>
 
       <template id="field-controls-guide">
@@ -161,42 +134,15 @@
             <dt><kbd>Mouse</kbd></dt>
             <dd>Aim</dd>
           </div>
-          <div data-briefing-demo>
-            <dt><kbd>LMB</kbd></dt>
-            <dd>Hold to spray</dd>
-          </div>
-          <div data-briefing-demo>
-            <dt><kbd>RMB</kbd></dt>
-            <dd>Press for instant Counterjet; short cooldown</dd>
-          </div>
-          <div data-briefing-demo>
-            <dt><kbd>Space</kbd></dt>
-            <dd>Fire radial Pulse</dd>
-          </div>
-          <div data-briefing-demo>
-            <dt><kbd>Shift</kbd></dt>
-            <dd>
-              Hold to glide. Release and steer back at speed for a Kickturn (4 L). One per glide; upgrade
-              for unlimited turns.
-            </dd>
-          </div>
-          <div data-briefing-demo>
-            <dt><kbd>Q</kbd></dt>
-            <dd>Swap equipped nozzles. Change fittings at the Bench in prep.</dd>
-          </div>
-          <div>
+          <div data-art="action:use">
             <dt><kbd>E</kbd></dt>
             <dd>Interact</dd>
           </div>
-          <div data-briefing-demo>
-            <dt><kbd>R</kbd></dt>
-            <dd>Use a reserve bottle when the tank reads less than full.</dd>
-          </div>
-          <div>
-            <dt><kbd>1–4</kbd></dt>
+          <div data-art="build:barrier">
+            <dt><kbd>1–5</kbd></dt>
             <dd>Select a Field Works tool in prep</dd>
           </div>
-          <div>
+          <div data-art="action:salvage">
             <dt><kbd>F</kbd></dt>
             <dd>Open queued upgrades. Esc saves the choice for later.</dd>
           </div>
@@ -218,48 +164,21 @@
             <dt><b>Left stick</b></dt>
             <dd>Move</dd>
           </div>
-          <div data-briefing-demo>
-            <dt><b>Street</b></dt>
-            <dd>Hold and drag to aim and spray</dd>
-          </div>
-          <div data-briefing-demo>
-            <dt><b>Counterjet</b></dt>
-            <dd>Tap for instant Counterjet; short cooldown</dd>
-          </div>
-          <div data-briefing-demo>
-            <dt><b>Pulse</b></dt>
-            <dd>Tap to fire radial Pulse</dd>
-          </div>
-          <div data-briefing-demo>
-            <dt><b>Glide</b></dt>
-            <dd>
-              Hold to glide. Release and steer back at speed for a Kickturn (4 L). One per glide; upgrade
-              for unlimited turns.
-            </dd>
-          </div>
-          <div data-briefing-demo>
-            <dt><b>Nozzle</b></dt>
-            <dd>Tap to swap. Change fittings at the Bench in prep.</dd>
-          </div>
-          <div>
+          <div data-art="action:salvage">
             <dt><b>Upgrades</b></dt>
             <dd>Tap the yellow triangle to pick one. Later saves your choices.</dd>
           </div>
-          <div>
+          <div data-art="build:barrier">
             <dt><b>Field Works</b></dt>
             <dd>Choose a tool, then tap a tile twice in prep</dd>
           </div>
-          <div>
+          <div data-art="action:use">
             <dt><b>Use</b></dt>
             <dd>Tap to interact or repair</dd>
           </div>
-          <div data-briefing-demo>
-            <dt><b>+40 L</b></dt>
-            <dd>Use a reserve bottle when the tank reads less than full.</dd>
-          </div>
-          <div>
+          <div data-art="transport:ship">
             <dt><b>Map</b></dt>
-            <dd>Show the whole district</dd>
+            <dd>Show the district and preview the first two landings in prep</dd>
           </div>
           <div>
             <dt><b>Pause</b></dt>
@@ -274,18 +193,25 @@
         </div>
         <div class="hud-top">
           <div class="hud-overview">
-            <div class="district-tag">
-              <span id="district-code"></span><strong id="district-name"></strong>
+            <div class="district-tag" id="district-tag">
+              <span id="district-code"
+                ><span id="district-motif"></span> · <span id="district-bearings"></span
+              ></span>
+              <strong id="district-name"></strong>
             </div>
             <div class="shift-clock">
               <div><span id="phase-name"></span><strong id="wave-number"></strong></div>
               <time id="wave-clock" aria-label="Time remaining"></time>
-              <small id="landing-alert" class="landing-alert" role="status" hidden></small>
+              <span id="landing-alert" class="sr-only" role="status" aria-atomic="true"></span>
             </div>
             <div id="prep-actions">
               <button type="button" id="skip-prep" class="skip-button">
                 End prep <svg aria-hidden="true"><use href="#arrow" /></svg>
               </button>
+            </div>
+            <div id="policy-notice" class="notice policy-notice" role="status" hidden>
+              <strong>Municipal bulletin</strong>
+              <p id="policy-text"></p>
             </div>
           </div>
 
@@ -324,7 +250,9 @@
           <section id="build-tools" class="build-tools" aria-labelledby="build-title">
             <div class="build-heading" id="build-heading">
               <h2 id="build-title">Field works</h2>
-              <p id="build-hint" aria-live="polite"></p>
+              <span id="build-effect"></span>
+              <strong id="build-price"></strong>
+              <p id="build-hint" role="status"></p>
             </div>
             <div
               id="build-buttons"
@@ -337,11 +265,6 @@
             <kbd id="interaction-key">E</kbd><strong id="interaction-label"></strong>
           </p>
           <div class="bulletins">
-            <p id="warning" class="warning" role="status" hidden></p>
-            <div id="policy-notice" class="notice policy-notice" role="status" hidden>
-              <strong>Municipal bulletin</strong>
-              <p id="policy-text"></p>
-            </div>
             <div id="notice" class="notice" role="status" hidden>
               <strong id="notice-speaker"></strong>
               <p id="notice-text"></p>
@@ -363,6 +286,13 @@
             </svg>
             <kbd>F</kbd><small>Tap</small><span></span>
           </button>
+          <span
+            id="impeller-ready"
+            role="img"
+            aria-label="Salvaged Impeller recovered"
+            title="Salvaged Impeller recovered"
+            hidden
+          ></span>
           <button type="button" id="open-bench" aria-haspopup="dialog" aria-controls="bench" hidden>
             <svg
               viewBox="0 0 24 24"
@@ -386,11 +316,11 @@
           <div id="dashboard-switch-home">
             <button type="button" class="field-loadout" id="swap-nozzle" aria-keyshortcuts="Q">
               <svg viewBox="0 0 36 24" fill="none" aria-hidden="true">
-                <path fill="#f3c970" d="M1 9H6V7H10V17H6V15H1Z" />
+                <path fill="var(--water)" d="M1 9H6V7H10V17H6V15H1Z" />
                 <path id="nozzle-jet" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
               </svg>
               <strong></strong>
-              <span><kbd>Q</kbd><b aria-hidden="true">⇄</b><small></small></span>
+              <span><kbd>Q</kbd><b aria-hidden="true"></b><small></small></span>
             </button>
           </div>
           <progress
@@ -430,10 +360,9 @@
           hidden
         >
           <header class="briefing-head">
-            <p class="briefing-kicker">Dispatch / Luka District / <span id="briefing-mode"></span></p>
-            <h2 id="briefing-title" tabindex="-1">Shift briefing</h2>
+            <h2 id="briefing-title" tabindex="-1">Field controls</h2>
             <p id="briefing-caption" class="sheet-caption">
-              Keep the district standing. The prep countdown starts when you’re ready.
+              Movement, hose fittings and field equipment.
             </p>
           </header>
           <div
@@ -456,10 +385,13 @@
                     </g>
                     <g class="demo-nozzle demo-fan"><path d="m35 27 62-19v38Z" fill="#59b9c066" /></g>
                     <g class="demo-nozzle demo-rotor">
-                      <path d="M35 24q21-13 34 0t35-4M35 30q21 13 34 0t35 4" />
+                      <path d="M35 27H43Q52 21 60 27T79 27T106 27M35 27H43Q52 33 60 27T79 27T106 27" />
                     </g>
                     <g class="demo-nozzle demo-hammer">
                       <path d="M37 27h14m9 0h19m9 0h18" stroke-width="6" />
+                    </g>
+                    <g class="demo-nozzle demo-conductor">
+                      <path d="M35 27H72L86 13H105M72 27L86 41H105M94 8V18M94 36V46" />
                     </g>
                     <path d="M8 45h104" class="demo-guide" />
                   </svg>
@@ -467,8 +399,8 @@
                     <dt>Nozzles</dt>
                     <dd>
                       <span class="brief-key">LMB · Q</span
-                      ><span class="brief-touch">Street · Nozzle</span> Hold to spray; swap the two
-                      fittings you brought.
+                      ><span class="brief-touch">Street · Nozzle</span> Hold and drag to aim and spray.
+                      Swap between your two fittings.
                     </dd>
                   </div>
                 </div>
@@ -487,7 +419,28 @@
                     <dt>Glide &amp; slide</dt>
                     <dd>
                       <span class="brief-key">Shift</span><span class="brief-touch">Glide</span> Hold to
-                      glide and ram; release to coast. Steer back at speed for a Kickturn.
+                      glide and ram; release to coast. Steer back at speed for a 4 L Kickturn. One per
+                      glide until upgraded. Twin lines on clean wet roads boost speed and save water.
+                    </dd>
+                  </div>
+                </div>
+                <div data-demo="action:dash">
+                  <div>
+                    <dt>Chain Dash</dt>
+                    <dd>
+                      <span class="brief-key">X</span><span class="brief-touch">Dash</span> In combat,
+                      glide at 6.5 m/s or faster, then tap once. Steer to redirect, even while coasting.
+                      Ram and destroy a light bot to chain one more tap in the same glide. Each dash
+                      costs 12 L.
+                    </dd>
+                  </div>
+                </div>
+                <div data-demo="action:dodge">
+                  <div>
+                    <dt>Perfect Dodge</dt>
+                    <dd>
+                      Dash just before a bolt passes. The first near miss in the first 0.12 s cuts Pulse
+                      recharge by 0.5 s instead of 0.25 s. Direct hits still hurt.
                     </dd>
                   </div>
                 </div>
@@ -502,7 +455,8 @@
                     <dt>Pulse</dt>
                     <dd>
                       <span class="brief-key">Space</span><span class="brief-touch">Pulse</span> Blast
-                      nearby bots. With Pressure Echo, close kills send out traveling rings.
+                      bots within 2.7 tiles. Prime the nearest visible sprinkler within 5.2. With
+                      Pressure Echo, kills within 1.8 send traveling rings.
                     </dd>
                   </div>
                 </div>
@@ -518,7 +472,9 @@
                     <dt>Counterjet</dt>
                     <dd>
                       <span class="brief-key">RMB</span><span class="brief-touch">Counterjet</span> Fire
-                      instantly to shove bots and deflect bolts. Short cooldown.
+                      instantly to shove bots and deflect bolts. While gliding, aim back for speed or
+                      ahead to brake. Catch a bolt within 1.5 tiles in the first 0.08 s to shave 0.5 s
+                      off Pulse.
                     </dd>
                   </div>
                 </div>
@@ -546,7 +502,7 @@
               <h3 id="briefing-controls">Other controls</h3>
               <div class="controls-content" data-field-controls="briefing"></div>
               <p class="briefing-tip">
-                <strong>Map:</strong> Check the three piers for landing ships. From wave two, watch for
+                <strong>Map:</strong> Check the approaches for incoming crews. From wave two, watch for
                 drone drops too.
               </p>
               <p class="briefing-tip">
@@ -560,15 +516,41 @@
                 <div>
                   <dt>Fitting Bench</dt>
                   <dd>
-                    Needle, Trident, Street Fan, Twin Rotor, Water Hammer. Choose two in prep. Try Flow
-                    Saver or the Needle’s Bank Shot mutator.
+                    Choose two in prep: Needle, Trident, Street Fan, Twin Rotor, Water Hammer or Chain
+                    Conductor. Try Flow Saver on any nozzle, Bank Shot on Needle or Backstop on Hammer.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Street Fan + Chain Conductor</dt>
+                  <dd data-demo="nozzle:conductor">
+                    Soak a pack with Street Fan.
+                    <span class="brief-key">Press Q</span><span class="brief-touch">Tap the nozzle</span>
+                    to swap, then spray a wet bot under pressure. The arc jumps to the nearest visible
+                    wet ground bot within 3 tiles, up to three times. It recharges in 0.4 s.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Capacitor Bank</dt>
+                  <dd data-demo="field:capacitor">
+                    This Field Kit pick can appear from wave 2. Each bolt you catch with Counterjet
+                    stores one charge, up to three. Your next chain spends one to raise jump damage from
+                    9/6/3 to 12/9/6 before armor.
                   </dd>
                 </div>
                 <div>
                   <dt>Field Works</dt>
                   <dd>
-                    Spend civic points on planters, barricades, sprinklers or field taps. Surviving
-                    defenses stay up between waves.
+                    Spend civic points on planters, barricades, sprinklers, field taps or Switchboxes.
+                    Surviving defenses stay until you leave the district.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Switchbox · 14 CP</dt>
+                  <dd data-demo="build:cabinet">
+                    <span class="brief-key">Press 5</span><span class="brief-touch">Tap Switchbox</span>
+                    in prep. Pair it with a sprinkler for 32 CP total. Wet the box and a path up to 3
+                    steps long. Turns work, but dry gaps and diagonals break the circuit. It shocks up to
+                    3 ground bots for 8 damage each, then recharges for 2 s. You can cross safely.
                   </dd>
                 </div>
                 <div>
@@ -602,7 +584,7 @@
               <button type="button" class="secondary" id="briefing-motion" aria-pressed="false">
                 Pause demos
               </button>
-              <button type="button" class="primary" id="start-prep">Start prep</button>
+              <button type="button" class="primary" id="close-briefing">Close</button>
             </div>
           </footer>
         </section>
@@ -612,46 +594,64 @@
           role="dialog"
           aria-modal="true"
           aria-labelledby="settings-title"
+          aria-describedby="settings-caption"
           hidden
         >
-          <h2 id="settings-title" tabindex="-1">Settings</h2>
-          <p id="settings-caption" class="sheet-caption"></p>
-          <details id="pause-controls" class="controls" hidden>
-            <summary>Controls</summary>
-            <div class="controls-content" data-field-controls></div>
-          </details>
-          <div class="settings-fields">
-            <label class="range-row" for="volume"
-              ><span>Volume</span><output id="volume-value" for="volume"></output
-            ></label>
-            <input id="volume" name="volume" type="range" min="0" max="1" step="0.01" />
-            <label class="range-row" for="sensitivity"
-              ><span>Aim sensitivity</span><output id="sensitivity-value" for="sensitivity"></output
-            ></label>
-            <input id="sensitivity" name="sensitivity" type="range" min="0.5" max="1.5" step="0.05" />
-            <label class="range-row graphics-row" for="graphics-quality">
-              <span>Graphics quality</span>
-              <select id="graphics-quality" name="graphics">
-                <option value="auto">Auto</option>
-                <option value="ultra">Ultra</option>
-                <option value="balanced">Balanced</option>
-                <option value="performance">Performance</option>
-              </select>
-            </label>
-            <label class="motion-row"
-              ><input id="reduce-effects" name="reduced" type="checkbox" /><span
-                >Reduce shake and flashes</span
-              ></label
-            >
-            <label class="motion-row"
-              ><input id="subtitles" name="subtitles" type="checkbox" checked /><span
-                >Show ambient dialogue subtitles</span
-              ></label
-            >
+          <div class="sheet-body">
+            <h2 id="settings-title" tabindex="-1">Settings</h2>
+            <p id="settings-caption" class="sheet-caption"></p>
+            <div class="settings-layout">
+              <div class="pause-guides">
+                <button
+                  type="button"
+                  id="pause-controls"
+                  aria-controls="briefing"
+                  aria-haspopup="dialog"
+                  hidden
+                >
+                  Controls
+                </button>
+                <div id="pause-equipment"></div>
+              </div>
+              <div class="settings-fields">
+                <label class="range-row" for="volume">
+                  Volume <output id="volume-value" for="volume"></output>
+                </label>
+                <input id="volume" name="volume" type="range" min="0" max="1" step="0.01" />
+                <label class="range-row" for="sensitivity">
+                  Aim sensitivity <output id="sensitivity-value" for="sensitivity"></output>
+                </label>
+                <input
+                  id="sensitivity"
+                  name="sensitivity"
+                  type="range"
+                  min="0.5"
+                  max="1.5"
+                  step="0.05"
+                />
+                <label class="range-row graphics-row" for="graphics-quality">
+                  Graphics quality
+                  <select id="graphics-quality" name="graphics">
+                    <option value="auto">Auto</option>
+                    <option value="ultra">Ultra</option>
+                    <option value="balanced">Balanced</option>
+                    <option value="performance">Performance</option>
+                  </select>
+                </label>
+                <label class="motion-row">
+                  <input id="reduce-effects" name="reduced" type="checkbox" />
+                  Reduce shake and flashes
+                </label>
+                <label class="motion-row">
+                  <input id="subtitles" name="subtitles" type="checkbox" checked />
+                  Show ambient dialogue subtitles
+                </label>
+              </div>
+            </div>
           </div>
           <div class="sheet-actions">
             <a class="text-button" href="https://github.com/vdccc/gb-streebusters">Source code</a>
-            <button type="button" id="settings-back" class="primary">Back to dispatch</button>
+            <button type="button" id="settings-back" class="primary">Back to garage</button>
             <button type="button" id="resume-game" class="primary" hidden>Resume shift</button>
             <button type="button" id="pause-restart" class="secondary" hidden>Restart</button>
             <button type="button" id="pause-menu" class="text-button" hidden>Main menu</button>
@@ -667,43 +667,38 @@
           aria-describedby="bench-caption"
           hidden
         >
-          <h2 id="bench-title" tabindex="-1">Fitting Bench</h2>
-          <p id="bench-caption" class="sheet-caption">
-            Set up two hose fittings and their mutators before the wave.
-          </p>
-          <fieldset id="nozzle-loadout">
-            <legend>Equipment</legend>
-            <label>Slot A<select id="nozzle-a" aria-label="Nozzle A"></select></label>
-            <label>Slot B<select id="nozzle-b" aria-label="Nozzle B"></select></label>
-            <div class="bench-art" id="bench-nozzles" aria-hidden="true"></div>
-            <label>Mutator A<select id="mutator-a" aria-label="Mutator A"></select></label>
-            <label>Mutator B<select id="mutator-b" aria-label="Mutator B"></select></label>
-            <div class="bench-art" id="bench-mutators" aria-hidden="true"></div>
-            <p>
-              <b>Bank Shot</b> · Needle only. One wall bounce, −15% reach, +15% water.<br />
-              <b>Flow Saver</b> · −20% water use, −30% shove. Swap hoses with <kbd>Q</kbd> or tap.
-            </p>
-          </fieldset>
-          <fieldset id="impeller-work" hidden>
-            <legend>Salvaged Impeller</legend>
-            <p id="impeller-status" role="status">One part, one permanent fitting.</p>
-            <div class="impeller-options">
-              <button type="button" class="secondary" data-impeller="pump">
-                <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-                  <path d="M5 22h22M8 22V10h16v12M16 10V4m-6 2h12M16 15l-3 5m3-5 3 5" />
-                </svg>
-                <span><b>Booster Pump</b><small>Faucets reach full flow 40% sooner.</small></span>
-              </button>
-              <button type="button" class="secondary" data-impeller="clutch">
-                <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-                  <path d="m5 7 9 9-9 9m9-18 9 9-9 9m13-19v20" />
-                </svg>
-                <span
-                  ><b>Ram Clutch</b><small>First heavy hit per glide costs half the speed.</small></span
-                >
-              </button>
-            </div>
-          </fieldset>
+          <div class="sheet-body">
+            <h2 id="bench-title" tabindex="-1">Fitting Bench</h2>
+            <p id="bench-caption" class="sheet-caption"></p>
+            <fieldset id="nozzle-loadout">
+              <legend class="sr-only">Equipment</legend>
+              <label>Slot A<select id="nozzle-a" aria-label="Nozzle A"></select></label>
+              <label>Slot B<select id="nozzle-b" aria-label="Nozzle B"></select></label>
+              <label>Mutator A<select id="mutator-a" aria-label="Mutator A"></select></label>
+              <label>Mutator B<select id="mutator-b" aria-label="Mutator B"></select></label>
+              <p>
+                <b>Bank Shot</b> · Needle only. One wall bounce, −15% reach, +15% water.<br />
+                <b>Backstop</b> · Hammer only. +40% damage with a wall within 0.75 tile behind the
+                target. −15% reach.<br />
+                <b>Flow Saver</b> · −20% water use, −30% shove. Swap hoses with <kbd>Q</kbd> or tap.
+              </p>
+            </fieldset>
+            <fieldset id="impeller-work" hidden>
+              <legend>Salvaged Impeller</legend>
+              <p id="impeller-status" role="status">One part, one permanent fitting.</p>
+              <div class="impeller-options">
+                <button type="button" class="secondary" data-impeller="pump">
+                  <span><b>Booster Pump</b><small>Faucets reach full flow 40% sooner.</small></span>
+                </button>
+                <button type="button" class="secondary" data-impeller="clutch">
+                  <span
+                    ><b>Ram Clutch</b
+                    ><small>First heavy hit per glide costs half the speed.</small></span
+                  >
+                </button>
+              </div>
+            </fieldset>
+          </div>
           <div class="sheet-actions">
             <button type="button" id="close-bench" class="primary">Back to prep</button>
           </div>
@@ -717,30 +712,36 @@
           aria-labelledby="helper-title"
           hidden
         >
-          <h2 id="helper-title" tabindex="-1">Ask a Clanker</h2>
-          <p class="sheet-caption">Municipal technical support. Answers are not legally binding.</p>
-          <div class="model-badge">
-            <svg aria-hidden="true"><use href="#anthropipe-mark" /></svg>
-            <strong>Hose-net 4.5</strong><span>Anthropipe field model</span>
-          </div>
-          <div class="reply">
-            <strong>Shift forecast</strong>
-            <p id="clanker-forecast"></p>
-          </div>
-          <p id="clanker-grant" class="sheet-caption" role="status" hidden></p>
-          <div
-            id="questions"
-            class="questions"
-            role="group"
-            aria-label="Questions for the Clanker"
-          ></div>
-          <div class="reply">
-            <strong>Clanker says</strong>
-            <p id="answer" role="status">Choose a question to get field advice.</p>
+          <div class="sheet-body">
+            <header class="support-header">
+              <h2 id="helper-title" tabindex="-1">Ask a Clanker</h2>
+              <div class="model-badge">
+                <svg aria-hidden="true"><use href="#anthropipe-mark" /></svg>
+                <strong>Hose-net 4.5</strong><span>Anthropipe field model</span>
+              </div>
+            </header>
+            <p class="sheet-caption">Municipal technical support. Answers are not legally binding.</p>
+            <p id="clanker-grant" role="status" hidden></p>
+            <div class="support-layout">
+              <div
+                id="questions"
+                class="questions"
+                role="group"
+                aria-label="Questions for the Clanker"
+              ></div>
+              <div class="support-readout">
+                <div class="reply">
+                  <h3>Clanker says</h3>
+                  <p id="answer" role="status">Choose a question to get field advice.</p>
+                </div>
+                <h3>Shift forecast</h3>
+                <p id="clanker-forecast"></p>
+              </div>
+            </div>
+            <p class="model-disclaimer">No actual intelligence was connected to this tap.</p>
           </div>
           <div class="sheet-actions">
             <button type="button" id="close-helper" class="primary">Back to the street</button>
-            <small class="model-disclaimer">No actual intelligence was connected to this tap.</small>
           </div>
         </section>
 
@@ -750,12 +751,15 @@
           role="dialog"
           aria-modal="true"
           aria-labelledby="upgrade-title"
+          aria-describedby="upgrade-caption"
           hidden
         >
-          <h2 id="upgrade-title" tabindex="-1">Choose an upgrade</h2>
-          <p id="upgrade-caption" class="sheet-caption"></p>
-          <div id="upgrade-service"></div>
-          <div id="upgrade-choices" role="group" aria-label="Choose one upgrade"></div>
+          <div class="sheet-body">
+            <h2 id="upgrade-title" tabindex="-1">Choose an upgrade</h2>
+            <p id="upgrade-caption" class="sheet-caption"></p>
+            <div id="upgrade-choices" role="group" aria-label="Choose one upgrade"></div>
+          </div>
+          <div id="upgrade-service" class="sheet-actions"></div>
         </section>
 
         <section id="stamp" class="stamp-screen" aria-labelledby="stamp-title" hidden>
@@ -781,60 +785,69 @@
           role="dialog"
           aria-modal="true"
           aria-labelledby="summary-title"
+          aria-describedby="summary-caption"
           hidden
         >
-          <h2 id="summary-title" tabindex="-1"></h2>
-          <p id="summary-caption" class="sheet-caption"></p>
-          <div class="score-register">
-            <div><span>Final score</span><strong id="score-total"></strong></div>
-            <div><span>Best score</span><strong id="summary-best"></strong></div>
-          </div>
-          <div class="score-columns">
-            <div>
-              <h3>Score breakdown</h3>
-              <dl class="score-lines">
-                <div>
-                  <dt>Waves completed</dt>
-                  <dd id="score-waves"></dd>
-                </div>
-                <div>
-                  <dt>Street cleanliness</dt>
-                  <dd id="score-clean"></dd>
-                </div>
-                <div>
-                  <dt>Buildings protected</dt>
-                  <dd id="score-defense"></dd>
-                </div>
-                <div>
-                  <dt>Water efficiency</dt>
-                  <dd id="score-efficiency"></dd>
-                </div>
-                <div>
-                  <dt>Scrap streaks</dt>
-                  <dd id="score-chain"></dd>
-                </div>
-              </dl>
-            </div>
-            <div>
-              <h3>Shift record</h3>
-              <dl class="score-lines">
-                <div>
-                  <dt>Waves cleared</dt>
-                  <dd id="record-waves"></dd>
-                </div>
-                <div>
-                  <dt>Robots disabled</dt>
-                  <dd id="record-disabled"></dd>
-                </div>
-                <div>
-                  <dt>Longest streak</dt>
-                  <dd id="record-chain"></dd>
-                </div>
-                <div>
-                  <dt>Water used</dt>
-                  <dd id="record-liters"></dd>
-                </div>
-              </dl>
+          <div class="sheet-body">
+            <h2 id="summary-title" tabindex="-1"></h2>
+            <p id="summary-caption" class="sheet-caption"></p>
+            <dl class="score-register">
+              <div>
+                <dt>Final score</dt>
+                <dd id="score-total"></dd>
+              </div>
+              <div>
+                <dt>Best score</dt>
+                <dd id="summary-best"></dd>
+              </div>
+            </dl>
+            <div class="score-columns">
+              <div>
+                <h3>Score breakdown</h3>
+                <dl class="score-lines">
+                  <div>
+                    <dt>Waves completed</dt>
+                    <dd id="score-waves"></dd>
+                  </div>
+                  <div>
+                    <dt>Street cleanliness</dt>
+                    <dd id="score-clean"></dd>
+                  </div>
+                  <div>
+                    <dt>Buildings protected</dt>
+                    <dd id="score-defense"></dd>
+                  </div>
+                  <div>
+                    <dt>Water efficiency</dt>
+                    <dd id="score-efficiency"></dd>
+                  </div>
+                  <div>
+                    <dt>Scrap streaks</dt>
+                    <dd id="score-chain"></dd>
+                  </div>
+                </dl>
+              </div>
+              <div>
+                <h3>Shift record</h3>
+                <dl class="score-lines">
+                  <div>
+                    <dt>Waves cleared</dt>
+                    <dd id="record-waves"></dd>
+                  </div>
+                  <div>
+                    <dt>Robots disabled</dt>
+                    <dd id="record-disabled"></dd>
+                  </div>
+                  <div>
+                    <dt>Longest streak</dt>
+                    <dd id="record-chain"></dd>
+                  </div>
+                  <div>
+                    <dt>Water used</dt>
+                    <dd id="record-liters"></dd>
+                  </div>
+                </dl>
+              </div>
             </div>
           </div>
           <div class="sheet-actions">

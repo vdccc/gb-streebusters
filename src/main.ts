@@ -1,3 +1,4 @@
+import { Bearings } from './bearings';
 import { Desk, type PausePanel, type Settings } from './desk';
 import { Dashboard } from './dashboard';
 import { Game, STEP } from './game';
@@ -6,6 +7,9 @@ import { BuildGuide } from './build-guide';
 import type { BuildKind, Input, Phase, Point, UpgradeId } from './model';
 import { Sound } from './sound';
 import { packagedMusic } from './music-assets';
+import { itemArt } from './upgrade-art';
+import { Practice } from './practice';
+import { mountCatalogue } from './catalogue';
 import { Streets } from './view';
 import { graphicsMode } from './graphics';
 import { mountNozzles } from './nozzle-controls';
@@ -14,11 +18,9 @@ import { FieldKitHUD } from './survivors-ui';
 import { TankRack } from './tank-rack';
 import './style.css';
 import './touch.css';
-import './arcade.css';
 import './title-screen.css';
 import './placement.css';
 import './hose-loadout.css';
-import './hud-left.css';
 import './dash-instruments.css';
 import './dashboard.css';
 import { TouchRig, touchLayout } from './touch';
@@ -36,6 +38,7 @@ const BINDINGS: Record<string, BuildKind | undefined> = {
   Digit2: 'barrier',
   Digit3: 'sprinkler',
   Digit4: 'tap',
+  Digit5: 'cabinet',
 };
 const MOVEMENT: Readonly<Record<string, true | undefined>> = {
   KeyW: true,
@@ -70,7 +73,9 @@ function save(key: string, value: Settings | NozzlePair | string | number | bool
   }
 }
 
-function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested: boolean) {
+function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSearchParams) {
+  const pin = query.get('route') ?? '';
+  const fixedRoute = /^[1-6]$/.test(pin) ? Number(pin) : undefined;
   const sound = new Sound(packagedMusic);
   const fieldKit = new FieldKitHUD(openFieldDraft);
   const preview = new Game();
@@ -79,7 +84,6 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   streets.setGraphics(settings.graphics);
   const best = { normal: load('best', 0), short: load('shortBest', 0) };
   let game: Game | null = null;
-  let pendingShift: boolean | null = null;
   let paused: PausePanel | null = null;
   let helper = false;
   let endingRecorded = false;
@@ -99,6 +103,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     burst: false,
     pulse: false,
     glide: false,
+    dash: false,
   };
 
   const isTouch = touchLayout();
@@ -108,7 +113,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   let overview = false;
   let touchGlide = false;
   const mapView = document.querySelector<HTMLButtonElement>('#map-view')!;
-  const landingAlert = document.querySelector<HTMLElement>('#landing-alert')!;
+  const bearings = new Bearings(streets);
   const drafting = () => Boolean(game?.survivors.choices.length);
   function openFieldDraft() {
     if (!inField() || !game?.openFieldDraft()) return;
@@ -125,6 +130,20 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   }
   const dashboard = new Dashboard(firePulse);
   const pair = readPair(load('nozzlePair', null), load('nozzle', null));
+  const practice = new Practice(
+    preview,
+    streets,
+    () => sound.unlock(),
+    () => {
+      elapsed = 0;
+      previous = performance.now();
+    },
+  );
+  practice.select(pair.slots[pair.active]);
+  const catalogue = mountCatalogue(
+    document.querySelector<HTMLButtonElement>('#open-equipment')!,
+    document.getElementById('pause-equipment')!,
+  );
   dashboard.nozzlePair(pair);
   const nozzles = mountNozzles(
     pair,
@@ -138,11 +157,16 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     atBench,
   );
 
+  const impellerReady = document.getElementById('impeller-ready')!;
+  impellerReady.append(itemArt('action:impeller', 'mark'));
   const impellerWork = document.querySelector<HTMLFieldSetElement>('#impeller-work')!;
   const impellerStatus = document.getElementById('impeller-status')!;
   const impellerButtons = impellerWork.querySelectorAll<HTMLButtonElement>('[data-impeller]');
   let shownImpeller = '';
   for (const button of impellerButtons) {
+    button.prepend(
+      itemArt(button.dataset.impeller === 'pump' ? 'action:pump' : 'action:clutch', 'mark'),
+    );
     button.addEventListener('click', () => {
       const choice = button.dataset.impeller;
       if (atBench() && (choice === 'pump' || choice === 'clutch') && game?.fitImpeller(choice)) {
@@ -153,6 +177,8 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   }
 
   function drawImpeller() {
+    const carried = game?.survivors.impeller === 'carried';
+    if (impellerReady.hidden === carried) impellerReady.hidden = !carried;
     const fitting = atBench() ? (game?.survivors.impeller ?? '') : '';
     if (fitting === shownImpeller) return;
     shownImpeller = fitting;
@@ -176,6 +202,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
 
   function applyHose(pair: NozzlePair) {
     if (!game) return;
+    game.stopHose();
     game.player.nozzle = pair.slots[pair.active];
     game.player.mutator = pair.mutators[pair.active];
   }
@@ -229,6 +256,19 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     if (aimAt) Object.assign(input.aim, aimAt);
     input.burst = true;
   }
+
+  const dashControl = {
+    label: 'Dash',
+    press: () => {
+      if (game?.phase !== 'combat' || !inField()) return;
+      sound.unlock();
+      input.dash = true;
+    },
+    release: (cancelled: boolean) => {
+      if (cancelled) input.dash = false;
+    },
+  };
+
   const rig = new TouchRig(document.getElementById('hud')!, {
     burst: {
       label: 'Counterjet',
@@ -241,6 +281,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       },
     },
     glide: thrusterControl,
+    dash: dashControl,
     use: {
       label: 'Use',
       press: () => {
@@ -249,10 +290,13 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       },
     },
   });
-  const pulseButton = rig.buttons.get('pulse')!;
+  const pulseText = rig.buttons.get('pulse')!.querySelector('span')!;
   const burstMeter = new BurstMeter(document.getElementById('hud')!, rig.buttons.get('burst')!);
   const glideButton = rig.buttons.get('glide')!;
   glideButton.setAttribute('aria-label', 'Hold to glide');
+  const dashButton = rig.buttons.get('dash')!;
+  dashButton.setAttribute('aria-keyshortcuts', 'X');
+  dashButton.setAttribute('aria-describedby', 'dash-status');
 
   function syncGlide(button: HTMLButtonElement, player: Game['player'], available = true) {
     if (button.disabled === available) button.disabled = !available;
@@ -274,11 +318,12 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     input.burst = false;
     input.pulse = false;
     input.glide = false;
+    input.dash = false;
     touchGlide = false;
     elapsed = 0;
     const active = game;
     if (active) {
-      active.player.spraying = false;
+      active.stopHose();
       active.player.thrusting = false;
       active.player.moving = false;
     }
@@ -288,26 +333,11 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
     canvas.focus({ preventScroll: true });
   }
 
-  function requestShift(short: boolean) {
-    clearInput();
-    game = null;
-    paused = null;
-    helper = false;
-    pendingShift = short;
-    if (navigator.userActivation?.hasBeenActive) sound.unlock();
-  }
-
-  function startPrep() {
-    if (pendingShift === null) return;
-    const short = pendingShift;
-    pendingShift = null;
-    begin(short);
-  }
-
-  function begin(short: boolean) {
+  function begin(short: boolean, route = fixedRoute ?? 1 + Math.floor(Math.random() * 6)) {
+    practice.stop();
     clearInput();
     setOverview(false);
-    game = new Game(short);
+    game = new Game(short, undefined, false, route);
     applyHose(nozzles.current());
     aimAt = null;
     pointer = null;
@@ -362,19 +392,20 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
 
   const desk = new Desk(
     {
-      start: requestShift,
-      startPrep,
+      start: begin,
       resume,
       pause: () => pause(),
       openBench: () => pause('bench'),
       menu: () => {
         clearInput();
         game = null;
+        const saved = nozzles.current();
+        practice.select(saved.slots[saved.active]);
         setOverview(false);
         helper = false;
         paused = null;
       },
-      restart: () => requestShift(lastShort),
+      restart: () => begin(lastShort, game?.route),
       skip,
       select: pickTool,
       upgrade: chooseUpgrade,
@@ -501,7 +532,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
   window.addEventListener('keydown', (event) => {
-    if (!game || drafting()) return;
+    if (!game || drafting() || event.defaultPrevented) return;
     if (event.code === 'Escape' && !event.repeat) {
       event.preventDefault();
       if (paused === 'bench') resume();
@@ -537,6 +568,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       if (inField()) keys.add(code);
       return;
     }
+    if (code === 'KeyX' && game.phase === 'combat') input.dash = true;
     if (code === 'KeyF') {
       event.preventDefault();
       openFieldDraft();
@@ -556,27 +588,41 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
   });
   window.addEventListener('keyup', (event) => keys.delete(event.code));
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && !helper) pause();
+    if (!document.hidden) return;
+    if (!game) practice.stop();
+    if (!helper) pause();
+    clearInput();
   });
-  window.addEventListener('blur', () => clearInput());
+  window.addEventListener('blur', () => {
+    if (!game) practice.stop();
+    clearInput();
+  });
 
   function update(now: number) {
     const frameSeconds = (now - previous) / 1000;
-    const dt = Math.min(0.1, frameSeconds);
+    const dt = Math.max(0, Math.min(0.1, frameSeconds));
     previous = now;
+    if (!game && practice.running) {
+      elapsed += dt;
+      while (elapsed >= STEP && practice.running) {
+        practice.step();
+        elapsed -= STEP;
+      }
+      if (!practice.running) elapsed = 0;
+    }
     const playing = inField();
     const touchPlaying = isTouch() && playing;
     rig.active(touchPlaying);
 
     if (touchPlaying && game) {
       const combat = game.phase === 'combat';
-      for (const action of ['burst', 'pulse']) {
+      for (const action of ['burst', 'pulse', 'dash']) {
         const button = rig.buttons.get(action)!;
         if (button.hidden !== !combat) button.hidden = !combat;
       }
       const cooldown = Math.ceil(game.player.pulseCooldown);
       const pulseLabel = cooldown ? `Pulse ${cooldown}s` : 'Pulse';
-      if (pulseButton.textContent !== pulseLabel) pulseButton.textContent = pulseLabel;
+      if (pulseText.textContent !== pulseLabel) pulseText.textContent = pulseLabel;
       syncGlide(glideButton, game.player, game.phase === 'prep' || combat);
     }
     if (game && !paused && !helper && !drafting()) {
@@ -602,6 +648,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
         game.step(STEP, input);
         input.burst = false;
         input.pulse = false;
+        input.dash = false;
         elapsed -= STEP;
         if (phase !== game.phase) {
           clearInput('phase');
@@ -623,25 +670,16 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       buildGuide.hover(streets.aim(pointer.x, pointer.z));
     }
     const placement = buildGuide.draw(paused || helper ? null : game, isTouch());
-    desk.draw(game, paused, helper, game?.short ? best.short : best.normal, placement, pendingShift);
+    desk.draw(game, paused, helper, game?.short ? best.short : best.normal, placement);
+    catalogue(paused === 'settings' ? game : null);
     if (game) tankRack.draw(game);
     drawImpeller();
     burstMeter.draw(playing && game?.phase === 'combat' ? game.player : null, pointer, isTouch());
-    const reports: string[] = [];
-    if (game?.phase === 'combat') {
-      for (const craft of game.landings) {
-        if (craft.phase === 'depart') continue;
-        const quay = craft.quay[0].toUpperCase() + craft.quay.slice(1) + ' quay';
-        reports.push(`${quay} · ${craft.phase === 'unload' ? 'Ramp down' : 'Ship inbound'}`);
-      }
-    }
-    landingAlert.hidden = reports.length === 0;
-    const harborReport = reports.join('\n');
-    if (landingAlert.textContent !== harborReport) landingAlert.textContent = harborReport;
     fieldKit.draw(game && !paused && !helper ? game : null);
     const camera = !game ? 'attract' : overview ? 'district' : isTouch() ? 'follow' : 'field';
     if (!document.hidden && !paused && !helper) streets.sampleFrame(frameSeconds);
     streets.draw(game ?? preview, dt, settings.reduced, camera, placement);
+    bearings.draw(game, overview);
     if (game) {
       sound.render(
         game.events,
@@ -654,12 +692,19 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, shortRequested
       );
       game.events.length = 0;
     } else {
-      sound.render(preview.events, false, preview.player.water, settings.volume, 'calm');
+      sound.render(
+        preview.events,
+        preview.player.spraying,
+        preview.player.water,
+        settings.volume,
+        'calm',
+      );
+      preview.events.length = 0;
     }
     requestAnimationFrame(update);
   }
 
-  if (shortRequested) requestShift(true);
+  if (query.get('short') === '1') begin(true);
   requestAnimationFrame(update);
 }
 
@@ -671,7 +716,7 @@ launch(canvas);
 function launch(street: HTMLCanvasElement): void {
   const query = new URLSearchParams(location.search);
   try {
-    startStreet(street, new Streets(street), query.get('short') === '1');
+    startStreet(street, new Streets(street), query);
   } catch (error) {
     const alert = document.createElement('p');
     alert.setAttribute('role', 'alert');

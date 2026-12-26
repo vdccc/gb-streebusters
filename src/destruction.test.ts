@@ -1,8 +1,85 @@
 import { describe, expect, test } from 'bun:test';
 import { Game, STEP } from './game';
-import { cellAt, Flow } from './world';
+import { districtRadius, outsideTown, rimDistance, ISLAND_RADIUS } from './island';
+import { cellAt, Flow, frontage, isLandingFile } from './world';
+import { DestructionView } from './view-destruction';
+import type { InstancedMesh } from 'three';
+
+function expectAccessibleRamps(game: Game) {
+  const { berths, objectives, tiles } = game.map;
+  const cells = berths.flatMap(({ files }) => files.flat().map(({ x, z }) => cellAt(x, z)));
+  const flow = new Flow();
+  for (const lot of objectives) {
+    flow.clear();
+    for (const [i, tile] of tiles.entries()) {
+      if (!game.blocked(i) && frontage(lot, tile)) flow.seed(i);
+    }
+    flow.fill(game.blocked);
+    for (const cell of cells) expect(flow.distance[cell]).toBeGreaterThan(0);
+  }
+}
+
+function nextDistrict(game: Game) {
+  for (let i = 0; i < 3; i++) {
+    game.skip();
+    game.timer = STEP;
+    game.step(STEP, { x: 0, z: 0, aim: game.player, spray: false, burst: false, pulse: false });
+    expect(game.buyUpgrade(game.choices[0])).toBe(true);
+  }
+}
+
+test('untouched outer roads, foundations and sea give no clean score, income or pressure', () => {
+  const game = new Game(true);
+  for (const tile of game.map.tiles) {
+    if (!tile.solid && rimDistance(tile, 'croatia') >= ISLAND_RADIUS - 21) tile.dirt = 1;
+  }
+  const points = game.points;
+  game.skip();
+  game.timer = 13 * STEP;
+  const idle = { x: 0, z: 0, aim: game.player, spray: false, burst: false, pulse: false };
+  for (let i = 0; i < 13; i++) game.step(STEP, idle);
+  expect(game.phase).toBe('upgrade');
+  expect(game.score.clean).toBe(0);
+  expect(game.points - points).toBe(18);
+  expect(game.pressure).toBeCloseTo(0.58);
+});
 
 describe('street fixtures', () => {
+  test('storage pads and a placed wall leave every file connected to every property', () => {
+    const game = new Game(true);
+    const view = new DestructionView();
+    for (const district of ['croatia', 'europe', 'canada'] as const) {
+      if (district !== 'croatia') nextDistrict(game);
+      expect(game.map.district).toBe(district);
+      const outer = game.scenery.props.filter(outsideTown);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const group = outer.filter((p) => sx * p.x > 0 && sz * p.z > 0);
+          expect(group.map((p) => p.kind).sort()).toEqual(['crate', 'drum']);
+        }
+      }
+      for (const prop of game.scenery.props) {
+        expect(game.map.tiles[prop.cell].ground).toBe('paving');
+        expect(isLandingFile(game.map, prop)).toBe(false);
+        expect(game.blocked(prop.cell)).toBe(true);
+      }
+      view.draw(game.scenery, 0, true);
+      for (const batch of view.group.children as InstancedMesh[]) {
+        expect(batch.count).toBeLessThanOrEqual(batch.instanceMatrix.count);
+      }
+
+      game.refreshRoutes();
+      expect(game.gatesForCall()).toHaveLength(district === 'europe' ? 6 : 4);
+      expect(game.gatesForCall().some(outsideTown)).toBe(false);
+      game.select('barrier');
+      for (const berth of game.map.berths) {
+        for (const point of berth.files.flat()) expect(game.place(point, false)).toBe(false);
+      }
+      expect(game.place({ x: 0.5, z: districtRadius(district) - 6.5 }, false)).toBe(true);
+      expectAccessibleRamps(game);
+    }
+  });
+
   test('actual hose chips a solid sawhorse, then opens a route and build pad', () => {
     const game = new Game();
     const prop = game.scenery.props.find((p) => p.kind === 'sawhorse')!;
@@ -35,7 +112,7 @@ describe('street fixtures', () => {
 
   test('clankers break a crate in the opening wave without any player fire', () => {
     const game = new Game(false, 17, false);
-    // Stand just inland of a crate on the south-quay approach.
+    // Stand just inland of a crate on the south approach.
     const crate = game.scenery.propAt(cellAt(-4.5, 9.5))!;
     const building = game.map.buildings[0];
     const foundation = cellAt(building.x, building.z);
@@ -153,6 +230,24 @@ describe('plowing through street fixtures', () => {
     expect(prop.hp).toBe(0);
     expect(p.water).toBe(water);
     expect(p.glideVelocity.x).toBeGreaterThan(11);
+  });
+
+  test.each([false, true])('dash plows only as far as the first heavy (Dozer: %s)', (blocked) => {
+    const game = new Game();
+    game.skip();
+    const prop = game.scenery.propAt(cellAt(2.5, 8.5))!;
+    const p = game.player;
+    Object.assign(p, { x: 1.64, z: 8.5, gliding: true });
+    p.glideVelocity.x = 9;
+    // The Dozer's near edge and the sawhorse would both be reached in the first slice.
+    if (blocked) game['fight']['spawn']('dozer', { x: 1.91, z: 9.38 });
+    game.step(STEP, { ...east, dash: true });
+    expect(prop.hp).toBe(blocked ? prop.capacity : 0);
+    expect(game.blocked(prop.cell)).toBe(blocked);
+    expect(p.glideVelocity.x).toBeCloseTo(blocked ? 0 : 24 - 0.75);
+    expect(p.dashTime > 0).toBe(!blocked);
+    expect(p.dashChain).toBe(0);
+    expect(game.events.filter((e) => e.kind === 'ram')).toHaveLength(1);
   });
 
   for (const kind of ['planter', 'barrier'] as const) {

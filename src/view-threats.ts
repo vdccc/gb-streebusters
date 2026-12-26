@@ -87,13 +87,23 @@ export class ThreatView {
         );
         this.pilot.instanceMatrix.needsUpdate = true;
       }
-      (this.charge.material as T.MeshBasicMaterial).color.copy(
-        unit.windup <= THREAT_COMMIT ? this.ready : this.warming,
-      );
+      const locked = unit.windup <= THREAT_COMMIT;
+      (this.charge.material as T.MeshBasicMaterial).color.copy(locked ? this.ready : this.warming);
       for (const { dx, dz, length } of fan.rays) {
         const usable = length - 0.42;
         if (usable < 0.16) continue;
         const yaw = Math.atan2(dx, dz);
+        if (locked) {
+          const x = fan.from.x + dx * length;
+          const z = fan.from.z + dz * length;
+          this.lockedStripe(x, z, dx, dz, usable, yaw);
+          const fork = Math.min(0.52, usable * 0.45);
+          for (let side = -1; side <= 1; side += 2) {
+            const angle = yaw + side * 0.61;
+            this.lockedStripe(x, z, Math.sin(angle), Math.cos(angle), fork, angle);
+          }
+          continue;
+        }
         for (let dash = 0; dash < DASHES; dash++) {
           const at = 0.42 + (usable * (dash + 0.44)) / DASHES;
           const x = fan.from.x + dx * at;
@@ -137,6 +147,14 @@ export class ThreatView {
       this.trail.instanceColor!.needsUpdate = true;
       this.core.instanceMatrix.needsUpdate = this.trail.instanceMatrix.needsUpdate = true;
     }
+  }
+
+  private lockedStripe(x: number, z: number, dx: number, dz: number, span: number, yaw: number) {
+    // Work back from the clipped tip so even a short lane ends exactly at cover.
+    x -= (dx * span) / 2;
+    z -= (dz * span) / 2;
+    this.place(this.rail, this.rail.count++, x, 0.081, z, 0.19, span, yaw, 0.018);
+    this.place(this.charge, this.charge.count++, x, 0.098, z, 0.105, span, yaw, 0.016);
   }
 
   private drawJet(jet: FlameJet, reduced: boolean) {

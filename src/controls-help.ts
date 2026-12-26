@@ -1,17 +1,25 @@
+import { itemArt, type ArtKey } from './upgrade-art';
 import './controls-help.css';
 
 export class ControlsHelp {
-  private readonly pause = document.querySelector<HTMLDetailsElement>('#pause-controls')!;
+  private readonly pause = document.querySelector<HTMLButtonElement>('#pause-controls')!;
 
   constructor() {
-    const source = document.querySelector<HTMLTemplateElement>('#field-controls-guide')!.content;
-    for (const host of document.querySelectorAll<HTMLElement>('[data-field-controls]')) {
-      const guide = source.cloneNode(true) as DocumentFragment;
-      if (host.dataset.fieldControls === 'briefing')
-        for (const row of guide.querySelectorAll('[data-briefing-demo]')) row.remove();
-      host.append(guide);
+    const guide = document.querySelector<HTMLTemplateElement>('#field-controls-guide')!.content;
+    for (const row of guide.querySelectorAll<HTMLElement>('dl > div[data-art]')) {
+      row.querySelector('dt')!.prepend(itemArt(row.dataset.art as ArtKey, 'mark'));
     }
     const panel = document.getElementById('briefing')!;
+    panel.querySelector('[data-field-controls]')!.append(guide);
+    for (const row of panel.querySelectorAll<HTMLElement>('[data-demo]')) {
+      const demo = itemArt(row.dataset.demo as ArtKey, 'demo');
+      demo.classList.add('brief-demo');
+      for (const layer of demo.querySelectorAll<SVGGElement>('[data-from]')) {
+        layer.style.setProperty('--from', layer.dataset.from!);
+      }
+      row.prepend(demo);
+    }
+
     const motion = document.getElementById('briefing-motion')!;
     motion.addEventListener('click', () => {
       const paused = panel.toggleAttribute('data-static');
@@ -21,6 +29,5 @@ export class ControlsHelp {
 
   drawPause(paused: boolean) {
     this.pause.hidden = !paused;
-    this.pause.open = false;
   }
 }

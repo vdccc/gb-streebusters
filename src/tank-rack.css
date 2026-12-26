@@ -1,54 +1,56 @@
 .tank-rack {
+  grid-area: rack;
   display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-  width: 144px;
-  padding: 3px;
-  border: 1px solid #536a69;
-  background: #15252f;
-  box-shadow: 2px 3px #10182299;
-  color: #fff0c8;
+  align-items: center;
+  gap: 4px;
+  justify-self: end;
+  font-size: 0.8125rem;
   text-align: center;
-  font:
-    800 11px/1.2 system-ui,
-    sans-serif;
-  text-transform: uppercase;
-  pointer-events: auto;
+  color: var(--reading);
+  background: var(--panel);
 }
 .tank-rack span {
-  width: 100%;
-  letter-spacing: 0.07em;
+  padding-inline: 5px;
+  white-space: nowrap;
+}
+.tank-rack .item-mark {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+  margin-right: 4px;
 }
 .tank-rack strong {
-  color: #7dffec;
+  color: var(--evolved);
 }
 .tank-rack button {
-  flex: 1;
-  min-height: 34px;
-  padding: 2px;
-  background: #7dffec;
-  color: #15252f;
-  font: inherit;
-  touch-action: manipulation;
+  padding: 2px 6px;
+  font-weight: 650;
+  min-height: 44px;
+  min-width: 48px;
+  color: var(--ready);
+  background: var(--inset);
 }
-.tank-rack #buy-tank {
-  background: #f5cb69;
+.tank-rack button:enabled:hover {
+  background: var(--line);
 }
 .tank-rack b {
   display: block;
 }
-.tank-rack button:disabled {
-  opacity: 0.55;
-}
-.tank-rack button:enabled:hover {
-  filter: brightness(1.15);
-}
 .tank-rack kbd {
-  padding: 1px 3px;
+  padding: 2px;
 }
 .touch-play .tank-rack kbd {
   display: none;
 }
-.touch-play .tank-rack button {
-  min-height: 44px;
+@media (max-width: 680px) {
+  .tank-rack span {
+    padding: 0 2px;
+    font-size: 0.75rem;
+  }
+  .tank-rack .item-mark {
+    display: none;
+  }
+  .tank-rack button {
+    padding-inline: 3px;
+  }
 }

@@ -19,6 +19,7 @@ function lane(kind: EnemyKind, wave: number, gap: number) {
   Object.assign(game.player, { x: unit.x + gap, z: unit.z });
   fight.enemies.push(unit);
   return {
+    fight,
     game,
     unit,
     tick: (seconds = STEP) => {
@@ -80,3 +81,53 @@ test.each(['dozer', 'developer', 'replicator', 'permit', 'fund', 'market'] as co
     expect(unit.target).toBeNull();
   },
 );
+
+test.each([2, 7.5])('a Roller locks at %s tiles and hits a stationary mech once', (gap) => {
+  const { unit, game, tick, fight } = lane('dozer', 7, gap);
+  unit.roller = true;
+  tick();
+  expect(unit.target?.type).toBe('roll');
+  expect(unit.windup).toBeCloseTo(0.75);
+  expect(unit.threat).toBeUndefined();
+  expect(game.events.filter((e) => e.kind === 'spool')).toHaveLength(1);
+  tick(44 * STEP);
+  expect(unit.x).toBeCloseTo(idle.aim.x);
+  expect(game.player.hp).toBe(100);
+  for (let i = 0; i < 45 && game.player.hp === 100; i++) tick();
+  expect(game.player.hp).toBe(84);
+  expect(unit.roll).toBeUndefined();
+  expect(unit.cooldown).toBeCloseTo(2.5);
+  tick(2.4);
+  expect(game.events.filter((e) => e.kind === 'hit')).toHaveLength(1);
+  expect(fight.threats.bolts).toHaveLength(0);
+  tick(0.2);
+  expect(unit.target?.type).toBe('player');
+});
+
+test('a sidestep leaves the Roller committed to eight tiles at twelve tiles per second', () => {
+  const { unit, game, tick } = lane('dozer', 4, 5);
+  unit.roller = true;
+  tick();
+  expect(unit.roll?.length).toBeCloseTo(8);
+  game.player.z += 2;
+  tick(0.75);
+  const start = unit.x;
+  tick(0.25);
+  expect(unit.x - start).toBeCloseTo(3);
+  expect(unit.z).toBeCloseTo(idle.aim.z);
+  for (let i = 0; i < 30 && unit.roll; i++) tick();
+  expect(unit.roll).toBeUndefined();
+  expect(unit.x - idle.aim.x).toBeCloseTo(8);
+  expect(game.player.hp).toBe(100);
+  expect(unit.cooldown).toBeCloseTo(2.5);
+});
+
+test.each([1.9, 7.6, 5])('a Roller cannot spool out of range or behind cover (gap %s)', (gap) => {
+  const { unit, game, tick } = lane('dozer', 4, gap);
+  unit.roller = true;
+  if (gap === 5) game.map.tiles[cellAt(-0.5, -0.5)].solid = true;
+  tick();
+  expect(unit.roll).toBeUndefined();
+  expect(unit.threat).toBeUndefined();
+  expect(game.events.some((event) => event.kind === 'spool')).toBe(false);
+});

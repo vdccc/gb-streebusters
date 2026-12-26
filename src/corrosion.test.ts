@@ -94,6 +94,7 @@ test('third pick offers Rust I, with cockpit priority and no early repeat ranks'
   }
   Object.assign(kit.rank, { rotor: 1, ring: 1, gate: 1, coil: 1, magnet: 1, bumper: 0 });
   expect(equippedGadgets(game).map((g) => g.id)).toEqual([
+    ...(kit.capacitor ? ['capacitor' as const] : []),
     'rotor',
     'ring',
     'rust',
@@ -186,6 +187,34 @@ test('the rank IV stun pauses a committed windup and then lets it resume', () =>
   fight.step(STEP, idle);
   expect(unit.windup).toBeCloseTo(pausedAt - STEP);
   expect(unit.target).toBe(target);
+});
+
+test('stun pauses both stages of a Roller charge; rust slows only the drive', () => {
+  const { game, unit, fight } = lane('dozer', 1, 0);
+  unit.roller = true;
+  fight.step(STEP, idle);
+  game.player.z += 2;
+  const tick = (frames: number) => {
+    for (let i = 0; i < frames; i++) fight.step(STEP, idle);
+  };
+  unit.stun = RUST_STUN;
+  tick(30);
+  expect(unit.windup).toBeCloseTo(0.75);
+  Object.assign(unit, { corrosion: FULL_RUST, rustHold: 2 });
+  tick(46);
+  expect(unit.windup).toBe(0);
+  const x = unit.x;
+  tick(10);
+  expect(unit.x - x).toBeCloseTo(12 * STEP * 10 * 0.64);
+
+  const stopped = unit.x;
+  const left = unit.roll!.left;
+  unit.stun = RUST_STUN;
+  tick(30);
+  expect(unit.x).toBe(stopped);
+  expect(unit.roll!.left).toBe(left);
+  tick(1);
+  expect(unit.x - stopped).toBeCloseTo(12 * STEP * 0.64);
 });
 
 test('banked Rust upgrades wait for their wave and KIT gates, then stop at IV', () => {

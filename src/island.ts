@@ -1,20 +1,20 @@
 import type { District, Point } from './model';
 
-/** Civic addresses stay put; only the outer districts gain land. */
-export const ISLAND_RADIUS = 21;
+/** Civic addresses stay put as the surrounding street grid grows. */
+export const ISLAND_RADIUS = 26;
 export const TOWN_WIDTH = 30;
 export const TOWN_DEPTH = 24;
 
-export function districtRadius(district: District) {
-  return district === 'canada' ? 28 : district === 'europe' ? 25 : ISLAND_RADIUS;
+export function districtRadius(district: District = 'croatia') {
+  return district === 'canada' ? 35 : district === 'europe' ? 31 : ISLAND_RADIUS;
 }
 
-export function shoreRadius(angle: number, district: District = 'croatia') {
+export function rimRadius(angle: number, district: District = 'croatia') {
   return districtRadius(district) + 0.43 * Math.sin(3 * angle + 0.58) + 0.26 * Math.cos(5 * angle - 0.8);
 }
 
-export function shoreDistance({ x, z }: Point, district: District = 'croatia') {
-  return shoreRadius(Math.atan2(z, x), district) - Math.hypot(x, z);
+export function rimDistance({ x, z }: Point, district: District = 'croatia') {
+  return rimRadius(Math.atan2(z, x), district) - Math.hypot(x, z);
 }
 
 export function outsideTown({ x, z }: Point) {
@@ -32,18 +32,29 @@ export function millYard({ x, z }: Point) {
   return x >= 5 && x < 17 && z >= 12 && z < 19;
 }
 
-export function coastGround(at: Point, district: District) {
-  const edge = shoreDistance(at, district);
-  const { x, z } = at;
+export function outerGround(
+  at: Point,
+  district: District = 'croatia',
+  edge = rimDistance(at, district),
+) {
+  const x = Math.abs(at.x);
+  const z = Math.abs(at.z);
   if (district === 'europe') {
-    if (canal(at)) return 'paving';
-    if (z >= -19 && z < -17 && Math.abs(x) < 15) return 'rail';
-    if (z >= -21 && z < -12 && Math.abs(x) < 15) return 'paving';
+    if (canal(at) === 'water') return 'paving';
+    if (at.z >= -19 && at.z < -17 && x < 15) return 'rail';
+    if (at.z >= -21 && at.z < -12 && x < 15 && x >= 2) return 'paving';
   }
   if (district === 'canada' && millYard(at)) return 'paving';
-  if (Math.min(Math.abs(x), Math.abs(z)) < 2) return 'road';
+
+  if (x < 2 || z < 2 || Math.abs(x - z) <= 3) return 'road';
   if (edge < 1.3) return 'paving';
   if (edge < 4.3) return 'road';
-  const diagonal = Math.abs(Math.abs(x) - Math.abs(z)) * 0.7071;
-  return diagonal < (district === 'canada' ? 2.5 : 1.5) ? 'road' : 'garden';
+
+  // Turn diagonals onto cross streets clear of the tram siding and sawmill.
+  let bend = TOWN_WIDTH / 2;
+  if (district === 'europe' && at.x > 0 && at.z < 0) bend = 18;
+  if (district === 'canada' && at.x > 0 && at.z > 0) bend = 17;
+  if (x >= bend && x < bend + 3 && z < bend + 1) return 'road';
+  if (x < bend && (at.z === -5.5 || at.z === 4.5)) return 'road';
+  return 'garden';
 }

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { Game, STEP } from './game';
 import type { Input, Point } from './model';
+import { cellAt } from './world';
 
 const idle: Input = { x: 0, z: 0, aim: { x: 0, z: 0 }, spray: false, burst: false, pulse: false };
 
@@ -49,7 +50,7 @@ test('Plumbing scales both the rise and ceiling, including a step crossing the c
 });
 
 test('leaving range, losing a tap, firing or using glide breaks the continuous refill', () => {
-  for (const action of ['walk', 'disable', 'spray', 'burst', 'glide'] as const) {
+  for (const action of ['walk', 'disable', 'spray', 'burst', 'pulse', 'glide'] as const) {
     const game = atTap();
     const tap = game.map.taps[0];
     gain(game, 1);
@@ -63,6 +64,37 @@ test('leaving range, losing a tap, firing or using glide breaks the continuous r
     expect(game.player.gliding).toBe(false);
     expect(gain(game, 0.5)).toBeCloseTo(27);
   }
+});
+
+test('partial wet thrust interrupts a live tap until the coast ends, then pressure starts over', () => {
+  const game = atTap();
+  const p = game.player;
+  gain(game, 1);
+  Object.assign(game.map.tiles[cellAt(p.x, p.z)], { ground: 'road', wet: 0.8, dirt: 0, claimed: false });
+  p.water = 15.2 * STEP * 0.5;
+  p.glideVelocity.x = 2;
+  game.step(STEP, { ...idle, glide: true });
+  expect(p.water).toBe(0);
+  expect(p.refilling).toBe(false);
+  expect(p.gliding).toBe(true);
+  for (let i = 0; p.gliding && i < 20; i++) expect(gain(game, STEP)).toBe(0);
+  expect(p.gliding).toBe(false);
+  expect(gain(game, STEP)).toBeCloseTo(48 * STEP + 12 * STEP ** 2, 6);
+});
+
+test('a paid Dash on the last 12 L crosses a tap without taking on water', () => {
+  const game = atTap();
+  game.skip();
+  const p = game.player;
+  p.water = 12;
+  p.gliding = true;
+  p.glideVelocity.x = 8;
+  game.step(STEP, { ...idle, dash: true });
+  expect(p.water).toBe(0);
+  expect(game.liters).toBe(12);
+  expect(p.refilling).toBe(false);
+  expect(gain(game, STEP)).toBe(0);
+  expect(p.dashTime).toBeGreaterThan(0);
 });
 
 test('a different faucet starts fresh, accelerates and stops when destroyed', () => {

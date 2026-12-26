@@ -1,13 +1,8 @@
-import { NOZZLE_ORDER, type NozzleId, type Mutator } from './nozzles';
+import { compatible, NOZZLE_ORDER, type NozzleId, type Mutator } from './nozzles';
 
 export type NozzlePair = { slots: [NozzleId, NozzleId]; mutators: [Mutator, Mutator]; active: 0 | 1 };
 
 const valid = (value: unknown): value is NozzleId => NOZZLE_ORDER.some((id) => id === value);
-
-function compatible(id: NozzleId, value: unknown): Mutator {
-  if (value === 'bank' && id === 'narrow') return 'bank';
-  return value === 'saver' ? value : 'standard';
-}
 
 /** Import the old single-nozzle or pair preference without enabling new perks by default. */
 export function readPair(saved: unknown, legacy?: unknown): NozzlePair {

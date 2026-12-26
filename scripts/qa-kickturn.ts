@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { chromium, type Page } from 'playwright-core';
 import { createServer } from 'vite';
+import type { Game } from '../src/game';
+
+type FixtureWindow = typeof window & { kickturnFixture: Game };
 
 const server = await createServer({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'silent' });
 await server.listen();
 
 async function fixture(page: Page) {
-  // Seed the offer and clear the runway only; movement uses the real controls and ticks.
+  // Start on the unobstructed east-west street. Keep terrain, props and collisions live.
   await page.route('**/src/main.ts', async (route) => {
     const response = await route.fetch();
     const source = await response.text();
@@ -20,9 +23,7 @@ async function fixture(page: Page) {
           window.kickturnFixture = this;
           this.nextWave();
           this.timer = 999;
-          this.scenery.props.length = 0;
-          this.scenery.blocked = () => false;
-          for (const tile of this.map.tiles) tile.solid = false;
+          Object.assign(this.player, { x: -12.5, z: -0.5 });
           this.survivors.xp = 200;
           this.survivors.drawSeed = (23 ^ 0x7265656c) >>> 0;
           this.survivors.tick(dt, this.player, [], () => {});
@@ -34,15 +35,159 @@ async function fixture(page: Page) {
             this.chooseFieldCard(this.survivors.choices[0]);
           }
         }
-        const water = this.player.water;
         step.call(this, dt, input);
-        if (!input.glide && Math.abs(water - this.player.water - 4) < 1e-6) {
-          window.kickturnPaid = (window.kickturnPaid || 0) + 1;
-        }
       };
     `;
     await route.fulfill({ response, body: setup + source });
   });
+}
+
+// Each RAF runs the production accumulator and its six fixed steps, even on slow GPUs.
+async function advance(page: Page, frames = 1) {
+  for (let i = 0; i < frames; i++) await page.clock.fastForward(100);
+}
+
+function motion(page: Page) {
+  return page.evaluate(() => {
+    const game = (window as FixtureWindow).kickturnFixture;
+    const { x, z, water, glideVelocity, gliding, thrusting, dashTime, dashCooldown } = game.player;
+    return { x, z, water, vx: glideVelocity.x, gliding, thrusting, dashTime, dashCooldown };
+  });
+}
+
+async function touchControls(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const point = async (selector: string, id: number, x = 0.5) => {
+    const box = await page.locator(selector).boundingBox();
+    assert(box, selector);
+    return { id, x: box.x + x * box.width, y: box.y + box.height / 2 };
+  };
+  const press = (...touchPoints: { id: number; x: number; y: number }[]) =>
+    cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
+  const forward = await point('.touch-pad', 1, 0.88);
+  const glide = await point('[data-action="glide"]', 2);
+  return {
+    thrust: () => press(forward, glide),
+    release: () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }),
+    reverse: async () => press(await point('.touch-pad', 3, 0.12)),
+    dash: async (coasting: boolean) => {
+      const dash = await point('[data-action="dash"]', 4);
+      if (coasting) return press(dash);
+      return press(forward, glide, dash);
+    },
+  };
+}
+
+async function kickturn(page: Page, touch: boolean) {
+  const pad = touch ? await touchControls(page) : null;
+  if (pad) await pad.thrust();
+  else {
+    await page.keyboard.down('d');
+    await page.keyboard.down('Shift');
+  }
+  await advance(page, 5);
+  const before = await motion(page);
+  assert(before.vx > 11, 'powered approach');
+
+  if (pad) {
+    await pad.release();
+    await pad.reverse();
+  } else {
+    await page.keyboard.up('d');
+    await page.keyboard.up('Shift');
+    await page.keyboard.down('a');
+  }
+  await advance(page);
+  const turned = await motion(page);
+  assert(turned.vx < 0 && Math.abs(before.water - turned.water - 4) < 1e-6, 'one paid Kickturn');
+  assert.equal(await page.locator('#dash-kickturns').textContent(), 'TURN ∞');
+  if (pad) await pad.release();
+  else await page.keyboard.up('a');
+  await advance(page, 10);
+  assert.equal((await motion(page)).gliding, false);
+}
+
+async function keyboardLaunch(page: Page) {
+  await page.keyboard.down('d');
+  await page.keyboard.down('Shift');
+  await page.keyboard.down('x');
+  await advance(page, 5);
+  assert.equal((await motion(page)).dashCooldown, 0, 'Shift + X at rest was not buffered');
+  await page.keyboard.down('x'); // Playwright repeats the held key, now above launch speed.
+  await advance(page);
+  assert.equal((await motion(page)).dashCooldown, 0, 'repeat is not a fresh press');
+  await page.keyboard.up('x');
+}
+
+async function checkTargets(page: Page) {
+  const targets = await page.locator('.touch-action').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { x, y, width, height, right, bottom } = button.getBoundingClientRect();
+      const center = document.elementFromPoint(x + width / 2, y + height / 2);
+      return {
+        name: button.getAttribute('data-action'),
+        fits: x >= 0 && y >= 0 && right <= innerWidth && bottom <= innerHeight,
+        reachable: width >= 44 && height >= 44 && button.contains(center),
+      };
+    }),
+  );
+  for (const action of ['glide', 'dash', 'burst', 'pulse', 'use']) {
+    const target = targets.find(({ name }) => name === action);
+    assert(target?.fits && target.reachable, `${action}: visible 44px target with a clear center`);
+  }
+}
+
+async function dashRun(page: Page, touch: boolean, coast: boolean) {
+  if (touch) {
+    const skip = await page.locator('#skip-prep').boundingBox();
+    assert(skip);
+    await page.touchscreen.tap(skip.x + skip.width / 2, skip.y + skip.height / 2);
+  } else await page.keyboard.press('Enter');
+  await advance(page, 2);
+  const status = page.locator('#dash-status');
+  assert(await status.isVisible());
+  assert.equal(await status.getAttribute('data-dash'), 'idle');
+  const pad = touch ? await touchControls(page) : null;
+  if (pad) {
+    await checkTargets(page);
+    await pad.thrust();
+    await advance(page, 5);
+    if (coast) {
+      await pad.release();
+      await advance(page);
+    }
+  } else await keyboardLaunch(page);
+
+  const before = await motion(page);
+  assert(before.gliding && before.vx >= 6.5);
+  assert.equal(before.thrusting, !coast);
+  assert.equal(await status.getAttribute('data-dash'), 'ready');
+  if (pad) await pad.dash(coast);
+  else await page.keyboard.press('x');
+  await advance(page);
+  const active = await motion(page);
+  assert.equal(await status.getAttribute('data-dash'), 'active');
+  assert(active.vx > 23.9 && active.dashTime > 0);
+
+  await advance(page);
+  const exit = await motion(page);
+  const distance = Math.hypot(exit.x - before.x, exit.z - before.z);
+  assert(Math.abs(distance - 4.8) < 1e-6, `12 dash ticks moved ${distance} tiles`);
+  assert(Math.abs(before.water - exit.water - 12) < 1e-6, 'only Dash debits the tank');
+  assert.equal(exit.dashTime, 0);
+  assert.equal(await status.getAttribute('data-dash'), 'cooldown');
+  assert.match((await status.textContent())!, /\d/);
+
+  if (!pad) await page.keyboard.down('x'); // Fresh but too early; keep held past recovery.
+  await advance(page, 15);
+  assert.equal((await motion(page)).dashCooldown, 0, 'neither holding nor an early press repeats');
+  assert.equal(await status.getAttribute('data-dash'), coast ? 'idle' : 'ready');
+  if (pad) await pad.release();
+  else {
+    await page.keyboard.up('x');
+    await page.keyboard.up('Shift');
+    await page.keyboard.up('d');
+  }
 }
 
 const url = server.resolvedUrls?.local[0];
@@ -53,9 +198,13 @@ const browser = await chromium.launch({
   args: ['--enable-unsafe-swiftshader'],
 });
 try {
-  for (const touch of [false, true]) {
+  for (const [width, height, touch] of [
+    [1366, 768, false],
+    [390, 740, true],
+    [568, 320, true],
+  ] as const) {
     const page = await browser.newPage({
-      viewport: touch ? { width: 390, height: 740 } : { width: 1366, height: 768 },
+      viewport: { width, height },
       hasTouch: touch,
       isMobile: touch,
     });
@@ -64,8 +213,9 @@ try {
       const issues: string[] = [];
       page.on('pageerror', (e) => issues.push(e.message));
       await fixture(page);
-      await page.goto(new URL('?short=1', url).href);
-      await (touch ? page.locator('#start-prep').tap() : page.locator('#start-prep').click());
+      await page.clock.install();
+      await page.goto(new URL('?short=1&route=2', url).href);
+      await page.locator('#hud[data-phase="prep"]').waitFor();
       await page.locator('#field-upgrades').waitFor();
       const turns = page.locator('#dash-kickturns');
       await page.waitForFunction(
@@ -83,61 +233,11 @@ try {
         () => document.getElementById('dash-kickturns')?.textContent === 'TURN ∞',
       );
       assert(await turns.isVisible());
-      const speed = () =>
-        page.waitForFunction(() => (window as any).kickturnFixture.player.glideVelocity.x > 11);
-      if (!touch) {
-        await page.keyboard.down('d');
-        await page.keyboard.down('Shift');
-        await speed();
-        await page.keyboard.up('d');
-        await page.keyboard.up('Shift');
-        await page.keyboard.down('a');
-      } else {
-        const cdp = await page.context().newCDPSession(page);
-        const pad = await page.locator('.touch-pad').boundingBox();
-        const glide = await page.locator('[data-action="glide"]').boundingBox();
-        assert(pad && glide);
-        const touchEvent = (
-          type: 'touchStart' | 'touchEnd',
-          touchPoints: { id: number; x: number; y: number }[],
-        ) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
-        await touchEvent('touchStart', [
-          { id: 1, x: pad.x + 0.88 * pad.width, y: pad.y + pad.height / 2 },
-          { id: 2, x: glide.x + glide.width / 2, y: glide.y + glide.height / 2 },
-        ]);
-        try {
-          await speed();
-        } catch (e) {
-          console.log(
-            await page.evaluate(() => ({
-              player: (window as any).kickturnFixture.player,
-              held: document.querySelector('[data-action="glide"]')?.className,
-            })),
-          );
-          throw e;
-        }
-        await touchEvent('touchEnd', []);
-        await touchEvent('touchStart', [
-          { id: 3, x: pad.x + 0.12 * pad.width, y: pad.y + pad.height / 2 },
-        ]);
-      }
-      try {
-        await page.waitForFunction(() => (window as any).kickturnPaid === 1);
-      } catch (e) {
-        console.log(
-          await page.evaluate(() => ({
-            player: (window as any).kickturnFixture.player,
-            held: document.querySelector('[data-action="glide"]')?.className,
-            text: document.getElementById('dash-kickturns')?.textContent,
-          })),
-        );
-        throw e;
-      }
-      assert.equal(await turns.textContent(), 'TURN ∞');
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+      await kickturn(page, touch);
+      await dashRun(page, touch, touch && width < height);
       assert.deepEqual(issues, []);
-      console.log(
-        `PASS ${touch ? 'touch' : 'desktop'}: unlocked unlimited Kickturns and paid 4 L using the real controls`,
-      );
+      console.log(`PASS ${width}×${height}: unlimited Kickturn, 4 L redirect, 12 L Dash and recovery.`);
     } finally {
       await page.close();
     }
