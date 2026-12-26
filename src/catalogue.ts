@@ -28,7 +28,15 @@ import {
   SLIPSTREAM_SPEED,
   WAKE_REACH,
 } from './movement';
-import { BACKSTOP, MUTATORS, NOZZLES, NOZZLE_ORDER, type Mutator, type NozzleId } from './nozzles';
+import {
+  BACKSTOP,
+  HAMMER_MODS,
+  MUTATORS,
+  NOZZLES,
+  NOZZLE_ORDER,
+  type Mutator,
+  type NozzleId,
+} from './nozzles';
 import {
   ECHO_GATES,
   EVOLUTION_WAVE,
@@ -71,7 +79,7 @@ function nozzle(id: NozzleId): Entry {
     key: `nozzle:${id}`,
     name: part.label,
     effect,
-    spec: `${(7.6 * part.reach).toFixed(2)} m · ${(9 * part.consumption).toFixed(2)} L/s while open · ${percent(part.damage)} damage · ${percent(part.push)} shove${id === 'rotary' ? ' at the nozzle' : ''}`,
+    spec: `${(7.6 * part.reach).toFixed(2)} m · ${(9 * part.consumption).toFixed(2)} L/s while open · ${percent(part.damage)} damage · ${percent(part.pressure)} pressure${id === 'rotary' ? ' at the nozzle' : ''}`,
   };
 }
 
@@ -79,6 +87,8 @@ const modifierEffect = {
   standard: 'Keeps the original spray pattern. Jets stop at the first machine or wall.',
   bank: 'Rebound once off a hard wall. A machine still stops the jet. Needle only.',
   saver: 'Use less water at the expense of knockback. Fits every nozzle.',
+  gau: 'Water Hammer only. ' + HAMMER_MODS.gau.description,
+  railgun: 'Water Hammer only. ' + HAMMER_MODS.railgun.description,
   backstop: `Water Hammer only. Deal ${percent(BACKSTOP.damage - 1)} more damage before armor if a wall or barricade sits within ${BACKSTOP.distance} m behind the first bot along the jet. Other bots, the rim and the canal don’t count.`,
 } satisfies Record<Mutator, string>;
 
@@ -88,7 +98,10 @@ function modifier(id: Mutator): Entry {
     key: `mutator:${id}`,
     name: part.label,
     effect: modifierEffect[id],
-    spec: `${percent(part.reach)} reach · ${percent(part.consumption)} water · ${percent(part.push)} shove`,
+    spec:
+      id === 'gau' || id === 'railgun'
+        ? `${HAMMER_MODS[id].damage} damage · ${part.consumption} L/shot`
+        : `${percent(part.reach)} reach · ${percent(part.consumption)} water · ${percent(part.push)} shove`,
   };
 }
 
@@ -208,7 +221,7 @@ const upgradeEffects: Partial<Record<UpgradeId, string>> = {
   reserve: 'Carry one extra emergency bottle per rank. Capacity rises from five to eight bottles.',
   width: 'Increase the stream’s starting width by 20% and its flare by 25% per rank.',
   force: 'Increase hose, Pulse and Counterjet damage and knockback by 19% per rank.',
-  helper: 'Reduce the wait between Clanker grants by one wave per rank, down to one wave.',
+  helper: 'Reduce the wait between Coolcode’s grants by one wave per rank, down to one wave.',
   permit: 'Pay 4 CP instead of 10 CP for your next property or field repair. Does not cover the mech.',
   sprinkler: 'Sprinklers add a 5-damage pulse at full pressure every 9, 7 or 5 seconds by rank.',
 };
@@ -241,17 +254,17 @@ const actions: Record<Action, [string, string, string]> = {
   ],
   'action:glide': [
     'Glide',
-    'Hold Shift or Glide to accelerate. Release to coast or steer back to brake. Wash a clear road until twin lines appear for faster, cheaper Glide and wider turns.',
+    'Hold Shift or Glide to accelerate. Release to coast or steer back to brake. Wash a clear road for faster, cheaper Glide and wider turns.',
     `${GLIDE_MAX_SPEED} m/s · ${GLIDE_DRAIN} L/s dry · ${SLIPSTREAM_SPEED} m/s · ${SLIPSTREAM_DRAIN.toFixed(1)} L/s wet`,
   ],
   'action:dash': [
     'Chain Dash',
-    `In combat, glide at ${DASH_MIN_SPEED} m/s or faster. Press X or tap Dash, even while coasting. Steer as you press to redirect. If your first dash destroys a light bot by ramming it, dash once more during the same glide. Walls and heavies break the chain.`,
+    `In combat, glide at ${DASH_MIN_SPEED} m/s or faster. Double-tap a movement key to dash in that direction, or tap Dash on touch. Both work while coasting. If your first dash destroys a light bot by ramming it, dash once more during the same glide. Walls and heavies break the chain.`,
     `${DASH_COST} L each · ${DASH_SPEED} m/s for ${DASH_SECONDS} s · ${DASH_COOLDOWN} s cooldown`,
   ],
   'action:dodge': [
     'Perfect Dodge',
-    'Glide, then press X or tap Dash to slip past an incoming bolt. The first near miss in the opening 0.12 s cuts the current Pulse recharge by 0.5 s instead of 0.25 s. Direct hits still hurt.',
+    'Glide, then double-tap a movement key or tap Dash to slip past an incoming bolt. The first near miss in the opening 0.12 s cuts the current Pulse recharge by 0.5 s instead of 0.25 s. Direct hits still hurt.',
     'Once per dash · Near misses, dodges and parries share a 1 s limit per Pulse recharge',
   ],
   'action:kickturn': [
@@ -276,7 +289,7 @@ const actions: Record<Action, [string, string, string]> = {
   ],
   'action:use': [
     'Use',
-    'Interact with Clanker or collect fragrance. During prep, repair a nearby standing property or field work for up to 65 HP.',
+    'Talk to Coolcode or collect fragrance. During prep, repair a nearby standing property or field work for up to 65 HP.',
     'Repair 10 CP · 4 CP with a permit',
   ],
   'action:refill': [
@@ -326,12 +339,12 @@ const actions: Record<Action, [string, string, string]> = {
   ],
   'action:fragrance': [
     'Claude Code Fragrance',
-    'Use near the bottle to collect 9 civic points. Unclaimed bottles stay behind when you change districts.',
+    'Use near Coolcode to collect 9 civic points. Unclaimed bottles stay behind when you change districts.',
     '+9 CP · Appears on waves 2, 5 and 8',
   ],
   'action:clanker': [
-    'Ask a Clanker',
-    'Visit the terminal for a forecast and 5 CP on your first visit. Later grants upgrade refill, recycling or sprinklers.',
+    'Ask Coolcode',
+    'Find Coolcode south of the west tap for local advice and 5 CP on your first visit. Later grants upgrade refill, recycling or sprinklers.',
     'Four grants per shift · Four waves apart before upgrades',
   ],
 };

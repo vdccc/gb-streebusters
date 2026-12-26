@@ -98,8 +98,8 @@ function groundAt(district: District, at: Point, square: Objective): Ground {
   const z = Math.abs(at.z);
   const { avenue, cross } = streetWidths[district];
 
-  if (inside(square, at.x, at.z)) return 'paving';
   if (district === 'europe' && at.z === -0.5) return 'rail';
+  if (inside(square, at.x, at.z)) return 'paving';
   if (x < avenue || z < cross) return 'road';
   // Keep the side approaches clear, even between the homes and the old town walls.
   if ((at.z === -5.5 && x > 4) || (at.z >= 3 && at.z < 5 && x > 7)) return 'road';
@@ -148,12 +148,11 @@ export function surroundingFor(district: District, route: number): Surrounding {
 
 export function makeMap(district: District, surrounding: Surrounding = 'island'): DistrictMap {
   const buildings = blocks[district]();
-  buildings.push({ ...structure(-6, 6.5, 4, 1, 0), inhabited: true });
   const [west, east, square] = objectiveNames[district];
   const objectives = [
-    property(-6.5, -3.5, west, 150, 0),
-    property(6.5, -3.5, east, 150, 1),
-    property(0.5, 1.5, square, 170, 2, district === 'europe' ? 5 : 3),
+    property(-7.5, -3.5, west, 150, 0),
+    property(7.5, -3.5, east, 150, 1),
+    property(0, 0, square, 170, 2, district === 'europe' ? 5 : 3),
   ];
   const tiles = Array.from({ length: SIZE }, (_, index) =>
     tileAt(index, district, buildings, objectives),
@@ -184,7 +183,7 @@ export function makeMap(district: District, surrounding: Surrounding = 'island')
       { x: -4.5, z: 3.5, active: true },
       { x: 5.5, z: 4.5, active: district !== 'canada' },
     ],
-    helper: { x: -2.5, z: 5.5 },
+    helper: { x: -5.5, z: 6.5 },
     start: { x: 0.5, z: 5.5 },
     gates,
     berths,

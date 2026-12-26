@@ -1,5 +1,6 @@
+import { Yokai, YOKAI_RADIUS, DEMOLITION_TIME } from './yokai';
 import { EnemyScrap } from './enemy-scrap';
-import { ARRIVAL, FRAGRANCE_SITE, FRAGRANCE_WAVES, HYDROGEN_BANTER, UTILITY_GRANTS } from './civic';
+import { ARRIVAL, FRAGRANCE_WAVES, HYDROGEN_BANTER, UTILITY_GRANTS } from './civic';
 import { BOSSES, BUILD, POLICY, TANK_CAPACITY, TANK_UPGRADE, UPGRADES } from './content';
 import { Fight } from './fight';
 import {
@@ -61,7 +62,7 @@ export const MECH_REPAIR = { price: 12, health: 25, maxHealth: 100 } as const;
 const LAPS = 10;
 const REPAIR = 10;
 const PERMIT_REPAIR = 4;
-const EVACUATION = 3.1;
+export const EVACUATION = 3.1;
 const REZONING = 4.4;
 const ECONOMY_BONUS = 2;
 const PLAYER_RADIUS = 0.25;
@@ -126,6 +127,7 @@ export class Game implements GameView {
   liters = 0;
   completed = 0;
   call: CallStatus | null = null;
+  yokai?: Yokai;
 
   navigation = new Flow();
   private housingCheck = new Flow();
@@ -137,7 +139,6 @@ export class Game implements GameView {
   private fight = new Fight(this);
   private occupied = new Map<number, Deployable>();
   private noticeTime = 0;
-  private fragranceSite = FRAGRANCE_SITE;
   private clankerGrants = 0;
   private lastClankerWave = 0;
   private repairPermits = 0;
@@ -167,17 +168,25 @@ export class Game implements GameView {
     seed = 0x53425553,
     oneCall = false,
     readonly route = 1 + ((seed >>> 0) % 6),
+    readonly start: 'campaign' | 'yokai' = 'campaign',
   ) {
-    this.map = makeMap('croatia', surroundingFor('croatia', route));
+    const district = start === 'yokai' ? districtFor(LAPS) : districtFor(1);
+    this.map = makeMap(district, surroundingFor(district, route));
     this.scoring = scoreFootprint(this.map);
     this.player = this.newPlayer();
     this.rng = seed || 1;
-    this.survivors = new FieldKit(seed);
-    this.survivors.startWave();
+    this.survivors = new FieldKit(seed, start === 'yokai' ? LAPS : 0);
     const timings = oneCall ? CALL_TIMINGS : TIMINGS;
     this.durations = short ? timings.short : timings.normal;
     this.timer = this.durations[0];
     this.loadCivicSites();
+    if (start === 'yokai') {
+      this.wave = LAPS;
+      claimConstructionYard(this.map);
+      this.startFinale();
+      return;
+    }
+    this.survivors.startWave();
     if (oneCall) {
       this.call = { target: CALL_ORDER[0], missed: 0, limit: MISSED_CALL_LIMIT };
       this.say('Dispatch', 'One address per wave. Start when you’re ready.', 6);
@@ -227,6 +236,10 @@ export class Game implements GameView {
   }
 
   get forecast() {
+    if (this.yokai)
+      return this.yokai.berserk
+        ? 'Yokai: dodge the spin and spray the green cards. Break the mask to stop the flame.'
+        : 'Yokai: flank the guard and break the case. Pass near purple canisters for an automatic 80 L refill.';
     const shift = this.phase === 'prep' ? this.wave : Math.min(this.wave + 1, LAPS);
     const incoming = ARRIVAL[shift] ?? GENERAL_THREAT;
     const policy = POLICY[shift];
@@ -274,7 +287,10 @@ export class Game implements GameView {
       this.fight.step(dt, input);
       if (this.player.water <= 0) this.player.boosted = this.player.thrusting = false;
     }
-    if (this.player.hp <= 0 || (!this.call && !this.map.objectives.some((o) => o.hp > 0))) {
+    if (
+      this.player.hp <= 0 ||
+      (!this.call && !this.yokai && !this.map.objectives.some((o) => o.hp > 0))
+    ) {
       this.finish(false);
       return;
     }
@@ -287,7 +303,19 @@ export class Game implements GameView {
       this.resolve(true);
       return;
     }
-    if (this.phase === 'combat') this.fight.stepGear(dt);
+    if (this.phase === 'combat') {
+      this.fight.stepGear(dt);
+      if (this.yokai) {
+        this.timer = this.yokai.age;
+        if (!this.map.demolished && this.timer >= DEMOLITION_TIME) this.demolishDistrict();
+        if (this.yokai.parts.core.hp <= 0) {
+          this.wreck(this.yokai, 30);
+          this.defenseScore += 500;
+          this.finish(true);
+        }
+        return;
+      }
+    }
     this.timer = Math.max(0, this.timer - dt);
     // The timer is a survival limit, not a mandatory wait after the last kill.
     if (this.timer <= 1e-8 || (this.phase === 'combat' && this.fight.cleared)) this.advance();
@@ -338,10 +366,19 @@ export class Game implements GameView {
     );
   }
 
-  buyEmergencyTank() {
-    if (!this.canBuyTank) return false;
-    this.points -= EMERGENCY_TANK.price;
-    this.emergencyTanks++;
+  get affordableTanks() {
+    if (!this.canBuyTank) return 0;
+    return Math.min(
+      this.emergencyTankLimit - this.emergencyTanks,
+      Math.floor(this.points / EMERGENCY_TANK.price),
+    );
+  }
+
+  buyEmergencyTank(all = false) {
+    const count = all ? this.affordableTanks : Number(this.canBuyTank);
+    if (!count) return false;
+    this.points -= count * EMERGENCY_TANK.price;
+    this.emergencyTanks += count;
     this.signal('build', this.player);
     return true;
   }
@@ -365,7 +402,7 @@ export class Game implements GameView {
     return true;
   }
 
-  private topUp(liters: number) {
+  topUp(liters: number) {
     const p = this.player;
     p.water = Math.min(p.tank, p.water + liters);
     if (p.water === p.tank) this.stopRefill();
@@ -398,6 +435,7 @@ export class Game implements GameView {
   }
 
   select(kind: BuildKind) {
+    if (this.yokai && kind === 'tap') return;
     if (this.phase === 'prep' && !this.survivors.choices.length)
       this.build = kind === this.build ? null : kind;
   }
@@ -409,7 +447,7 @@ export class Game implements GameView {
       const message =
         this.points < BUILD[this.build].cost
           ? 'Not enough civic points.'
-          : 'Invalid site. Keep routes to the tap, terminal and properties.';
+          : 'Site occupied or route blocked.';
       if (notify) this.say('Dispatch', message, 2.4);
       return false;
     }
@@ -437,7 +475,6 @@ export class Game implements GameView {
         return true;
       case 'pickup':
         this.pickup = null;
-        this.placementKey = NO_CELL;
         this.points += 9;
         this.signal('build', this.player);
         break;
@@ -526,7 +563,7 @@ export class Game implements GameView {
 
   private announceGrant(text: string) {
     // The Clanker dialog freezes the clock. Retire the grant on the next step.
-    this.say('Clanker', text, 0, { grant: true });
+    this.say('Coolcode', text, 0, { grant: true });
   }
 
   random() {
@@ -689,7 +726,8 @@ export class Game implements GameView {
       this.build = null;
       this.notice = null;
       this.refreshRoutes();
-      this.fight.begin(this.timer, BOSSES[this.wave]);
+      if (this.yokai) this.timer = 0;
+      else this.fight.begin(this.timer, BOSSES[this.wave]);
       this.signal('wave', this.player);
     } else if (this.phase === 'combat') {
       this.resolve();
@@ -727,7 +765,8 @@ export class Game implements GameView {
       return;
     }
     if (this.wave === LAPS) {
-      this.finish(true);
+      if (this.call) this.finish(true);
+      else this.startFinale();
       return;
     }
 
@@ -742,6 +781,58 @@ export class Game implements GameView {
       () => pool.splice(Math.floor(this.random() * pool.length), 1)[0],
     );
     this.signal('upgrade', this.player);
+  }
+
+  private demolishDistrict() {
+    const { map } = this;
+    map.demolished = true;
+    this.stopRefill();
+    this.signal('crash', this.yokai!);
+    for (const tap of map.taps) {
+      tap.active = false;
+      this.signal('splash', tap, 1.6);
+    }
+    for (let i = this.deployables.length - 1; i >= 0; i--) {
+      const item = this.deployables[i];
+      if (item.kind === 'tap') this.damageBuild(item, item.hp);
+    }
+
+    for (const lot of map.objectives) {
+      lot.hp = 0;
+      delete lot.construction;
+    }
+    for (const lot of [...map.buildings, ...map.objectives]) this.signal('claim', lot);
+    // The opening strike also levels Northbank's snowbanks and stacked timber.
+    // Keep the outside of the island solid, including the irregular shoreline.
+    for (const tile of map.tiles) {
+      if (!tile.solid || rimDistance(tile, map.district) < 0) continue;
+      tile.solid = false;
+      if (tile.ground === 'garden') tile.ground = 'paving';
+    }
+    this.layoutChanged = true;
+  }
+
+  private startFinale() {
+    this.yokai = new Yokai(this);
+    this.phase = 'prep';
+    this.timer = this.durations[0];
+    this.survivors.startWave();
+    this.notice = null;
+    this.player.water = this.player.tank;
+    this.player.hp = Math.min(MECH_REPAIR.maxHealth, this.player.hp + MECH_REPAIR.health);
+    this.player.pulseCooldown = this.player.hurt = 0;
+    // Regroup south of the crossroads, keeping equipment and the surviving properties.
+    let nearest = Infinity;
+    let staging = this.map.start;
+    for (const tile of this.map.tiles) {
+      const gap = distance(tile, this.map.start);
+      if (gap >= nearest || this.blocked(cellAt(tile.x, tile.z)) || distance(tile, this.yokai) < 5)
+        continue;
+      staging = tile;
+      nearest = gap;
+    }
+    this.moveCrewTo(staging);
+    this.signal('hoist', this.yokai);
   }
 
   private nextWave() {
@@ -765,7 +856,7 @@ export class Game implements GameView {
     }
     if (this.wave >= 5) this.map.taps[1].active = false;
     if (this.wave === 7) claimConstructionYard(this.map);
-    if (this.wave === FRAGRANCE_WAVES[this.map.district]) this.pickup = this.fragranceSite;
+    if (this.wave === FRAGRANCE_WAVES[this.map.district]) this.pickup = this.map.helper;
     if (this.call) {
       const was = this.call.target;
       this.call.target = CALL_ORDER[this.wave - 1];
@@ -787,6 +878,7 @@ export class Game implements GameView {
   }
 
   private finish(evicted: boolean) {
+    this.yokai = undefined;
     this.fight.cancelAirdrops();
     this.fight.landings.clear();
     this.fight.threats.clear();
@@ -803,7 +895,12 @@ export class Game implements GameView {
     this.notice = null;
     this.phase = evicted ? 'eviction' : 'defeat';
     this.timer = evicted ? REZONING : EVACUATION;
-    this.signal(evicted ? 'stamp' : 'defeat', this.player);
+    const destroyed = !evicted && this.player.hp <= 0;
+    if (destroyed) {
+      if (this.player.rounds) this.player.rounds.length = 0;
+      this.player.railShot = undefined;
+    }
+    this.signal(evicted ? 'stamp' : 'defeat', this.player, destroyed ? 1 : undefined);
   }
 
   private clearAt(x: number, z: number, r: number, flying: boolean) {
@@ -829,26 +926,18 @@ export class Game implements GameView {
       return false;
     const tile = this.map.tiles[index];
     const playerOffset = Math.max(Math.abs(tile.x - this.player.x), Math.abs(tile.z - this.player.z));
+    if (tile.solid || playerOffset <= 0.5 + PLAYER_RADIUS) return false;
+    if (this.yokai && distance(tile, this.yokai) < 2) return false;
+    const { gates, objectives, taps, helper } = this.map;
+    const plaza = objectives[2];
     if (
-      tile.solid ||
-      tile.landingFile ||
-      tile.claimed ||
-      tile.ground === 'construction' ||
-      playerOffset <= 0.5 + PLAYER_RADIUS
+      (Math.abs(tile.x - plaza.x) < plaza.w / 2 && Math.abs(tile.z - plaza.z) < plaza.d / 2) ||
+      index === cellAt(helper.x, helper.z) ||
+      taps.some((tap) => index === cellAt(tap.x, tap.z))
     )
       return false;
-    const { gates, objectives, taps, helper, start } = this.map;
-    const fragrance = this.pendingFragrance;
-    if (gates.some((g) => distance(tile, g) < 1.5) || objectives.some((o) => distance(tile, o) < 1.65))
-      return false;
-    if (
-      taps.some((t) => distance(tile, t) < 1.15) ||
-      distance(tile, helper) < 1.15 ||
-      distance(tile, start) < 1.15
-    )
-      return false;
-    if (fragrance && distance(tile, fragrance) < 1.15) return false;
     if (!this.isWall(kind)) return true;
+    if (tile.landingFile) return false;
 
     const playerCell = cellAt(this.player.x, this.player.z);
     const key = index * this.map.tiles.length + playerCell;
@@ -864,7 +953,6 @@ export class Game implements GameView {
     this.placementValid =
       reachable(taps[0]) &&
       reachable(helper) &&
-      (!fragrance || reachable(fragrance)) &&
       objectives.every(
         (o) => o.hp <= 0 || this.map.tiles.some((t, i) => routes.distance[i] >= 0 && frontage(o, t)),
       );
@@ -933,11 +1021,6 @@ export class Game implements GameView {
     flow.fill(this.blocked, candidate);
   }
 
-  private get pendingFragrance() {
-    if (this.wave < FRAGRANCE_WAVES[this.map.district]) return this.fragranceSite;
-    return this.pickup;
-  }
-
   private newScenery() {
     return new StreetScenery(() => {
       this.layoutChanged = true;
@@ -948,40 +1031,17 @@ export class Game implements GameView {
   private loadCivicSites() {
     this.scrap.clear();
     this.scenery = this.newScenery();
-    const sites = this.housingCheck;
-    const { start, taps, helper } = this.map;
-    sites.clear();
-    sites.seed(cellAt(start.x, start.z));
-    sites.fill(this.blocked);
-
-    const anchors: Point[] = [...taps, helper, start];
-    this.fragranceSite = this.nearestCivicSite(FRAGRANCE_SITE, anchors, 1.2);
-    this.scenery.populate(this.map, [...anchors, ...this.map.gates, this.fragranceSite]);
-  }
-
-  private nearestCivicSite(preferred: Point, anchors: readonly Point[], gap: number) {
-    let nearest: Point | undefined;
-    let best = Infinity;
-    for (let i = 0; i < this.map.tiles.length; i++) {
-      if (this.housingCheck.distance[i] < 0) continue;
-      const tile = this.map.tiles[i];
-      if (tile.landingFile) continue;
-      const offset = distance(preferred, tile);
-      if (offset >= best || anchors.some((anchor) => distance(tile, anchor) < gap)) continue;
-      nearest = tile;
-      best = offset;
-    }
-    if (!nearest) throw new Error(`No reachable civic site in ${this.map.district}`);
-    return nearest;
+    const { start, taps, helper, gates } = this.map;
+    this.scenery.populate(this.map, [...taps, helper, start, ...gates]);
   }
 
   private findInteraction() {
     if (this.phase !== 'prep' && this.phase !== 'combat') return null;
-    if (this.pickup && distance(this.player, this.pickup) < 1.65) {
-      return { kind: 'pickup', label: 'Collect Claude Code Fragrance · +9 CP' } as const;
+    if (this.pickup && distance(this.player, this.pickup) < 1.8) {
+      return { kind: 'pickup', label: 'Coolcode: Claude Code Fragrance · +9 CP' } as const;
     }
     if (distance(this.player, this.map.helper) < 1.8) {
-      return { kind: 'helper', label: 'Ask a Clanker' } as const;
+      return { kind: 'helper', label: 'Ask Coolcode' } as const;
     }
     if (this.phase === 'combat') return this.player.refilling ? REFILLING : null;
     const target = this.nearRepair();
@@ -1013,9 +1073,36 @@ export class Game implements GameView {
 
   private nearRepair() {
     return (
-      this.map.objectives.find((o) => o.hp > 0 && o.hp < o.capacity && distance(o, this.player) < 3) ??
-      this.deployables.find((d) => d.hp < d.capacity && distance(d, this.player) < 1.6)
+      this.map.objectives.find((o) => this.isRepairable(o) && distance(o, this.player) < 3) ??
+      this.deployables.find(
+        (d) => !(this.yokai && d.kind === 'tap') && d.hp < d.capacity && distance(d, this.player) < 1.6,
+      )
     );
+  }
+
+  propertyRepairCost(index?: number) {
+    let jobs = 0;
+    for (const [i, lot] of this.map.objectives.entries()) {
+      if ((index !== undefined && i !== index) || !this.isRepairable(lot)) continue;
+      jobs += index === undefined ? Math.ceil((lot.capacity - lot.hp) / 65) : 1;
+    }
+    return jobs * REPAIR - Math.min(this.repairPermits, jobs) * (REPAIR - PERMIT_REPAIR);
+  }
+
+  private isRepairable(lot: Objective) {
+    return !this.yokai && lot.hp > 0 && lot.hp < lot.capacity;
+  }
+
+  repairProperties(index?: number) {
+    if (this.phase !== 'prep' || this.player.hp <= 0 || this.survivors.choices.length) return false;
+    const cost = this.propertyRepairCost(index);
+    if (!cost || cost > this.points) return false;
+    for (const [i, lot] of this.map.objectives.entries()) {
+      if (index === undefined) {
+        while (this.isRepairable(lot)) this.repair(lot);
+      } else if (i === index) this.repair(lot);
+    }
+    return true;
   }
 
   private get repairCost() {
@@ -1304,6 +1391,14 @@ export class Game implements GameView {
 
   private moveSlice(to: Point, dx: number, dz: number, step: number, plow: boolean) {
     const p = this.player;
+    if (
+      this.yokai &&
+      distance(to, this.yokai) < YOKAI_RADIUS &&
+      distance(to, this.yokai) < distance(p, this.yokai)
+    ) {
+      p.glideVelocity.x = p.glideVelocity.z = 0;
+      return true;
+    }
     if (to.x !== p.x) {
       if (
         this.clearAt(to.x, p.z, PLAYER_RADIUS, false) ||
@@ -1334,7 +1429,7 @@ export class Game implements GameView {
     this.worldClock = 0;
     let clean = 0;
     for (const tile of this.map.tiles) tile.wet = Math.max(0, tile.wet - elapsed * 0.65);
-    if (this.phase === 'combat') {
+    if (this.phase === 'combat' && !this.yokai) {
       for (const tile of this.scoring.pavement) {
         if (!tile.solid && !tile.claimed) clean += 1 - tile.dirt;
       }

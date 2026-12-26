@@ -42,17 +42,20 @@ async function dashAndRecoil(page: Page) {
   const before = await meter(page);
 
   // Pause between input and its first tick. Neither that edge nor paused input may fire.
-  await page.keyboard.press('x');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Escape');
   await page.clock.fastForward(100);
   assert(await paused.isVisible());
-  await page.keyboard.press('x');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Escape');
   await page.clock.fastForward(50);
   assert.equal(await meter(page), before);
   assert.equal(await status.getAttribute('data-dash'), 'ready');
 
-  await page.keyboard.press('x');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
   await page.clock.fastForward(50);
   assert.equal(await status.getAttribute('data-dash'), 'active');
   assert.equal(await meter(page), before - 12);

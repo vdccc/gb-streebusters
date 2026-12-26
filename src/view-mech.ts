@@ -225,6 +225,39 @@ const bootMesh = sculpt(boot);
 const cannonMesh = sculpt(cannon);
 const fittings = NOZZLE_ORDER.map((id) => sculpt((p) => fitting(id, p)));
 
+class RailCharge extends T.Group {
+  private readonly core = new T.Mesh(
+    new T.IcosahedronGeometry(1, 1),
+    new T.MeshBasicMaterial({ color: 0xe9ffff }),
+  );
+  private readonly coil = new T.Mesh(
+    new T.TorusGeometry(1, 0.065, 6, 40),
+    new T.MeshBasicMaterial({ color: 0x42dfff }),
+  );
+  private readonly outer = this.coil.clone();
+
+  constructor() {
+    super();
+    this.position.z = TIP.hammer + 0.19;
+    this.add(this.core, this.coil, this.outer);
+    this.visible = false;
+  }
+
+  update(charge: number, reduced: boolean) {
+    this.visible = charge > 0;
+    if (!this.visible) return;
+    this.core.scale.setScalar(0.07 + 0.28 * charge);
+    this.coil.scale.setScalar(0.26 + 0.21 * charge);
+    this.outer.scale.setScalar(0.98 - 0.52 * charge);
+    const turn = reduced ? 0 : charge * charge * 12;
+    this.coil.rotation.set(0.55, 0, 0);
+    this.outer.rotation.set(-0.6, 0.45, 0);
+    this.rotation.z = turn;
+    this.outer.position.z = (1 - charge) * 0.56;
+    this.coil.material.color.setRGB(0.05 + charge ** 4, 0.54 + 0.46 * charge, 1);
+  }
+}
+
 export class RescueMech {
   readonly group = new T.Group();
   private readonly upper = cabMesh.clone();
@@ -233,6 +266,7 @@ export class RescueMech {
   private readonly arm = cannonMesh.clone();
   private readonly heads = fittings.map((head) => head.clone());
   private readonly mount = new T.Group();
+  private charge?: RailCharge;
 
   constructor() {
     this.group.name = 'Breakwater • municipal response rig';
@@ -250,6 +284,13 @@ export class RescueMech {
   }
 
   pose(p: Player, stride: number, reduced: boolean, leaving: boolean) {
+    const rail = !leaving && p.nozzle === 'hammer' && p.mutator === 'railgun';
+    const age = rail ? (p.railShot?.age ?? 1) : 1;
+    const kick = reduced ? 0 : Math.max(0, 1 - age / 0.32) ** 2;
+    this.mount.position.z = SOCKET - 0.48 * kick;
+    this.mount.rotation.x = -0.35 * kick;
+    if (rail && !this.charge) this.mount.add((this.charge = new RailCharge()));
+    this.charge?.update(rail && age > 0.12 ? (p.hammerCharge ?? 0) : 0, reduced);
     const active = !leaving && p.gliding;
     const speed = active
       ? Math.min(1, Math.hypot(p.glideVelocity.x, p.glideVelocity.z) / GLIDE_MAX_SPEED)
@@ -259,8 +300,12 @@ export class RescueMech {
     const steer = active ? driveHeading(p) - this.group.rotation.y : 0;
     this.lower.rotation.y = steer;
     // Keep the gun mount locked to the reticle while the mass above the hips banks into travel.
-    this.upper.rotation.set(tilt * Math.cos(steer), 0, -tilt * Math.sin(steer) + 0.035 * gait);
-    this.upper.position.set(0, Math.abs(gait) * 0.048, 0);
+    this.upper.rotation.set(
+      tilt * Math.cos(steer) - 0.25 * kick,
+      0,
+      -tilt * Math.sin(steer) + 0.035 * gait,
+    );
+    this.upper.position.set(0, Math.abs(gait) * 0.048 - 0.07 * kick, -0.17 * kick);
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
       const foot = this.boots[i];

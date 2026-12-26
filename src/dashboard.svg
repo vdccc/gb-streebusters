@@ -84,7 +84,7 @@
     </g>
     <g id="civil-points" class="dash-wing" aria-hidden="true">
       <path id="dash-points-back" class="dash-back" d="M972 294H1043L1053 302V322L1044 331H985L976 322Z"/>
-      <path transform="translate(65 -2)" d="M969 312C965 312 961 314 961 316C961 319 976 319 976 316C976 314 973 312 969 312ZM961 318C963 321 974 321 976 318V321C973 324 964 324 961 321ZM961 323C964 326 973 326 976 323V325C973 328 964 328 961 325Z" fill="#ff8201"/>
+      <path transform="translate(65 -2)" d="M969 312C965 312 961 314 961 316C961 319 976 319 976 316C976 314 973 312 969 312ZM961 318C963 321 974 321 976 318V321C973 324 964 324 961 321ZM961 323C964 326 973 326 976 323V325C973 328 964 328 961 325Z"/>
       <text id="dash-points-value" x="1007" y="321" font-size="20" text-anchor="middle">36</text>
     </g>
     <g id="dash-gadgets" role="img" aria-label="Equipment: none">
@@ -168,22 +168,12 @@
           <path id="water-sweep" d="M-71 52 A88 88 0 1 1 71 52" pathLength="100" stroke="#57b0f2" stroke-dasharray="100 100"/>
         </g>
         <use href="#dash-dial-ticks" transform="translate(450 215)" color="#57b0f2" opacity="0.62"/>
-        <path fill="#57b0f2" transform="translate(0 71)" d="M450 174C448 179 443 183 443 187A7 7 0 0 0 457 187C457 183 452 179 450 174Z"/>
+        <text id="structural-pressure" x="450" y="266" font-size="25" font-weight="700" text-anchor="middle" fill="#bfe7ff">0.0</text>
         <text id="dash-kickturns" x="450" y="185" text-anchor="middle" font-size="16" fill="#9bd5ff">TURN 1</text>
         <text id="water-value" x="450" y="235" font-size="44" text-anchor="middle" class="dash-face-value">300</text>
-        <use class="dash-warning" href="#dash-alert" x="450" y="257"/>
+        <use class="dash-warning" href="#dash-alert" x="410" y="255"/>
       </g>
       <path id="dash-boost" d="M474 244H483L493 256L483 268H474L484 256ZM488 244H497L507 256L497 268H488L498 256Z" fill="var(--ready)"/>
-      <g id="dash-splashes">
-        <circle cx="360" cy="176" r="3.3" style="--splash-delay:0.000s"/>
-        <circle cx="346" cy="172" r="2.4" style="--splash-delay:-0.048s"/>
-        <circle cx="335" cy="162" r="2" style="--splash-delay:-0.096s"/>
-        <circle cx="343" cy="189" r="3.2" style="--splash-delay:-0.144s"/>
-        <circle cx="329" cy="198" r="2.7" style="--splash-delay:-0.192s"/>
-        <circle cx="323" cy="178" r="1.8" style="--splash-delay:-0.240s"/>
-        <circle cx="359" cy="200" r="3.5" style="--splash-delay:-0.288s"/>
-        <circle cx="349" cy="205" r="1.8" style="--splash-delay:-0.336s"/>
-      </g>
     </g>
     <g id="health" class="dash-health" data-low="false" aria-hidden="true">
       <circle id="health-back" class="dash-dial-face" cx="990" cy="215" r="79"/>

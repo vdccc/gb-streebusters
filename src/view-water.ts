@@ -5,7 +5,7 @@ import { PULSE_RADIUS } from './fight';
 import { ArcBatch } from './view-arcs';
 import { CounterjetFan } from './view-counterjet';
 import type { Enemy, GameEvent, GameView, Point } from './model';
-import { BURST_LANE, THRUSTER_LANE, WaterStreamBank } from './view-water-jets';
+import { BURST_LANE, PARRY_LANE, THRUSTER_LANE, WaterStreamBank } from './view-water-jets';
 import { orbitRadius, ROTOR, rotorOffset } from './nozzles';
 import { MistBank } from './view-water-mist';
 import { PavementFilm } from './view-water-film';
@@ -338,6 +338,16 @@ export class Waterworks {
   private mistDebt = 0;
   private laneCursor = 0;
   private readonly origin = new T.Vector3();
+  private readonly bullets = new T.InstancedMesh(
+    new T.SphereGeometry(1, 10, 6),
+    new T.MeshBasicMaterial({ color: 0xbfffff }),
+    64,
+  );
+  private readonly bullet = new T.Object3D();
+  private readonly round = new T.Mesh(
+    new T.SphereGeometry(1, 12, 8),
+    new T.MeshBasicMaterial({ color: 0xbfffff, transparent: true }),
+  );
   private sprayDebt = 0;
   private readonly exhaustMouth = new T.Vector3();
   private readonly exhaustTip = { x: 0, z: 0 };
@@ -361,7 +371,8 @@ export class Waterworks {
     this.dodge.visible = false;
     this.dodge.renderOrder = 8;
     this.dodge.rotation.x = -Math.PI / 4;
-    this.group.add(this.packets.mesh, this.dodge);
+    this.bullets.frustumCulled = false;
+    this.group.add(this.packets.mesh, this.dodge, this.round, this.bullets);
   }
 
   private scatter(at: Point, count: number, force: number, palette: number[], lift = 0.12) {
@@ -386,10 +397,49 @@ export class Waterworks {
     }
   }
 
+  private hammerRound(p: GameView['player']) {
+    const batch = this.bullets;
+    batch.count = 0;
+    if (p.rounds)
+      for (const { x, z, ux, uz, travel, range } of p.rounds) {
+        // Blend the offset barrel into the centerline without steering rounds after launch.
+        const offset = Math.max(0, 1 - travel / 3);
+        const bullet = this.bullet;
+        bullet.position.set(
+          x + offset * (0.89 * ux - 0.398 * uz),
+          0.87 - 0.77 * (travel / range) ** 2,
+          z + offset * (0.89 * uz + 0.398 * ux),
+        );
+        bullet.rotation.y = Math.atan2(ux, uz);
+        bullet.scale.set(0.09, 0.09, 0.24);
+        bullet.updateMatrix();
+        batch.setMatrixAt(batch.count++, bullet.matrix);
+      }
+    if (batch.count) batch.instanceMatrix.needsUpdate = true;
+    const mesh = this.round;
+    mesh.visible = false;
+    if (p.nozzle !== 'hammer' || (p.mutator !== 'gau' && p.mutator !== 'railgun')) return false;
+    if (p.mutator === 'gau') return true;
+    const shot = p.railShot;
+    if (!shot || shot.age >= 0.16) return true;
+    const { from, at, age } = shot;
+    mesh.visible = true;
+    mesh.position.set((from.x + at.x) / 2, 0.55, (from.z + at.z) / 2);
+    mesh.lookAt(at.x, 0.1, at.z);
+    mesh.scale.set(0.045, 0.045, Math.hypot(at.x - from.x, at.z - from.z, 0.9) / 2);
+    mesh.material.opacity = 1 - age / 0.16;
+    return true;
+  }
+
   private stream(game: GameView, dt: number, reduced: boolean, mistLimit: number) {
     const { player } = game;
     const lanes = player.streamLanes;
-    if (!player.spraying || !lanes.length || (game.phase !== 'combat' && game.phase !== 'prep')) {
+    if (
+      this.hammerRound(player) ||
+      !player.spraying ||
+      !lanes.length ||
+      (game.phase !== 'combat' && game.phase !== 'prep')
+    ) {
       this.sprayDebt = this.mistDebt = 0;
       return;
     }
@@ -416,9 +466,11 @@ export class Waterworks {
         dt,
         reduced,
         lanes[i].spiral,
+        lanes[i].beatPhase,
+        game.yokai && Math.hypot(at.x - game.yokai.x, at.z - game.yokai.z) < 2.45 ? 1.15 : undefined,
       );
     }
-    if (reduced) return;
+    if (reduced || player.nozzle === 'hammer') return;
     // Share fallout across the lanes rather than multiplying the work by five for the fan.
     this.sprayDebt += dt * (48 + strength * 86) * (0.2 + 0.8 * this.detail);
     this.mistDebt += dt * mistLimit * (0.53 + strength * 0.34);
@@ -697,6 +749,23 @@ export class Waterworks {
     if (this.dodge.visible) this.dodge.position.set(game.player.x, 1.94, game.player.z);
     this.thrusterWake(game, dt, reduced, mistLimit);
     this.stream(game, dt, reduced, mistLimit);
+    const boss = game.yokai;
+    if (boss && boss.parry > 0) {
+      const { x, z, dx, dz, length } = boss.deflection;
+      this.muzzle.set(x, 1.15, z);
+      this.exhaustTip.x = x + dx * length;
+      this.exhaustTip.z = z + dz * length;
+      this.jets.feed(
+        PARRY_LANE,
+        this.muzzle,
+        this.exhaustTip,
+        'narrow',
+        1.25,
+        Math.min(1, boss.parry * 12),
+        dt,
+        reduced,
+      );
+    }
     this.jets.draw(dt, reduced, game.player.boosted);
     this.counterjet.draw(dt);
     this.mist.draw(dt);

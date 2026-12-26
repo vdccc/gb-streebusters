@@ -47,8 +47,10 @@ export class PavementFilm {
         vec3 eye = normalize(cameraPosition - vWorld);
         float fresnel = pow(1.-clamp(eye.y, 0., 1.), 2.);
         vec3 sky = mix(vec3(.085,.20,.27), vec3(.38,.60,.69), glint + .12*fresnel);
-        vec3 ink = mix(vec3(.012,.036,.047), sky, .27 + .65*glint);
-        gl_FragColor = vec4(ink, flood*(.41 + .33*coverage));
+        // Attenuate the pavement instead of lifting its shadows toward a flat blue.
+        float opacity = mix(.16 + .22*coverage, .41 + .33*coverage, glint);
+        vec3 reflection = mix(vec3(.001,.003,.005), sky*.92, glint);
+        gl_FragColor = vec4(reflection, flood*opacity);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

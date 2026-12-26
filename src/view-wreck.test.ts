@@ -189,3 +189,16 @@ test('spent scrap slots do not retain heat from old chains', () => {
   scrap.shatter(part);
   expect(scrap.parts.every((p) => p.heat === 0)).toBe(true);
 });
+
+test('only a destroyed mech explodes on evacuation, without a flash in reduced motion', () => {
+  const fx = new WreckEffects();
+  const loss: GameEvent = { kind: 'defeat', at: { x: 0, z: 0 } };
+  fx.draw([loss], 0.01, false, 1);
+  expect(fx.mesh.visible).toBe(false);
+  loss.strength = 1;
+  fx.draw([loss], 0.01, false, 1);
+  expect(kinds(fx)).toContain(1);
+  expect(kinds(fx)).toContain(0);
+  fx.draw([loss], 0.01, true, 1);
+  expect(kinds(fx)).not.toContain(1);
+});

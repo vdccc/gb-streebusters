@@ -108,17 +108,26 @@ test('a larger hull with a farther center can be the first contact on the edge o
   expect(small.hp).toBe(100);
 });
 
-test('overlapping jets stop on the same body without stacking damage or punching through a kill', () => {
+test('overlapping jets never stack damage and only Twin Rotor can reach a second hull', () => {
   for (const nozzle of NOZZLE_ORDER) {
     const g = yard(nozzle);
     ticks(g, 8);
     const front = target(g, 1, 0.5);
     const rear = target(g, 2, 0.5);
     ticks(g, 1);
-    expect(front.hp).toBeCloseTo(100 - 33 * STEP * NOZZLES[nozzle].damage, 8);
+    const damage = nozzle === 'rotary' ? 0.87 : NOZZLES[nozzle].damage;
+    expect(front.hp).toBeCloseTo(100 - 33 * STEP * damage, 8);
+    const rearHP = rear.hp;
     front.hp = 0.01;
     ticks(g, 1);
     expect(front.hp).toBeLessThanOrEqual(0);
+    if (nozzle === 'rotary') {
+      expect(rearHP).toBeLessThan(100);
+      expect(rear.hp).toBeLessThan(rearHP);
+      expect(g.player.streamLanes[0].at.x).toBeLessThan(front.x);
+      expect(g.player.streamLanes[1].at.x).toBeGreaterThan(front.x);
+      continue;
+    }
     expect(rear.hp).toBe(100);
     for (const lane of g.player.streamLanes) expect(lane.at.x).toBeLessThanOrEqual(front.x);
   }
@@ -191,6 +200,18 @@ test('inertia affects range, aiming and hits, not just stream art', () => {
   expect(g.player.streamLanes).toHaveLength(0);
 });
 
+test('innate nozzle pressure ranks direct knockback at the muzzle', () => {
+  const shove = (id: NozzleId) => {
+    const game = yard(id);
+    const unit = target(game, 1, 0.5);
+    ticks(game, 1);
+    return unit.vx;
+  };
+  const ranked = (['hammer', 'narrow', 'triple', 'rotary', 'wide'] as const).map(shove);
+  for (let i = 1; i < ranked.length; i++) expect(ranked[i]).toBeLessThan(ranked[i - 1]);
+  expect(shove('conductor')).toBeGreaterThan(0);
+});
+
 test('Twin Rotor reaches both flanks, but neither strand washes through a wall', () => {
   const game = yard('rotary');
   const left = target(game, 6.5, 2.4);
@@ -228,7 +249,7 @@ test('Twin Rotor damage and shove halve at twice the throat width', () => {
   expect(far.push).toBeLessThan(double.push);
 });
 
-test('tied hulls stop both rotor strands at a chord boundary and take only one Rust dose', () => {
+test('Twin Rotor splits tied hulls between jets in one tick without hitting a third', () => {
   for (const reverse of [false, true]) {
     const g = yard('rotary');
     g.survivors.rank.rust = 1;
@@ -236,14 +257,16 @@ test('tied hulls stop both rotor strands at a chord boundary and take only one R
     const tied = target(g, first.x, first.z);
     const rear = target(g, 2.5, 0.5);
     if (reverse) g.enemies.reverse();
-    ticks(g, 10);
-    expect(first.corrosion).toBeCloseTo(STEP * 10, 8);
-    expect(tied.hp).toBe(100);
+    ticks(g, 1);
+    expect(first.hp).toBeLessThan(100);
+    expect(tied.hp).toBeCloseTo(first.hp, 8);
+    expect(first.corrosion).toBeCloseTo(STEP, 8);
+    expect(tied.corrosion).toBeCloseTo(STEP, 8);
     expect(rear.hp).toBe(100);
     for (const lane of g.player.streamLanes) expect(lane.spiral?.length).toBeCloseTo(0.25, 8);
     first.hp = 0;
-    ticks(g, 1);
-    expect(tied.hp).toBeLessThan(100);
+    ticks(g, 10);
+    expect(rear.hp).toBeLessThan(100);
   }
 });
 
@@ -643,3 +666,90 @@ test('Backstop shortens Hammer reach without changing its valve or affecting Nee
     );
   }
 });
+
+test('GAU spins up and resets after release', () => {
+  const g = yard('hammer');
+  g.player.mutator = 'gau';
+  ticks(g, 60);
+  const first = g.liters;
+  expect(g.player.rounds![0].range).toBeCloseTo(12.35);
+  expect(g.player.rounds!.length).toBeGreaterThan(1);
+  ticks(g, 60);
+  expect(g.liters - first).toBeGreaterThan(first);
+  ticks(g, 1, { ...spray, spray: false });
+  expect(g.player.hammerCharge).toBe(0);
+});
+test('Railgun cancels early and pierces only aligned targets before cover', () => {
+  const g = yard('hammer');
+  g.player.mutator = 'railgun';
+  const a = target(g, 3, 0.5),
+    b = target(g, 10, 0.5),
+    side = target(g, 6, 1.5),
+    behind = target(g, 14, 0.5);
+  a.hp = b.hp = 200;
+  g.map.tiles[cellAt(12, 0.5)].solid = true;
+  ticks(g, 59);
+  ticks(g, 1, { ...spray, spray: false });
+  ticks(g, 59);
+  expect(g.liters).toBe(0);
+  expect(a.hp).toBe(200);
+  ticks(g, 1);
+  expect(g.liters).toBe(18);
+  for (const unit of [a, b]) {
+    expect(unit.hp).toBe(120);
+    expect(unit.vx).toBeCloseTo(56 / UNITS[unit.kind].mass);
+  }
+  expect(side.hp).toBe(100);
+  expect(behind.hp).toBe(100);
+});
+
+test('GAU rounds fly independently after release and only hit on arrival', () => {
+  const g = yard('hammer');
+  g.player.mutator = 'gau';
+  const enemy = target(g, 10, 0.5);
+  ticks(g, 16);
+  expect(g.player.rounds!.length).toBe(2);
+  expect(enemy.hp).toBe(100);
+  ticks(g, 10, { ...spray, spray: false });
+  expect(enemy.hp).toBeCloseTo(96.6);
+  ticks(g, 16, { ...spray, spray: false });
+  expect(enemy.hp).toBeCloseTo(93.2);
+});
+
+test.each([false, true])('Railgun waits a full second before recharging, swap=%s', (swap) => {
+  const g = yard('hammer');
+  g.player.mutator = 'railgun';
+  ticks(g, 60);
+  if (swap) {
+    g.player.nozzle = 'narrow';
+    ticks(g, 15, { ...spray, spray: false });
+    g.player.nozzle = 'hammer';
+  }
+  ticks(g, swap ? 45 : 60);
+  expect(g.player.hammerCharge).toBe(0);
+  ticks(g, 59);
+  expect(g.liters).toBe(18);
+  ticks(g, 1);
+  expect(g.liters).toBe(36);
+});
+
+test.each([false, true])(
+  'Railgun discharge moves the grounded mech backward until blocked (wall=%s)',
+  (wall) => {
+    const g = yard('hammer');
+    const p = g.player;
+    p.mutator = 'railgun';
+    if (wall) g.map.tiles[cellAt(-0.5, 0.5)].solid = true;
+    ticks(g, 59);
+    expect(p.x).toBe(0.5);
+    expect(p.glideVelocity.x).toBe(0);
+    ticks(g, 1);
+    expect(g.events.filter((e) => e.kind === 'railshot')).toHaveLength(1);
+    ticks(g, 12, { ...spray, spray: false });
+    if (wall) expect(p.x).toBeGreaterThan(0);
+    else expect(p.x).toBeLessThan(-0.5);
+    expect(p.z).toBeCloseTo(0.5);
+    expect(p.gliding).toBe(false);
+    expect(g.liters).toBe(18);
+  },
+);

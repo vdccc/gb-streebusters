@@ -4,9 +4,23 @@ import { Game } from './game';
 import { districtRadius } from './island';
 import { CAMERA_Y, CAMERA_Z, overviewHalfWidth } from './island-camera';
 import { sculpt } from './view-craft';
-import { ClaimBoundaries, SlipstreamLines } from './view-streets';
+import { ClaimBoundaries, propertyDial } from './view-streets';
 import { paintCanyonPads, paintWharves } from './view-wharves';
 import { cellAt, makeMap } from './world';
+
+test('property perimeter unwinds continuously through amber and red before loss', () => {
+  const full = propertyDial(2, 1, true);
+  const amber = propertyDial(2, 0.55, true);
+  const red = propertyDial(2, 0.25, true);
+  expect(full.label).toBe('3');
+  expect(full.edge).toBe('#ffda84');
+  expect(amber.edge).toBe('#ffbb52');
+  expect(red.edge).toBe('#ff7187');
+  expect(amber.length).toBeCloseTo(full.length * 0.55);
+  expect(red.length).toBeCloseTo(full.length / 4);
+  expect(propertyDial(2, 0, true)).toEqual({ label: '×', length: 0, edge: red.edge });
+  expect(propertyDial(2, 1, false)).toMatchObject({ label: '3', length: 0 });
+});
 
 test('dirt and pavement wetness do not paint claim boundaries', () => {
   const { map } = new Game();
@@ -20,44 +34,6 @@ test('dirt and pavement wetness do not paint claim boundaries', () => {
   expect(claims.mesh.material.map).toBeNull();
   expect(map.tiles[cellAt(0.5, 5.5)].dirt).toBeGreaterThan(0);
   claims.dispose();
-});
-
-test('a washed road gets paired dashes that move and expire independently of residual shine', () => {
-  const { tiles } = new Game().map;
-  const lines = new SlipstreamLines(tiles.length);
-  const a = tiles[cellAt(0.5, 5.5)];
-  const b = tiles[cellAt(1.5, 5.5)];
-  a.dirt = b.dirt = 0;
-  a.wet = b.wet = 0.8;
-  lines.update(tiles);
-  expect(lines.mesh.count).toBe(4);
-  const matrix = new Matrix4();
-  const position = (i: number) => {
-    lines.mesh.getMatrixAt(i, matrix);
-    return new Vector3().setFromMatrixPosition(matrix);
-  };
-  const expectSinglePair = (x: number) => {
-    expect(lines.mesh.count).toBe(2);
-    const midpoint = (position(0).x + position(1).x) / 2;
-    expect(midpoint).toBeCloseTo(x);
-  };
-  expect(position(0).x).toBe(a.x);
-  expect(position(1).x).toBe(a.x);
-  expect(position(0).z).toBeLessThan(a.z);
-  expect(position(1).z).toBeGreaterThan(a.z);
-
-  a.wet = 0.249;
-  b.wet = 0.25;
-  lines.update(tiles);
-  expectSinglePair(b.x);
-  b.claimed = true;
-  a.wet = 0.8;
-  lines.update(tiles);
-  expectSinglePair(a.x);
-  a.solid = true;
-  lines.update(tiles);
-  expect(lines.mesh.count).toBe(0);
-  lines.dispose();
 });
 
 test('adjacent claimed cells share a clean purple boundary without an interior line', () => {

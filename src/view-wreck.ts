@@ -231,7 +231,7 @@ export class WreckEffects {
     const ram = kind === 'ram' || (kind === 'shutdown' && !!from);
     const streak = event.streak ?? 0;
     const tier = streak >= 20 ? 3 : streak >= 10 ? 2 : streak >= 3 ? 1 : 0;
-    const force = slam ? 1.32 : ram ? 0.88 + (strength ?? 1) * 0.32 : 1;
+    const force = kind === 'defeat' ? 3.2 : slam ? 1.32 : ram ? 0.88 + (strength ?? 1) * 0.32 : 1;
     const y = slam ? 0.19 : ram ? 0.46 : 0.55;
     const course = from ? Math.atan2(at.z - from.z, at.x - from.x) : 0;
     if (!reduced) {
@@ -342,6 +342,10 @@ export class WreckEffects {
         kills = 0;
       // Preserve direct contact feedback before eating the frame budget on a mass shutdown.
       for (const event of events) {
+        if (event.kind === 'defeat' && event.strength === 1) {
+          this.burst(event, 1, reduced);
+          continue;
+        }
         if (event.kind === 'skid') {
           this.scoreSkid(event);
           continue;

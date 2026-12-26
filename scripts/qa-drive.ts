@@ -130,6 +130,32 @@ export function defenseSteer(game: Game, home: Point): Point {
   return best;
 }
 
+// Respond only to the same locked warnings and exposed machinery visible in play.
+export function duelInput(game: Game): Input {
+  const { player } = game;
+  const boss = game.yokai!;
+  const aim = boss.berserk ? boss.parts.core : boss.parts.body;
+  const gap = distance(player, boss);
+  const dx = (player.x - boss.x) / gap;
+  const dz = (player.z - boss.z) / gap;
+  const lane = boss.action === 'flame' || boss.action === 'thrust';
+  const side = dx * Math.cos(boss.yaw) - dz * Math.sin(boss.yaw);
+  const evade = lane && Math.abs(side * gap) < 2.2;
+  const flank = boss.guarding && gap < 7;
+  const turn = evade ? Math.sign(side || 1) : 0;
+  const retreat = boss.action === 'spin' || boss.action === 'slash';
+  const move = retreat && gap < 6 ? 1 : !lane && gap > 5.2 ? -1 : 0;
+  if (player.water < 24) game.useEmergencyTank();
+  return {
+    ...idle,
+    x: flank ? dz : move * dx + turn * Math.cos(boss.yaw),
+    z: flank ? -dx : move * dz - turn * Math.sin(boss.yaw),
+    aim,
+    spray: gap < 7 && boss.action !== 'draw',
+    pulse: gap < 2.8,
+  };
+}
+
 export function defenseInput(game: Game): Input {
   // The headless campaign driver deliberately opens a queued pick as a player can.
   if (game.survivors.pending) game.openFieldDraft();
@@ -235,6 +261,11 @@ export function installCampaignDrive() {
     if (!drive) return step.call(this, dt, input);
     const phase = this.phase;
     if (phase === 'prep') {
+      if (this.yokai) {
+        while (this.canRepairMech) this.repairMech();
+        this.skip();
+        return;
+      }
       if (drive === 'defend') {
         const prepare = this.short ? prepareShortWave : fortify;
         prepare(this, (controls) => step.call(this, STEP, controls));
@@ -243,9 +274,10 @@ export function installCampaignDrive() {
       return;
     }
     if (phase === 'upgrade' || phase === 'summary') return;
-    const play = this.short ? defenseInput : defendTap;
+    const play = this.yokai ? duelInput : this.short ? defenseInput : defendTap;
     for (let i = 0; i < 240 && this.phase === phase; i++) {
       step.call(this, STEP, drive === 'defend' && phase === 'combat' ? play(this) : idle);
+      if (this.yokai && i >= 29) return;
       if (!sampledStreak && this.short && this.streak.badge) {
         // Present at least one earned chain before batching through its expiry.
         sampledStreak = presenting = true;

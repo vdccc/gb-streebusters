@@ -110,13 +110,16 @@ async function kickturn(page: Page, touch: boolean) {
 async function keyboardLaunch(page: Page) {
   await page.keyboard.down('d');
   await page.keyboard.down('Shift');
-  await page.keyboard.down('x');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
   await advance(page, 5);
-  assert.equal((await motion(page)).dashCooldown, 0, 'Shift + X at rest was not buffered');
-  await page.keyboard.down('x'); // Playwright repeats the held key, now above launch speed.
+  assert.equal((await motion(page)).dashCooldown, 0, 'Double tap at rest was not buffered');
+  await page.keyboard.down('d'); // Playwright repeats the held key, now above launch speed.
   await advance(page);
   assert.equal((await motion(page)).dashCooldown, 0, 'repeat is not a fresh press');
-  await page.keyboard.up('x');
+  await page.keyboard.press('x');
+  await advance(page);
+  assert.equal((await motion(page)).dashCooldown, 0, 'X is unbound');
 }
 
 async function checkTargets(page: Page) {
@@ -163,7 +166,10 @@ async function dashRun(page: Page, touch: boolean, coast: boolean) {
   assert.equal(before.thrusting, !coast);
   assert.equal(await status.getAttribute('data-dash'), 'ready');
   if (pad) await pad.dash(coast);
-  else await page.keyboard.press('x');
+  else {
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+  }
   await advance(page);
   const active = await motion(page);
   assert.equal(await status.getAttribute('data-dash'), 'active');
@@ -178,13 +184,16 @@ async function dashRun(page: Page, touch: boolean, coast: boolean) {
   assert.equal(await status.getAttribute('data-dash'), 'cooldown');
   assert.match((await status.textContent())!, /\d/);
 
-  if (!pad) await page.keyboard.down('x'); // Fresh but too early; keep held past recovery.
+  if (!pad) {
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.down('ArrowRight'); // Keep held past recovery.
+  }
   await advance(page, 15);
   assert.equal((await motion(page)).dashCooldown, 0, 'neither holding nor an early press repeats');
   assert.equal(await status.getAttribute('data-dash'), coast ? 'idle' : 'ready');
   if (pad) await pad.release();
   else {
-    await page.keyboard.up('x');
+    await page.keyboard.up('ArrowRight');
     await page.keyboard.up('Shift');
     await page.keyboard.up('d');
   }

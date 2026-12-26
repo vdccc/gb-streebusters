@@ -4,6 +4,8 @@ import { BUILD_MARK_LIMIT, FOOTPRINT_LIMIT, type BuildFeedback } from './build-g
 import * as T from 'three';
 import { IMPACTS, MAX_ENEMIES as MAX_UNITS, MELEE_REACH_SCALE, meleeWindup, UNITS } from './content';
 import type { Enemy, GameView, Point } from './model';
+import { EVACUATION } from './game';
+import { Ejection, showEjection } from './view-ejection';
 import { cabHeading, RescueMech } from './view-mech';
 import { oxideNoise } from './view-oxide';
 import { cellAt, DEPTH, Flow, WIDTH } from './world';
@@ -593,6 +595,10 @@ export class Actors {
   private readonly worker = this.rig.group;
   private readonly badge: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
   private transport?: MovingVan;
+  private ejection?: Ejection;
+  get cameraLift() {
+    return this.ejection?.group.visible ? this.ejection.cameraLift : 0;
+  }
   private readonly perfume = sculpt((paint) => {
     paint.part('bevel', 0, 0.27, 0, 0.39, 0.5, 0.28, clay);
     paint.box(0, 0.29, 0.14, 0.25, 0.235, 0.027, paper);
@@ -682,6 +688,19 @@ export class Actors {
 
   private animateWorker(game: GameView, time: number, reduced: boolean) {
     const { player, phase } = game;
+    if (showEjection(game)) {
+      this.clearRide();
+      this.worker.visible = this.badge.visible = false;
+      if (!this.ejection) {
+        this.ejection = new Ejection();
+        this.group.add(this.ejection.group);
+      }
+      this.ejection.group.visible = true;
+      position(this.ejection.group, player);
+      this.ejection.draw(EVACUATION - game.timer, reduced);
+      return;
+    }
+    if (this.ejection) this.ejection.group.visible = false;
     const leaving = phase === 'eviction' || phase === 'defeat';
     let stride = player.moving ? Math.sin(time * 16) : 0;
     if (leaving) {
@@ -880,7 +899,7 @@ export class Actors {
     this.ghost.visible = false;
     const active = phase === 'prep' || phase === 'combat';
     if (active && pickup) {
-      const hover = reduced ? 0.21 : 0.21 + Math.sin(time * 4) * 0.11;
+      const hover = 1.55 + (reduced ? 0 : Math.sin(time * 4) * 0.11);
       position(this.perfume, pickup, hover);
       this.perfume.rotation.y = reduced ? 0.43 : time * 1.7;
       this.symbols.at(marks++, pickup.x, 0.06, pickup.z, 0.86, 0.86, gold);

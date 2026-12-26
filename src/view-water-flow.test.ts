@@ -125,3 +125,22 @@ test('the mist pool caps overdraw, scales with crowds and stops immediately for 
   bank.draw(0.016);
   expect(bank.mesh.visible).toBe(false);
 });
+
+test('Hammer draws a detached, advancing slug with no beam between pump beats', () => {
+  const jets = new WaterStreamBank();
+  const stream = jets.mesh.geometry.getAttribute('stream');
+  const from = new Vector3(0, 1, 0);
+  for (const reduced of [true, false]) {
+    let previous = -1;
+    for (const phase of [0, 0.45, 0.95]) {
+      jets.feed(0, from, { x: 6, z: 0 }, 'hammer', 1, 1, 1 / 60, reduced, undefined, phase);
+      jets.draw(1 / 60, reduced);
+      expect(stream.getX(0)).toBeGreaterThan(previous);
+      expect(6 * (stream.getY(0) - stream.getX(0))).toBeCloseTo(2.2);
+      expect(stream.getY(0)).toBeLessThanOrEqual(1);
+      previous = stream.getX(0);
+    }
+    jets.draw(1 / 60, reduced);
+    expect(jets.mesh.visible).toBe(false);
+  }
+});

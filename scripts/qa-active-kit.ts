@@ -36,13 +36,18 @@ async function checkFittings(page: Page, touch: boolean) {
     assert.equal(await backstop.isEnabled(), id === 'hammer');
     await checkDemo(a, `nozzle:${id}`);
     if (id === 'hammer') {
+      for (const variant of ['gau', 'railgun']) {
+        await modA.selectOption(variant);
+        await checkDemo(a, 'mutator:' + variant);
+        assert.match(await a.locator('output').innerText(), /L\/shot/);
+      }
       await modA.selectOption('backstop');
       await checkDemo(a, 'mutator:backstop');
-      assert.match(await a.locator('output').innerText(), /Reach 80%.*Shove 640%.*Flow 245%/);
+      assert.match(await a.locator('output').innerText(), /Reach 106%.*Pressure 640%.*Flow 245%/);
     }
     if (id === 'conductor') {
       assert.equal(await modA.inputValue(), 'standard');
-      assert.match(await a.locator('output').innerText(), /Reach 90%.*Shove 35%.*Flow 115%/);
+      assert.match(await a.locator('output').innerText(), /Reach 90%.*Pressure 35%.*Flow 115%/);
       await modA.selectOption('saver');
       assert.match(await a.locator('output').innerText(), /Flow 92%/);
       await modA.selectOption('standard');
@@ -54,7 +59,7 @@ async function checkFittings(page: Page, touch: boolean) {
   await modB.selectOption('saver');
   await checkDemo(a, 'mutator:bank');
   await checkDemo(b, 'mutator:saver');
-  assert.equal(illustrations.size, 10, 'Each nozzle and mutator has a different illustration');
+  assert.equal(illustrations.size, 12, 'Each nozzle and mutator has a different illustration');
   assert.match(await a.locator('output').innerText(), /Reach 105%.*Flow 101%/);
 
   const fan = a.getByRole('button', { name: 'Street Fan' });

@@ -40,16 +40,17 @@ const BINDINGS: Record<string, BuildKind | undefined> = {
   Digit4: 'tap',
   Digit5: 'cabinet',
 };
-const MOVEMENT: Readonly<Record<string, true | undefined>> = {
-  KeyW: true,
-  KeyA: true,
-  KeyS: true,
-  KeyD: true,
-  ArrowUp: true,
-  ArrowLeft: true,
-  ArrowDown: true,
-  ArrowRight: true,
+const MOVEMENT: Readonly<Record<string, readonly [number, number] | undefined>> = {
+  KeyW: [0, -1],
+  KeyA: [-1, 0],
+  KeyS: [0, 1],
+  KeyD: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowLeft: [-1, 0],
+  ArrowDown: [0, 1],
+  ArrowRight: [1, 0],
 };
+const DOUBLE_TAP_MS = 250;
 const LIVE: Readonly<Partial<Record<Phase, true>>> = {
   prep: true,
   combat: true,
@@ -76,7 +77,7 @@ function save(key: string, value: Settings | NozzlePair | string | number | bool
 function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSearchParams) {
   const pin = query.get('route') ?? '';
   const fixedRoute = /^[1-6]$/.test(pin) ? Number(pin) : undefined;
-  const sound = new Sound(packagedMusic);
+  const sound = new Sound(query.get('music') === '0' ? null : packagedMusic);
   const fieldKit = new FieldKitHUD(openFieldDraft);
   const preview = new Game();
   const settings = { ...DEFAULT_SETTINGS, ...load<Partial<Settings>>('settings', {}) };
@@ -87,13 +88,15 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   let paused: PausePanel | null = null;
   let helper = false;
   let endingRecorded = false;
-  let lastShort = false;
   let pointer: Point | null = null;
   let mouseOnStreet = false;
   let aimAt: Point | null = null;
   let elapsed = 0;
   let previous = performance.now();
   const keys = new Set<string>();
+  let lastTap = '';
+  let tapTime = 0;
+  let dashDirection: readonly [number, number] | undefined;
   const input: Input = {
     x: 0,
     z: 0,
@@ -295,7 +298,6 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   const glideButton = rig.buttons.get('glide')!;
   glideButton.setAttribute('aria-label', 'Hold to glide');
   const dashButton = rig.buttons.get('dash')!;
-  dashButton.setAttribute('aria-keyshortcuts', 'X');
   dashButton.setAttribute('aria-describedby', 'dash-status');
 
   function syncGlide(button: HTMLButtonElement, player: Game['player'], available = true) {
@@ -312,6 +314,8 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
 
   function clearInput(reason: 'all' | 'phase' | 'draft' = 'all') {
     keys.clear();
+    lastTap = '';
+    dashDirection = undefined;
     clearTouchAim();
     if (reason !== 'phase') rig.reset();
     input.spray = false;
@@ -333,18 +337,21 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     canvas.focus({ preventScroll: true });
   }
 
-  function begin(short: boolean, route = fixedRoute ?? 1 + Math.floor(Math.random() * 6)) {
+  function begin(
+    short: boolean,
+    route = fixedRoute ?? 1 + Math.floor(Math.random() * 6),
+    start: Game['start'] = 'campaign',
+  ) {
     practice.stop();
     clearInput();
     setOverview(false);
-    game = new Game(short, undefined, false, route);
+    game = new Game(short, undefined, false, route, start);
     applyHose(nozzles.current());
     aimAt = null;
     pointer = null;
     Object.assign(input.aim, game.player.aim);
     paused = null;
     helper = false;
-    lastShort = short;
     endingRecorded = false;
     if (navigator.userActivation?.hasBeenActive) sound.unlock();
     focusStreet();
@@ -405,10 +412,15 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
         helper = false;
         paused = null;
       },
-      restart: () => begin(lastShort, game?.route),
+      restart: () => {
+        if (game) begin(game.short, game.route, game.start);
+      },
       skip,
       select: pickTool,
       upgrade: chooseUpgrade,
+      repairProperties: (index) => {
+        if (!paused && !helper && !drafting() && game?.repairProperties(index)) focusStreet();
+      },
       repairMech: (site) => {
         if (paused || helper || drafting() || game?.phase !== (site === 'field' ? 'prep' : 'upgrade'))
           return;
@@ -427,13 +439,14 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
 
   const tankRack = new TankRack((action) => {
     if (!game || paused || helper || drafting()) return;
-    if (action === 'buy') game.buyEmergencyTank();
+    if (action !== 'use') game.buyEmergencyTank(action === 'buy-all');
     else game.useEmergencyTank();
     focusStreet();
   });
 
   function recordEnding(run: Game) {
     endingRecorded = true;
+    if (run.start === 'yokai') return;
     const mode = run.short ? 'short' : 'normal';
     const total = run.score.total;
     if (total > best[mode]) {
@@ -568,7 +581,18 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
       if (inField()) keys.add(code);
       return;
     }
-    if (code === 'KeyX' && game.phase === 'combat') input.dash = true;
+    const direction = MOVEMENT[code];
+    if (direction && game.phase === 'combat') {
+      if (lastTap === code && event.timeStamp - tapTime <= DOUBLE_TAP_MS) {
+        input.dash = true;
+        dashDirection = direction;
+        lastTap = '';
+      } else {
+        lastTap = code;
+        tapTime = event.timeStamp;
+      }
+      return;
+    }
     if (code === 'KeyF') {
       event.preventDefault();
       openFieldDraft();
@@ -632,8 +656,8 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
       const dz =
         +Boolean(keys.has('KeyS') || keys.has('ArrowDown')) -
         +Boolean(keys.has('KeyW') || keys.has('ArrowUp'));
-      input.x = dx || rig.vector.x;
-      input.z = dz || rig.vector.z;
+      const moveX = dx || rig.vector.x;
+      const moveZ = dz || rig.vector.z;
       input.glide = inField() && (touchGlide || keys.has('ShiftLeft') || keys.has('ShiftRight'));
       if (touchAim) aimAt = streets.aim(touchAim.aimX, touchAim.aimY);
       else if (pointer) aimAt = streets.aim(pointer.x, pointer.z);
@@ -645,7 +669,11 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
       elapsed += dt;
       while (elapsed >= STEP) {
         const phase: Phase = game.phase;
+        // A quick second tap can be released before the next simulation tick.
+        input.x = dashDirection?.[0] ?? moveX;
+        input.z = dashDirection?.[1] ?? moveZ;
         game.step(STEP, input);
+        dashDirection = undefined;
         input.burst = false;
         input.pulse = false;
         input.dash = false;
@@ -689,6 +717,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
         !paused && !helper && !drafting() && game.phase === 'combat' ? 'game' : 'calm',
         game.enemies.length,
         !paused && !helper && !drafting() && game.player.thrusting,
+        playing && game.player.mutator === 'railgun' ? game.player.hammerCharge : 0,
       );
       game.events.length = 0;
     } else {
@@ -698,13 +727,18 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
         preview.player.water,
         settings.volume,
         'calm',
+        0,
+        false,
+        preview.player.mutator === 'railgun' ? preview.player.hammerCharge : 0,
       );
       preview.events.length = 0;
     }
     requestAnimationFrame(update);
   }
 
-  if (query.get('short') === '1') begin(true);
+  const short = query.get('short') === '1';
+  if (query.get('yokai') === '1') begin(short, fixedRoute, 'yokai');
+  else if (short) begin(true);
   requestAnimationFrame(update);
 }
 

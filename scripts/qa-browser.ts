@@ -28,7 +28,11 @@ async function checkPlacement(page: Page) {
 
 async function walkToTap(page: Page) {
   await page.keyboard.down('a');
-  await checkText(page, '#interaction-label', 'Ask a Clanker');
+  await page.waitForFunction(
+    () =>
+      !document.getElementById('interaction')!.hidden &&
+      document.getElementById('interaction-label')!.textContent === 'Ask Coolcode',
+  );
   await page.keyboard.up('a');
 
   await page.keyboard.press('e');
@@ -45,7 +49,7 @@ async function walkToTap(page: Page) {
       new Promise<void>((resolve, reject) => {
         const panel = document.getElementById('interaction')!;
         const label = document.getElementById('interaction-label')!;
-        const codes = ['KeyA', 'KeyW'];
+        const codes = ['KeyW'];
         const stop = () => {
           observer.disconnect();
           clearTimeout(timer);
@@ -76,7 +80,7 @@ async function checkHose(page: Page) {
   await page.mouse.down();
   const pressure = page.locator('#hud .dash-water[data-pressure="hose"]');
   await pressure.waitFor();
-  assert(await pressure.locator('#dash-splashes').isHidden(), 'no spray animations in reduced mode');
+  assert.match((await pressure.locator('#structural-pressure').textContent()) ?? '', /^\d+\.\d$/);
   assert.equal(
     await pressure.locator('.dash-dial-body').evaluate((node) => getComputedStyle(node).animationName),
     'none',
@@ -126,7 +130,7 @@ async function smoke(page: Page, url: string) {
 
   await walkToTap(page);
   await checkHose(page);
-  console.log('PASS browser: movement, Clanker, hose, and refill');
+  console.log('PASS browser: movement, Coolcode, hose, and refill');
 
   await page.keyboard.press('Escape');
   await page.getByRole('heading', { name: 'Shift paused' }).waitFor();
@@ -227,8 +231,12 @@ async function checkTouchPlay(browser: Browser, url: string) {
     await street.and(page.locator('[data-camera=follow]')).waitFor();
 
     const pad = await box('#hud .touch-pad');
-    await down(1, pad.x + 3, pad.y + pad.height / 2);
-    await checkText(page, '#interaction-label', 'Ask a Clanker');
+    await down(1, pad.x + pad.width * 0.27, pad.y + pad.height / 2);
+    await page.waitForFunction(
+      () =>
+        !document.getElementById('interaction')!.hidden &&
+        document.getElementById('interaction-label')!.textContent === 'Ask Coolcode',
+    );
     await up(1);
     await page.locator('[data-action="use"]').tap();
     await page.locator('#helper').waitFor();
@@ -237,7 +245,7 @@ async function checkTouchPlay(browser: Browser, url: string) {
 
     // Approach at part stick and sample every frame: locator backoff can walk past the tap.
     const offset = pad.width / 2 - 11;
-    await down(1, pad.x + offset, pad.y + offset);
+    await down(1, pad.x + pad.width / 2, pad.y + offset);
     await page.waitForFunction(
       () =>
         !document.getElementById('interaction')!.hidden &&
@@ -261,10 +269,7 @@ async function checkTouchPlay(browser: Browser, url: string) {
       'none',
       'active hose should crank the whole dial',
     );
-    assert(
-      await activeGauge.locator('#dash-splashes').isVisible(),
-      'spray should be visible under pressure',
-    );
+    assert.match((await activeGauge.locator('#structural-pressure').textContent()) ?? '', /^\d+\.\d$/);
     await page.waitForFunction(
       () => document.querySelector<HTMLProgressElement>('#water-meter')!.value <= 295,
     );
@@ -396,8 +401,11 @@ async function checkDockedHud(page: Page) {
     await page.locator('#gadget-1[data-empty=false]').waitFor();
     assert.match((await page.locator('#dash-gadget-rank-1').textContent()) ?? '', /^[1-4]$/);
     assert(await page.locator('#dash-gadget-icon-1').isVisible());
-    assert(policy.y + policy.height < build.y, 'policy stays with the clock');
-    assert(build.y + build.height <= dash.y, 'prep tools clear the gauges');
+    assert(
+      policy.y + policy.height <= build.y || policy.x >= build.x + build.width,
+      'policy clears tools',
+    );
+    assert(build.x + build.width < dash.x, 'prep tools stay to the left');
     const cx = (r: typeof dash) => r.x + r.width / 2;
     const cy = (r: typeof dash) => r.y + r.height / 2;
     assert(Math.abs(cx(dash) - 1366 / 2) < 2 && dash.y > 768 / 2);
@@ -442,6 +450,8 @@ async function checkCompletion(page: Page, short: boolean) {
   if (short) await page.setViewportSize({ width: 1366, height: 768 });
   for (let wave = 3; wave < 10; wave++) await pickUpgrade(page, wave);
 
+  await page.locator('#hud[data-yokai] #yokai-hud').waitFor();
+  await checkText(page, '#yokai-target', 'Cards');
   await checkText(page, '#summary-title', 'YOU HAVE BEEN EVICTED');
   await checkText(page, '#record-waves', '10');
   if (short) {

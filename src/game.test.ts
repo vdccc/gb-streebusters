@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { defenseInput, idle, prepareShortWave, upgradePriority } from '../scripts/qa-drive';
+import { defenseInput, duelInput, idle, prepareShortWave, upgradePriority } from '../scripts/qa-drive';
 import { conductingCells } from './conduction';
 import { BUILD } from './content';
 import { Game, STEP } from './game';
@@ -31,6 +31,7 @@ function expectFresh(game: Game) {
   expect(game.phase).toBe('prep');
   expect(game.points).toBe(36);
   expect(game.wave).toBe(1);
+  expect(game.yokai).toBeUndefined();
   expect(game.map.district).toBe('croatia');
   expect(game.pressure).toBe(0);
   expect(game.completed).toBe(0);
@@ -115,12 +116,27 @@ describe('street shift', () => {
     expect(game.player.water).toBe(game.player.tank);
   });
 
+  test('field works fit on clear frontage and beside services without a setback', () => {
+    const game = new Game();
+    game.select('sprinkler');
+    for (const point of [game.map.gates[0], { x: -4.5, z: 4.5 }, { x: -5.5, z: 5.5 }])
+      expect(game.placementAt(point)?.valid).toBe(true);
+    game.select('barrier');
+    for (const point of [
+      { x: -7.5, z: -1.5 },
+      { x: 7.5, z: -1.5 },
+      { x: 1.5, z: 0.5 },
+    ])
+      expect(game.place(point)).toBe(true);
+  });
+
   test('rejects invalid and unaffordable placements without spending points', () => {
     const game = new Game();
     const initial = game.points;
     game.select('sprinkler');
     expect(game.place(game.map.taps[0])).toBe(false);
-    expect(game.place(game.map.gates[0])).toBe(false);
+    expect(game.place(game.map.helper)).toBe(false);
+    expect(game.place(game.map.objectives[2])).toBe(false);
     expect(game.place(game.map.buildings[0])).toBe(false);
     expect(game.place(game.player)).toBe(false);
     expect(game.points).toBe(initial);
@@ -139,7 +155,7 @@ describe('street shift', () => {
     const site = { x: 2.5, z: 0.5 };
     const cell = cellAt(site.x, site.z);
     game.select('cabinet');
-    for (const blocked of [game.map.helper, game.map.gates[0], game.player, game.map.buildings[0]]) {
+    for (const blocked of [game.map.helper, game.map.taps[0], game.player, game.map.buildings[0]]) {
       expect(game.place(blocked)).toBe(false);
     }
     expect(game.points).toBe(36);
@@ -158,8 +174,8 @@ describe('street shift', () => {
     const game = new Game(true);
     const square = game.map.objectives[2];
     for (const tile of game.map.tiles) {
-      if (Math.max(Math.abs(tile.x - square.x), Math.abs(tile.z - square.z)) !== 3) continue;
-      tile.solid = !(tile.x === square.x && tile.z < square.z);
+      if (Math.max(Math.abs(tile.x - square.x), Math.abs(tile.z - square.z)) !== 2.5) continue;
+      tile.solid = !(tile.x === square.x + 0.5 && tile.z < square.z);
     }
     game.select('barrier');
     expect(game.place({ x: square.x, z: square.z - 3 })).toBe(false);
@@ -177,7 +193,7 @@ describe('street shift', () => {
     );
   });
 
-  test('plays ten escalating waves across three districts and resolves into eviction', () => {
+  test('plays ten waves across three districts and defeats Yokai before eviction', () => {
     const game = new Game(true);
     const districts: string[] = [];
     let lastPressure = -1;
@@ -197,7 +213,7 @@ describe('street shift', () => {
       expect(Object.values(game.levels).reduce((sum, level) => sum + level, 0)).toBe(wave - 1);
       prepareShortWave(game, (input) => game.step(STEP, input));
       runWave(game);
-      expect(game.phase).toBe(wave === 10 ? 'eviction' : 'upgrade');
+      expect(game.phase).toBe(wave === 10 ? 'prep' : 'upgrade');
       expect(game.points).toBeGreaterThanOrEqual(0);
       expect(game.player.water).toBeGreaterThanOrEqual(0);
       expect(game.player.water).toBeLessThanOrEqual(game.player.tank);
@@ -209,6 +225,13 @@ describe('street shift', () => {
       }
     }
     expect(districts).toEqual(['croatia', 'europe', 'canada']);
+    expect(game.evicted).toBe(false);
+    expect(game.yokai?.berserk).toBe(false);
+    const boss = game.yokai!;
+    game.skip();
+    for (let i = 0; i < 60 / STEP && game.yokai; i++) game.step(STEP, duelInput(game));
+    expect(boss.parts.core.hp).toBe(0);
+    expect(game.phase).toBe('eviction');
     expect(game.evicted).toBe(true);
     expect(game.completed).toBe(10);
     expect(game.disabled).toBeGreaterThan(0);
@@ -309,4 +332,27 @@ describe('Switchbox footprint', () => {
       Object.assign(tiles[middle], { claimed: false, solid: false });
     }
   });
+});
+
+test('property repairs bill only living damaged lots and require the complete bulk price', () => {
+  const g = new Game();
+  const [a, b, c] = g.map.objectives;
+  a.hp -= 96;
+  b.hp -= 32;
+  c.hp = 0;
+  expect(g.repairProperties(2)).toBe(false);
+  expect(g.repairProperties(0)).toBe(true);
+  expect(a.hp).toBe(a.capacity - 31);
+  expect(g.points).toBe(26);
+  expect(g.propertyRepairCost()).toBe(20);
+  g.points = 19;
+  expect(g.repairProperties()).toBe(false);
+  expect(g.points).toBe(19);
+  g.points = 20;
+  expect(g.repairProperties()).toBe(true);
+  expect([a.hp, b.hp, c.hp, g.points]).toEqual([a.capacity, b.capacity, 0, 0]);
+  g.skip();
+  g.points = 100;
+  b.hp--;
+  expect(g.repairProperties()).toBe(false);
 });

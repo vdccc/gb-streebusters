@@ -62,7 +62,7 @@ export const UPGRADES = {
     name: 'Debt Restructuring',
     description: 'Existing and new barricades and planters gain 40 HP.',
   },
-  helper: { name: 'AGI Soon™', description: 'Clanker field grants recharge faster.' },
+  helper: { name: 'AGI Soon™', description: 'Coolcode offers field grants more often.' },
   permit: { name: 'Hallucinated Permit', description: 'Your next repair costs 4 CP instead of 10 CP.' },
   economy: {
     name: 'Token Economy',
@@ -143,7 +143,7 @@ export const CLANKER = [
     art: 'action:clanker',
     question: 'Can I win?',
     answer:
-      'Keep an objective standing through ten waves to complete the run. Rezoning still goes through. I can help draft an appeal, but not a lease.',
+      'Keep an objective standing through ten waves, then take down Yokai. Rezoning still goes through. I can help draft an appeal, but not a lease.',
   },
   {
     art: 'build:sprinkler',

@@ -102,7 +102,7 @@ export class Bearings {
   }
 
   draw(game: Game | null, overview: boolean) {
-    const preview = game?.phase === 'prep' && overview;
+    const preview = game?.phase === 'prep' && !game.yokai && overview;
     let count = 0;
     let changed = false;
     if (game && (preview || (game.phase === 'combat' && game.landings.length))) {

@@ -1,6 +1,7 @@
 import * as T from 'three';
+import { DROP_LIMIT, RELEASE_AT, LANDED_AT, type BottleDrop } from './bottle-flights';
 import type { AirDrop, GameEvent, Point } from './model';
-import { groundRing, sculpt, type Sculpt } from './view-craft';
+import { groundRing, sculpt, smooth, type Sculpt } from './view-craft';
 import { machines } from './view-models';
 
 const TAU = Math.PI * 2;
@@ -122,6 +123,86 @@ function batch(geometry: T.BufferGeometry, material: T.Material, capacity: numbe
 }
 function fragment() {
   return { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, age: 99, size: 0, tint: 0 };
+}
+
+function canister(p: Sculpt) {
+  const violet = 0xa945f0;
+  const steel = 0x372751;
+  const brass = 0xffc246;
+  p.part('tube', 0, 0.61, 0, 0.61, 0.87, 0.61, violet);
+  for (const y of [0.18, 1.04]) {
+    p.part('ball', 0, y, 0, 0.61, 0.39, 0.61, violet);
+    p.part('tube', 0, y, 0, 0.63, 0.065, 0.63, 0xe7bfff);
+  }
+  p.part('tube', 0, 0.08, 0, 0.62, 0.15, 0.62, steel);
+  p.part('tube', 0, 1.23, 0, 0.22, 0.16, 0.22, steel);
+  p.part('tube', 0, 1.35, 0, 0.13, 0.22, 0.13, brass);
+  p.part('tube', 0, 1.47, 0, 0.38, 0.09, 0.38, 0xff613d);
+  p.part('tube', 0.14, 1.34, 0, 0.15, 0.25, 0.15, brass, 0, 0, Math.PI / 2);
+  p.part('tube', -0.15, 1.34, 0.08, 0.25, 0.12, 0.25, steel, Math.PI / 2);
+  p.part('tube', -0.15, 1.34, 0.15, 0.18, 0.03, 0.18, 0xf6faff, Math.PI / 2);
+}
+
+// A single carrier is enough: even under reserve pressure it leaves before the next flight.
+export class BottleFlightView {
+  private readonly drone = sculpt((p) => {
+    p.part('bevel', 0, 0.14, 0, 0.95, 0.48, 0.93, 0x442d60);
+    for (const side of [-1, 1]) p.part('box', 0, 0.12, 0, 2.5, 0.13, 0.15, 0xdac1ff, 0, side * 0.7);
+    p.box(0, 0.39, 0, 0.74, 0.08, 0.65, 0x9d40f5);
+    p.box(0, 0.45, 0, 0.52, 0.03, 0.14, 0xffffff);
+    p.box(0, 0.45, 0, 0.14, 0.03, 0.54, 0xffffff);
+  });
+  private readonly rotors: T.Mesh[] = [];
+  private readonly bottles: T.Mesh[] = [];
+  private readonly pads: T.Mesh[] = [];
+
+  constructor(group: T.Group) {
+    const prop = sculpt((p) => p.box(0, 0, 0, 1.08, 0.04, 0.095, 0x273953));
+    for (const x of [-1, 1])
+      for (const z of [-1, 1]) {
+        const rotor = prop.clone();
+        rotor.position.set(x * 0.91, 0.33, z * 0.77);
+        this.rotors.push(rotor);
+        this.drone.add(rotor);
+      }
+    this.drone.name = 'Reserve quadcopter';
+    this.drone.scale.setScalar(0.75);
+    group.add(this.drone);
+    const cargo = sculpt(canister);
+    const halo = new T.Mesh(groundRing(0.55, 0.69, 8), new T.MeshBasicMaterial({ color: 0xf0acff }));
+    for (let i = 0; i < DROP_LIMIT; i++) {
+      const supply = cargo.clone(),
+        pad = halo.clone();
+      group.add(supply, pad);
+      this.bottles.push(supply);
+      this.pads.push(pad);
+    }
+  }
+
+  draw(drops: readonly BottleDrop[], reduced: boolean) {
+    this.drone.visible = false;
+    for (let i = 0; i < DROP_LIMIT; i++) {
+      const cargo = this.bottles[i],
+        pad = this.pads[i],
+        drop = drops[i];
+      cargo.visible = pad.visible = !!drop;
+      if (!drop) continue;
+      const { x, z, age, side } = drop;
+      const approach = 1 - smooth(0, RELEASE_AT, age);
+      const leave = smooth(RELEASE_AT, LANDED_AT + 0.42, age);
+      const fall = Math.min(1, Math.max(0, (age - RELEASE_AT) / (LANDED_AT - RELEASE_AT)));
+      if (leave < 1) {
+        this.drone.visible = true;
+        this.drone.position.set(x + (approach - leave) * 12 * side, 3.25 + 2 * leave, z - 2 * leave);
+        this.drone.rotation.z = side * (approach + leave) * 0.2;
+        if (!reduced) for (const rotor of this.rotors) rotor.rotation.y = age * 32;
+      }
+      pad.position.set(x, 0.095, z);
+      const lift = reduced || fall < 1 ? 0 : 0.06 * Math.sin(age * 4);
+      cargo.position.set(x + approach * 12 * side, 0.14 + 1.53 * (1 - fall * fall) + lift, z);
+      cargo.rotation.x = fall * -0.68;
+    }
+  }
 }
 
 export class AirDropView {

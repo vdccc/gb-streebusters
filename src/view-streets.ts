@@ -1,6 +1,5 @@
 import * as T from 'three';
-import type { District, DistrictMap, GameView, Ground, Objective, Point, Tile } from './model';
-import { isSlipstream } from './movement';
+import type { Building, District, DistrictMap, GameView, Ground, Objective, Point, Tile } from './model';
 import { streetWidths, WIDTH } from './world';
 import { paintCanyonPads, paintLandmarks, paintWharves } from './view-wharves';
 import { outsideTown, rimDistance, rimRadius } from './island';
@@ -199,23 +198,23 @@ function entrance(paint: Sculpt, gate: Point) {
   }
 }
 
-function clanker(paint: Sculpt, { x, z }: Point) {
+function coolcode(paint: Sculpt, { x, z }: Point) {
   paint.part('bevel', x, 0.13, z, 0.86, 0.22, 0.66, ink);
   paint.box(x, 0.5, z, 0.72, 0.72, 0.51, clay);
   paint.box(x, 0.82, z, 0.9, 0.41, 0.57, paper);
-  paint.box(x, 0.802, z + 0.297, 0.72, 0.29, 0.04, ink);
-  paint.box(x, 0.808, z + 0.324, 0.6, 0.21, 0.025, 0x75463b);
-  paint.box(x - 0.183, 0.805, z + 0.343, 0.044, 0.123, 0.018, paper);
-  paint.part('box', x - 0.111, 0.808, z + 0.343, 0.065, 0.031, 0.018, paper, 0, 0, -0.5);
-  paint.box(x + 0.053, 0.836, z + 0.343, 0.169, 0.021, 0.018, paper);
-  paint.box(x + 0.02, 0.779, z + 0.343, 0.103, 0.021, 0.018, clay);
+  paint.part('bevel', x, 0.86, z + 0.29, 0.8, 0.4, 0.14, ink, -0.5);
+  for (const side of [-1, 1]) {
+    const eye = x + side * 0.17;
+    paint.part('bevel', eye, 0.9, z + 0.36, 0.18, 0.26, 0.05, 0x28ebde, -0.5);
+    paint.part('box', eye, 0.92, z + 0.385, 0.12, 0.19, 0.025, 0xf3ffff, -0.5);
+  }
   paint.box(x + 0.28, 1.1, z - 0.1, 0.031, 0.22, 0.031, ink);
   paint.part('ball', x + 0.28, 1.25, z - 0.1, 0.105, 0.105, 0.105, clay);
   paint.box(x, 0.48, z + 0.273, 0.45, 0.12, 0.039, paper);
   paint.box(x + 0.063, 0.48, z + 0.3, 0.21, 0.024, 0.018, clay);
 }
 
-function scars(paint: Sculpt, objective: Objective) {
+function scars(paint: Sculpt, objective: Building) {
   const { x, z, w, d } = objective;
   for (let i = 0; i < 14; i++) {
     const u = noise(x, z, 100 + i) - 0.5;
@@ -251,36 +250,71 @@ function worksite(paint: Sculpt, { x, z, w, d }: Objective) {
   }
 }
 
-function placard(title: string, index: number, district: District) {
+const markerQuad = new T.PlaneGeometry(0.9, 0.9);
+const perimeter = 4 * (44 + 30 * Math.SQRT2);
+
+export function propertyDial(index: number, hp: number, integrity: boolean) {
+  const lost = hp <= 0;
+  return {
+    label: lost ? '×' : String(index + 1),
+    edge: hp > 0.55 ? '#ffda84' : hp > 0.25 ? '#ffbb52' : '#ff7187',
+    length: integrity && !lost ? perimeter * hp : 0,
+  };
+}
+
+function placard() {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 92;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#afc4d6';
-  ctx.fillRect(0, 0, 512, 92);
-  ctx.fillStyle = '#0c1928';
-  ctx.fillRect(4, 4, 504, 84);
-  ctx.fillStyle = '#' + palettes[district].sign.toString(16).padStart(6, '0');
-  ctx.fillRect(4, 4, 79, 84);
-  ctx.fillStyle = '#060e19';
-  ctx.font = 'bold 43px Bahnschrift, system-ui, sans-serif';
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'center';
-  ctx.fillText(String(index + 1).padStart(2, '0'), 44, 49);
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#f3f9ff';
-  ctx.font = 'bold 39px Bahnschrift, system-ui, sans-serif';
-  ctx.fillText(title, 100, 48, 390);
+  canvas.width = canvas.height = 128;
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
-  const marker = new T.Sprite(new T.SpriteMaterial({ map, depthTest: false, depthWrite: false }));
+  const material = new T.MeshBasicMaterial({
+    map,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const marker = new T.Mesh(markerQuad, material);
   marker.renderOrder = 8;
-  marker.scale.set(3.55, 0.638, 1);
   return marker;
 }
 
-const barQuad = new T.PlaneGeometry(1, 1);
-const darkBar = new T.MeshBasicMaterial({ color: 0x060e19, depthWrite: false, depthTest: false });
+function paintDial(map: T.CanvasTexture, index: number, hp: number, integrity: boolean) {
+  const dial = propertyDial(index, hp, integrity);
+  const ctx = map.image.getContext('2d') as CanvasRenderingContext2D;
+  ctx.clearRect(0, 0, 128, 128);
+  ctx.beginPath();
+  ctx.moveTo(64, 12);
+  ctx.lineTo(86, 12);
+  ctx.lineTo(116, 42);
+  ctx.lineTo(116, 86);
+  ctx.lineTo(86, 116);
+  ctx.lineTo(42, 116);
+  ctx.lineTo(12, 86);
+  ctx.lineTo(12, 42);
+  ctx.lineTo(42, 12);
+  ctx.closePath();
+
+  ctx.fillStyle = ctx.strokeStyle = '#060e19';
+  ctx.lineWidth = 20;
+  ctx.fill();
+  ctx.stroke();
+  ctx.lineWidth = 12;
+  ctx.strokeStyle = '#344e68';
+  ctx.stroke();
+  if (dial.length) {
+    ctx.strokeStyle = dial.edge;
+    ctx.setLineDash([dial.length, perimeter]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 80px Bahnschrift, system-ui, sans-serif';
+  ctx.fillStyle = hp <= 0 ? dial.edge : '#f3f9ff';
+  ctx.fillText(dial.label, 64, 68);
+  map.needsUpdate = true;
+}
 
 class Property {
   readonly group = new T.Group();
@@ -288,11 +322,16 @@ class Property {
   private readonly closed: SculptMesh;
   private readonly site: SculptMesh;
   private readonly towers: SculptMesh;
-  private readonly marker: T.Sprite;
-  private readonly back: T.Mesh;
-  private readonly fill: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>;
+  private readonly marker = placard();
+  private health = NaN;
+  private integrity = false;
 
-  constructor(lot: Objective, index: number, district: District, facing: T.Quaternion) {
+  constructor(
+    lot: Objective,
+    private readonly index: number,
+    district: District,
+    facing: T.Quaternion,
+  ) {
     this.original = sculpt((paint) => {
       if (index === 2) plaza(paint, lot, district);
       else house(paint, lot, district, true);
@@ -300,32 +339,12 @@ class Property {
     this.closed = sculpt((paint) => scars(paint, lot));
     this.site = sculpt((paint) => worksite(paint, lot));
     this.towers = sculpt((paint) => condo(paint, lot, index, district));
-    this.marker = placard(lot.name, index, district);
-    const markerY = index === 2 ? 1.65 : 3.16;
-    position(this.marker, lot, markerY);
-    this.back = new T.Mesh(barQuad, darkBar);
-    this.fill = new T.Mesh(barQuad, new T.MeshBasicMaterial({ depthTest: false, depthWrite: false }));
-    for (const bar of [this.back, this.fill]) {
-      bar.quaternion.copy(facing);
-      position(bar, lot, markerY - 0.39);
-      bar.position.z += 0.06;
-    }
-    this.back.scale.set(3.55, 0.17, 1);
-    this.fill.scale.set(3.44, 0.093, 1);
-    this.back.renderOrder = 8;
-    this.fill.renderOrder = 9;
-    this.group.add(
-      this.original,
-      this.closed,
-      this.site,
-      this.towers,
-      this.marker,
-      this.back,
-      this.fill,
-    );
+    this.marker.quaternion.copy(facing);
+    position(this.marker, lot, index === 2 ? 1.65 : 3.16);
+    this.group.add(this.original, this.closed, this.site, this.towers, this.marker);
   }
 
-  update(lot: Objective, stamp: number, reduced: boolean, integrity: boolean) {
+  update(lot: Objective, stamp: number, reduced: boolean, integrity: boolean, showMarker: boolean) {
     const progress = smooth(0.31, 0.72, stamp);
     const active = lot.hp > 0;
     const rising = progress > 0;
@@ -334,13 +353,15 @@ class Property {
     this.site.visible = Boolean(lot.construction) && !rising;
     this.towers.visible = rising;
     this.towers.scale.y = reduced ? 1 : 0.16 + progress * 0.84;
-    this.marker.visible = !rising;
-    this.back.visible = this.fill.visible = !rising && integrity;
-    const hp = Math.max(0, lot.hp / lot.capacity);
-    this.fill.scale.x = 3.44 * hp;
-    this.fill.position.x = lot.x - 1.72 * (1 - hp);
-    this.fill.material.color.setHex(hp > 0.55 ? 0x8dffe7 : hp > 0.25 ? 0xffbb52 : 0xff7187);
-    this.marker.material.color.setHex(lot.construction ? 0xffcd86 : active ? 0xffffff : 0xff879c);
+    this.marker.visible = !rising && showMarker;
+    if (!this.marker.visible) return;
+    const hp = T.MathUtils.clamp(lot.hp / lot.capacity, 0, 1);
+    if (this.health !== hp || this.integrity !== integrity) {
+      this.health = hp;
+      this.integrity = integrity;
+      paintDial(this.marker.material.map as T.CanvasTexture, this.index, hp, integrity);
+    }
+    this.marker.material.color.setHex(lot.construction && active ? 0xffcd86 : 0xffffff);
   }
 
   dispose() {
@@ -350,7 +371,6 @@ class Property {
     this.towers.geometry.dispose();
     this.marker.material.map?.dispose();
     this.marker.material.dispose();
-    this.fill.material.dispose();
   }
 }
 
@@ -371,13 +391,13 @@ function environment(map: DistrictMap) {
     } else {
       paintCanyonPads(paint, map);
     }
-    paintLandmarks(paint, map);
+    if (map.district !== 'canada') paintLandmarks(paint, map);
     frame(paint, map.district);
     for (const gate of map.gates) {
       if (map.berths.some(({ apron }) => gate === apron)) continue;
       entrance(paint, gate);
     }
-    clanker(paint, map.helper);
+    coolcode(paint, map.helper);
   });
 }
 
@@ -387,20 +407,17 @@ class Terrain {
   readonly group = new T.Group();
   private readonly ground: Ground[];
   private readonly chunks: SculptMesh[];
-  private readonly slipstreams: SlipstreamLines;
   private readonly atlas = new SurfaceAtlas();
 
   constructor(private readonly map: DistrictMap) {
     this.ground = map.tiles.map((tile) => tile.ground);
     const count = Math.ceil(map.tiles.length / terrainChunkSize);
     this.chunks = Array.from({ length: count }, (_, i) => this.paintChunk(i));
-    this.slipstreams = new SlipstreamLines(map.tiles.length);
-    this.group.add(...this.chunks, this.slipstreams.mesh);
+    this.group.add(...this.chunks);
   }
 
   update() {
     const { tiles } = this.map;
-    this.slipstreams.update(tiles);
     let dirty = 0;
     for (let i = 0; i < tiles.length; i++) {
       const { ground } = tiles[i];
@@ -470,45 +487,7 @@ class Terrain {
 
   dispose() {
     for (const chunk of this.chunks) chunk.geometry.dispose();
-    this.slipstreams.dispose();
     this.atlas.dispose();
-  }
-}
-
-/** Follow the washed strip, even across a junction. The reflective film outlasts it. */
-export class SlipstreamLines extends GroundBatch {
-  private readonly open: Uint8Array;
-
-  constructor(size: number) {
-    super(size * 2, 0.82, 3.75);
-    this.mesh.name = 'slipstream-lines';
-    this.open = new Uint8Array(size);
-  }
-
-  update(tiles: readonly Tile[]) {
-    let changed = false;
-    for (let i = 0; i < tiles.length; i++) {
-      const open = Number(isSlipstream(tiles[i]));
-      if (this.open[i] === open) continue;
-      this.open[i] = open;
-      changed = true;
-    }
-    if (!changed) return;
-
-    let count = 0;
-    for (let i = 0; i < tiles.length; i++) {
-      if (!this.open[i]) continue;
-      const { x, z } = tiles[i];
-      const col = i % WIDTH;
-      const across = (col ? this.open[i - 1] : 0) + (col < WIDTH - 1 ? this.open[i + 1] : 0);
-      const along = (this.open[i - WIDTH] ?? 0) + (this.open[i + WIDTH] ?? 0);
-      const horizontal = across > along || (across === along && Math.abs(x) > Math.abs(z));
-      for (let side = -0.13; side <= 0.13; side += 0.26) {
-        if (horizontal) this.at(count++, x, 0.032, z + side, 0.72, 0.066, 0x8dffe7);
-        else this.at(count++, x + side, 0.032, z, 0.066, 0.72, 0x8dffe7);
-      }
-    }
-    this.show(count);
   }
 }
 
@@ -599,6 +578,7 @@ export class DistrictScene {
   private nextClaimCheck = 0;
   private readonly terrain: Terrain;
   private readonly blocks: SculptMesh;
+  private ruins?: SculptMesh;
   private readonly newBlocks: SculptMesh;
   private readonly properties: Property[];
   private readonly spray?: T.InstancedMesh<T.OctahedronGeometry, T.MeshBasicMaterial>;
@@ -618,14 +598,16 @@ export class DistrictScene {
     this.terrain = new Terrain(map);
     const snow = map.district === 'canada';
     this.blocks = sculpt((paint) => {
+      if (snow) paintLandmarks(paint, map);
       map.buildings.forEach((lot, index) => {
         if (snow && lot.style !== 1 && lot.d > 1) condo(paint, lot, index, map.district);
         else house(paint, lot, map.district);
       });
     });
-    this.newBlocks = sculpt((paint) =>
-      map.buildings.forEach((lot, index) => condo(paint, lot, index, map.district)),
-    );
+    this.newBlocks = sculpt((paint) => {
+      if (snow) paintLandmarks(paint, map);
+      map.buildings.forEach((lot, index) => condo(paint, lot, index, map.district));
+    });
     this.properties = map.objectives.map((lot, i) => new Property(lot, i, map.district, labelFacing));
     this.taps = map.taps.map((at) => [
       sculpt((p) => tap(p, at)),
@@ -661,8 +643,8 @@ export class DistrictScene {
   update(game: GameView, time: number, reduced: boolean, effects: number) {
     const { stamp } = game;
     const progress = smooth(0.42, 0.83, stamp);
-    this.blocks.visible = progress === 0;
-    this.newBlocks.visible = progress > 0;
+    this.blocks.visible = !this.map.demolished && progress === 0;
+    this.newBlocks.visible = !this.map.demolished && progress > 0;
     this.newBlocks.scale.y = reduced ? 1 : 0.4 + progress * 0.6;
     this.surround.update(time, reduced, effects);
     // Sample washed routes with construction, not with the longer-lived splash film.
@@ -680,8 +662,21 @@ export class DistrictScene {
         stamp,
         reduced,
         !game.call || game.call.target === i,
+        !this.map.demolished && !game.yokai,
       );
-    this.updateTaps();
+    if (!this.map.demolished) this.updateTaps();
+    else if (!this.ruins) {
+      this.ruins = sculpt((paint) => {
+        for (const lot of this.map.buildings) scars(paint, lot);
+        for (const tap of this.map.taps) {
+          paint.box(tap.x, 0.065, tap.z, 0.78, 0.13, 0.77, ink);
+          paint.part('bevel', tap.x, 0.24, tap.z, 0.42, 0.48, 0.4, rust, 1.17, 0.4);
+        }
+      });
+      this.group.add(this.ruins);
+      this.shades.mesh.visible = this.supplies.mesh.visible = false;
+      for (const pair of this.taps) for (const mesh of pair) mesh.visible = false;
+    }
     this.updateFountain(time, stamp, reduced, effects);
   }
 
@@ -729,6 +724,7 @@ export class DistrictScene {
     this.scenery.geometry.dispose();
     this.terrain.dispose();
     this.blocks.geometry.dispose();
+    this.ruins?.geometry.dispose();
     this.newBlocks.geometry.dispose();
     for (const property of this.properties) property.dispose();
     for (const pair of this.taps) for (const mesh of pair) mesh.geometry.dispose();

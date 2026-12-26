@@ -39,7 +39,6 @@ export class Dashboard {
   private readonly water = document.querySelector<HTMLProgressElement>('#water-meter')!;
   private readonly health = document.querySelector<HTMLProgressElement>('#health-meter')!;
   private readonly pointReadout = document.getElementById('civic-points')!;
-  private readonly pressure = document.getElementById('structural-pressure')!;
   private readonly rack = new GadgetCache();
   private gadgets?: readonly Gadget[];
   private readonly warnings = document.createElement('span');
@@ -61,6 +60,8 @@ export class Dashboard {
     reserves: -1,
     reserveLimit: -1,
   };
+  private readonly impact = document.getElementById('mech-impact')!;
+  private hitCue?: Animation;
   private lastHP = 100;
   private previousPlayer: Player | undefined;
 
@@ -74,9 +75,8 @@ export class Dashboard {
     this.warnings.className = 'sr-only';
     this.warnings.setAttribute('role', 'status');
     this.dash.id = 'dash-status';
-    const key = document.createElement('kbd');
-    key.textContent = 'X';
-    this.dash.append(itemArt('action:dash', 'mark'), key, ' Dash ', this.dashValue);
+    this.dashValue.className = 'sr-only';
+    this.dash.append(itemArt('action:dash', 'mark'), this.dashValue);
     this.root.append(this.warnings, this.dash);
     this.capacitor.id = 'dash-capacitor';
     this.capacitor.hidden = true;
@@ -204,7 +204,7 @@ export class Dashboard {
     if (this.dash.dataset.dash === state && this.previous.dashTenths === tenths) return;
     this.previous.dashTenths = tenths;
     attribute(this.dash, 'data-dash', state);
-    put(this.dashValue, tenths ? `${(tenths / 10).toFixed(1)}s` : state);
+    put(this.dashValue, tenths ? `Dash in ${(tenths / 10).toFixed(1)}s` : `Dash: ${state}`);
   }
 
   draw(game: GameView) {
@@ -246,14 +246,16 @@ export class Dashboard {
     this.drawDash(game);
     const charge = game.survivors?.capacitor ? game.survivors.capacitorCharge : -1;
     if (charge !== this.previous.capacitorCharge) this.drawCapacitor(charge);
-    const health = this.item('health');
-    if (
-      this.previousPlayer === player &&
-      this.lastHP > hp &&
-      document.documentElement.dataset.reduced !== 'true' &&
-      !this.reduced.matches
-    )
-      health.animate([{ opacity: 0.74 }, { opacity: 1 }], { duration: 175 });
+    if (this.previousPlayer !== player) this.hitCue?.cancel();
+    else if (this.lastHP > hp) {
+      const reduced = document.documentElement.dataset.reduced === 'true' || this.reduced.matches;
+      this.impact.firstElementChild!.textContent = '−' + (this.lastHP - hp) + ' HP';
+      this.hitCue?.cancel();
+      this.hitCue = this.impact.animate(
+        [{ opacity: reduced ? 0.65 : 1 }, { opacity: 0.65, offset: 0.55 }, { opacity: 0 }],
+        { duration: 520 },
+      );
+    }
     this.previousPlayer = player;
     this.lastHP = hp;
 
@@ -265,7 +267,9 @@ export class Dashboard {
     }
     const press = Math.round(game.pressure * 10);
     if (press !== this.previous.pressure) {
-      put(this.pressure, (press / 10).toFixed(1));
+      const value = (press / 10).toFixed(1);
+      put(this.item('structural-pressure'), value);
+      attribute(this.water, 'aria-description', 'Pressure ' + value);
       this.previous.pressure = press;
     }
     const reserve = game.emergencyTanks ?? 0;

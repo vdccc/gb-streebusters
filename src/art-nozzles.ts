@@ -1,4 +1,12 @@
-import { BACKSTOP, MUTATORS, NOZZLES, rotorOffset, type Mutator, type NozzleId } from './nozzles';
+import {
+  BACKSTOP,
+  HAMMER_MODS,
+  MUTATORS,
+  NOZZLES,
+  rotorOffset,
+  type Mutator,
+  type NozzleId,
+} from './nozzles';
 import { bot, cue, hit, line, move, note, place, solid, trace } from './art-plate';
 
 // Both gauge slots and the swap control leave the first 12 units for the ferrule.
@@ -13,6 +21,8 @@ const jets: Record<NozzleId, string> = {
 const stoppedHammer = jets.hammer + 'M34 4V20';
 
 export function jetPath(id: NozzleId, modifier: Mutator = 'standard') {
+  if (modifier === 'gau') return 'M12 9H16M20 9H24M28 9H32M16 15H20M24 15H28';
+  if (modifier === 'railgun') return 'M12 12H35M16 7L20 12L16 17M25 7L29 12L25 17';
   return id === 'hammer' && modifier === 'backstop' ? stoppedHammer : jets[id];
 }
 
@@ -220,6 +230,23 @@ export const fittingArt = {
   'mutator:bank': {
     mark: '<path d="M5 5H27M4 25L16 9L28 25H20M28 25V17"/>',
     demo: rebound,
+  },
+  'mutator:gau': {
+    mark: '<path d="M3 11H10M14 11H20M24 11H29M7 21H14M18 21H25"/>',
+    demo: () =>
+      place(39, 42, nozzle('hammer')) +
+      bot(121, 42, 1) +
+      trace('M42 42H52M65 42H75M85 42H94M100 42H110', 'water', 5, 0, 490) +
+      note(75, 73, '4 → 18 /s', 'reading'),
+  },
+  'mutator:railgun': {
+    mark: '<path d="M2 16H30M9 8L15 16L9 24M19 8L25 16L19 24"/>',
+    demo: () =>
+      place(39, 42, nozzle('hammer')) +
+      bot(74, 42, 0.86) +
+      bot(109, 42, 0.86) +
+      trace('M40 42H137', 'water', 3, 530, 150) +
+      note(78, 73, `1 s · ${HAMMER_MODS.railgun.damage}`, 'reading'),
   },
   'mutator:backstop': {
     mark: '<path d="M3 11H10V21H3ZM13 16H24M18 10L24 16L18 22M28 5V27"/>',

@@ -3,6 +3,9 @@ import { noTracks, OpusMusic, type MusicCue, type MusicTracks } from './opus-mus
 import type { GameEvent } from './model';
 
 const NOTES = {
+  railshot: [185, 33, 0.6, 0.62, 'sine'],
+  railCrack: [2350, 100, 0.14, 0.28, 'sawtooth'],
+  eject: [95, 1320, 1.15, 0.22, 'sawtooth'],
   crackle: [2150, 130, 0.085, 0.09, 'sawtooth'],
   spool: [67, 384, 0.75, 0.155, 'sawtooth'],
   crash: [260, 29, 0.31, 0.17, 'square'],
@@ -30,6 +33,8 @@ const NOTES = {
   shutdown: [260, 37, 0.29, 0.25, 'square'],
   sludge: [116, 37, 0.29, 0.17, 'triangle'],
   hit: [93, 46, 0.18, 0.22, 'triangle'],
+  armor: [225, 49, 0.34, 0.53, 'triangle'],
+  snap: [910, 142, 0.115, 0.16, 'square'],
   refill: [630, 880, 0.11, 0.055, 'sine'],
   build: [198, 380, 0.16, 0.18, 'triangle'],
   claim: [144, 48, 0.31, 0.24, 'sawtooth'],
@@ -54,6 +59,7 @@ export class Sound {
   private hiss?: BiquadFilterNode;
   private thruster?: GainNode;
   private lastThrust = false;
+  private coil?: { tone: OscillatorNode; level: GainNode };
   private music?: GainNode;
   private opus?: OpusMusic;
   private cue: MusicCue = 'calm';
@@ -66,8 +72,9 @@ export class Sound {
   private lastZap = -Infinity;
   private readonly heard = new Set<GameEvent['kind']>();
 
-  constructor(private readonly tracks: MusicTracks = noTracks) {
-    if (typeof document === 'undefined' || !(tracks.calm.length || tracks.game.length)) return;
+  constructor(private readonly tracks: MusicTracks | null = noTracks) {
+    if (!tracks || typeof document === 'undefined' || !(tracks.calm.length || tracks.game.length))
+      return;
     // The title can play its soundtrack after the first click/tap or key.
     const unlock = () => {
       this.unlock();
@@ -93,6 +100,7 @@ export class Sound {
     cue: MusicCue,
     enemyCount = 0,
     thrusting = false,
+    charge = 0,
   ) {
     this.cue = cue;
     const ac = this.context;
@@ -119,6 +127,7 @@ export class Sound {
       this.lastThrust = thrust;
       this.thruster?.gain.setTargetAtTime(thrust ? 0.29 : 0, now, thrust ? 0.045 : 0.072);
     }
+    this.railHum(ac, this.output, document.hidden || !volume ? 0 : charge);
     if (volume === 0 || !events.length) return;
     const tier = streakZapTier(events);
     if (tier && !document.hidden && now - this.lastZap >= 0.145 && this.zapNoise) {
@@ -129,13 +138,50 @@ export class Sound {
     heard.clear();
     for (const { kind, strength } of events) {
       if (kind === 'arc' || kind === 'splash' || kind === 'spray') continue;
+      if (kind === 'defeat' && strength === 1) {
+        this.note(ac, this.output, NOTES.airdrop);
+        this.note(ac, this.output, NOTES.crash);
+        this.note(ac, this.output, NOTES.eject);
+        continue;
+      }
+      if (kind === 'hit' && strength === 1) {
+        this.note(ac, this.output, NOTES.armor);
+        this.note(ac, this.output, NOTES.snap);
+        continue;
+      }
       if (kind !== 'crackle' && heard.has(kind)) continue;
       heard.add(kind);
-      if (kind === 'flyover') this.flyover(ac, this.output, strength ?? 1.65);
+      if (kind === 'railshot') {
+        this.note(ac, this.output, NOTES.railCrack);
+        this.note(ac, this.output, NOTES.railshot);
+      } else if (kind === 'flyover') this.flyover(ac, this.output, strength ?? 1.65);
       else if (kind === 'foghorn') this.foghorn(ac, this.output);
       else if (kind === 'rotors') this.rotors(ac, this.output);
       else this.note(ac, this.output, NOTES[kind]);
     }
+  }
+
+  private railHum(ac: AudioContext, output: GainNode, charge: number) {
+    const now = ac.currentTime;
+    if (!charge) {
+      if (!this.coil) return;
+      this.coil.level.gain.setTargetAtTime(0, now, 0.008);
+      this.coil.tone.stop(now + 0.05);
+      this.coil = undefined;
+      return;
+    }
+    if (!this.coil) {
+      const tone = ac.createOscillator(),
+        level = ac.createGain();
+      tone.type = 'triangle';
+      tone.frequency.value = 52;
+      level.gain.value = 0;
+      tone.connect(level).connect(output);
+      tone.start();
+      this.coil = { tone, level };
+    }
+    this.coil.tone.frequency.setTargetAtTime(52 + 84 * charge * charge, now, 0.018);
+    this.coil.level.gain.setTargetAtTime(0.14 + 0.22 * charge, now, 0.014);
   }
 
   private streakZap(ac: AudioContext, output: GainNode, noise: AudioBuffer, tier: number) {
@@ -190,7 +236,11 @@ export class Sound {
     const output = ac.createGain();
     output.gain.value = 0;
     output.connect(ac.destination);
-    if (typeof Audio !== 'undefined' && (this.tracks.calm.length || this.tracks.game.length)) {
+    if (
+      this.tracks &&
+      typeof Audio !== 'undefined' &&
+      (this.tracks.calm.length || this.tracks.game.length)
+    ) {
       const media = new Audio();
       const scoreGain = ac.createGain();
       scoreGain.gain.value = 0.72;
@@ -221,26 +271,29 @@ export class Sound {
     noise.connect(rumble).connect(thruster).connect(output);
     noise.start();
 
-    const music = ac.createGain();
-    music.gain.value = 0;
-    const battle = ac.createGain();
-    battle.gain.value = 0;
-    battle.connect(music);
-    music.connect(output);
-    const buffers = dispatchLoops(ac);
-    const downbeat = ac.currentTime + 0.01;
-    for (const [index, buffer] of buffers.entries()) {
-      const track = ac.createBufferSource();
-      track.buffer = buffer;
-      track.loop = true;
-      track.connect(index === 0 ? music : battle);
-      track.start(downbeat);
+    if (this.tracks) {
+      const music = ac.createGain();
+      music.gain.value = 0;
+      const battle = ac.createGain();
+      battle.gain.value = 0;
+      battle.connect(music);
+      music.connect(output);
+      const buffers = dispatchLoops(ac);
+      const downbeat = ac.currentTime + 0.01;
+      for (const [index, buffer] of buffers.entries()) {
+        const track = ac.createBufferSource();
+        track.buffer = buffer;
+        track.loop = true;
+        track.connect(index === 0 ? music : battle);
+        track.start(downbeat);
+      }
+      this.battle = battle;
+      this.music = music;
     }
-    this.battle = battle;
-    this.music = music;
     document.addEventListener('visibilitychange', () => {
       this.syncMusic();
       if (document.hidden) {
+        this.railHum(ac, output, 0);
         this.lastThrust = false;
         thruster.gain.setTargetAtTime(0, ac.currentTime, 0.045);
       }

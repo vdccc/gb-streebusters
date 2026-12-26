@@ -1,4 +1,6 @@
 .hud {
+  --civic-gold: #ffda84;
+  --civic-pad: #463619;
   --edge: 12px;
   --clearance: calc(var(--dash-height) + var(--dash-bottom) + 8px);
   position: fixed;
@@ -105,8 +107,7 @@
   min-width: 0;
 }
 #objective-title,
-.objective-full,
-.objective:not([data-state='lost']) strong {
+.objective-full {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -142,6 +143,9 @@
 }
 .objective progress {
   grid-area: bar;
+}
+.objective progress,
+.yokai-parts progress {
   width: 100%;
   height: 6px;
   border: 0;
@@ -150,13 +154,16 @@
   color: var(--ready);
   mask: repeating-linear-gradient(90deg, black 0 calc(20% - 2px), transparent calc(20% - 2px) 20%);
 }
-.objective progress::-webkit-progress-bar {
+.objective progress::-webkit-progress-bar,
+.yokai-parts progress::-webkit-progress-bar {
   background: var(--line);
 }
-.objective progress::-webkit-progress-value {
+.objective progress::-webkit-progress-value,
+.yokai-parts progress::-webkit-progress-value {
   background: currentColor;
 }
-.objective progress::-moz-progress-bar {
+.objective progress::-moz-progress-bar,
+.yokai-parts progress::-moz-progress-bar {
   background: currentColor;
 }
 .objective[data-state='low'] {
@@ -308,7 +315,6 @@
     grid-template: 'clock properties . actions' auto 'district skip status status' auto 'policy policy rack rack' auto / auto auto 1fr auto;
   }
   .objectives {
-    grid-column: 2 / 4;
     justify-self: start;
   }
   .mission-strip {
@@ -392,7 +398,6 @@
     gap: 3px;
   }
   .objectives {
-    grid-column: 2 / 4;
     justify-self: start;
   }
   #prep-actions {
@@ -495,5 +500,431 @@
   }
   .hud:has(#policy-notice:not([hidden])) .bulletins {
     display: none;
+  }
+}
+
+.hud:not([data-phase='prep']) .objectives {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.hud[data-phase='prep'] .objectives {
+  position: relative;
+  align-self: start;
+  width: clamp(300px, 34vw, 462px);
+  height: 48px;
+  z-index: 4;
+}
+.objective-list,
+#repair-items {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+}
+.objective-list .objective {
+  grid-template: 'icon name name' 23px 'bar bar value' 19px / 22px 1fr auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 5px 8px;
+  gap: 2px 5px;
+}
+.objective .item-mark {
+  width: 21px;
+  height: 21px;
+}
+.objective progress {
+  height: 9px;
+  min-width: 0;
+}
+.objective strong,
+.objective[data-state='lost'] strong {
+  grid-area: value;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.objective[data-state='lost'] progress {
+  display: block;
+}
+.objective[data-state='lost']::after,
+.objective[data-state='low']::after {
+  display: none;
+}
+.objective[data-state='intact'] {
+  color: var(--civic-gold);
+  background: #29271f;
+}
+.objective[data-state='intact'] :is(progress, .item-mark),
+.status-civic,
+.status-civic dt,
+.tool-cost {
+  color: var(--civic-gold);
+}
+#civil-points path:not(.dash-back),
+#dash-points-value {
+  fill: var(--civic-gold);
+}
+.hud[data-dashboard='wide'] #repairs {
+  background: transparent;
+}
+.hud[data-dashboard='wide'] #repair-items {
+  clip-path: polygon(0 0, 100% 0, 100% 68%, 66.667% 100%, 33.333% 100%, 0 68%);
+  background: var(--line);
+}
+.hud[data-dashboard='wide'] #repair-items button {
+  padding-bottom: 14px;
+  min-height: 42px;
+}
+.hud[data-dashboard='wide'] #repairs #repair-all {
+  display: block;
+  width: calc((100% - 4px) / 3);
+  margin: 0 auto;
+  min-height: 40px;
+  font-size: 14px;
+  clip-path: polygon(0 0, 100% 0, 100% 50%, 86% 100%, 14% 100%, 0 50%);
+}
+.hud[data-dashboard='wide'] #repairs summary {
+  display: none;
+}
+.hud[data-dashboard='wide'][data-phase='prep'] #policy-notice {
+  margin-top: 42px;
+}
+#repairs {
+  pointer-events: auto;
+  background: var(--panel);
+}
+#repairs summary {
+  cursor: pointer;
+  color: var(--civic-gold);
+  font-weight: 700;
+  padding: 7px 10px;
+  background: var(--inset);
+}
+#repairs summary:focus-visible {
+  outline: 2px solid var(--ready);
+  outline-offset: -2px;
+}
+#repair-items {
+  display: grid;
+  gap: 2px;
+}
+#repairs button {
+  width: 100%;
+  background: var(--inset);
+  color: var(--civic-gold);
+  min-height: 36px;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 4px 8px;
+}
+#repairs #repair-all {
+  margin-top: 4px;
+  min-height: 46px;
+  font-size: 16px;
+  background: var(--civic-pad);
+  color: var(--civic-gold);
+  border-block: 1px solid #977237;
+}
+#repairs button:disabled {
+  opacity: 0.85;
+}
+#repairs button:focus-visible {
+  outline-offset: -4px;
+}
+#repairs button:not(:disabled):hover {
+  filter: brightness(1.2);
+}
+.hud[data-phase='prep'] #policy-notice {
+  margin-top: 16px;
+}
+@media (min-width: 540px) {
+  .hud[data-phase='prep'] #prep-actions {
+    grid-area: 1 / 3;
+    justify-self: start;
+  }
+  .hud[data-phase='prep'] .mission-strip {
+    grid-column: 3 / -1;
+  }
+  .hud[data-phase='prep'] .tank-rack {
+    grid-column: 3 / -1;
+  }
+  .hud[data-phase='prep'] #policy-notice {
+    left: var(--shelf-width);
+  }
+}
+@media (max-width: 740px) {
+  .hud[data-phase='prep'] .objectives {
+    width: 234px;
+  }
+  .objective-list .objective {
+    grid-template-columns: 16px 1fr auto;
+    padding: 2px;
+    gap: 2px;
+    font-size: 12px;
+  }
+  .objective .item-mark {
+    width: 16px;
+    height: 16px;
+  }
+}
+@media (min-width: 540px) and (max-width: 780px) {
+  .hud[data-phase='prep'] .hud-top {
+    grid-template: 'clock properties skip actions' auto 'district properties status status' auto 'policy policy rack rack' auto / max-content max-content 1fr max-content;
+  }
+  .hud[data-phase='prep'] .objectives {
+    grid-area: properties;
+  }
+  .hud[data-phase='prep'] .mission-strip {
+    font-size: 11px;
+    padding: 0 3px;
+    gap: 4px;
+  }
+  .hud[data-phase='prep'] .kit-meter {
+    min-width: 0;
+  }
+  .hud[data-phase='prep'] .skip-button {
+    padding: 4px;
+  }
+  .hud[data-phase='prep'] .skip-button svg {
+    display: none;
+  }
+}
+@media (max-width: 539px) {
+  .hud[data-phase='prep'] .objectives {
+    width: 100%;
+    height: auto;
+  }
+  .hud[data-phase='prep'] #repairs {
+    position: absolute;
+    top: 100%;
+    width: 100%;
+  }
+  .hud[data-phase='prep'] .mission-strip {
+    margin-top: 32px;
+  }
+  .hud[data-phase='prep'] .build-tools {
+    top: 248px;
+  }
+  .hud[data-phase='prep'] #policy-notice {
+    margin-left: 108px;
+    margin-top: 0;
+  }
+}
+@media (max-height: 520px) {
+  #repairs button {
+    min-height: 32px;
+  }
+  #repairs #repair-all {
+    min-height: 38px;
+  }
+}
+@media (orientation: portrait) {
+  .build-tools {
+    top: 206px;
+  }
+  .hud[data-dashboard='compact'][data-phase='prep'] .bulletins {
+    margin-left: 108px;
+  }
+}
+@media (min-width: 951px) and (max-height: 690px) {
+  .hud[data-dashboard='compact'][data-phase='prep'] .bulletins {
+    position: absolute;
+    top: 178px;
+    right: 0;
+  }
+}
+
+.hud {
+  --shelf-width: 108px;
+}
+@media (min-height: 691px) and (min-width: 681px), (min-width: 951px) {
+  #policy-notice {
+    margin-left: var(--shelf-width);
+  }
+}
+@media (max-height: 520px) {
+  .hud {
+    --shelf-width: 180px;
+  }
+}
+@media (max-height: 395px) {
+  .hud {
+    --shelf-width: 214px;
+  }
+}
+
+@media (max-height: 520px) and (min-width: 540px) {
+  .hud[data-phase='prep']:has(#repairs[open]) .build-tools {
+    top: 168px;
+  }
+  .hud[data-phase='prep'] .tank-rack {
+    gap: 2px;
+  }
+}
+@media (max-height: 395px) and (min-width: 540px) {
+  .hud[data-phase='prep']:has(#repairs[open]) .build-tools {
+    top: 118px;
+    visibility: hidden;
+  }
+  .hud[data-phase='prep'] .tank-rack :is(#buy-tank, #buy-all-tanks) {
+    min-width: 52px;
+  }
+}
+
+#yokai-hud {
+  grid-area: boss;
+  justify-self: center;
+  min-width: 0;
+  width: min(100%, 480px);
+  padding: 4px 8px 6px;
+  background: var(--panel);
+  font-size: 0.8125rem;
+  line-height: 1.15;
+  text-align: center;
+}
+#yokai-state {
+  display: flex;
+  justify-content: space-between;
+  color: var(--secondary);
+}
+#yokai-action {
+  color: var(--hazard);
+}
+#yokai-hud[data-winding] #yokai-action {
+  color: var(--damage);
+}
+.yokai-parts {
+  display: grid;
+  grid-template-columns: 1fr 0.85fr 1.4fr 0.85fr 1fr;
+  gap: 5px;
+  margin-top: 3px;
+  font-weight: 700;
+}
+#yokai-hud:not([data-exposed]) .yokai-parts {
+  grid-template-columns: 1fr 1.4fr 0.85fr 1fr;
+}
+#yokai-hud:not([data-exposed]) label:has(#yokai-mask) {
+  display: none;
+}
+.yokai-parts label {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.yokai-parts progress {
+  min-width: 0;
+  color: var(--damage);
+}
+.yokai-parts label:has([value='0']) {
+  color: var(--secondary);
+  text-decoration: line-through;
+}
+#yokai-target,
+#yokai-center {
+  color: var(--hazard);
+}
+#yokai-hud[data-exposed] :is(#yokai-center, #yokai-target) {
+  color: var(--ready);
+}
+.hud[data-phase='prep'] #yokai-state,
+.hud[data-phase='combat'] #yokai-forecast {
+  display: none;
+}
+.hud[data-yokai][data-phase='combat'] .hud-top {
+  grid-template: 'clock boss boss actions' auto '. . status rack' auto / max-content 1fr auto max-content;
+}
+.hud[data-yokai][data-phase='prep'] .hud-top {
+  grid-template: 'clock properties skip boss actions' auto '. properties . status status' auto '. properties . rack rack' auto / max-content max-content max-content 1fr max-content;
+}
+.hud[data-yokai] .hud-top .mission-strip {
+  grid-area: status;
+  width: auto;
+}
+.hud[data-yokai] .hud-top .tank-rack {
+  grid-area: rack;
+}
+.hud[data-yokai] .hud-top #prep-actions {
+  grid-area: skip;
+}
+@media (max-width: 1000px) {
+  .hud[data-yokai][data-phase='prep'] .hud-top {
+    grid-template: 'clock boss skip actions' auto 'properties properties status status' auto 'properties properties rack rack' auto / max-content 1fr max-content max-content;
+    gap: 3px;
+  }
+  .hud[data-yokai][data-phase='prep'] .objectives {
+    width: min(100%, 300px);
+    height: auto;
+  }
+  .hud[data-yokai] .objective-list .objective {
+    grid-template: 'name value' auto 'bar bar' 6px / 1fr auto;
+    padding: 3px;
+  }
+  .hud[data-yokai] .objective progress {
+    height: 6px;
+  }
+  .hud[data-yokai] .objective .item-mark {
+    display: none;
+  }
+  .hud[data-yokai] #repairs summary {
+    padding: 5px 8px;
+  }
+  .hud[data-yokai][data-phase='prep'] .hud-top :is(.mission-strip, .tank-rack) {
+    grid-column: 2 / -1;
+    justify-self: end;
+  }
+}
+@media (max-width: 740px) {
+  #yokai-hud {
+    padding: 3px 4px;
+    font-size: 0.75rem;
+  }
+  .hud[data-yokai][data-phase='prep'] .objectives {
+    width: 238px;
+  }
+  .hud[data-yokai] .shift-clock {
+    padding-inline: 4px;
+    gap: 4px;
+  }
+  .hud[data-yokai] .tank-rack span span,
+  .hud[data-yokai] .tank-rack .item-mark {
+    display: none;
+  }
+}
+@media (max-width: 539px) {
+  .hud[data-yokai][data-phase='combat'] .hud-top {
+    grid-template:
+      'clock status actions' auto 'boss boss boss' auto '. rack rack' auto / max-content minmax(0, 1fr)
+      max-content;
+  }
+  .hud[data-yokai][data-phase='prep'] .hud-top {
+    grid-template: 'clock skip actions' auto 'boss boss boss' auto 'properties properties properties' auto 'status status status' auto '. rack rack' auto / max-content 1fr max-content;
+  }
+  .hud[data-yokai][data-phase='prep'] .objectives {
+    width: 100%;
+  }
+  .hud[data-yokai][data-phase='prep'] #repairs {
+    position: static;
+  }
+  .hud[data-yokai][data-phase='prep'] .hud-top .mission-strip {
+    grid-column: 1 / -1;
+    width: 100%;
+    margin-top: 0;
+  }
+  .hud[data-yokai][data-phase='combat'] .mission-strip {
+    display: grid;
+    justify-self: stretch;
+    align-content: center;
+  }
+  .hud[data-yokai][data-phase='combat'] .kit-meter {
+    font-size: 0.75rem;
+    gap: 3px;
+    min-height: 18px;
+  }
+  .hud[data-yokai][data-phase='combat'] .kit-meter .item-mark {
+    display: none;
+  }
+  .hud[data-yokai][data-phase='prep']:has(#repairs[open]) .build-tools {
+    top: 326px;
   }
 }

@@ -93,6 +93,11 @@
           </nav>
         </header>
         <div id="garage-stage">
+          <select id="hammer-test" aria-label="Hammer test mode" hidden>
+            <option value="standard">Water Hammer</option>
+            <option value="gau">GAU · 30 mm</option>
+            <option value="railgun">Railgun</option>
+          </select>
           <output id="test-readout" aria-label="Spray test"></output>
         </div>
         <section class="bay-console" aria-label="Fitting test">
@@ -188,6 +193,7 @@
       </template>
 
       <section id="hud" class="hud screen" aria-label="Shift status" hidden>
+        <div id="mech-impact" aria-hidden="true"><strong></strong></div>
         <div id="scrap-chain" class="scrap-chain" hidden>
           <b id="scrap-chain-count"></b><span id="scrap-chain-label"></span><i aria-hidden="true"></i>
         </div>
@@ -215,9 +221,32 @@
             </div>
           </div>
 
+          <section id="yokai-hud" aria-label="Yokai" hidden>
+            <p id="yokai-forecast">Taps destroyed. Pass near purple cans to refill 80 L.</p>
+            <p id="yokai-state" role="status" aria-atomic="true">
+              <span id="yokai-stage"></span>
+              <strong id="yokai-action"></strong>
+            </p>
+            <div class="yokai-parts">
+              <label>L track<progress id="yokai-left" aria-label="Left track HP"></progress></label>
+              <label>Mask<progress id="yokai-mask"></progress></label>
+              <label>
+                <span id="yokai-target">Case</span>
+                <progress id="yokai-center"></progress>
+              </label>
+              <label>Arm<progress id="yokai-arm"></progress></label>
+              <label>R track<progress id="yokai-right" aria-label="Right track HP"></progress></label>
+            </div>
+          </section>
+
           <section class="objectives" aria-labelledby="objective-title">
             <h2 id="objective-title">Building condition</h2>
             <div id="objective-list" class="objective-list"></div>
+            <details id="repairs">
+              <summary>Building repairs</summary>
+              <div id="repair-items"></div>
+              <button type="button" id="repair-all">Repair all</button>
+            </details>
           </section>
 
           <div class="mission-strip">
@@ -225,10 +254,6 @@
               <div id="civic-budget" class="status-pocket status-civic">
                 <dt>Civic points</dt>
                 <dd id="civic-points">36</dd>
-              </div>
-              <div class="status-pocket status-pressure">
-                <dt>Pressure</dt>
-                <dd id="structural-pressure">0.0</dd>
               </div>
             </dl>
           </div>
@@ -420,7 +445,7 @@
                     <dd>
                       <span class="brief-key">Shift</span><span class="brief-touch">Glide</span> Hold to
                       glide and ram; release to coast. Steer back at speed for a 4 L Kickturn. One per
-                      glide until upgraded. Twin lines on clean wet roads boost speed and save water.
+                      glide until upgraded. Clean wet roads boost speed and save water.
                     </dd>
                   </div>
                 </div>
@@ -428,10 +453,10 @@
                   <div>
                     <dt>Chain Dash</dt>
                     <dd>
-                      <span class="brief-key">X</span><span class="brief-touch">Dash</span> In combat,
-                      glide at 6.5 m/s or faster, then tap once. Steer to redirect, even while coasting.
-                      Ram and destroy a light bot to chain one more tap in the same glide. Each dash
-                      costs 12 L.
+                      In combat, glide at 6.5 m/s or faster, then
+                      <span class="brief-key">double-tap a WASD or arrow key</span>
+                      <span class="brief-touch">tap Dash</span> to dash, even while coasting. Ram and
+                      destroy a light bot to dash once more in the same glide. Each dash costs 12 L.
                     </dd>
                   </div>
                 </div>
@@ -517,7 +542,8 @@
                   <dt>Fitting Bench</dt>
                   <dd>
                     Choose two in prep: Needle, Trident, Street Fan, Twin Rotor, Water Hammer or Chain
-                    Conductor. Try Flow Saver on any nozzle, Bank Shot on Needle or Backstop on Hammer.
+                    Conductor. Try Flow Saver on any nozzle, Bank Shot on Needle or Backstop, GAU or
+                    Railgun on Hammer.
                   </dd>
                 </div>
                 <div>
@@ -714,7 +740,7 @@
         >
           <div class="sheet-body">
             <header class="support-header">
-              <h2 id="helper-title" tabindex="-1">Ask a Clanker</h2>
+              <h2 id="helper-title" tabindex="-1">Ask Coolcode</h2>
               <div class="model-badge">
                 <svg aria-hidden="true"><use href="#anthropipe-mark" /></svg>
                 <strong>Hose-net 4.5</strong><span>Anthropipe field model</span>
@@ -727,11 +753,11 @@
                 id="questions"
                 class="questions"
                 role="group"
-                aria-label="Questions for the Clanker"
+                aria-label="Questions for Coolcode"
               ></div>
               <div class="support-readout">
                 <div class="reply">
-                  <h3>Clanker says</h3>
+                  <h3>Coolcode says</h3>
                   <p id="answer" role="status">Choose a question to get field advice.</p>
                 </div>
                 <h3>Shift forecast</h3>

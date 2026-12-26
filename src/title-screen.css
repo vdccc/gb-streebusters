@@ -60,6 +60,15 @@
 #garage-stage {
   position: relative;
 }
+#hammer-test {
+  position: absolute;
+  top: 8px;
+  left: var(--gutter);
+  background: var(--deep);
+  color: var(--ready);
+  padding: 8px;
+  pointer-events: auto;
+}
 #test-readout {
   position: absolute;
   bottom: 8px;

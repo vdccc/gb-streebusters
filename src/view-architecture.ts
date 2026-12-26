@@ -209,28 +209,6 @@ function flowerbox(paint: Sculpt, x: number, y: number, z: number, palette: Pale
   }
 }
 
-const neighbors = [
-  { coat: 0x7d596a, scarf: 0xf0bc68, skin: 0x9f6b51, hair: 0x302a31 },
-  { coat: 0x397d75, scarf: 0xf0d6aa, skin: 0xd79c75, hair: 0x5e4937 },
-  { coat: 0xa66447, scarf: 0x78b7b9, skin: 0x875648, hair: 0x2d2929 },
-] as const;
-
-function occupiedWindow(paint: Sculpt, x: number, z: number, index: number, palette: Palette) {
-  const { coat, scarf, skin, hair } = neighbors[index % neighbors.length];
-  paint.box(x, 0.61, z + 0.06, 0.85, 0.82, 0.1, ink);
-  paint.box(x, 0.61, z + 0.12, 0.73, 0.72, 0.04, palette.reflection);
-  paint.part('bevel', x, 0.395, z + 0.17, 0.48, 0.29, 0.14, coat);
-  paint.part('tube', x, 0.52, z + 0.19, 0.29, 0.08, 0.17, scarf);
-  paint.part('ball', x, 0.676, z + 0.21, 0.337, 0.34, 0.2, skin);
-  paint.part('ball', x, 0.785, z + 0.18, 0.35, 0.19, 0.22, hair);
-  for (const side of [-1, 1]) {
-    paint.box(x + side * 0.065, 0.668, z + 0.304, 0.04, 0.037, 0.021, ink);
-    paint.box(x + side * 0.325, 0.61, z + 0.18, 0.071, 0.73, 0.08, palette.shutter);
-    paint.part('ball', x + side * 0.21, 0.34, z + 0.29, 0.109, 0.097, 0.12, skin);
-  }
-  paint.box(x, 0.252, z + 0.2, 0.93, 0.087, 0.38, palette.trim);
-}
-
 export function house(paint: Sculpt, lot: Building, district: District, civic = false) {
   const { x, z, w, d } = lot;
   const palette = palettes[district];
@@ -262,13 +240,6 @@ export function house(paint: Sculpt, lot: Building, district: District, civic = 
   for (let row = 0; row < stories; row++) {
     for (let bay = 0; bay < columns; bay++) {
       const u = x + (bay - (columns - 1) / 2) * bays;
-      if (lot.inhabited && row === 0 && (bay === 0 || bay === columns - 1)) {
-        // Part of the facade batch, with no labels or pavement interaction.
-        const pair = district === 'croatia' ? 0 : district === 'europe' ? 1 : 2;
-        const center = x + Math.sign(u - x) * (w / 2 - 0.5);
-        occupiedWindow(paint, center, front, pair + Number(bay !== 0), palette);
-        continue;
-      }
       if (row === 0 && bay === Math.floor(columns / 2)) {
         paint.box(u, 0.42, front + 0.027, 0.36, 0.76, 0.07, shade(palette.trim, 0.9));
         paint.box(u, 0.39, front + 0.07, 0.27, 0.64, 0.035, civic ? palette.shutter : timber);

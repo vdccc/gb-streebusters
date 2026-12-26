@@ -106,7 +106,7 @@ export class BuildGuide {
           if (distance < 2 || dx * dx + dz * dz > 21) continue;
           const index = cellAt(x + dx, z + dz);
           const tile = game.map.tiles[index];
-          if (tile && !tile.solid && !tile.claimed) this.pending.push(tile);
+          if (tile && !tile.solid) this.pending.push(tile);
         }
       }
       this.pending.sort((a, b) => distanceSq(a, x, z) - distanceSq(b, x, z));

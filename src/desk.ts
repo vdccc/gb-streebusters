@@ -1,3 +1,5 @@
+import { mountBuildHelp } from './build-help';
+import { environmentBrief } from './civic';
 import { itemArt, replayArt, stampUpgrade } from './upgrade-art';
 import { ControlsHelp } from './controls-help';
 import type { Dashboard } from './dashboard';
@@ -27,6 +29,7 @@ export type DeskActions = {
   skip: () => void;
   select: (kind: BuildKind) => void;
   upgrade: (id: UpgradeId) => void;
+  repairProperties: (index?: number) => void;
   repairMech: (site: 'field' | 'upgrade') => void;
   settings: (patch: Partial<Settings>) => void;
   closeHelper: () => void;
@@ -119,7 +122,6 @@ function mountTool(
   const tool = BUILD[kind];
   const choice = createButton(parent, 'build-button');
   choice.dataset.kind = kind;
-  choice.title = `${tool.name} · ${tool.cost} civic points. ${inputCopy(tool.description)}`;
   choice.setAttribute('aria-label', `${tool.name}, ${tool.cost} civic points`);
   choice.setAttribute('aria-description', inputCopy(tool.description));
   choice.setAttribute('aria-pressed', 'false');
@@ -136,6 +138,7 @@ function mountTool(
 }
 
 type ObjectiveGauge = {
+  repair: HTMLButtonElement;
   row: HTMLElement;
   value: HTMLElement;
   bar: HTMLProgressElement;
@@ -155,7 +158,12 @@ const SHORT_PROPERTY: Record<string, string> = {
   'Library Commons': 'Library',
 };
 
-function mountObjective(parent: HTMLElement, map: GameView['map'], index: number): ObjectiveGauge {
+function mountObjective(
+  parent: HTMLElement,
+  map: GameView['map'],
+  index: number,
+  restore: DeskActions['repairProperties'],
+): ObjectiveGauge {
   const { name } = map.objectives[index];
   const row = document.createElement('div');
   row.className = 'objective';
@@ -172,8 +180,65 @@ function mountObjective(parent: HTMLElement, map: GameView['map'], index: number
   row.append(bar);
   const alert = addText(row, 'span', '', 'sr-only');
   alert.setAttribute('role', 'status');
+  const repair = createButton(el('repair-items'), 'property-repair');
+  repair.addEventListener('click', () => restore(index));
   parent.append(row);
-  return { row, value, bar, alert, shown: -1 };
+  return { repair, row, value, bar, alert, shown: -1 };
+}
+
+type Yokai = NonNullable<GameView['yokai']>;
+
+const YOKAI_ACTIONS = {
+  slash: 'Slash',
+  thrust: 'Thrust',
+  spin: 'Spin',
+  flame: 'Flame',
+  draw: 'Drawing sword',
+  recover: 'Recovering',
+} as const;
+
+function yokaiAction(boss: Yokai): string {
+  const { action, winding, parts, parry } = boss;
+  if (boss.countering) return 'Counterthrust';
+  if (boss.counterCharge > 0) return `Counter ${Math.floor(boss.counterCharge * 100)}%`;
+  if (action === 'hunt' || action === 'guard') {
+    if (parts.arm.hp <= 0) return 'Unguarded';
+    return parry > 0 ? 'Deflected' : 'Front guard';
+  }
+  const attack = YOKAI_ACTIONS[action];
+  return winding ? `${attack} windup` : attack;
+}
+
+class YokaiHud {
+  private panel = el('yokai-hud');
+  private stage = label('yokai-stage');
+  private action = label('yokai-action');
+  private target = label('yokai-target');
+  private center = el<HTMLProgressElement>('yokai-center');
+  private sides = (['left', 'mask', 'arm', 'right'] as const).map((part) => ({
+    part,
+    bar: el<HTMLProgressElement>(`yokai-${part}`),
+  }));
+
+  draw(boss: Yokai | undefined, combat: boolean): void {
+    hide(this.panel, !boss);
+    if (!boss) return;
+    const { parts, berserk, action, winding } = boss;
+    const exposed = parts.body.hp <= 0 && action !== 'draw';
+    const target = exposed ? parts.core : parts.body;
+    this.target(exposed ? 'Cards' : 'Case');
+    meter(this.center, Math.max(0, target.hp), target.capacity);
+    for (const { part, bar } of this.sides) {
+      const { hp, capacity } = parts[part];
+      meter(bar, Math.max(0, hp), capacity);
+    }
+
+    this.panel.toggleAttribute('data-exposed', exposed);
+    if (!combat) return;
+    this.stage(action === 'draw' ? 'Case opening' : berserk ? 'Berserk' : 'Armored');
+    this.action(yokaiAction(boss));
+    this.panel.toggleAttribute('data-winding', winding);
+  }
 }
 
 class FieldHud {
@@ -182,8 +247,12 @@ class FieldHud {
   private bench = el('open-bench');
   private repair = el<HTMLButtonElement>('repair-mech');
   private repairQuote = el('repair-mech-quote');
-  private phase = label<Phase>('phase-name', (phase) => PHASE[phase]);
-  private wave = label<number>('wave-number', (value) => `Wave ${value}`);
+  private yokai = new YokaiHud();
+  private phase = label('phase-name');
+  private wave = label<number | 'Yokai'>('wave-number', (value) =>
+    typeof value === 'number' ? `Wave ${value}` : value,
+  );
+  private clock = el('wave-clock');
   private time = label('wave-clock', clock);
   private districtTag = el('district-tag');
   private districtMotif = label('district-motif');
@@ -196,6 +265,9 @@ class FieldHud {
   private readonly chainCount = label<number>('scrap-chain-count', (count) => `${count}×`);
   private readonly chainLabel = label('scrap-chain-label');
   private chainProgress = -1;
+  private wideRepairs = false;
+  private repairs = el<HTMLDetailsElement>('repairs');
+  private repairAll = el<HTMLButtonElement>('repair-all');
   private objectives = el('objective-list');
   private trackedObjectives: GameView['map']['objectives'] | null = null;
   private gauges: ObjectiveGauge[] = [];
@@ -221,11 +293,13 @@ class FieldHud {
   private policyText = label('policy-text');
 
   constructor(
-    actions: DeskActions,
+    private readonly actions: DeskActions,
     private readonly dashboard: Dashboard,
   ) {
     const toolbar = el('build-buttons');
     this.tools = TOOLS.map((kind, index) => mountTool(toolbar, kind, index, actions.select));
+    mountBuildHelp(toolbar);
+    button('repair-all', () => actions.repairProperties());
     button('skip-prep', actions.skip);
     button('open-bench', actions.openBench);
     this.repair.querySelector('strong')!.prepend(itemArt('action:repair', 'mark'));
@@ -234,18 +308,23 @@ class FieldHud {
   }
 
   draw(game: GameView, subtitles: boolean, placement: BuildFeedback): void {
-    const { phase } = game;
+    const { phase, yokai } = game;
+    const elapsed = !!yokai && phase === 'combat';
     const district = DISTRICTS[game.map.district];
     if (this.root.dataset.phase !== phase) this.root.dataset.phase = phase;
-    hide(this.districtTag, phase !== 'prep');
-    if (phase === 'prep') {
+    this.root.toggleAttribute('data-yokai', !!yokai);
+    this.yokai.draw(yokai, elapsed);
+    hide(this.districtTag, phase !== 'prep' || !!yokai);
+    if (phase === 'prep' && !yokai) {
       this.districtMotif(game.map.surrounding);
       this.districtBearings(game.wave);
     }
     this.districtName(district.site);
-    this.phase(phase);
-    this.wave(game.wave);
-    this.time(Math.max(0, Math.ceil(game.timer)));
+    this.phase(elapsed ? 'Elapsed' : PHASE[phase]);
+    this.wave(yokai ? 'Yokai' : game.wave);
+    const timeLabel = elapsed ? 'Elapsed time' : 'Time remaining';
+    if (this.clock.ariaLabel !== timeLabel) this.clock.ariaLabel = timeLabel;
+    this.time(Math.max(0, elapsed ? Math.floor(game.timer) : Math.ceil(game.timer)));
     this.dashboard.draw(game);
     hide(this.skip, phase !== 'prep');
     hide(this.bench, phase !== 'prep');
@@ -253,7 +332,7 @@ class FieldHud {
 
     this.drawChain(game);
 
-    this.drawObjectives(game.map);
+    this.drawObjectives(game);
     this.drawTools(game, placement);
     this.drawInteraction(game.interaction);
     this.drawBulletins(game, subtitles);
@@ -292,16 +371,43 @@ class FieldHud {
     hide(this.chain, false);
   }
 
-  private drawObjectives(map: GameView['map']): void {
+  private quote(button: HTMLButtonElement, game: GameView, index?: number) {
+    const cost = game.propertyRepairCost(index);
+    const caption = index === undefined ? 'Repair all' : 'Repair';
+    const label = cost ? caption + ' · ' + cost + ' CP' : caption;
+    text(button, label);
+    if (index !== undefined) {
+      const description = game.map.objectives[index].name + ': ' + label;
+      if (button.getAttribute('aria-label') !== description)
+        button.setAttribute('aria-label', description);
+    }
+    const disabled = !cost || cost > game.points;
+    if (button.disabled !== disabled) button.disabled = disabled;
+  }
+
+  private drawObjectives(game: GameView): void {
+    const { map } = game;
+    const prep = game.phase === 'prep' && !game.yokai;
+    hide(this.repairs, !prep);
+    const wide = prep && this.root.dataset.dashboard === 'wide';
+    if (!prep || wide !== this.wideRepairs || this.trackedObjectives !== map.objectives) {
+      this.repairs.open = wide;
+      this.wideRepairs = wide;
+    }
+    if (prep) this.quote(this.repairAll, game);
     const { objectives } = map;
     if (this.trackedObjectives !== objectives) {
       this.trackedObjectives = objectives;
+      el('repair-items').replaceChildren();
       this.objectives.replaceChildren();
-      this.gauges = objectives.map((_, index) => mountObjective(this.objectives, map, index));
+      this.gauges = objectives.map((_, index) =>
+        mountObjective(this.objectives, map, index, this.actions.repairProperties),
+      );
     }
     for (let i = 0; i < objectives.length; i++) {
       const { name, hp, capacity } = objectives[i];
       const gauge = this.gauges[i];
+      if (prep) this.quote(gauge.repair, game, i);
       const { row, value, bar } = gauge;
       const current = Math.max(0, Math.ceil(hp));
       const state = hp <= 0 ? 'lost' : hp <= capacity * 0.25 ? 'low' : 'intact';
@@ -337,6 +443,7 @@ class FieldHud {
     if (this.build.dataset.options !== slots) this.build.dataset.options = slots;
     this.hint(placement.hint);
     for (const { choice, kind, cost } of this.tools) {
+      if (kind === 'tap') hide(choice, !!game.yokai);
       const active = kind === game.build;
       const affordable = game.points >= cost;
       const available = String(affordable);
@@ -361,7 +468,7 @@ class FieldHud {
   }
 
   private drawBulletins(game: GameView, subtitles: boolean): void {
-    if (game.phase !== 'prep') {
+    if (game.phase !== 'prep' || game.yokai) {
       hide(this.policy, true);
       hide(this.notice, true);
       return;
@@ -443,11 +550,11 @@ class ClankerDesk {
     button('close-helper', close);
   }
 
-  reset({ forecast, notice }: GameView): void {
+  reset({ forecast, notice, map }: GameView): void {
     if (this.selected) setPressed(this.selected, false);
     this.selected = null;
     this.showDemo('action:clanker');
-    text(this.answer, 'Choose a question to get field advice.');
+    text(this.answer, environmentBrief(map));
     this.forecast(forecast);
     if (notice?.grant) text(this.grant, notice.text);
     hide(this.grant, !notice?.grant);
@@ -488,11 +595,12 @@ class RunReport {
   draw(game: GameView): void {
     const { score } = game;
     this.title(game.evicted ? 'YOU HAVE BEEN EVICTED' : 'EMERGENCY EVACUATION');
-    this.caption(
-      game.evicted
-        ? 'Shift complete. The city has rezoned the block. Your lease was outside the context window.'
-        : 'The work order closed before the shift was complete.',
-    );
+    let caption = 'The work order closed before the shift was complete.';
+    if (game.evicted) {
+      const result = game.call ? 'Shift complete.' : 'Yokai defeated.';
+      caption = `${result} The city has rezoned the block. Your lease was outside the context window.`;
+    }
+    this.caption(caption);
     this.total(score.total);
     this.wavePoints(score.waves);
     this.clean(score.clean);
@@ -660,7 +768,7 @@ export class Desk {
       : 'Adjust audio, aim, effects and subtitles.';
     this.controlsHelp.drawPause(paused);
     text(el('settings-title'), paused ? 'Shift paused' : 'Settings');
-    text(el('settings-caption'), caption);
+    text(el('settings-caption'), game?.yokai ? game.forecast : caption);
     hide(el('settings-back'), paused);
     hide(el('resume-game'), !paused);
     hide(el('pause-restart'), !paused);

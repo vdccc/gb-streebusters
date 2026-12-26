@@ -21,6 +21,25 @@ describe('emergency water tanks', () => {
     expect(game.deployables).toHaveLength(0);
   });
 
+  test('Buy all spends whole prices only and stops at free slots', () => {
+    const game = new Game();
+    game.select('sprinkler');
+    game.points = 35;
+    expect(game.affordableTanks).toBe(2);
+    expect(game.buyEmergencyTank(true)).toBe(true);
+    expect(game.emergencyTanks).toBe(2);
+    expect(game.points).toBe(11);
+    expect(game.buyEmergencyTank(true)).toBe(false);
+
+    game.points = 60;
+    expect(game.affordableTanks).toBe(3);
+    expect(game.buyEmergencyTank(true)).toBe(true);
+    expect(game.emergencyTanks).toBe(5);
+    expect(game.points).toBe(24);
+    expect(game.buyEmergencyTank(true)).toBe(false);
+    expect(game.build).toBe('sprinkler');
+  });
+
   test('instant use in prep or combat, capped by upgraded capacity, never overdrawing', () => {
     const game = new Game(true);
     game.buyEmergencyTank();
@@ -30,6 +49,8 @@ describe('emergency water tanks', () => {
     expect(game.player.water).toBe(40);
     game.skip();
     expect(game.buyEmergencyTank()).toBe(false);
+    expect(game.affordableTanks).toBe(0);
+    expect(game.buyEmergencyTank(true)).toBe(false);
     game.player.tank = 125;
     game.player.water = 101;
     expect(game.useEmergencyTank()).toBe(true);

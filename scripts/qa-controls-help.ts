@@ -59,7 +59,7 @@ async function openGuide(page: Page, touch: boolean, paused: boolean) {
   const dash = moves.locator('[data-demo="action:dash"]');
   const control = dash.locator(touch ? '.brief-touch' : '.brief-key');
   assert(await control.isVisible());
-  assert.equal(await control.textContent(), touch ? 'Dash' : 'X');
+  assert.equal(await control.textContent(), touch ? 'tap Dash' : 'double-tap a WASD or arrow key');
   assert.match(await dash.innerText(), /glide at 6\.5 m\/s.*12 L/is);
   assert.match(await moves.locator('[data-demo="action:dodge"]').innerText(), /0\.12 s.*0\.5 s/is);
   assert.equal(await moves.locator(touch ? '.brief-key:visible' : '.brief-touch:visible').count(), 0);

@@ -10,6 +10,7 @@ import {
 
 const DASHES = 4;
 const JET_PARTS = 18;
+const MASK_PARTS = 48;
 const NOZZLE_Y = 0.6;
 
 /** The warning draws the same terrain-clipped rails the simulated bolts will follow. */
@@ -27,9 +28,12 @@ export class ThreatView {
   private readonly core = this.batch(new T.SphereGeometry(1, 8, 6), 0xffefac, MAX_THREAT_BOLTS);
 
   private readonly puff = new T.SphereGeometry(0.5, 9, 6);
-  private readonly plume = this.batch(this.puff, 0xffffff, JET_PARTS, 0.88);
-  private readonly hotCore = this.batch(this.puff, 0xffffff, JET_PARTS);
-  private readonly smoke = this.batch(this.puff, 0xffffff, JET_PARTS, 0.35);
+  private readonly plume = this.batch(this.puff, 0xffffff, MASK_PARTS, 0.88);
+  private readonly hotCore = this.batch(this.puff, 0xffffff, MASK_PARTS);
+  private readonly smoke = this.batch(this.puff, 0xffffff, MASK_PARTS, 0.35);
+  private readonly tongues = this.batch(new T.OctahedronGeometry(0.5), 0xffffff, MASK_PARTS * 2, 0.84);
+  private readonly sparks = this.batch(this.puff, 0xffe690, MASK_PARTS);
+  private readonly gold = new T.Color(0xffad21);
   private readonly steam = this.batch(this.puff, 0xcdf5ff, 5, 0.56);
   private readonly inner = new T.Color(0xfff6b2);
   private readonly outer = new T.Color(0xff450b);
@@ -66,6 +70,7 @@ export class ThreatView {
     const live = bolts?.length ?? 0;
     this.group.visible = !!fan || live > 0 || !!jet;
     this.pilot.count = this.plume.count = this.hotCore.count = this.smoke.count = this.steam.count = 0;
+    this.tongues.count = this.sparks.count = 0;
     if (jet) this.drawJet(jet, reduced);
     this.rail.count = this.charge.count = 0;
     this.core.count = this.trail.count = live;
@@ -160,25 +165,67 @@ export class ThreatView {
   private drawJet(jet: FlameJet, reduced: boolean) {
     const length = jet.length - HAULER_NOZZLE;
     const yaw = Math.atan2(jet.dx, jet.dz);
-    const count = Math.ceil((Math.max(0, length) / 7.31) * JET_PARTS);
+    const scale = jet.scale ?? 1;
+    const mask = scale > 1;
+    const count = Math.min(
+      mask ? MASK_PARTS : JET_PARTS,
+      Math.ceil((Math.max(0, length) * JET_PARTS) / 7.31),
+    );
     const segment = length / Math.max(1, count);
     for (let i = 0; i < count; i++) {
       const travel = segment * (i + 0.5);
       const at = HAULER_NOZZLE + travel;
-      const cool = T.MathUtils.smoothstep(travel, 4.1, 7.31);
-      const phase = reduced ? 0 : Math.sin(jet.age * 38 - i * 1.77);
-      const width = flameRadius(at) * 2 * (1 + phase * 0.12);
+      const cool = T.MathUtils.smoothstep(travel / scale, 4.1, 7.31);
+      const phase = reduced ? 0 : Math.sin(jet.age * 38 - i * (mask ? 0.73 : 1.77));
+      const width = flameRadius(at, scale) * 2 * (1 + phase * 0.12);
       const swirl = phase * width * 0.14;
       const x = jet.x + jet.dx * at + jet.dz * swirl;
       const z = jet.z + jet.dz * at - jet.dx * swirl;
-      const height = NOZZLE_Y + travel * (0.03 + cool * 0.065);
+      const height =
+        jet.height === undefined
+          ? NOZZLE_Y + travel * (0.03 + cool * 0.065)
+          : T.MathUtils.lerp(jet.height, NOZZLE_Y, Math.min(1, travel / 4));
       const span = segment * (i === 0 || i === count - 1 ? 1 : 1.72);
+      if (mask && cool < 0.95) {
+        const time = reduced ? 0 : jet.age;
+        const wave = time * 22 - travel * 2.5;
+        for (const sign of [-1, 1]) {
+          const ripple = Math.sin(wave + sign * i * 0.31);
+          const offset = sign * width * (0.32 + ripple * 0.19);
+          const tint = this.tint.copy(this.gold).lerp(this.outer, 0.48 + 0.48 * ripple);
+          this.tongues.setColorAt(this.tongues.count, tint);
+          this.place(
+            this.tongues,
+            this.tongues.count++,
+            x + jet.dz * offset,
+            height + width * 0.18,
+            z - jet.dx * offset,
+            width * 0.54,
+            Math.min(2.8 + ripple, travel * 2, (length - travel) * 2),
+            yaw + sign * (0.21 + ripple * 0.17),
+            width * 0.45,
+          );
+        }
+        const spark = (i * 0.618 + time * 2) % 1;
+        const drift = (i % 2 ? 1 : -1) * width * (0.42 + spark * 0.29);
+        this.place(
+          this.sparks,
+          this.sparks.count++,
+          x + jet.dz * drift,
+          height + width * (0.31 + spark * 0.5),
+          z - jet.dx * drift,
+          0.095,
+          0.18 + spark * 0.33,
+          yaw,
+          0.09,
+        );
+      }
       if (cool < 0.95) {
         this.plume.setColorAt(this.plume.count, this.tint.copy(this.outer).lerp(this.soot, cool));
         this.place(this.plume, this.plume.count++, x, height, z, width, span, yaw, width * 0.74);
       }
       if (cool < 0.64) {
-        const heat = Math.max(0.15, 1 - travel / 6);
+        const heat = mask ? 0.95 - cool * 0.6 : Math.max(0.15, 1 - travel / 6);
         this.hotCore.setColorAt(
           this.hotCore.count,
           this.tint.copy(this.inner).lerp(this.outer, 1 - heat),
@@ -187,7 +234,7 @@ export class ThreatView {
           this.hotCore,
           this.hotCore.count++,
           x,
-          height,
+          height + (mask ? width * 0.3 : 0),
           z,
           width * heat * 0.73,
           span,
@@ -226,7 +273,7 @@ export class ThreatView {
           scale * 0.78,
         );
       }
-    for (const mesh of [this.plume, this.hotCore, this.smoke, this.steam]) {
+    for (const mesh of [this.plume, this.hotCore, this.smoke, this.steam, this.tongues, this.sparks]) {
       if (!mesh.count) continue;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

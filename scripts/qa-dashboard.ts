@@ -37,7 +37,7 @@ async function reserveState(page: Page, count: number) {
   );
 }
 
-async function checkShelf(page: Page, wide: boolean) {
+async function checkShelf(page: Page) {
   const tools = await page.locator('#build-buttons .build-button:visible').evaluateAll((buttons) =>
     buttons.map((button) => {
       const { x, y, width, height } = button.getBoundingClientRect();
@@ -45,9 +45,11 @@ async function checkShelf(page: Page, wide: boolean) {
       return { x, y, width, height, reachable: button.contains(target) };
     }),
   );
+  const { height, width } = page.viewportSize()!;
+  const columns = height <= 395 ? 3 : height <= 520 || (height <= 680 && height > width) ? 2 : 1;
   assert.equal(tools.length, 5);
-  assert.equal(new Set(tools.map((tool) => tool.x)).size, wide ? 5 : 3);
-  assert.equal(new Set(tools.map((tool) => tool.y)).size, wide ? 1 : 2);
+  assert.equal(new Set(tools.map((tool) => tool.x)).size, columns);
+  assert.equal(new Set(tools.map((tool) => tool.y)).size, Math.ceil(5 / columns));
   for (const tool of tools) {
     assert(tool.reachable && tool.width >= 44 && tool.height >= 44);
     assert(Math.abs(tool.width - tools[0].width) < 1, 'equal tool widths');
@@ -57,6 +59,11 @@ async function checkShelf(page: Page, wide: boolean) {
 async function checkSwitchbox(page: Page, touch: boolean) {
   const control = page.getByRole('button', { name: 'Switchbox, 14 civic points' });
   assert.equal(await control.getAttribute('aria-keyshortcuts'), '5');
+  if (!touch) {
+    await control.hover();
+    await control.locator('.build-help .item-demo').waitFor();
+    await page.mouse.move(400, 200);
+  }
   if (touch) await control.tap();
   else await page.keyboard.press('5');
   await page.locator('#build-buttons [data-kind=cabinet][aria-pressed=true]').waitFor();
@@ -64,7 +71,7 @@ async function checkSwitchbox(page: Page, touch: boolean) {
   const tools = await page.locator('#build-buttons').boundingBox();
   for (const id of ['#build-price', '#build-hint']) {
     const box = await page.locator(id).boundingBox();
-    assert(box && tools && box.height > 0 && box.y + box.height <= tools.y);
+    assert(box && tools && box.height > 0 && (touch || box.y + box.height <= tools.y));
   }
 
   if (touch) {
@@ -110,7 +117,7 @@ async function cluster(page: Page, width: number, height: number, wide: boolean)
     'an empty gadget dock should not paint backing',
   );
   assert.equal(await page.locator('#dashboard [id^="dash-build-"]').count(), 0);
-  await checkShelf(page, wide);
+  await checkShelf(page);
   const bench = await page.locator('#open-bench').boundingBox();
   const pulse = await page.locator('#dash-pulse-readout').boundingBox();
   assert(bench && pulse && bench.y >= 0 && bench.y + bench.height < pulse.y);
@@ -405,6 +412,7 @@ async function checkRack(page: Page, wide: boolean) {
 
 async function checkAlerts(page: Page) {
   const status = '#dashboard > [role=status]';
+  assert(await page.locator('#repair-all').isHidden());
   const property = '#objective-list .objective:first-child';
   const bar = page.getByRole('progressbar', { name: 'Marina Flats integrity' });
   await page.evaluate(() => {
@@ -547,6 +555,22 @@ try {
     await desktop.locator('#start-run').click();
     await desktop.locator('#hud[data-phase="prep"]').waitFor();
     await cluster(desktop, 1366, 768, true);
+    const repairs = desktop.locator('#repairs summary');
+    assert(await repairs.isHidden());
+    assert(await desktop.locator('#repair-all').isVisible());
+    const rects = await desktop
+      .locator('.objective, #repairs button')
+      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
+    assert.equal(rects.length, 7);
+    for (let i = 0; i < 3; i++) {
+      assert.equal(rects[i].x, rects[i + 3].x);
+      assert.equal(rects[i].width, rects[i + 3].width);
+      assert(rects[i + 3].y >= rects[i].bottom);
+    }
+    assert.equal(rects[6].x, rects[0].x);
+    assert.equal(rects[6].right, rects[2].right);
+    assert(rects[6].y >= rects[5].bottom);
+    assert(rects[6].height > rects[5].height);
     await checkConnections(desktop, true);
     assert.equal(await desktop.locator('#dash-pulse-segments > path').count(), 14);
     assert.equal(
@@ -558,10 +582,12 @@ try {
     await visibleText(desktop, '#water-value', '300');
     await visibleText(desktop, '#health-value', '100');
     await visibleText(desktop, '#dash-points-value', '36');
+    const gold = await desktop
+      .locator('#dash-points-value')
+      .evaluate((node) => getComputedStyle(node).fill);
     assert.equal(
-      await desktop.locator('#civil-points [fill="#ff8201"]').count(),
-      1,
-      'only the coin icon uses orange',
+      await desktop.locator('#repair-all').evaluate((node) => getComputedStyle(node).color),
+      gold,
     );
     await reserveState(desktop, 0);
     await visibleText(desktop, '#dash-nozzle-0', 'NEEDLE');
@@ -576,12 +602,21 @@ try {
     await desktop.setViewportSize({ width: 1030, height: 609 });
     await desktop.locator('#hud[data-dashboard=compact]').waitFor();
     await cluster(desktop, 1030, 609, false);
+    assert(await desktop.locator('#repair-all').isHidden());
+    await repairs.click();
+    await desktop.locator('#repair-all').waitFor();
+    await repairs.click();
     await desktop.setViewportSize({ width: 1030, height: 610 });
     await desktop.locator('#hud[data-dashboard=wide]').waitFor();
     await cluster(desktop, 1030, 610, true);
     const swap = await desktop.locator('#swap-nozzle').boundingBox();
     const buy = await desktop.locator('#buy-tank').boundingBox();
-    assert(swap && buy && swap.y + swap.height < buy.y, 'reserve purchase clears the swap target');
+    assert(
+      swap &&
+        buy &&
+        (swap.y + swap.height <= buy.y || buy.y + buy.height <= swap.y || buy.x + buy.width <= swap.x),
+      'reserve purchase clears the swap target',
+    );
 
     await desktop.locator('#buy-tank').click();
     await visibleText(desktop, '#dash-points-value', '24');

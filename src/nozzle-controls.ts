@@ -1,5 +1,6 @@
 import {
   BACKSTOP,
+  HAMMER_MODS,
   compatible,
   MUTATORS,
   NOZZLES,
@@ -14,6 +15,8 @@ const effects: Record<Mutator, string> = {
   standard: 'Unmodified flow. Keeps the nozzle’s full reach and shove.',
   bank: 'Needle only. Bounce once off a wall. −15% reach, +15% water use.',
   saver: 'Use 20% less water for 30% less shove.',
+  gau: HAMMER_MODS.gau.description,
+  railgun: HAMMER_MODS.railgun.description,
   backstop:
     `Hammer only. −15% reach. Deal ${BACKSTOP.damage}× damage with a wall or barricade ` +
     `within ${BACKSTOP.distance} tile behind the hull.`,
@@ -46,10 +49,11 @@ function performanceLine(fitting: NozzleId, modifier: Mutator) {
   const nozzle = NOZZLES[fitting];
   const mod = MUTATORS[modifier];
   const reach = Math.round(100 * nozzle.reach * mod.reach);
-  const push = Math.round(100 * nozzle.push * mod.push);
+  const pressure = Math.round(100 * nozzle.pressure * mod.push);
+  if (modifier === 'gau' || modifier === 'railgun')
+    return `Reach ${reach}% · ${HAMMER_MODS[modifier].damage} damage · ${mod.consumption} L/shot`;
   const water = Math.round(100 * nozzle.consumption * mod.consumption);
-  const shove = fitting === 'rotary' ? 'Peak shove' : 'Shove';
-  return `Reach ${reach}% · ${shove} ${push}% · Flow ${water}%`;
+  return `Reach ${reach}% · Pressure ${pressure}% · Flow ${water}%`;
 }
 
 function mountAssembly(slot: 0 | 1, change: (apply: typeof equip, value: string) => void) {
@@ -109,6 +113,7 @@ function mountAssembly(slot: 0 | 1, change: (apply: typeof equip, value: string)
 }
 
 function switchLabel(id: NozzleId, modifier: Mutator, label: string) {
+  if (modifier === 'gau' || modifier === 'railgun') return MUTATORS[modifier].label;
   if (id !== 'conductor') return label;
   // Match the dial's S for Saver; a pending Field Kit shares this switch's width.
   return modifier === 'saver' ? 'Chain S' : 'Chain';

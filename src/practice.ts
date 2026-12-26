@@ -1,6 +1,6 @@
 import { STEP, type Game } from './game';
 import type { Input } from './model';
-import { NOZZLES, NOZZLE_ORDER, rotorOffset, type NozzleId } from './nozzles';
+import { HAMMER_MODS, NOZZLES, NOZZLE_ORDER, rotorOffset, type NozzleId } from './nozzles';
 import { itemArt, replayArt } from './upgrade-art';
 import type { Streets } from './view';
 import { PLATES, PLATE_DISTANCE } from './view-garage';
@@ -20,6 +20,7 @@ export class Practice {
     burst: false,
     glide: false,
   };
+  private readonly mode = document.querySelector<HTMLSelectElement>('#hammer-test')!;
   private remaining = 0;
   private reach = 0;
 
@@ -31,6 +32,8 @@ export class Practice {
   ) {
     Object.assign(game.player, { x: 0.5, z: 8.5, mutator: 'standard' });
     Object.assign(game.player.aim, this.input.aim);
+    this.mode.onchange = () =>
+      this.strip.querySelector<HTMLButtonElement>('[data-fitting=hammer]')!.click();
     for (const id of NOZZLE_ORDER) {
       const button = document.createElement('button');
       const diagram = itemArt(`nozzle:${id}`, 'demo');
@@ -52,7 +55,12 @@ export class Practice {
         replayArt(diagram);
         this.output.setAttribute('aria-busy', 'true');
         this.input.spray = true;
-        this.remaining = duration;
+        this.remaining =
+          this.game.player.mutator === 'railgun'
+            ? 2.4 + HAMMER_MODS.railgun.cooldown
+            : this.game.player.mutator === 'gau'
+              ? 2.4
+              : duration;
       };
       this.strip.append(button);
     }
@@ -63,9 +71,17 @@ export class Practice {
 
   select(id: NozzleId) {
     this.stop();
+    this.mode.hidden = id !== 'hammer';
+    if (this.mode.hidden) this.mode.value = 'standard';
+    const mod = this.mode.value;
+    const variant = mod === 'gau' || mod === 'railgun' ? mod : 'standard';
+    this.game.player.mutator = variant;
+    this.game.player.railShot = undefined;
     this.game.player.nozzle = id;
-    document.getElementById('test-name')!.textContent = NOZZLES[id].label;
-    document.getElementById('test-effect')!.textContent = NOZZLES[id].description;
+    const { label, pressure, description } = NOZZLES[id];
+    document.getElementById('test-name')!.textContent = label;
+    document.getElementById('test-effect')!.textContent =
+      `Pressure ${Math.round(pressure * 100)}% · ${variant === 'standard' ? description : HAMMER_MODS[variant].description}`;
     document.querySelector('.bay-test')!.scrollTop = 0;
     for (const button of this.strip.querySelectorAll('button')) {
       const active = button.dataset.fitting === id;
@@ -80,6 +96,7 @@ export class Practice {
 
   stop() {
     if (this.running) this.release();
+    if (this.game.player.rounds) this.game.player.rounds.length = 0;
     this.game.liters = this.reach = 0;
     this.game.events.length = 0;
     this.streets.clearPractice();
@@ -100,7 +117,14 @@ export class Practice {
     this.game.stepPractice(dt, this.input);
     this.remaining -= dt;
     const player = this.game.player;
+    // The garage turntable anchors the chassis, not the recoiling pressure arm.
+    player.glideVelocity.x = player.glideVelocity.z = 0;
     const fitting = NOZZLES[player.nozzle];
+    if (player.rounds)
+      for (const round of player.rounds) {
+        this.reach = Math.max(this.reach, round.range);
+        if (round.travel >= PLATE_DISTANCE) this.streets.garageHits |= 2;
+      }
     for (const { from, at, spiral } of player.streamLanes) {
       const dx = at.x - from.x;
       const dz = at.z - from.z;
@@ -110,12 +134,20 @@ export class Practice {
       const offset = spiral
         ? -rotorOffset(PLATE_DISTANCE, spiral.phase) * spiral.scale
         : (dx * PLATE_DISTANCE) / dz;
-      const width = fitting.width + fitting.flare * Math.hypot(offset, PLATE_DISTANCE);
+      const width =
+        player.mutator === 'gau' || player.mutator === 'railgun'
+          ? HAMMER_MODS[player.mutator].width
+          : fitting.width + fitting.flare * Math.hypot(offset, PLATE_DISTANCE);
       for (let i = 0; i < PLATES.length; i++) {
         if (Math.abs(offset - PLATES[i]) <= width) this.streets.garageHits |= 1 << i;
       }
     }
     if (this.running) return;
+    if (player.rounds?.length) {
+      this.input.spray = false;
+      this.remaining = STEP;
+      return;
+    }
     this.release();
     const hits = this.streets.garageHits;
     const count = (hits & 1) + ((hits >> 1) & 1) + (hits >> 2);

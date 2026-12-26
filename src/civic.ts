@@ -1,6 +1,15 @@
-import type { District, Point, UpgradeId } from './model';
+import type { District, DistrictMap, UpgradeId } from './model';
 
-export const FRAGRANCE_SITE: Point = { x: -3.5, z: 2.5 };
+export function environmentBrief({ district, surrounding, taps }: DistrictMap): string {
+  const approach =
+    surrounding === 'island'
+      ? 'Watch the docks. Ships can land on all eight sides of the island.'
+      : 'Watch the canyon rim. Carriers take the main approaches. Catapults cover the diagonals.';
+  if (district === 'canada') return `${approach} The east tap froze. Use the west tap north of me.`;
+  if (!taps[1].active) return `${approach} The city shut off the east tap. The west tap still works.`;
+  return `${approach} Both taps work. The west one is just north of me.`;
+}
+
 export const FRAGRANCE_WAVES = { croatia: 2, europe: 5, canada: 8 } satisfies Record<District, number>;
 export const UTILITY_GRANTS = ['refill', 'recycle', 'sprinkler'] as const satisfies readonly UpgradeId[];
 

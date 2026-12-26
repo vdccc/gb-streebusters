@@ -28,6 +28,7 @@ import { CrowdGrid } from './crowd-grid';
 import { callBudget } from './calls';
 import { IMPACTS, MAX_ENEMIES, MELEE_REACH_SCALE, meleeWindup, UNITS } from './content';
 import type { Game } from './game';
+import type { YokaiPart } from './yokai';
 import type { StreetProp } from './destruction';
 import type {
   AirDrop,
@@ -43,6 +44,8 @@ import { conductingCells } from './conduction';
 import { cellAt, DEPTH, distance, Flow, frontage, NO_CELL, WIDTH } from './world';
 import {
   BACKSTOP,
+  HAMMER_MODS,
+  HAMMER_OPEN,
   compatible,
   HoseMotion,
   MUTATORS,
@@ -96,6 +99,8 @@ type Unit = Enemy & {
   ramFrom?: Point;
   target: Target | null;
 };
+
+type Hull = Unit | YokaiPart;
 
 function canBowl(unit: Unit) {
   return unit.kind === 'clerk' || unit.kind === 'courier' || unit.kind === 'sludge';
@@ -218,7 +223,7 @@ export class Fight {
   private nextId = 0;
   private relay?: Deployable;
   private sprinklerClock = 0;
-  private readonly sprinklerSoaked = new Map<Unit, number>();
+  private readonly sprinklerSoaked = new Map<Hull, number>();
   private readonly exposedUtilities: Deployable[] = [];
   private injectionClock = 0;
   private priorityClock = 0;
@@ -229,6 +234,7 @@ export class Fight {
   private hoseClock = 0;
   private pump = 0;
   private beatSpent = false;
+  private roundDelay = 0;
   private rotorTime = 0;
   private readonly rotorContact = { stopped: false, cells: new Set<number>() };
   private readonly chordPool: HoseLane[] = [];
@@ -236,7 +242,7 @@ export class Fight {
   private readonly nozzleMotion = new HoseMotion();
   readonly echoFronts: EchoFront[] = [];
   private readonly echoHits = new Set<number>();
-  private readonly washedUnits = new Set<Unit>();
+  private readonly washedUnits = new Set<Hull>();
   private readonly washedProps = new Set<number>();
 
   constructor(private readonly game: Game) {}
@@ -404,6 +410,7 @@ export class Fight {
       p.perfectFlash = 0.36;
       this.game.signal('perfect', p);
     }
+    this.game.yokai?.steerFlame(dt, this.threats);
     this.threats.step(
       dt,
       p,
@@ -419,6 +426,10 @@ export class Fight {
       this.sprinklerClock = 0;
     }
 
+    if (this.game.yokai) {
+      this.game.yokai.step(dt, this.threats, this.boltHit, input.spray);
+      return;
+    }
     this.moveLaunches(dt);
     this.crowdClock -= dt;
     if (this.crowdClock <= 0) {
@@ -454,6 +465,11 @@ export class Fight {
   }
 
   stepGear(dt: number) {
+    const { yokai, survivors, player } = this.game;
+    if (yokai) {
+      survivors.tick(dt, player, yokai.targets, (target, damage) => yokai.damage(target, damage));
+      return;
+    }
     // Don't splice while the Bell is iterating. Settle its kills on this tick,
     // before either a draft or the wave report can interrupt the simulation.
     let killed = false;
@@ -467,6 +483,7 @@ export class Fight {
   }
 
   get cleared() {
+    if (this.game.yokai) return this.game.yokai.parts.core.hp <= 0;
     return !this.enemies.length && !this.airdrops.length && !this.landings.pendingCargo;
   }
 
@@ -628,6 +645,7 @@ export class Fight {
     const p = this.game.player;
     p.spraying = false;
     p.streamLanes.length = 0;
+    p.hammerCharge = 0;
     this.nozzleMotion.reset();
     this.hoseClock = 0;
     this.clearContacts();
@@ -652,6 +670,9 @@ export class Fight {
     const game = this.game;
     const p = game.player;
     const levels = game.levels;
+    if (p.railShot) p.railShot.age += dt;
+    if (p.rounds?.length && dt) this.flyRounds(dt);
+    this.roundDelay = Math.max(-dt, this.roundDelay - dt);
     p.burstCooldown = p.burstCooldown - dt <= 1e-8 ? 0 : p.burstCooldown - dt;
     // Keep Pulse's existing priority if both tools are pressed with low water.
     const pulseCost = pulse && p.pulseCooldown <= 0 ? PULSE_LITERS : 0;
@@ -685,6 +706,13 @@ export class Fight {
       game.survivors.catchBasin(p, PULSE_RADIUS);
       const pulseForce = force * 1.2;
       game.scenery.impact(p, PULSE_RADIUS, 24 * pulseForce);
+      const boss = game.yokai;
+      if (boss)
+        for (const part of boss.targets) {
+          const gap = distance(p, part);
+          if (gap < PULSE_RADIUS && this.clearLane(p, part, gap))
+            boss.damage(part, 19 * pulseForce * (1 - (gap / PULSE_RADIUS) ** 2));
+        }
       for (const unit of this.enemies) {
         const offset = distance(p, unit);
         if (unit.hp <= 0 || offset >= PULSE_RADIUS) continue;
@@ -715,23 +743,29 @@ export class Fight {
     this.clearContacts();
     const lanes = p.streamLanes;
     const trickle = p.water === 0;
-    if (p.nozzle === 'hammer' && firstBeat && !trickle && dt > 0 && valveOpen('hammer', time))
-      this.recoil(ux, uz, 1.5);
-    const strength = trickle ? 0.24 : 1;
     const fitting = NOZZLES[p.nozzle];
     const modifier = compatible(p.nozzle, p.mutator);
+    const shot = modifier === 'gau' || modifier === 'railgun' ? modifier : null;
+    const strength = trickle ? 0.24 : 1;
     const bank = modifier === 'bank';
     const mod = MUTATORS[modifier];
     const motion = this.nozzleMotion;
-    motion.advance(dt, dx, dz, reach * fitting.reach * mod.reach * (trickle ? 0.57 : 1));
-    if (!valveOpen(p.nozzle, time)) {
+    const range = reach * fitting.reach * mod.reach * (trickle ? 0.57 : 1);
+    motion.advance(dt, dx, dz, range);
+    const cost = mod.consumption * (1 - 0.12 * levels.recycle);
+    if (shot ? !this.fireHammer(shot, dt, cost) : !valveOpen(p.nozzle, time)) {
       lanes.length = 0;
       p.spraying = false;
       this.hoseClock = 0;
       return;
     }
     p.spraying = true;
-    if (!trickle)
+    if (shot) {
+      this.spend(cost);
+      if (shot === 'railgun') this.recoil(Math.cos(motion.heading), Math.sin(motion.heading), 16, true);
+      else this.recoil(ux, uz, 0.12);
+    } else if (!trickle) {
+      if (p.nozzle === 'hammer' && firstBeat && dt > 0) this.recoil(ux, uz, 1.5);
       this.spend(
         dt *
           (game.call ? 5 : 9) *
@@ -740,26 +774,40 @@ export class Fight {
           fitting.consumption *
           mod.consumption,
       );
+    }
     const { heading } = motion;
     const rotary = p.nozzle === 'rotary';
     const trackFlame = rotary && !trickle && dt > 0 && !!this.threats.flameJet;
     if (trackFlame) this.reserveChords(fitting.angles.length * Math.ceil(motion.front / ROTOR_STEP));
-    const width = fitting.width * (1 + 0.2 * levels.width);
-    const spread = fitting.flare * (1 + 0.25 * levels.width);
+    const width = (shot ? HAMMER_MODS[shot].width : fitting.width) * (1 + 0.2 * levels.width);
+    const spread = shot ? 0 : fitting.flare * (1 + 0.25 * levels.width);
     this.hoseClock -= dt;
     const emit = this.hoseClock <= 0;
     if (emit) this.hoseClock = 0.075;
-    const damage = 33 * dt * strength * force * fitting.damage;
-    const push = 11 * dt * strength * force * fitting.push * mod.push;
+    const damage = shot ? HAMMER_MODS[shot].damage * force : 33 * dt * strength * force * fitting.damage;
+    const push =
+      shot === 'railgun'
+        ? HAMMER_MODS.railgun.impulse * force
+        : 11 * dt * strength * force * fitting.pressure * mod.push;
+    if (shot === 'gau') {
+      lanes.length = 0;
+      const ux = Math.cos(heading),
+        uz = Math.sin(heading);
+      (p.rounds ??= []).push({ x: p.x, z: p.z, ux, uz, travel: 0, range, width, damage, push });
+      game.signal('clack', p);
+      return;
+    }
     const wash = dt * 1.45 * strength;
     // Needle may spend the unused length of its single jet on one reflection.
     // The DDA reports a face only on a solid wall hit, never on a bot.
     const wall: WallContact | undefined = bank ? {} : undefined;
     let count = fitting.angles.length;
-    let remaining = motion.front;
+    let remaining = shot ? range : motion.front;
+    if (!shot && p.nozzle === 'hammer') remaining = Math.min(range, motion.front * fitting.reach);
     for (let i = 0; i < count; i++) {
       const reflected = i >= fitting.angles.length;
       const lane = lanes[i] ?? (lanes[i] = { from: { x: 0, z: 0 }, at: { x: 0, z: 0 }, width: 0 });
+      lane.beatPhase = p.nozzle === 'hammer' ? time / HAMMER_OPEN : undefined;
       lane.reflected = reflected;
       if (reflected) {
         // Start just inside the open cell, including glancing angles and tile corners.
@@ -810,6 +858,13 @@ export class Fight {
         });
     }
     lanes.length = count;
+    if (shot === 'railgun') {
+      const projectile = (p.railShot ??= { from: { x: 0, z: 0 }, at: { x: 0, z: 0 }, age: 0 });
+      projectile.age = 0;
+      Object.assign(projectile.from, lanes[0].from);
+      Object.assign(projectile.at, p.streamEnd);
+      game.signal('railshot', p);
+    }
     // Resolve all jets against the same bodies, even when the first contact is lethal.
     const origin = bank && count === 2 ? lanes[1].from : p;
     const abrasion = !trickle && p.nozzle === 'narrow' ? abrasionBonus(game.survivors.rank.abrasion) : 0;
@@ -822,6 +877,13 @@ export class Fight {
       const power = damage * pressure * (compressed ? BACKSTOP.damage : 1 + abrasion);
       // Only a hull wet before this primary contact can pass current to a neighbor.
       const chain = p.nozzle === 'conductor' && !trickle && dt > 0 && !this.arcCooldown && unit.wet > 0;
+      if (!('kind' in unit)) {
+        const paste = game.survivors.grinding && p.nozzle === 'narrow';
+        const exposure = game.survivors.rank.rust && !trickle ? dt * (paste ? GRIND_RATE : 1) : 0;
+        game.yokai!.damage(unit, power, exposure);
+        if (chain) this.conduct(unit);
+        continue;
+      }
       this.soak(unit, power, push * pressure, true, origin, abrasion);
       if (chain) this.conduct(unit);
       if (compressed && emit) game.signal('compress', unit);
@@ -842,6 +904,63 @@ export class Fight {
       }
     }
     if (!trickle && dt > 0) return rotary ? this.flameChords : lanes;
+  }
+
+  private readonly bulletContact: WallContact = {};
+  private flyRounds(dt: number) {
+    const { game } = this;
+    const rounds = game.player.rounds!;
+    let live = 0;
+    for (const round of rounds) {
+      const { ux, uz, range, travel, width, damage, push } = round;
+      this.clearContacts();
+      const step = Math.min(24 * dt, range - travel);
+      const moved = this.sweep(
+        ux,
+        uz,
+        step,
+        width,
+        0,
+        damage,
+        push,
+        dt * 1.45,
+        round,
+        this.bulletContact,
+      );
+      for (const unit of this.washedUnits) {
+        if ('kind' in unit) this.soak(unit, damage, push, true, round);
+        else game.yokai!.damage(unit, damage, game.survivors.rank.rust ? dt : 0);
+      }
+      round.x += ux * moved;
+      round.z += uz * moved;
+      round.travel += moved;
+      if (this.bulletContact.stopped || round.travel >= range - 1e-8) {
+        game.signal('splash', { x: round.x, z: round.z }, 0.35);
+      } else rounds[live++] = round;
+    }
+    rounds.length = live;
+  }
+
+  private fireHammer(kind: 'gau' | 'railgun', dt: number, cost: number) {
+    const p = this.game.player;
+    if (!dt || p.water + 1e-8 < cost) {
+      p.hammerCharge = 0;
+      return false;
+    }
+    const charge = p.hammerCharge ?? 0;
+    if (kind === 'railgun') {
+      // Shot age includes this step. Only time past cooldown counts toward charging.
+      const available = p.railShot ? Math.min(dt, p.railShot.age - HAMMER_MODS.railgun.cooldown) : dt;
+      if (available <= 1e-8) return false;
+      p.hammerCharge = charge + available;
+      if (p.hammerCharge < 1 - 1e-8) return false;
+      p.hammerCharge = 0;
+      return true;
+    }
+    p.hammerCharge = Math.min(1, charge + dt / 2);
+    if (this.roundDelay > 1e-8) return false;
+    this.roundDelay = (charge ? this.roundDelay : 0) + 1 / (4 + 14 * charge);
+    return true;
   }
 
   private reserveChords(count: number) {
@@ -917,19 +1036,34 @@ export class Fight {
   }
 
   private arcCooldown = 0;
-  private readonly chain: Unit[] = [];
+  private readonly chain: Hull[] = [];
 
-  private conduct(primary: Unit) {
+  private get hulls(): readonly Hull[] {
+    return this.game.yokai?.targets ?? this.enemies;
+  }
+
+  private electricalHit(unit: Hull, damage: number) {
+    if ('kind' in unit) unit.hp -= this.hullDamage(unit, damage);
+    else this.game.yokai!.damage(unit, damage);
+  }
+
+  private conduct(primary: Hull) {
     const { survivors, events } = this.game;
     const bonus = survivors.capacitorCharge > 0 ? 3 : 0;
     const chain = this.chain;
     chain.push(primary);
     let last = primary;
     for (let damage = 9; damage > 0; damage -= 3) {
-      let best: Unit | undefined;
+      let best: Hull | undefined;
       let limit = 9;
-      for (const unit of this.enemies) {
-        if (unit.hp <= 0 || unit.kind === 'drone' || unit.wet <= 0 || chain.includes(unit)) continue;
+      for (const unit of this.hulls) {
+        if (
+          unit.hp <= 0 ||
+          ('kind' in unit && unit.kind === 'drone') ||
+          unit.wet <= 0 ||
+          chain.includes(unit)
+        )
+          continue;
         const gap = (unit.x - last.x) ** 2 + (unit.z - last.z) ** 2;
         if (gap > limit || (gap === limit && best && best.id < unit.id)) continue;
         if (!this.clearLane(last, unit, Math.sqrt(gap))) continue;
@@ -943,16 +1077,16 @@ export class Fight {
         this.game.signal('crackle', primary);
       }
       chain.push(best);
-      best.hp -= this.hullDamage(best, damage + bonus);
+      this.electricalHit(best, damage + bonus);
       events.push({ kind: 'arc', from: { x: last.x, z: last.z }, at: { x: best.x, z: best.z } });
       last = best;
     }
     chain.length = 0;
   }
 
-  private pinned(unit: Unit, ux: number, uz: number) {
+  private pinned(unit: Hull, ux: number, uz: number) {
     const face: WallContact = {};
-    const reach = UNITS[unit.kind].radius + BACKSTOP.distance + 1e-8;
+    const reach = ('kind' in unit ? UNITS[unit.kind].radius : unit.radius) + BACKSTOP.distance + 1e-8;
     const wall = this.trace(ux, uz, reach, 0, 0, unit, face);
     if (!face.axis) return false;
     for (const other of this.enemies) {
@@ -968,9 +1102,9 @@ export class Fight {
     return true;
   }
 
-  private recoil(ux: number, uz: number, kick: number) {
+  private recoil(ux: number, uz: number, kick: number, grounded = false) {
     const p = this.game.player;
-    if (!p.gliding) return;
+    if (!grounded && !p.gliding) return;
     p.dashTime = 0;
     const v = p.glideVelocity;
     v.x -= ux * kick;
@@ -1001,12 +1135,18 @@ export class Fight {
       at: { x: p.x + ux * limit, z: p.z + uz * limit },
       fan,
     });
-    for (const unit of this.enemies) {
+    for (const unit of this.hulls) {
       const dx = unit.x - p.x;
       const dz = unit.z - p.z;
       if (unit.hp <= 0 || !inCounterjet(dx * ux + dz * uz, dz * ux - dx * uz)) continue;
       const d = Math.hypot(dx, dz);
       if (d >= JET_RANGE || (d > 0 && this.trace(dx / d, dz / d, d) < d - 0.00001)) continue;
+      if (!('kind' in unit)) {
+        const boss = game.yokai!;
+        if (d < JET_CORE && !boss.deflect(p, unit.x, unit.z, ux, uz))
+          boss.damage(unit, jetDamage(d) * force);
+        continue;
+      }
       const shove = push * (1 - (d / JET_RANGE) ** 3);
       if (d < JET_CORE) this.soak(unit, jetDamage(d) * force, shove, true);
       else this.shove(unit, shove, p);
@@ -1052,15 +1192,22 @@ export class Fight {
     if (wall) wall.stopped = false;
     // A continuous jet stops at the nearest visible bot and must not wet
     // pavement or break props beyond that point.
-    let limit = reach;
-    let first: Unit | undefined;
-    for (const unit of this.enemies) {
+    const piercing =
+      wall !== this.bulletContact &&
+      game.player.nozzle === 'hammer' &&
+      game.player.mutator === 'railgun' &&
+      !game.yokai;
+    let limit = piercing ? this.trace(ux, uz, reach, wash, damage, p) : reach;
+    let first: Hull | undefined;
+    for (const unit of this.hulls) {
       const dx = unit.x - p.x;
       const dz = unit.z - p.z;
       const forward = dx * ux + dz * uz;
       if (unit.hp <= 0 || forward < 0) continue;
-      const radius = UNITS[unit.kind].radius;
+      const radius = 'kind' in unit ? UNITS[unit.kind].radius : unit.radius;
       if (forward > limit + radius) continue;
+      // The other spiral already owns this hull for the current tick.
+      if (wall === this.rotorContact && this.washedUnits.has(unit)) continue;
       const side = Math.abs(dx * uz - dz * ux);
       const outside = Math.max(0, side - (width + forward * spread));
       if (outside > radius * 0.45) continue;
@@ -1071,12 +1218,26 @@ export class Fight {
       // Never let an edge or a body protruding through cover take the hit.
       const d = Math.hypot(dx, dz);
       if (d > 0 && this.trace(dx / d, dz / d, d, 0, 0, p) < d - 0.00001) continue;
+      if (piercing) {
+        this.washedUnits.add(unit);
+        continue;
+      }
       first = unit;
       limit = entry;
     }
-    const clipped = this.trace(ux, uz, limit, wash, damage, p, wall);
+    const clipped = piercing ? limit : this.trace(ux, uz, limit, wash, damage, p, wall);
     if (first && clipped === limit && !wall?.stopped) {
-      this.washedUnits.add(first);
+      if (
+        'kind' in first ||
+        !game.yokai!.deflect(
+          wall === this.rotorContact ? game.player : p,
+          p.x + ux * clipped,
+          p.z + uz * clipped,
+          ux,
+          uz,
+        )
+      )
+        this.washedUnits.add(first);
       if (wall) wall.stopped = true;
     }
     game.scrap.jet(p, ux, uz, clipped, width, push, spread);
@@ -1310,7 +1471,7 @@ export class Fight {
       if (!sprinkler) continue;
       game.signal(extra ? 'pulse' : 'splash', item, radius * (0.65 + pressure * 0.35));
       const damage = (dt * 6.5 + (extra ? 5 : 0)) * pressure;
-      for (const unit of this.enemies) {
+      for (const unit of this.hulls) {
         if (unit.hp <= 0 || (this.sprinklerSoaked.get(unit) ?? 0) >= damage) continue;
         const gap = distance(item, unit);
         if (gap >= radius || !this.clearLane(item, unit, gap, game.sprinklerBlocked)) continue;
@@ -1318,7 +1479,10 @@ export class Fight {
       }
     }
     // At an overlap, only the strongest spray counts. Build order has no effect.
-    for (const [unit, damage] of this.sprinklerSoaked) this.soak(unit, damage, 0);
+    for (const [unit, damage] of this.sprinklerSoaked) {
+      if ('kind' in unit) this.soak(unit, damage, 0);
+      else game.yokai!.damage(unit, damage);
+    }
     this.sprinklerSoaked.clear();
     if (this.cabinets.length) this.powerGrid();
   }
@@ -1327,9 +1491,9 @@ export class Fight {
   private readonly conductive = new Int16Array(25);
   private readonly parentSlots = new Int8Array(25);
   private readonly depths = new Uint8Array(25);
-  private readonly linkedUnits = new Set<Unit>();
+  private readonly linkedUnits = new Set<Hull>();
   private readonly linkedEdges = new Set<number>();
-  private readonly candidates: Unit[] = [];
+  private readonly candidates: Hull[] = [];
   private readonly targetSlots = new Uint8Array(3);
 
   private powerGrid() {
@@ -1358,7 +1522,7 @@ export class Fight {
         this.lightPath(this.targetSlots[i]);
       }
     }
-    for (const target of this.linkedUnits) target.hp -= this.hullDamage(target, 8);
+    for (const target of this.linkedUnits) this.electricalHit(target, 8);
     this.linkedUnits.clear();
     this.linkedEdges.clear();
     this.candidates.length = this.cabinets.length = 0;
@@ -1368,8 +1532,8 @@ export class Fight {
     const best = this.candidates;
     const slots = this.targetSlots;
     best.length = 0;
-    for (const unit of this.enemies) {
-      if (unit.hp <= 0 || unit.kind === 'drone') continue;
+    for (const unit of this.hulls) {
+      if (unit.hp <= 0 || ('kind' in unit && unit.kind === 'drone')) continue;
       const cell = cellAt(unit.x, unit.z);
       let slot = 0;
       while (slot < count && this.conductive[slot] !== cell) slot++;

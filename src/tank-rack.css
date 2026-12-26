@@ -9,7 +9,7 @@
   color: var(--reading);
   background: var(--panel);
 }
-.tank-rack span {
+.tank-rack > span {
   padding-inline: 5px;
   white-space: nowrap;
 }
@@ -30,6 +30,15 @@
   color: var(--ready);
   background: var(--inset);
 }
+.tank-rack :is(#buy-tank, #buy-all-tanks) {
+  min-width: clamp(60px, 6vw, 82px);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+:root:not(.touch-play) .hud[data-dashboard='wide'] .tank-rack button:is(#buy-tank, #buy-all-tanks) {
+  min-height: 44px;
+  font-size: 0.875rem;
+}
 .tank-rack button:enabled:hover {
   background: var(--line);
 }
@@ -43,14 +52,23 @@
   display: none;
 }
 @media (max-width: 680px) {
-  .tank-rack span {
+  .tank-rack > span {
     padding: 0 2px;
     font-size: 0.75rem;
   }
+  .tank-rack span span,
   .tank-rack .item-mark {
     display: none;
   }
   .tank-rack button {
     padding-inline: 3px;
+  }
+}
+@media (max-width: 359px) {
+  .tank-rack {
+    gap: 2px;
+  }
+  .tank-rack :is(#buy-tank, #buy-all-tanks) {
+    min-width: 52px;
   }
 }

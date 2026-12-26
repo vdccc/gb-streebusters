@@ -46,7 +46,6 @@ export interface Building extends Point {
   w: number;
   d: number;
   style: number;
-  inhabited?: boolean;
 }
 
 export interface Objective extends Building {
@@ -61,6 +60,7 @@ export interface Tap extends Point {
 }
 
 export interface DistrictMap {
+  demolished?: boolean;
   surrounding: Surrounding;
   district: District;
   tiles: Tile[];
@@ -102,6 +102,17 @@ export interface Player extends Point {
   streamEnd: Point;
   nozzle: NozzleId;
   mutator: Mutator;
+  hammerCharge?: number;
+  rounds?: (Point & {
+    ux: number;
+    uz: number;
+    travel: number;
+    range: number;
+    width: number;
+    damage: number;
+    push: number;
+  })[];
+  railShot?: { from: Point; at: Point; age: number };
   streamLanes: HoseLane[];
 }
 
@@ -121,6 +132,9 @@ export interface ThreatFan {
 }
 
 export interface FlameJet extends Point {
+  scale?: number;
+  duration?: number;
+  height?: number;
   dx: number;
   dz: number;
   length: number;
@@ -175,6 +189,7 @@ export type Signal =
   | 'spool'
   | 'crash'
   | 'volley'
+  | 'railshot'
   | 'spray'
   | 'glide'
   | 'dash'
@@ -240,6 +255,7 @@ export interface CallStatus {
 }
 
 export interface GameView {
+  readonly yokai?: import('./yokai').Yokai;
   readonly route: number;
   readonly streak?: import('./streak').ScrapStreak;
   readonly survivors?: import('./survivors').FieldKit;
@@ -258,6 +274,7 @@ export interface GameView {
   readonly emergencyTanks?: number;
   readonly emergencyTankLimit?: number;
   readonly mechRepairHealth: number;
+  propertyRepairCost(index?: number): number;
   readonly canRepairMech: boolean;
   enemies: readonly Enemy[];
   readonly airdrops?: readonly AirDrop[];

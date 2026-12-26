@@ -89,7 +89,7 @@ test('a clerk files the final claim instead of converting the lot into construct
 
   expect(square.hp).toBe(0);
   expect(square.construction).not.toBe(true);
-  expect(game.map.tiles[cellAt(squareFront.x, squareFront.z)].claimed).toBe(true);
+  expect(game.map.tiles[cellAt(square.x + 0.5, square.z + 1.5)].claimed).toBe(true);
 });
 
 test('a drone crosses solid ground without a trail and drops sludge at its original aim point', () => {
@@ -101,12 +101,12 @@ test('a drone crosses solid ground without a trail and drops sludge at its origi
   expect(roof.solid).toBe(true);
 
   advanceUntil(fight, () => cellAt(unit.x, unit.z) === roofIndex);
-  advanceUntil(fight, () => unit.x > roof.x + 1);
+  advanceUntil(fight, () => unit.z > roof.z + 0.5);
   expect(unit.impact).toBeUndefined();
   expect(game.map.tiles[cellAt(start.x, start.z)].dirt).toBe(0);
   expect(roof.dirt).toBe(0);
 
-  const mark = { x: -6.5, z: -6.5 };
+  const mark = { x: -7.5, z: -6.5 };
   Object.assign(game.player, mark);
   advanceUntil(fight, () => unit.impact !== undefined);
   expect(unit.impact).toEqual(mark);
@@ -691,7 +691,7 @@ test('getting close cancels a siege windup; falling far behind it restores the p
 
 test('player-marked area attacks still miss buildings after the player glides away', () => {
   const { game, fight, unit } = encounter('market', { x: 2.5, z: 4.5 });
-  const marked = { x: 0.5, z: 3.25 };
+  const marked = { x: 0.5, z: 2.25 };
   Object.assign(game.player, marked);
   const square = game.map.objectives[2];
   expect(distance(marked, square)).toBeLessThan(IMPACTS.market!.radius);

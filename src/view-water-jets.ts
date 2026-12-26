@@ -2,7 +2,8 @@ import * as T from 'three';
 import { ROTOR, type NozzleId, type Spiral } from './nozzles';
 import type { Point } from './model';
 
-const CAP = 8; // Five hose lanes, reservoir burst, and two water thrusters.
+export const PARRY_LANE = 8;
+const CAP = PARRY_LANE + 1;
 export const BURST_LANE = 5;
 export const THRUSTER_LANE = 6;
 const tube = new T.PlaneGeometry(1, 1, 64, 7);
@@ -14,7 +15,7 @@ const profiles: Record<StreamStyle, readonly [number, number, number, number]> =
   triple: [0.88, 0.91, 0.35, 0.43],
   wide: [0.76, 0.42, 0.16, 0.63],
   rotary: [1.32, 1, 0, 0.62],
-  hammer: [2.28, 1, 0.36, 1],
+  hammer: [2.28, 1, -1, 1],
   conductor: [1.12, 0.8, 0, -1],
   burst: [2.35, 1, 0.6, 0.88],
   thruster: [1.06, 1, 0, 0],
@@ -50,7 +51,7 @@ const material = new T.ShaderMaterial({
       vec3 center=mix(mouth.xyz,tip.xyz,t);
       center.y=mix(mouth.y+delta.y*t*t+.48*arch,center.y,vDrive);
       center.xz+=sweep*arch;
-      center+=style.z*arch*(.23*sin(spiral)*side+.13*cos(spiral)*crown);
+      center+=max(0.,style.z)*arch*(.23*sin(spiral)*side+.13*cos(spiral)*crown);
       vCoil=0.;
       if (coil.w>0.) {
         // Offsets are relative to the aim line, not the chord to a strand's tip.
@@ -82,7 +83,14 @@ const material = new T.ShaderMaterial({
         float cell=sin(t*22.-flow*15.);
         width=mouth.w*(.115+.025*sin(t*3.14))*(1.-pow(t,1.3))*(1.+.055*cell);
       }
-      // A fan has a flatter ribbon, the hammer a thick knuckled pressure slug.
+      if(style.z<0.) {
+        // Close both ends of a single slug, swelling as it travels toward the clipped tip.
+        float u=2.*uv.x-1.;
+        float cap=sqrt(max(0.,1.-u*u*u*u*u*u));
+        float radius=mouth.w*mix(.10,.26,stream.y);
+        width=radius*cap*(1.+.055*sin(3.*theta+8.*t));
+        vNormal=normalize(vNormal*cap+axis*u);
+      }
       vWorld=center+width*(cos(theta)*side/style.y+sin(theta)*crown*style.y);
       vJet=vec2(t,uv.y);
       vTint=vec3(flow,tip.w,style.w);
@@ -208,6 +216,8 @@ export class WaterStreamBank {
     dt: number,
     reduced: boolean,
     spiral?: Spiral,
+    beatPhase = 0,
+    tipHeight = 0.095,
   ) {
     const l = this.lanes[i];
     const dx = to.x - from.x,
@@ -235,13 +245,20 @@ export class WaterStreamBank {
     l.y = from.y;
     l.z = from.z;
     l.ex = to.x;
-    l.ey = mode === 'thruster' ? from.y - 0.145 : 0.095;
+    l.ey = mode === 'thruster' ? from.y - 0.145 : tipHeight;
     l.ez = to.z;
     l.mode = mode;
     l.spiral = spiral;
     l.width = width;
     l.alpha = alpha;
-    l.travel = Math.max(0.052, Math.min(0.18, length / (mode === 'hammer' ? 75 : 53)));
+    if (mode === 'hammer') {
+      const half = Math.min(0.25, 1.1 / length);
+      const center = half + (1 - 2 * half) * beatPhase;
+      l.tail = center - half;
+      l.front = center + half;
+      l.lagX = l.lagZ = 0;
+    }
+    l.travel = Math.max(0.052, Math.min(0.18, length / 53));
     l.seen = l.alive = true;
     if (i === BURST_LANE) this.burstTime = 0.18;
   }
@@ -254,10 +271,14 @@ export class WaterStreamBank {
       const pouring = l.seen || (i === BURST_LANE && this.burstTime > 0);
       l.seen = false;
       // The simulation already advances the hose front; only the separate burst needs a visual lead.
-      l.front = i !== BURST_LANE || reduced ? 1 : Math.min(1, l.front + dt / l.travel);
+      if (l.mode !== 'hammer')
+        l.front = i !== BURST_LANE || reduced ? 1 : Math.min(1, l.front + dt / l.travel);
       // Steam can drift after cut-off, but a glowing jet would falsely indicate water use.
       if (!pouring)
-        l.tail = reduced || l.spiral || l.mode === 'thruster' ? 1 : Math.min(1, l.tail + dt / l.travel);
+        l.tail =
+          reduced || l.mode === 'hammer' || l.spiral || l.mode === 'thruster'
+            ? 1
+            : Math.min(1, l.tail + dt / l.travel);
       if (l.tail >= l.front) {
         l.alive = false;
         l.spiral = undefined;
@@ -265,7 +286,13 @@ export class WaterStreamBank {
       }
       if (!reduced) l.flow = (l.flow + dt) % 1024;
       this.mouths.setXYZW(n, l.x, l.y, l.z, l.width);
-      this.tips.setXYZW(n, l.ex, l.ey, l.ez, l.alpha * (1 - 0.58 * l.tail));
+      this.tips.setXYZW(
+        n,
+        l.ex,
+        l.ey,
+        l.ez,
+        l.mode === 'hammer' ? l.alpha : l.alpha * (1 - 0.58 * l.tail),
+      );
       const thruster = l.mode === 'thruster';
       this.streams.setXYZW(n, l.tail, l.front, l.flow, Number(thruster));
       this.styles.setXYZW(n, ...profiles[l.mode]);

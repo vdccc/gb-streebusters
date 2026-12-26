@@ -137,9 +137,9 @@ for (const district of ['croatia', 'europe', 'canada'] as const) {
   test(`${district} preserves civic addresses and opens the rim on all four sides`, () => {
     const map = makeMap(district);
     expect(map.objectives.map(({ x, z }) => [x, z])).toEqual([
-      [-6.5, -3.5],
-      [6.5, -3.5],
-      [0.5, 1.5],
+      [-7.5, -3.5],
+      [7.5, -3.5],
+      [0, 0],
     ]);
     const routes = routesFrom(map, map.start);
     let extension = 0;

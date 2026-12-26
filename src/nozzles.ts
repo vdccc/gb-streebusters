@@ -3,20 +3,45 @@ import type { Point } from './model';
 export const NOZZLE_ORDER = ['narrow', 'triple', 'wide', 'rotary', 'hammer', 'conductor'] as const;
 export type NozzleId = (typeof NOZZLE_ORDER)[number];
 export type Spiral = { heading: number; phase: number; length: number; scale: number };
-export type HoseLane = { from: Point; at: Point; width: number; reflected?: boolean; spiral?: Spiral };
+export type HoseLane = {
+  from: Point;
+  at: Point;
+  width: number;
+  reflected?: boolean;
+  spiral?: Spiral;
+  beatPhase?: number;
+};
 export const MUTATORS = {
   standard: { label: 'Standard', reach: 1, consumption: 1, push: 1 },
   bank: { label: 'Bank Shot', reach: 0.85, consumption: 1.15, push: 1 },
   saver: { label: 'Flow Saver', reach: 1, consumption: 0.8, push: 0.7 },
+  gau: { label: 'GAU', reach: 1.3, consumption: 0.8, push: 0.22 },
+  railgun: { label: 'Railgun', reach: 2.1, consumption: 18, push: 1.1 },
   backstop: { label: 'Backstop', reach: 0.85, consumption: 1, push: 1 },
 };
 export type Mutator = keyof typeof MUTATORS;
+
+export const HAMMER_MODS = {
+  gau: {
+    width: 0.09,
+    damage: 3.4,
+    description: '30 mm Gatling. Hold to spin up from 4 to 18 rounds/s in 2 seconds.',
+  },
+  railgun: {
+    width: 0.045,
+    damage: 80,
+    cooldown: 1,
+    impulse: 56,
+    description:
+      'Hold for 1 s to pierce and knock back enemies. Walls stop shots. Release early to cancel. 1 s cooldown.',
+  },
+};
 
 export const BACKSTOP = { distance: 0.75, damage: 1.4 };
 
 export function compatible(id: NozzleId, value: unknown): Mutator {
   if (value === 'bank' && id === 'narrow') return value;
-  if (value === 'backstop' && id === 'hammer') return value;
+  if (id === 'hammer' && (value === 'backstop' || value === 'gau' || value === 'railgun')) return value;
   return value === 'saver' ? value : 'standard';
 }
 
@@ -26,7 +51,7 @@ interface Fitting {
   /** Multipliers relative to the district's standard hose. */
   reach: number;
   damage: number;
-  push: number;
+  pressure: number;
   consumption: number;
   width: number;
   flare: number;
@@ -39,7 +64,7 @@ export const NOZZLES: Record<NozzleId, Fitting> = {
     description: 'Long, precise jet. Pick off the lead clanker.',
     reach: 1.24,
     damage: 1.1,
-    push: 1.05,
+    pressure: 1.05,
     consumption: 0.88,
     width: 0.2,
     flare: 0.025,
@@ -50,7 +75,7 @@ export const NOZZLES: Record<NozzleId, Fitting> = {
     description: 'Three angled jets cover one street and both flanks.',
     reach: 1,
     damage: 0.88,
-    push: 0.89,
+    pressure: 1.03,
     consumption: 1.02,
     width: 0.22,
     flare: 0.035,
@@ -61,7 +86,7 @@ export const NOZZLES: Record<NozzleId, Fitting> = {
     description: 'A short, broad sheet for clearing a whole crowd.',
     reach: 0.78,
     damage: 0.64,
-    push: 0.82,
+    pressure: 0.82,
     consumption: 1.06,
     width: 0.26,
     flare: 0.074,
@@ -69,10 +94,10 @@ export const NOZZLES: Record<NozzleId, Fitting> = {
   },
   rotary: {
     label: 'Twin Rotor',
-    description: 'Twin spirals flare into a tornado. Twice the width, half the damage and shove.',
+    description: 'Each spiral hits a different target. Damage and shove fall as the spirals widen.',
     reach: 1.06,
-    damage: 0.76,
-    push: 1.02,
+    damage: 0.87,
+    pressure: 1.02,
     consumption: 0.97,
     width: 0.32,
     flare: 0,
@@ -81,10 +106,10 @@ export const NOZZLES: Record<NozzleId, Fitting> = {
   hammer: {
     label: 'Water Hammer',
     description: 'Heavy pressure slugs knock the lead clanker back.',
-    reach: 0.94,
+    reach: 1.25,
     // A hard impact but only 0.18 / 0.48 duty cycle: 0.675 sustained per jet.
     damage: 1.8,
-    push: 6.4,
+    pressure: 6.4,
     consumption: 2.45,
     width: 0.39,
     flare: 0.068,
@@ -95,7 +120,7 @@ export const NOZZLES: Record<NozzleId, Fitting> = {
     description: 'Hit a wet bot to arc through three more. Soak the pack with Street Fan first.',
     reach: 0.9,
     damage: 0.7,
-    push: 0.35,
+    pressure: 0.35,
     consumption: 1.15,
     width: 0.22,
     flare: 0.02,
@@ -104,8 +129,9 @@ export const NOZZLES: Record<NozzleId, Fitting> = {
 };
 
 /** Time follows a running pump, not render frames. Holding a hammer valve builds a new slug every 0.48s. */
+export const HAMMER_OPEN = 0.18;
 export function valveOpen(id: NozzleId, t: number) {
-  return id !== 'hammer' || t % 0.48 < 0.18;
+  return id !== 'hammer' || t % 0.48 < HAMMER_OPEN;
 }
 
 // The two strands share a pitch and rotate half a turn apart. Keep the throat

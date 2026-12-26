@@ -27,6 +27,8 @@ const HAULER = {
   recharge: 2.4,
   turnRate: 1.04,
 };
+const MASK_SCALE = 3;
+export const MASK_FLAME = { scale: MASK_SCALE, duration: 1, travel: HAULER.travel * MASK_SCALE };
 const DOZER = {
   crossfire: true,
   offsets: SPREAD,
@@ -76,7 +78,14 @@ const GUARD_SECONDS = 0.2;
 const PERFECT_SECONDS = 0.08;
 
 // Cap terrain probes to small slices, including long headless-test ticks.
-function openDistance(blocked: Blocked, x: number, z: number, dx: number, dz: number, limit: number) {
+export function openDistance(
+  blocked: Blocked,
+  x: number,
+  z: number,
+  dx: number,
+  dz: number,
+  limit: number,
+) {
   if (blocked(cellAt(x, z))) return 0;
   const count = Math.ceil(limit * 7);
   for (let n = 1; n <= count; n++) {
@@ -136,8 +145,8 @@ function firstHull(
 }
 
 // Keep the hot footprint inside the expanding plume. The smoke tail is cosmetic.
-export function flameRadius(at: number) {
-  return Math.min(0.52, 0.07 + Math.max(0, at - HAULER_NOZZLE) * 0.064);
+export function flameRadius(at: number, scale = 1) {
+  return scale * Math.min(0.52, 0.07 + Math.max(0, at - HAULER_NOZZLE) * 0.064);
 }
 
 function flameClash(jet: FlameJet, limit: number, lanes: readonly HoseLane[], blocked: Blocked) {
@@ -161,7 +170,7 @@ function flameClash(jet: FlameJet, limit: number, lanes: readonly HoseLane[], bl
       const wx = lane.from.x + dx * t;
       const wz = lane.from.z + dz * t;
       const gap = Math.hypot(wx - x, wz - z);
-      if (gap > flameRadius(at) + lane.width * 0.5) continue;
+      if (gap > flameRadius(at, jet.scale) + lane.width * 0.5) continue;
       if (openDistance(blocked, x, z, wx - x, wz - z, 1) === 1) return at;
     }
   }
@@ -181,6 +190,20 @@ export class ThreatRack {
     return this.flameOwner === owner;
   }
 
+  ignite(
+    source: Point & { hp?: number },
+    dx: number,
+    dz: number,
+    height?: number,
+    owner?: number,
+    profile?: typeof MASK_FLAME,
+  ) {
+    this.flameJet = { x: source.x, z: source.z, dx, dz, length: 0, age: 0, height, ...profile };
+    this.flameSource = source;
+    this.flameOwner = owner;
+    this.flameHit = false;
+  }
+
   private clearFlame() {
     this.flameJet = undefined;
     this.flameSource = undefined;
@@ -197,16 +220,18 @@ export class ThreatRack {
     const jet = this.flameJet;
     const source = this.flameSource;
     if (!jet || !source) return;
-    if ((source.hp ?? 1) <= 0 || jet.age + dt >= HAULER_JET_SECONDS - 1e-8) {
+    if ((source.hp ?? 1) <= 0 || jet.age + dt >= (jet.duration ?? HAULER_JET_SECONDS) - 1e-8) {
       this.clearFlame();
       return;
     }
     jet.age += dt;
     jet.x = source.x;
     jet.z = source.z;
-    // The full warning line becomes a short continuous spray. Reclip every
-    // tick as cover changes, and never move the direction toward the player.
-    const tip = Math.min(HAULER.travel, Math.max(jet.length, HAULER_NOZZLE) + dt * HAULER.speed);
+    const scale = jet.scale ?? 1;
+    const tip = Math.min(
+      HAULER.travel * scale,
+      Math.max(jet.length, HAULER_NOZZLE) + dt * HAULER.speed * scale,
+    );
     const open = openDistance(blocked, jet.x, jet.z, jet.dx, jet.dz, tip);
     jet.clash = flameClash(jet, open, lanes, blocked);
     jet.length = jet.clash === undefined ? open : Math.max(HAULER_NOZZLE, jet.clash - 0.14);
@@ -219,7 +244,7 @@ export class ThreatRack {
     if (
       along >= HAULER_NOZZLE &&
       along <= jet.length &&
-      cross <= flameRadius(along) + 0.1 &&
+      cross <= flameRadius(along, jet.scale) + 0.1 &&
       !blocked(cellAt(player.x, player.z)) &&
       openDistance(
         blocked,
@@ -303,12 +328,7 @@ export class ThreatRack {
     this.recharge = pattern.recharge;
     if (pattern === HAULER) {
       const ray = fan.rays[0];
-      if (ray.length > HAULER_NOZZLE) {
-        this.flameJet = { x: source.x, z: source.z, dx: ray.dx, dz: ray.dz, length: 0, age: 0 };
-        this.flameSource = source;
-        this.flameOwner = owner;
-        this.flameHit = false;
-      }
+      if (ray.length > HAULER_NOZZLE) this.ignite(source, ray.dx, ray.dz, undefined, owner);
       return;
     }
     for (const ray of fan.rays) {

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { environmentBrief } from './civic';
 import { BUILD, UPGRADES } from './content';
 import { Game, STEP } from './game';
 import type { Input, Point, UpgradeId } from './model';
@@ -59,7 +60,7 @@ test('terminal grants, street pickups and repairs remain independent', () => {
   expect(pressAt(game, game.map.helper)).toBe(true);
   expect(game.points).toBe(initial + 5);
   nextShift(game, 'width');
-  expect(game.pickup).not.toBeNull();
+  expect(game.pickup).toEqual(game.map.helper);
   const beforePickup = game.points;
   pressAt(game, game.pickup!);
   expect(game.pickup).toBeNull();
@@ -90,14 +91,16 @@ test('economy increases wave grants and utility sites stay reachable across dist
   expect(game.pressure).toBeGreaterThan(pressure);
   nextShift(game, 'force');
   expect(game.map.taps[1].active).toBe(false);
-  checkReachable(game, game.map.taps[0], game.map.helper, game.pickup!);
+  expect(game.pickup).toEqual(game.map.helper);
+  checkReachable(game, game.map.taps[0], game.map.helper);
   nextShift(game, 'reach');
   nextShift(game, 'force');
   expect(game.map.district).toBe('canada');
   expect(game.map.taps[1].active).toBe(false);
   expect(game.map.tiles.some(({ ground }) => ground === 'construction')).toBe(true);
   nextShift(game, 'refill');
-  checkReachable(game, game.map.taps[0], game.map.helper, game.pickup!);
+  expect(game.pickup).toEqual(game.map.helper);
+  checkReachable(game, game.map.taps[0], game.map.helper);
 });
 
 test('keeps unused repair permits across districts, but spends one only on a successful repair', () => {
@@ -132,7 +135,7 @@ test('keeps unused repair permits across districts, but spends one only on a suc
   expect(game.points).toBe(beforeRepair - 4);
 });
 
-test('Clanker grants a useful low-water perk after a wait without resetting on district change', () => {
+test('Coolcode grants a useful low-water perk after a wait without resetting on district change', () => {
   const game = new Game(true);
   const initial = game.points;
   pressAt(game, game.map.helper);
@@ -157,7 +160,8 @@ test('Clanker grants a useful low-water perk after a wait without resetting on d
   expect(game.points).toBe(enteringEurope);
   expect(game.levels.refill).toBe(2);
   nextShift(game, 'force');
-  pressAt(game, game.map.helper);
+  expect(pressAt(game, game.map.helper)).toBe(false);
+  expect(pressAt(game, game.map.helper)).toBe(true);
   expect(game.levels.refill).toBe(3);
   nextShift(game, 'width');
   pressAt(game, game.map.helper);
@@ -326,7 +330,7 @@ test('prep banter and policy end at dispatch, even on a boss wave', () => {
   expect(game.notice).toBeNull();
 });
 
-test('combat pickups grant CP without advice and Clanker grants last until play resumes', () => {
+test('combat pickups grant CP without advice and Coolcode grants last until play resumes', () => {
   const game = new Game(true);
   nextShift(game);
   game.skip();
@@ -360,29 +364,19 @@ test('combat taps only report active filling, including when a reserve tops off 
   expect(game.interaction).toBeNull();
 });
 
-test('residents are scenery in all three districts, not an interaction or income source', () => {
+test('Coolcode has a clear approach south of the west tap in every district', () => {
   const game = new Game(true);
   for (const district of ['croatia', 'europe', 'canada'] as const) {
     if (district !== 'croatia') for (let i = 0; i < 3; i++) nextShift(game);
     expect(game.map.district).toBe(district);
-    const home = game.map.buildings.find((lot) => lot.inhabited)!;
-    const points = game.points;
-    const score = game.score;
-    for (const x of [-7.5, -4.5]) {
-      const door = { x, z: 7.5 };
-      expect(home.z + home.d / 2).toBe(door.z - 0.5);
-      standAt(game, door);
-      expect(game.interaction).toBeNull();
-      game.interact();
-      standAt(game, game.map.taps[0]);
-      expect(game.interaction?.kind).toBe('refill');
-      game.interact();
-      pressAt(game, door);
-      expect(game.interaction).toBeNull();
-      standAt(game, game.map.helper);
-      expect(game.interaction?.kind).toBe('helper');
-    }
-    expect(game.points).toBe(points);
-    expect(game.score).toEqual(score);
+    const { helper, taps } = game.map;
+    expect(helper.x).toBeLessThan(taps[0].x);
+    expect(helper.z).toBeGreaterThan(taps[0].z);
+    checkReachable(game, helper, taps[0]);
+    standAt(game, helper);
+    expect(game.interaction?.kind).toBe('helper');
+    standAt(game, taps[0]);
+    expect(game.interaction?.kind).toBe('refill');
+    expect(environmentBrief(game.map)).toContain(taps[1].active ? 'Both taps' : 'froze');
   }
 });

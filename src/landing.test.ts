@@ -381,7 +381,8 @@ test.each([
     const trips = short ? 2 : Math.floor(limit / 8);
     expect(piers).toEqual(new Set(Array.from({ length: trips }, (_, i) => bearingFor(wave, i))));
     expect(elapsed).toBeLessThan(limit - 1);
-    expect(game.phase).toBe(wave === 10 ? 'eviction' : 'upgrade');
+    expect(game.phase).toBe(wave === 10 ? 'prep' : 'upgrade');
+    if (wave === 10) expect(game.yokai?.parts.body.hp).toBeGreaterThan(0);
   },
 );
 

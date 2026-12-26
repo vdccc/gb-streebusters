@@ -177,7 +177,10 @@ export class FieldKit {
   private rotorClock = 0;
   private ringClock = 0;
   private echoClock = -1;
-  constructor(seed: number) {
+  constructor(seed: number, practicePicks = 0) {
+    this.unspent = practicePicks;
+    this.level += practicePicks;
+    this.wavesStarted = practicePicks;
     this.drawSeed = (seed ^ 0x7265656c) >>> 0;
   }
   private random() {

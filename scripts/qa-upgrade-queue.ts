@@ -138,16 +138,19 @@ async function draftDuringDash(page: Page, sheet: Locator) {
   assert.equal(await status.getAttribute('data-dash'), 'ready');
 
   const ready = await motion();
-  await page.keyboard.press('x');
+  await page.keyboard.press('d');
+  await page.keyboard.press('d');
   await page.keyboard.press('f');
   assert(await sheet.isVisible());
-  await page.keyboard.press('x');
+  await page.keyboard.press('d');
+  await page.keyboard.press('d');
   await page.keyboard.press('Escape');
   await page.clock.fastForward(50);
   assert.equal((await motion()).water, ready.water, 'F discards pending and in-draft presses');
   assert.equal(await status.getAttribute('data-dash'), 'ready');
 
-  await page.keyboard.press('x');
+  await page.keyboard.press('d');
+  await page.keyboard.press('d');
   await page.clock.fastForward(50);
   const paid = await motion();
   assert(paid.dashTime > 0 && paid.dashCooldown > 0 && paid.water === ready.water - 12);

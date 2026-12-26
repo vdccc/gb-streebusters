@@ -87,6 +87,12 @@ try {
         await page.locator('#hud[data-phase="prep"]').waitFor();
         await reserve(0, 5);
         await budget(36);
+        const buyAll = page.locator('#buy-all-tanks');
+        const single = await page.locator('#buy-tank').boundingBox();
+        const bulk = await buyAll.boundingBox();
+        assert(single && bulk && single.x >= 0 && single.x + single.width <= bulk.x);
+        assert(single.height >= 44 && bulk.height >= 44 && single.y === bulk.y);
+        assert.equal(await buyAll.locator('b').textContent(), '36 CP');
         await press('#buy-tank');
         await budget(24);
         for (const liters of [300, 299.8]) {
@@ -117,11 +123,11 @@ try {
         }
         await page.evaluate(() => (document.documentElement.dataset.qaReserveBudget = '120'));
         await budget(120);
-        for (let count = 2; count <= 8; count++) {
-          await press('#buy-tank');
-          await reserve(count, 8);
-          await budget(120 - (count - 1) * 12);
-        }
+        assert.equal(await buyAll.locator('b').textContent(), '84 CP');
+        await press('#buy-all-tanks');
+        await reserve(8, 8);
+        await budget(36);
+        assert(await buyAll.isDisabled());
         assert(await page.locator('#buy-tank').isDisabled());
         if (!touch) {
           const segments = await page.locator('#dash-reserve-segments > use').evaluateAll((uses) =>
@@ -156,6 +162,11 @@ try {
         await reserve(0, 5);
         assert(await use.isDisabled());
         assert.equal(await meter.evaluate((el: HTMLProgressElement) => el.value), 300);
+        await press('#buy-all-tanks');
+        await reserve(3, 5);
+        await budget(0);
+        assert(await buyAll.isDisabled());
+        assert(await page.locator('#buy-tank').isDisabled());
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
         assert.deepEqual(failures, []);
         console.log(

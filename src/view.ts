@@ -1,10 +1,13 @@
 import type { BuildFeedback } from './build-guide';
 import * as T from 'three';
 import type { GameView, Point } from './model';
+import { YokaiView } from './view-yokai';
+import { YokaiTells } from './view-yokai-tells';
 import { AirDropView } from './view-airdrop';
 import { LandingView } from './view-landing';
 import { ThreatView } from './view-threats';
 import { Actors } from './view-actors';
+import { showEjection } from './view-ejection';
 import { palettes } from './view-architecture';
 import { DistrictScene } from './view-streets';
 import { GarageView } from './view-garage';
@@ -21,9 +24,19 @@ const HALF_HEIGHT = 11.9;
 const HALF_WIDTH = 17.5;
 export type CameraMode = 'district' | 'field' | 'follow' | 'attract';
 
-function fieldPan(position: number, span: number, deadZone: number) {
-  const drift = Math.max(0, Math.abs(position) - span * deadZone);
-  return Math.sign(position) * drift;
+// The outer clamp also applies during a dash, a frame hitch or a resize.
+function trackAxis(
+  current: number,
+  player: number,
+  anchor: number,
+  aim: number,
+  span: number,
+  ease: number,
+) {
+  const offset = T.MathUtils.clamp((anchor - player) * 0.35, -span * 0.3, span * 0.3);
+  const look = T.MathUtils.clamp((aim - player) * 0.11, -span * 0.08, span * 0.08);
+  const focus = T.MathUtils.lerp(current, player + offset + look, ease);
+  return T.MathUtils.clamp(focus, player - span * 0.36, player + span * 0.36);
 }
 
 export class Streets {
@@ -54,6 +67,9 @@ export class Streets {
   private readonly quality = new GraphicsQuality();
   private readonly observer = new ResizeObserver(() => (this.needsResize = true));
   private garage?: GarageView;
+  private yokai?: YokaiView;
+  private tells?: YokaiTells;
+  private finale = false;
   private needsResize = true;
   private dpr = 0;
   private district: DistrictScene | null = null;
@@ -105,12 +121,14 @@ export class Streets {
 
   private projection() {
     const aspect = this.width / this.height;
+    const width = this.finale ? 12 : HALF_WIDTH;
+    const height = this.finale ? 10.4 : HALF_HEIGHT;
     const horizontal =
       this.mode === 'district'
         ? overviewHalfWidth(this.radius, aspect)
         : this.mode === 'field'
-          ? Math.max(HALF_WIDTH, HALF_HEIGHT * aspect)
-          : Math.max(6.4, 7.4 * aspect);
+          ? Math.max(width, height * aspect)
+          : Math.max(6.4, (this.finale ? 9.2 : 7.4) * aspect);
     const vertical = horizontal / aspect;
     // Pull back along the viewing axis so even the near street fits on tall displays.
     // Move the fog with the camera, keeping its onset fixed relative to the street.
@@ -232,7 +250,8 @@ export class Streets {
       this.airdrop.clear();
     }
     const radius = districtRadius(game.map.district);
-    const switched = this.mode !== mode || this.radius !== radius;
+    const switched = this.mode !== mode || this.radius !== radius || this.finale !== !!game.yokai;
+    this.finale = !!game.yokai;
     this.radius = radius;
     this.mode = mode;
     this.resize();
@@ -246,23 +265,27 @@ export class Streets {
       this.projection();
       this.canvas.dataset.camera = mode;
     }
-    const follow = mode === 'follow';
-    const field = mode === 'field';
-    // Pan before the player reaches the instruments; keep the central streets stationary.
-    const targetX = follow
-      ? game.player.x
-      : field
-        ? fieldPan(game.player.x, this.camera.right, 0.56)
-        : 0;
-    const targetZ = follow
-      ? game.player.z
-      : field
-        ? fieldPan(game.player.z, this.camera.top / GROUND_SCALE, game.player.z > 0 ? 0.32 : 0.54)
-        : 0;
-    const ease = switched || this.tracked !== game.player || reduced ? 1 : 1 - Math.exp(-18 * dt);
-    this.focus.x += (targetX - this.focus.x) * ease;
-    this.focus.z += (targetZ - this.focus.z) * ease;
-    this.tracked = game.player;
+    const { player, yokai } = game;
+    if (mode === 'district') {
+      this.focus.x = this.focus.z = 0;
+    } else {
+      // Do not move the build grid underneath a stationary pointer in prep.
+      const aim = game.phase === 'combat' ? player.aim : player;
+      const destroyed = showEjection(game);
+      const anchor = yokai ?? (mode === 'follow' || destroyed ? player : null);
+      const ease = switched || this.tracked !== player || reduced ? 1 : -Math.expm1(-12 * dt);
+      this.focus.x = trackAxis(this.focus.x, player.x, anchor?.x ?? 0, aim.x, this.camera.right, ease);
+      this.focus.z = trackAxis(
+        this.focus.z,
+        player.z,
+        // Leave headroom for the raised arm and the scabbards in the opening pose.
+        yokai ? yokai.z - 1.25 : (anchor?.z ?? 0),
+        aim.z,
+        this.camera.top / GROUND_SCALE,
+        ease,
+      );
+    }
+    this.tracked = player;
     if (this.district?.map !== game.map) {
       this.releaseDistrict();
       this.district = new DistrictScene(game.map, this.camera.quaternion);
@@ -280,6 +303,19 @@ export class Streets {
     this.district.update(game, this.time, reduced, detail);
     this.actors.draw(game, this.time, reduced, placement);
     const combat = game.phase === 'combat';
+    if (yokai) {
+      if (!this.yokai) {
+        this.yokai = new YokaiView();
+        this.tells = new YokaiTells();
+        this.scene.add(this.yokai.group, this.tells.group);
+      }
+      this.yokai.group.visible = true;
+      this.yokai.draw(yokai, reduced);
+      this.tells!.group.visible = combat;
+      if (combat) this.tells!.draw(yokai);
+    } else if (this.yokai) {
+      this.yokai.group.visible = this.tells!.group.visible = false;
+    }
     this.landing.draw(combat ? (game.landings ?? []) : [], this.time, reduced, detail);
     if (combat) {
       this.airdrop.draw(game.airdrops, game.events, dt, reduced, detail);
@@ -293,7 +329,11 @@ export class Streets {
     this.debris.draw(game.scenery, dt, reduced, detail);
     this.fieldKit.draw(game.survivors, game.player, reduced);
 
-    this.camera.position.set(this.focus.x, this.offset.y, this.focus.z + this.offset.z);
+    this.camera.position.set(
+      this.focus.x,
+      this.offset.y + this.actors.cameraLift,
+      this.focus.z + this.offset.z,
+    );
     this.impact.step(dt, game.events, game.player, reduced);
     const { x, y } = this.impact;
     // Keep input picking, aim and touch placement on the unshaken projection between renders.

@@ -65,9 +65,11 @@ button[data-stamp='jet'] {
 button[data-stamp='works'] {
   --part: var(--hazard);
 }
-button[data-stamp='gear'],
-button[data-stamp='supply'] {
+button[data-stamp='gear'] {
   --part: var(--ready);
+}
+button[data-stamp='supply'] {
+  --part: #ff91a4;
 }
 button[data-stamp='evolution'] {
   --part: var(--evolved);
@@ -93,6 +95,7 @@ button[data-stamp] {
   background: var(--inset);
   color: var(--reading);
   border: 1px solid var(--secondary);
+  border-top: 4px solid var(--part);
   text-align: left;
 }
 button[data-stamp]:is(:focus-visible, :hover) {
@@ -114,10 +117,16 @@ button[data-stamp]:focus-visible {
   pointer-events: none;
 }
 .part-stamp .item-mark {
-  width: 2rem;
+  width: min(34%, 5rem, 11dvh);
+  padding: 0.4rem;
+  color: var(--deep);
+  background: var(--part);
+  clip-path: polygon(16% 0, 100% 0, 100% 84%, 84% 100%, 0 100%, 0 16%);
 }
 .part-stamp .item-demo {
-  width: calc(100% - 2rem - 6px);
+  flex: 1;
+  min-width: 0;
+  width: 0;
   height: clamp(5rem, 17dvh, 8rem);
 }
 button[data-stamp] :is(small, .upgrade-level) {
@@ -149,6 +158,34 @@ button[data-stamp] > span:not(.part-stamp, .upgrade-level) {
   color: var(--secondary);
 }
 
+@media (min-width: 64rem) and (min-height: 38rem) {
+  #upgrade-choices .upgrade-choice {
+    position: relative;
+    padding-bottom: 4rem;
+  }
+  .upgrade-level kbd {
+    position: absolute;
+    inset: auto 14px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    min-height: 2.75rem;
+    font-family: inherit;
+    font-weight: 800;
+    font-size: 1.375rem;
+    line-height: 1;
+    clip-path: polygon(0 0, 100% 0, 100% 75%, calc(100% - 11px) 100%, 11px 100%, 0 75%);
+  }
+  .upgrade-level kbd::before {
+    content: 'Choose';
+    font-size: 1rem;
+  }
+  .upgrade-choice:is(:hover, :focus-visible) kbd {
+    background: var(--reading);
+  }
+}
+
 @media (max-width: 40rem) {
   #upgrade-choices,
   .kit-options {
@@ -174,9 +211,10 @@ button[data-stamp] > span:not(.part-stamp, .upgrade-level) {
     padding: 0;
   }
   .part-stamp .item-mark {
-    width: 26px;
+    width: min(84%, 4rem);
   }
   .part-stamp .item-demo {
+    flex: none;
     width: 100%;
     height: auto;
   }
