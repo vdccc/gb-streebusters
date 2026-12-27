@@ -25,8 +25,8 @@ test.each([false, true])('only Yokai practice starts with ten upgrades (short=%s
   expect(practice.openFieldDraft()).toBe(false);
 });
 
-function duel() {
-  const game = new Game(false, undefined, false, 1, 'yokai');
+function duel(seed?: number) {
+  const game = new Game(false, seed, false, 1, 'yokai');
   expect(game.completed).toBe(0);
   expect(game.map.district).toBe('canada');
   expect(game.phase).toBe('prep');
@@ -36,6 +36,66 @@ function duel() {
   game.skip();
   return { game, boss, player: game.player };
 }
+
+test('a frontal Railgun discharge deflects and starts a counterthrust on the firing tick', () => {
+  const { game, player, boss } = duel();
+  Object.assign(player, { x: boss.x, z: boss.z + 6, nozzle: 'hammer', mutator: 'railgun' });
+  const shot = { ...idle, aim: boss, spray: true };
+  advance(game, 59 * STEP, shot);
+  expect(boss.countering).toBe(false);
+  game.step(STEP, shot);
+  expect(player.railShot?.age).toBe(0);
+  expect(boss.parry).toBeGreaterThan(0);
+  expect(boss.deflection.length).toBeGreaterThan(0);
+  expect(boss.countering).toBe(true);
+  expect(boss.winding).toBe(false);
+  expect(boss.action).toBe('thrust');
+  for (const part of boss.targets) expect(part.hp).toBe(part.capacity);
+});
+
+test.each(['rear', 'broken arm', 'recovery', 'windup'])('Railgun against Yokai: %s', (state) => {
+  const { game, player, boss } = duel();
+  const { body, arm } = boss.parts;
+  const z = boss.z + (state === 'rear' ? -5 : 5);
+  Object.assign(player, { x: boss.x, z, nozzle: 'hammer', mutator: 'railgun', hammerCharge: 1 - STEP });
+  if (state === 'broken arm') boss.damage(arm, arm.hp);
+  if (state === 'recovery') boss.action = 'recover';
+  if (state === 'windup') {
+    boss.action = 'slash';
+    boss.winding = true;
+  }
+  game.step(STEP, { ...idle, aim: body, spray: true });
+  const parried = state === 'windup' || state === 'broken arm';
+  expect(boss.countering).toBe(parried);
+  expect(body.capacity - body.hp).toBe(parried ? 0 : 32);
+});
+
+test.each([false, true])('sword arm retains short-mode scaling (short=%s)', (short) => {
+  const game = new Game(short, 1, false, 1, 'yokai');
+  expect(game.yokai!.parts.arm.hp).toBe(Math.round(160 * (short ? 0.72 : 1)));
+});
+
+test.each([false, true])('broken arm extends recovery after a counter (berserk=%s)', (berserk) => {
+  function recovery(broken: boolean) {
+    const { game, boss, player } = duel();
+    if (broken) boss.damage(boss.parts.arm, 999);
+    if (berserk) {
+      boss.damage(boss.parts.body, 999);
+      advance(game, 1.6);
+    }
+    Object.assign(player, { x: boss.x, z: boss.z + 6, nozzle: 'hammer', mutator: 'railgun' });
+    player.hammerCharge = 1 - STEP;
+    game.step(STEP, { ...idle, aim: boss, spray: true });
+    expect(boss.countering).toBe(true);
+    for (let i = 0; i < 180 && boss.action !== 'recover'; i++) game.step(STEP, idle);
+    expect(boss.action).toBe('recover');
+    let ticks = 0;
+    while (boss.action === 'recover' && ticks++ < 180) game.step(STEP, idle);
+    expect(boss.guarding).toBe(true);
+    return ticks;
+  }
+  expect(recovery(true) - recovery(false)).toBeGreaterThan(0.6 / STEP);
+});
 
 test('circling spray turns the guard and triggers an immediate uninterrupted counterthrust', () => {
   const { game, player, boss } = duel();
@@ -100,7 +160,7 @@ test('one-tick gaps between bursts cannot keep Yokai in guard', () => {
   expect(player.hp).toBe(82);
 });
 
-test('interrupting spray resets the counter and a broken arm cannot charge', () => {
+test('interrupting spray resets the counter charge', () => {
   const { game, player, boss } = duel();
   Object.assign(player, { x: boss.x, z: boss.z + 4 });
   const spray = { ...idle, aim: boss, spray: true };
@@ -110,13 +170,39 @@ test('interrupting spray resets the counter and a broken arm cannot charge', () 
   expect(boss.counterCharge).toBe(0);
   advance(game, 0.6, spray);
   expect(boss.countering).toBe(false);
+});
+
+test('a maskless Yokai detours when a clear shot is too narrow for a long thrust', () => {
+  const { game, boss, player } = duel(8192);
+  boss.damage(boss.parts.body, 999);
+  Object.assign(player, { x: boss.x, z: boss.z + 18 });
+  advance(game, 1.6);
+  boss.damage(boss.parts.mask, 999);
+  game.map.tiles[cellAt(boss.x + 1, boss.z + 4)].solid = true;
+  const start = boss.x;
+  advance(game, 4);
+  expect(Math.abs(boss.x - start)).toBeGreaterThan(0.5);
+});
+
+test('breaking the arm interrupts the current guard but leaves the next parry available', () => {
+  const { game, player, boss } = duel();
+  Object.assign(player, { x: boss.x, z: boss.z + 4 });
+  const spray = { ...idle, aim: boss, spray: true };
+  advance(game, 0.6, spray);
+  expect(boss.action).toBe('guard');
   boss.damage(boss.parts.arm, 999);
   advance(game, 0.8, spray);
   expect(boss.counterCharge).toBe(0);
   expect(boss.parts.body.hp).toBeLessThan(boss.parts.body.capacity);
+  advance(game, 0.15, spray);
+  expect(boss.parry).toBeGreaterThan(0);
+  advance(game, 0.35);
+  expect(boss.action).toBe('recover');
+  advance(game, 0.8);
+  expect(boss.action).toBe('recover');
 });
 
-test('Yokai turns a paid frontal jet aside, but a flank jet can disable the guard', () => {
+test('Yokai turns a paid frontal jet aside, but a flank jet can damage the arm', () => {
   const { game, boss, player } = duel();
   const { mask, arm } = boss.parts;
   Object.assign(player, { x: boss.x, z: boss.z + 4 });
@@ -136,7 +222,7 @@ test('Yokai turns a paid frontal jet aside, but a flank jet can disable the guar
   expect(arm.hp).toBeLessThan(arm.capacity);
   expect(mask.hp).toBe(mask.capacity);
   boss.damage(arm, arm.hp);
-  expect(boss.guarding).toBe(false);
+  expect(arm.hp).toBe(0);
   expect(boss.parts.left.hp).toBe(boss.parts.left.capacity);
 });
 
@@ -192,10 +278,13 @@ test('the outer ten percent is follow-through, not a trigger', () => {
   const { game, player, boss } = duel();
   boss.damage(boss.parts.left, 999);
   boss.damage(boss.parts.right, 999);
-  Object.assign(player, { x: boss.x, z: boss.z + THRUST_DISTANCE * 0.9 + 0.01 });
-  advance(game, 2);
+  player.x = boss.x;
+  for (let i = 0; i < 65; i++) {
+    player.z = boss.z + THRUST_TRIGGER + 0.1;
+    game.step(STEP, idle);
+  }
   expect(boss.action).toBe('hunt');
-  player.z -= 0.01;
+  player.z = boss.z + THRUST_TRIGGER;
   game.step(STEP, idle);
   expect(boss.action).toBe('thrust');
   player.z = boss.z + THRUST_DISTANCE + 0.1;
@@ -306,6 +395,49 @@ test('a thrust removes street props from collision as well as the scene', () => 
   expect(prop.hp).toBe(0);
   expect(game.blocked(prop.cell)).toBe(false);
   expect(boss.x).toBeGreaterThan(prop.x);
+});
+
+test('distant pursuit accelerates and a trackless hull moves only on the sword pull', () => {
+  for (const tracks of [2, 0]) {
+    const { game, boss, player } = duel();
+    if (!tracks) {
+      boss.damage(boss.parts.left, 999);
+      boss.damage(boss.parts.right, 999);
+    }
+    const start = boss.z;
+    Object.assign(player, { x: boss.x, z: start + 28 });
+    advance(game, 0.8);
+    if (!tracks) {
+      expect(boss.crawlPhase).toBeGreaterThan(0);
+      expect(boss.z).toBe(start);
+    }
+    advance(game, 0.8);
+    expect(boss.z - start).toBeGreaterThan(tracks ? 6 : 1.7);
+  }
+});
+
+test('trackless Yokai follows three flame jets with a dodgeable long thrust', () => {
+  const { game, boss, player } = duel();
+  for (const part of [boss.parts.left, boss.parts.right, boss.parts.body]) boss.damage(part, 999);
+  Object.assign(player, { x: boss.x, z: boss.z + 21 });
+  let jets = 0;
+  for (let i = 0; i < 14 / STEP && boss.action !== 'thrust'; i++) {
+    game.step(STEP, idle);
+    if (boss.action === 'flame' && !boss.winding && boss.progress === 0) jets++;
+  }
+  expect(jets).toBe(3);
+  expect(boss.action).toBe('thrust');
+  const heading = boss.yaw;
+  player.x += 8;
+  advance(game, 0.4);
+  expect(boss.yaw).toBeGreaterThan(heading);
+  expect(boss.yaw - heading).toBeLessThan(0.16);
+  const locked = boss.yaw;
+  const hp = player.hp;
+  player.x -= 16;
+  advance(game, 0.4);
+  expect(boss.yaw).toBe(locked);
+  expect(player.hp).toBe(hp);
 });
 
 test('a narrow approach blocks an otherwise clear thrust and stops the tracks', () => {
@@ -483,7 +615,7 @@ test('the mask fires a water-blockable jet after the spin', () => {
 });
 
 test('mask closes from 27 tiles until a stationary target is inside actual flame reach', () => {
-  const { game, boss, player } = duel();
+  const { game, boss, player } = duel(1);
   boss.damage(boss.parts.body, 999);
   Object.assign(player, { x: boss.x, z: boss.z + 27 });
   for (let i = 0; i < 300 && boss.action !== 'flame'; i++) game.step(STEP, idle);
@@ -495,7 +627,7 @@ test('mask closes from 27 tiles until a stationary target is inside actual flame
 });
 
 test('after long-range fire Yokai closes for a thrust instead of repeating fire', () => {
-  const { game, boss, player } = duel();
+  const { game, boss, player } = duel(1);
   boss.damage(boss.parts.body, 999);
   Object.assign(player, { x: boss.x, z: boss.z + 17 });
   advance(game, 3);
@@ -505,8 +637,24 @@ test('after long-range fire Yokai closes for a thrust instead of repeating fire'
   expect(boss.action).toBe('thrust');
 });
 
+test.each([true, false])('long-range berserk choice respects working tracks: %s', (mobile) => {
+  const { game, boss, player } = duel(8192);
+  if (!mobile) {
+    boss.damage(boss.parts.left, 999);
+    boss.damage(boss.parts.right, 999);
+  }
+  boss.damage(boss.parts.body, 999);
+  Object.assign(player, { x: boss.x, z: boss.z + 21 });
+  advance(game, 2.1);
+  expect(boss.action).toBe(mobile ? 'thrust' : 'flame');
+  expect(boss.winding).toBe(true);
+  expect(boss.remainingLunge + boss.reach).toBeGreaterThanOrEqual(distance(boss, player));
+  advance(game, 1.2);
+  expect(player.hp).toBeLessThan(100);
+});
+
 test('mask fire reaches distant targets for one second and turns behind a sidestep', () => {
-  const { game, boss, player } = duel();
+  const { game, boss, player } = duel(1);
   boss.damage(boss.parts.body, 999);
   Object.assign(player, { x: boss.x, z: boss.z + 21 });
   for (let i = 0; i < 200 && !game.flameJet; i++) game.step(STEP, idle);
@@ -533,14 +681,20 @@ test('berserk thrust chains two opposite cuts without a recovery between strikes
   advance(game, 2.1);
   expect(boss.action).toBe('thrust');
   const phases = new Set<string>();
+  const dashes: number[] = [];
+  let start = 0;
   for (let i = 0; i < 100; i++) {
     game.step(STEP, idle);
     if (boss.action === 'recover') break;
     if (boss.action === 'thrust') continue;
     expect(boss.action).toBe('slash');
+    if (boss.winding && boss.progress === 0) start = boss.z;
+    if (!boss.winding && boss.progress === 0) dashes.push(boss.z - start);
     if (!boss.winding) phases.add(boss.backhand ? 'backhand' : 'forehand');
   }
   expect([...phases]).toEqual(['forehand', 'backhand']);
+  expect(dashes).toHaveLength(2);
+  for (const dash of dashes) expect(dash).toBeGreaterThan(1);
   expect(boss.action).toBe('recover');
   expect(game.player.hp).toBeLessThan(82);
 });
@@ -561,7 +715,8 @@ test('the return slash turns toward a sidestep gradually, then locks its heading
   expect(boss.yaw).toBeGreaterThan(yaw);
   expect(boss.yaw).toBeLessThan(Math.PI / 4);
   const turn = boss.yaw;
-  advance(game, 0.12);
+  advance(game, 0.14);
+  expect(boss.winding).toBe(false);
   expect(boss.yaw).toBeGreaterThan(turn);
   const locked = boss.yaw;
   game.player.x = boss.x - 3;

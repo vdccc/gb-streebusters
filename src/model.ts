@@ -190,6 +190,7 @@ export type Signal =
   | 'crash'
   | 'volley'
   | 'railshot'
+  | 'shrapnel'
   | 'spray'
   | 'glide'
   | 'dash'

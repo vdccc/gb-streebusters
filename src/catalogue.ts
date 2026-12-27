@@ -141,6 +141,7 @@ const fieldSpecs: Partial<Record<FieldCard, string>> = {
   returnJet: 'Wave 2+ · Single unlock',
   capacitor: 'Wave 2+ · Single unlock · Up to 3 charges',
   breakaway: 'Wave 2+ · Single unlock',
+  lastDrop: 'Wave 2+ · Single unlock',
 };
 
 const fieldEffects: Partial<Record<FieldCard, string>> = {
@@ -155,6 +156,7 @@ const fieldEffects: Partial<Record<FieldCard, string>> = {
   capacitor:
     'Store one charge for each bolt Counterjet catches, even with Return to Sender. Charges carry between waves. A Chain Conductor hit that jumps spends one charge, raising jump damage to 12, 9 and 6 before armor. A lone hit costs no charge.',
   breakaway: 'When an enemy destroys a planter, its last splash clears hostile bolts within 2.5 m.',
+  lastDrop: 'Spend the last drop in combat to fire a 360° Counterjet. Damages within 3 m and shoves out to 5 m. Refill any amount to rearm.',
   grinding: `Pressurized Needle builds rust 50% faster on heavy machines. When the gold bar fills, ram at ${GRIND_RAM_SPEED} m/s or faster within ${GRIND_WINDOW} s to finish the target.`,
   surge:
     'An automatic Drain Bell hit sends a half-strength wave through the 3.2–5.1 m band after 0.37 s.',
@@ -172,7 +174,9 @@ function offerKind(id: FieldCard, kit: Game['survivors']) {
     return rankLabel(rank, kit.rank[rank] + 1).toUpperCase();
   }
   if (id in recipes) return 'EVOLUTION';
-  return id === 'returnJet' || id === 'breakaway' || id === 'capacitor' ? 'GADGET' : 'SUPPLY';
+  return id === 'returnJet' || id === 'breakaway' || id === 'capacitor' || id === 'lastDrop'
+    ? 'GADGET'
+    : 'SUPPLY';
 }
 
 function offerEffect(id: FieldCard, kit: Game['survivors']) {
@@ -482,6 +486,7 @@ function inventory(game: Game): Inventory {
   if (kit.returnJet) items.set('field:returnJet', 'Equipped');
   if (kit.capacitor) items.set('field:capacitor', `Equipped · ${kit.capacitorCharge}/3 charges`);
   if (kit.breakaway) items.set('field:breakaway', 'Equipped');
+  if (kit.lastDrop) items.set('field:lastDrop', 'Equipped');
   if (kit.impeller === 'carried') items.set('action:impeller', 'Recovered');
   if (kit.impeller === 'clutch' || kit.impeller === 'pump') {
     items.set(`action:${kit.impeller}`, 'Installed');

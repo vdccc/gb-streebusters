@@ -202,8 +202,8 @@ function yokaiAction(boss: Yokai): string {
   if (boss.countering) return 'Counterthrust';
   if (boss.counterCharge > 0) return `Counter ${Math.floor(boss.counterCharge * 100)}%`;
   if (action === 'hunt' || action === 'guard') {
-    if (parts.arm.hp <= 0) return 'Unguarded';
-    return parry > 0 ? 'Deflected' : 'Front guard';
+    if (parry > 0) return 'Deflected';
+    return parts.arm.hp > 0 ? 'Front guard' : 'Damaged guard';
   }
   const attack = YOKAI_ACTIONS[action];
   return winding ? `${attack} windup` : attack;

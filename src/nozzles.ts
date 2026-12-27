@@ -32,8 +32,10 @@ export const HAMMER_MODS = {
     damage: 80,
     cooldown: 1,
     impulse: 56,
+    penetrations: 2,
+    shrapnel: { range: 5, halfAngle: Math.PI / 6, damage: 24 },
     description:
-      'Hold for 1 s to pierce and knock back enemies. Walls stop shots. Release early to cancel. 1 s cooldown.',
+      'Hold 1 s to pierce two bots and stop on the third. Kills spray shrapnel forward. Walls stop both. Release early to cancel. 1 s cooldown.',
   },
 };
 

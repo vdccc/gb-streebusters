@@ -137,7 +137,7 @@ export class Sound {
     const heard = this.heard;
     heard.clear();
     for (const { kind, strength } of events) {
-      if (kind === 'arc' || kind === 'splash' || kind === 'spray') continue;
+      if (kind === 'arc' || kind === 'splash' || kind === 'spray' || kind === 'shrapnel') continue;
       if (kind === 'defeat' && strength === 1) {
         this.note(ac, this.output, NOTES.airdrop);
         this.note(ac, this.output, NOTES.crash);

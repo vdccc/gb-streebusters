@@ -24,7 +24,8 @@ const HAULER = {
   windup: 0.65,
   damage: 6,
   speed: 22,
-  recharge: 2.4,
+  // The next tank can aim during this jet. Its 0.65 s windup outlasts the flame.
+  recharge: 0.25,
   turnRate: 1.04,
 };
 const MASK_SCALE = 3;

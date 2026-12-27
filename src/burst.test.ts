@@ -29,6 +29,27 @@ test('Counterjet fires on the first step, ignores presses during recovery, and n
   expect(g.liters).toBe(2 * BURST_LITERS);
 });
 
+test('Last Drop fires once on depletion and rearms after a partial refill', () => {
+  const g = combat();
+  g.survivors.lastDrop = true;
+  g.player.water = 0.01;
+  const spray = { ...idle, spray: true };
+  g.step(STEP, spray);
+  expect(g.player.water).toBe(0);
+  const jets = () => g.events.filter((e) => e.kind === 'counterjet');
+  const fan = jets()[0].fan!;
+  for (const axis of ['x', 'z'] as const) {
+    expect(fan.some((point) => point[axis] < g.player[axis])).toBe(true);
+    expect(fan.some((point) => point[axis] > g.player[axis])).toBe(true);
+  }
+  g.step(STEP, spray);
+  expect(jets()).toHaveLength(1);
+  g.player.water = 0.01;
+  g.step(STEP, { ...idle, glide: true, x: 1 });
+  expect(jets()).toHaveLength(2);
+  expect(g.player.burstCooldown).toBe(0);
+});
+
 test('dry Counterjet spends nothing and does not start cooldown', () => {
   const g = combat();
   g.player.water = BURST_LITERS - 1;

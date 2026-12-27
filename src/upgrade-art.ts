@@ -58,6 +58,10 @@ const stamps: Record<UpgradeId | FieldCard, [Stamp, string]> = {
   ],
   returnJet: ['gear', 'M26 10H12A6 6 0 0 0 12 22H24M20 17L25 22L20 27M24 6L28 10L24 14'],
   capacitor: ['gear', 'M4 8H26V24H4ZM26 13H29V19H26M9 13V19M15 13V19M21 13V19'],
+  lastDrop: [
+    'gear',
+    'M16 11L21 16L16 21L11 16ZM16 8V2M12 6L16 2L20 6M16 24V30M12 26L16 30L20 26M8 16H2L6 12M2 16L6 20M24 16H30L26 12M30 16L26 20',
+  ],
   breakaway: [
     'gear',
     'M5 16H27L23 27H9ZM16 15V8M16 11Q10 10 8 5Q15 4 16 11M16 11Q22 10 24 5Q17 4 16 11',
@@ -126,6 +130,7 @@ const plates: Record<ArtKey, Plate> = {
   'field:returnJet': gear('returnJet'),
   'field:capacitor': gear('capacitor'),
   'field:breakaway': gear('breakaway'),
+  'field:lastDrop': gear('lastDrop'),
   'field:grinding': gear('grinding'),
   'field:surge': gear('surge'),
   'field:basin': gear('basin'),

@@ -519,6 +519,44 @@ test('packed haulers stop at their first open firing position and hold it betwee
   }
 });
 
+test('five stationary haulers rotate through the shared volley slot over ten seconds', () => {
+  const { game, fight, unit } = encounter(3, 'sludge');
+  for (const tile of game.map.tiles) tile.solid = false;
+  game.scenery.impact({ x: 0, z: 0 }, 64, 250);
+  game.player.x = unit.x + 6;
+  for (const offset of [-3, -1.5, 1.5, 3]) {
+    fight.enemies.push({ ...unit, id: unit.id + fight.enemies.length, z: unit.z + offset });
+  }
+  advance(fight, 10);
+  const shots = game.events.filter((event) => event.kind === 'volley');
+  for (const tank of fight.enemies) {
+    expect(shots.filter(({ at }) => at.z === tank.z).length).toBeGreaterThanOrEqual(2);
+  }
+});
+
+test('three packed haulers each fire down an open diagonal before the first can repeat', () => {
+  const { game, fight, unit } = encounter(3, 'sludge');
+  for (const tile of game.map.tiles) tile.solid = false;
+  game.scenery.impact({ x: 0, z: 0 }, 64, 250);
+  Object.assign(game.player, { x: unit.x + 4, z: unit.z + 5 });
+  unit.packed = true;
+  for (const side of [-1, 1]) {
+    fight.enemies.push({ ...unit, id: unit.id + side + 2, x: unit.x + side, z: unit.z - side });
+  }
+
+  const shooters = new Set<number>();
+  for (let i = 0; i < 3 / STEP; i++) {
+    // Fight-only steps bypass the player's invulnerability clock in Game.movePlayer.
+    game.player.hurt = Math.max(0, game.player.hurt - STEP);
+    fight.step(STEP, idle);
+    for (const tank of fight.enemies) {
+      if (fight.threats.firingFlame(tank.id)) shooters.add(tank.id);
+    }
+  }
+  expect(shooters.size).toBe(3);
+  expect(game.player.hp).toBe(82);
+});
+
 test('the real hose holds back the flame and the jet advances again when the hose stops', () => {
   const { game, fight, unit } = encounter(8, 'sludge');
   for (const tile of game.map.tiles) tile.solid = false;

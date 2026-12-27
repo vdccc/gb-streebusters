@@ -267,6 +267,15 @@ class SwordArm {
     this.wrist.rotation.set(mix(a[3], b[3], h), mix(a[4], b[4], h), mix(a[5], b[5], h), 'YXZ');
   }
 
+  private crawl(boss: Yokai) {
+    const raised = Math.sin(Math.PI * boss.swordLift);
+    const reach = boss.swordReach / YOKAI_SCALE;
+    this.wrist.rotation.set(0.85 - 0.32 * raised, 0, 0, 'YXZ');
+    this.tip.set(-0.109, 0, 2.746).applyQuaternion(this.wrist.quaternion);
+    this.wrist.position.set(1.38, 0.06 + raised * 0.8, 2.38 + reach).sub(this.tip);
+    this.joint.set(1.94, 2.62 + raised * 0.22, 0.34 + reach * 0.6);
+  }
+
   private guard(boss: Yokai, time: number) {
     const hit = boss.parry / 0.18;
     const raised = boss.action === 'guard' ? smooth(0, 0.21, boss.progress) : 0;
@@ -319,10 +328,12 @@ class SwordArm {
     if (boss.action !== this.current) this.transition(boss.action);
     if (boss.action === 'recover') return this.recover(t, rest);
     if (boss.action === 'draw') return this.exchange(t, rest);
+    if (boss.crawlPhase > 0) return this.crawl(boss);
     if (boss.guarding || (boss.action === 'flame' && boss.parry > 0)) return this.guard(boss, time);
     const wind = windup[boss.action];
     if (boss.winding && wind) {
-      this.pose(this.entry, wind, t, 0.91);
+      if (boss.backhand) this.pose(cutEnd, cutEnd, 0);
+      else this.pose(this.entry, wind, t, 0.91);
       this.wrist.rotation.x -= 0.48 * Math.sin(Math.PI * t);
       this.joint.y += 0.38 * Math.sin(Math.PI * t);
       return;

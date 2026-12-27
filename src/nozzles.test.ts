@@ -703,6 +703,60 @@ test('Railgun cancels early and pierces only aligned targets before cover', () =
   expect(behind.hp).toBe(100);
 });
 
+test('Railgun passes through two hulls and stops at the third surface in shot order', () => {
+  const g = yard('hammer');
+  g.player.mutator = 'railgun';
+  const fourth = target(g, 9.5, 0.5);
+  const third = target(g, 7.5, 0.5);
+  const first = target(g, 3.5, 0.5);
+  const second = target(g, 5.5, 0.5);
+  ticks(g, 60);
+  for (const unit of [first, second, third]) expect(unit.hp).toBe(20);
+  expect(fourth.hp).toBe(100);
+  expect(g.player.railShot!.at.x).toBeCloseTo(third.x - UNITS.clerk.radius);
+});
+
+test('Railgun clips both hull edges but misses outside the beam and smaller airdrops', () => {
+  const g = yard('hammer');
+  g.player.mutator = 'railgun';
+  const left = target(g, 3, 0.5 - UNITS.clerk.radius);
+  const right = target(g, 5, 0.5 + UNITS.clerk.radius);
+  const outside = target(g, 7, 0.5 + UNITS.clerk.radius + 0.06);
+  const mini = target(g, 9, 0.5 + UNITS.clerk.radius);
+  mini.airdropped = true;
+  ticks(g, 60);
+  expect([left.hp, right.hp, outside.hp, mini.hp]).toEqual([20, 20, 100, 100]);
+});
+
+test('Railgun kills spray forward once per wreck, not through walls or from fragment kills', () => {
+  const g = yard('hammer');
+  g.player.mutator = 'railgun';
+  target(g, 3.5, 0.5).hp = 80;
+  const flank = target(g, 6.5, 1.5);
+  const fragmentKill = target(g, 6.5, -0.5);
+  fragmentKill.hp = 10;
+  const rear = target(g, 2.5, 1.5);
+  const wide = target(g, 5.5, 2.5);
+  const distant = target(g, 10.5, 1.5);
+  const covered = target(g, 7.5, 2.5);
+  g.map.tiles[cellAt(6.5, 2.5)].solid = true;
+  ticks(g, 60);
+  expect(flank.hp).toBe(76);
+  expect(fragmentKill.hp).toBeLessThanOrEqual(0);
+  for (const unit of [rear, wide, distant, covered]) expect(unit.hp).toBe(100);
+  expect(g.events.filter((e) => e.kind === 'shrapnel')).toHaveLength(1);
+});
+
+test('each pierced Railgun kill emits its own cone', () => {
+  const g = yard('hammer');
+  g.player.mutator = 'railgun';
+  target(g, 4.5, 0.5).hp = 80;
+  target(g, 3.5, 0.5).hp = 80;
+  const flank = target(g, 7.5, 1.5);
+  ticks(g, 60);
+  expect(flank.hp).toBe(52);
+});
+
 test('GAU rounds fly independently after release and only hit on arrival', () => {
   const g = yard('hammer');
   g.player.mutator = 'gau';

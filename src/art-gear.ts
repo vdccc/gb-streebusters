@@ -362,6 +362,17 @@ function capacitor() {
   );
 }
 
+function lastDrop() {
+  return (
+    mech(72, 42, 0.8) +
+    note(19, 43, '0 L', 'hazard') +
+    cue('expand', circle(72, 42, 34, 'water', 3), 150, 500) +
+    trace('M72 26V6M72 58V78M56 42H36M88 42H108', 'water', 3, 150, 325) +
+    move(23, 0, bot(102, 42, 0.7), 275, 420) +
+    move(-17, -14, bot(48, 23, 0.7), 275, 420)
+  );
+}
+
 function breakaway() {
   return (
     planter(72, 43) +
@@ -450,6 +461,7 @@ export const gearEffects = {
   returnJet,
   capacitor,
   breakaway,
+  lastDrop,
   grinding,
   wing: () => wasp(true),
   surge: () => bell(true),

@@ -17,7 +17,7 @@ const gear = [
 ] as const;
 const fittings = ['width', 'reach', 'force', 'tank', 'refill', 'recycle', 'reserve'] as const;
 export const GADGET_SLOTS = 8;
-const unlocks = ['grinding', 'returnJet', 'breakaway', 'capacitor'] as const;
+const unlocks = ['grinding', 'returnJet', 'breakaway', 'capacitor', 'lastDrop'] as const;
 const flags = ['wing', 'surge', 'basin', 'rider', ...unlocks] as const;
 const installed = { pump: 'Booster Pump', clutch: 'Ram Clutch' };
 export const gadgetIds = [...gear, ...flags, 'pump', 'clutch', ...fittings] as const;

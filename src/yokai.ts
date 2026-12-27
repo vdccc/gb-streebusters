@@ -80,6 +80,16 @@ export class Yokai {
   // Attack warnings and collision share this locked heading and clipped travel.
   reach = 0;
   treadDistance = 0;
+  crawlPhase = 0;
+  crawlPull = 0;
+  get swordLift() {
+    return Math.min(1, this.crawlPhase / 0.4);
+  }
+
+  get swordReach() {
+    return 1.8 * (this.swordLift - this.crawlPull);
+  }
+
   private advanceBy = 0;
   private travelled = 0;
   private elapsed = 0;
@@ -93,9 +103,12 @@ export class Yokai {
     return this.comboCut === 2;
   }
   private guardContact = false;
+  private strainedGuard = false;
   counterCharge = 0;
   countering = false;
   private lastAttack?: Attack;
+  private flames = 0;
+  private longThrust = false;
   private readonly path = new Flow();
   private pathCell = -1;
   private reroute = 0;
@@ -103,7 +116,7 @@ export class Yokai {
   constructor(private readonly game: Game) {
     const scale = game.short ? 0.72 : 1;
     this.parts = {
-      arm: part(1, 1.35, 1, 0.54, Math.round(100 * scale)),
+      arm: part(1, 1.35, 1, 0.54, Math.round(160 * scale)),
       mask: part(2, 0, MASK_FORWARD, 0.66, Math.round(180 * scale)),
       left: part(3, -1.18, -0.28, 0.63, Math.round(85 * scale)),
       right: part(4, 1.18, -0.28, 0.63, Math.round(85 * scale)),
@@ -129,7 +142,7 @@ export class Yokai {
   }
 
   get guarding() {
-    return this.parts.arm.hp > 0 && (this.action === 'hunt' || this.action === 'guard');
+    return this.action === 'hunt' || this.action === 'guard';
   }
 
   get bladeAngle() {
@@ -169,6 +182,8 @@ export class Yokai {
     return !this.fits(tile.x, tile.z);
   };
 
+  private blockedThrustGoal = -1;
+
   private detour() {
     const { player, map } = this.game;
     const goal = cellAt(player.x, player.z);
@@ -196,9 +211,14 @@ export class Yokai {
   private enter(action: Action, duration: number, winding = false) {
     if (action !== 'slash') this.comboCut = 0;
     this.countering = false;
+    this.longThrust = false;
+    this.crawlPhase = this.crawlPull = 0;
     this.counterCharge = 0;
     this.action = action;
     this.duration = duration;
+    // Carry the penalty through both follow-up cuts of a berserk counter.
+    if (action === 'recover' && this.strainedGuard) this.duration += 0.8;
+    if (action === 'recover' || action === 'draw') this.strainedGuard = false;
     this.winding = winding;
     this.progress = this.elapsed = 0;
     this.hit = false;
@@ -242,15 +262,18 @@ export class Yokai {
   }
 
   /** A raised blade turns frontal jets aside, never water from behind the guard. */
-  deflect(origin: Point, x: number, z: number, ux: number, uz: number) {
+  deflect(origin: Point, x: number, z: number, ux: number, uz: number, railgun = false) {
     if (this.countering) return true;
-    if (!this.guarding) return false;
+    // A rail impact can interrupt a windup, not an active strike or recovery.
+    if (!this.guarding && !(railgun && this.winding)) return false;
     const dx = Math.sin(this.yaw),
       dz = Math.cos(this.yaw);
     const front = (origin.x - this.x) * dx + (origin.z - this.z) * dz;
     if (front < Math.cos(GUARD_ANGLE) * distance(this, origin)) return false;
     this.guardContact = true;
-    if (this.action === 'hunt') this.enter('guard', 0.56);
+    this.strainedGuard = this.parts.arm.hp <= 0;
+    if (this.action !== 'guard') this.enter('guard', 0.56);
+    if (railgun) this.counterCharge = 1;
     if (this.parry <= 0) this.game.signal('clack', this);
     this.parry = 0.18;
     const out = this.deflection;
@@ -294,31 +317,47 @@ export class Yokai {
     return Math.abs(angleDelta(bearing - this.yaw));
   }
 
+  private pursue(gap: number, dt: number) {
+    const far = Math.min(1, Math.max(0, (gap - THRUST_TRIGGER) / 10));
+    let step = this.tracks * (0.48 + 3.12 * far) * dt;
+    if (!this.tracks) {
+      // Lift and replant, then pull the hull past a stationary sword tip.
+      const phase = this.crawlPhase + dt * (0.8 + 0.9 * far);
+      this.crawlPhase = phase % 1;
+      const pull = Math.max(0, (this.crawlPhase - 0.4) / 0.6);
+      step = 1.8 * (Math.floor(phase) + pull - this.crawlPull);
+      this.crawlPull = pull;
+      if (step <= 0) return;
+    }
+    if (this.fits(this.x + Math.sin(this.yaw) * step, this.z + Math.cos(this.yaw) * step))
+      this.drive(step);
+    else this.blockedThrustGoal = cellAt(this.game.player.x, this.game.player.z);
+  }
+
   private hunt(dt: number) {
     const { player } = this.game;
     const gap = distance(this, player);
     const ux = (player.x - this.x) / gap,
       uz = (player.z - this.z) / gap;
     const clear = openDistance(this.fixed, this.x, this.z, ux, uz, gap) === gap;
-    const goal = clear ? player : this.detour();
+    const retryRange = this.flames >= 3 ? THRUST_REACH : THRUST_TRIGGER;
+    if (gap <= retryRange || this.blockedThrustGoal !== cellAt(player.x, player.z))
+      this.blockedThrustGoal = -1;
+    const direct = clear && this.blockedThrustGoal < 0;
+    const goal = direct ? player : this.detour();
     const error = this.aimAt(goal, dt);
-    // Do not start a sword stroke just to travel. Only intact tracks close
-    // the distance outside the trigger, including after the hunt clock fills.
-    // After breathing fire, close for a blade attack rather than camping at flame range.
-    const canBurn = this.berserk && this.parts.mask.hp && (this.lastAttack !== 'flame' || !this.tracks);
-    const range = canBurn ? attacks.flame.reach : THRUST_TRIGGER;
-    if (!clear || gap > range + 1e-8) {
+    const range = this.berserk ? attacks.flame.reach : THRUST_TRIGGER;
+    if (!direct || gap > range + 1e-8) {
       if (this.action === 'guard' && this.progress >= 1) return this.enter('recover', 0.8);
-      if (this.action === 'hunt' && this.tracks && error < 0.14 && this.age > DEMOLITION_TIME) {
-        // Ease back to walking speed over the last ten tiles before thrust range.
-        const approach = Math.min(1, Math.max(0, (gap - THRUST_TRIGGER) / 10));
-        const step = this.tracks * (0.48 + 0.72 * approach) * dt;
-        if (this.fits(this.x + Math.sin(this.yaw) * step, this.z + Math.cos(this.yaw) * step))
-          this.drive(step);
-      }
+      if (this.action === 'hunt' && error < 0.14 && this.age > DEMOLITION_TIME) this.pursue(gap, dt);
       return;
     }
+    this.crawlPhase = this.crawlPull = 0;
     if (this.progress < 1) return;
+    if (this.flames >= 3) {
+      if (error <= 0.13) this.longStrike(gap);
+      return;
+    }
     if (gap <= SPIN_REACH && error > SLASH_ANGLE) {
       return this.prepare('spin', SPIN_REACH);
     }
@@ -326,8 +365,25 @@ export class Yokai {
     // Commit along the actual sight line. A small angular error at the end of
     // a thrust used to put a stationary mech outside the narrow warning lane.
     this.yaw = Math.atan2(goal.x - this.x, goal.z - this.z);
-    if (gap > THRUST_TRIGGER + 1e-8) return this.prepare('flame', attacks.flame.reach);
+    if (gap > THRUST_TRIGGER + 1e-8) return this.longStrike(gap);
     if (!this.chooseStrike(gap) && this.action === 'guard') this.enter('recover', 0.8);
+  }
+
+  private longStrike(gap: number) {
+    const mask = this.parts.mask.hp > 0 && this.flames < 3;
+    const preferFire =
+      mask && (!this.tracks || (this.lastAttack !== 'flame' && this.game.random() < 1 / 3));
+    if (!preferFire) {
+      const travel = this.travelLimit(gap - this.thrustClearance);
+      if (travel + THRUST_REACH >= gap) {
+        this.prepare('thrust', THRUST_REACH, travel);
+        this.longThrust = true;
+        this.duration = attacks.flame.warning;
+        return;
+      }
+    }
+    if (mask) this.prepare('flame', attacks.flame.reach);
+    else this.blockedThrustGoal = cellAt(this.game.player.x, this.game.player.z);
   }
 
   private chooseStrike(gap: number) {
@@ -349,10 +405,15 @@ export class Yokai {
     return false;
   }
 
+  private get thrustClearance() {
+    // Leave room for both follow-up dashes while keeping the stab in reach.
+    return this.berserk ? 4.8 : 1.95;
+  }
+
   private tryStrike(attack: Attack, gap: number) {
     if (attack === 'flame' && (!this.berserk || !this.parts.mask.hp || gap < 2.4)) return false;
     const { reach, advance } = attacks[attack];
-    const clearance = attack === 'slash' ? 1.5 : 1.95;
+    const clearance = attack === 'thrust' ? this.thrustClearance : attack === 'slash' ? 1.5 : 1.95;
     const travel = this.travelLimit(Math.min(advance, gap - clearance));
     // A clipped thrust can still advance up to the obstacle.
     if (reach + travel + 1e-8 < gap && (attack !== 'thrust' || travel < 0.25)) return false;
@@ -392,7 +453,7 @@ export class Yokai {
 
   private roll(attack: Attack) {
     // Creep into the marked attack without shifting its far edge or retargeting.
-    const lead = attack === 'slash' ? 0.18 : attack === 'thrust' ? 0.32 : 1;
+    const lead = attack === 'slash' && !this.comboCut ? 0.18 : attack === 'thrust' ? 0.32 : 1;
     this.lunge(this.progress * lead);
   }
 
@@ -443,6 +504,7 @@ export class Yokai {
   private execute(attack: Attack, threats: ThreatRack) {
     this.advanceBy = this.remainingLunge;
     this.travelled = 0;
+    this.flames = attack === 'flame' ? this.flames + 1 : 0;
     this.enter(attack, this.comboCut ? 0.32 : attacks[attack].duration);
     if (attack === 'flame') {
       threats.ignite(
@@ -483,7 +545,8 @@ export class Yokai {
     this.yaw = Math.atan2(player.x - this.x, player.z - this.z);
     this.lastAttack = 'thrust';
     this.reach = THRUST_REACH;
-    this.advanceBy = this.travelLimit(Math.min(THRUST_TRAVEL, distance(this, player) - 1.95));
+    const travel = Math.min(THRUST_TRAVEL, distance(this, player) - this.thrustClearance);
+    this.advanceBy = this.travelLimit(travel);
     this.travelled = 0;
     this.execute('thrust', threats);
     this.countering = true;
@@ -512,6 +575,7 @@ export class Yokai {
     const betweenBeats = spraying && player.nozzle === 'hammer' && !player.spraying;
     const holding = this.guardContact || this.parry > 0 || betweenBeats;
     if (this.action === 'guard' && holding) this.counter(dt, threats);
+    else if (this.action === 'guard' && this.strainedGuard) this.enter('recover', 0.8);
     else {
       this.counterCharge = 0;
       this.advance(combatDt, threats, hurt);
@@ -536,10 +600,11 @@ export class Yokai {
     }
     // Retarget only after the stab's hit window, then again through the blade reversal.
     const endingThrust = this.berserk && action === 'thrust' && !this.winding && this.progress > 0.7;
-    const reversing = this.comboCut === 1 && (this.winding || this.progress >= 0.55);
-    if (endingThrust || reversing || (this.backhand && this.progress <= 0.25))
-      this.followPlayer(dt, 16, 20);
+    const reversing = this.comboCut === 1 && this.progress >= 0.55;
+    if (endingThrust || reversing || (this.comboCut && this.winding)) this.followPlayer(dt, 16, 20);
     if (this.winding) {
+      // At most ~9 degrees of correction, then commit before the dash.
+      if (this.longThrust && this.progress <= 0.5) this.followPlayer(dt, 3, 0.45);
       this.roll(action);
       if (this.progress >= 1) this.execute(action, threats);
       return;
@@ -556,21 +621,14 @@ export class Yokai {
         break;
     }
     if (this.progress < 1) return;
-    if (this.berserk && action === 'thrust') {
-      // Pull the extended blade across the shoulder, without returning to guard.
-      this.comboCut = 1;
+    if ((this.berserk && action === 'thrust') || this.comboCut === 1) {
+      this.comboCut++;
       this.lastAttack = 'slash';
       this.reach = SLASH_REACH;
-      this.advanceBy = this.travelLimit(
-        Math.min(attacks.slash.advance, distance(this, this.game.player) - 1.5),
-      );
+      const room = Math.max(0, distance(this, this.game.player) - YOKAI_RADIUS - 0.1);
+      this.advanceBy = this.travelLimit(Math.min(1.65, this.backhand ? room : room / 2));
       this.travelled = 0;
       this.enter('slash', 0.14, true);
-      return;
-    }
-    if (this.comboCut === 1) {
-      this.comboCut = 2;
-      this.execute('slash', threats);
       return;
     }
     if (action === 'spin' && this.spinTurn < 2) {

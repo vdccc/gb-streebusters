@@ -540,10 +540,26 @@ export class Waterworks {
     }
   }
 
+  private shrapnel({ at, fan }: GameEvent, reduced: boolean) {
+    for (const tip of fan!) {
+      const vx = (tip.x - at.x) * 4;
+      const vz = (tip.z - at.z) * 4;
+      this.droplets.add(at.x, 0.6, at.z, vx, 0.3, vz, 0.11, 0.25, PALE);
+      if (reduced) continue;
+      for (let i = 1; i <= 5; i++) {
+        const speed = 1 - i * 0.13;
+        this.droplets.add(at.x, 0.6, at.z, vx * speed, 0.3, vz * speed, 0.08, 0.22, water);
+      }
+    }
+  }
+
   private showSignal(event: GameEvent, reduced: boolean) {
     const { at, kind, strength } = event;
     const fewer = reduced ? 0.28 : 1;
     switch (kind) {
+      case 'shrapnel':
+        this.shrapnel(event, reduced);
+        break;
       case 'arc':
         this.links.add(at, event.from!);
         break;

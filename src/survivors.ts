@@ -25,6 +25,7 @@ export const KIT = {
     'Return to Sender',
     'Counterjet reverses up to three caught bolts back along their incoming paths.',
   ],
+  lastDrop: ['Last Drop', 'Empty the tank in combat to fire Counterjet in every direction.'],
   breakaway: [
     'Breakaway Planter',
     'When bots destroy a planter, its last splash clears nearby hostile bolts.',
@@ -146,6 +147,7 @@ export class FieldKit {
   impeller: 'missing' | 'ground' | 'carried' | 'pump' | 'clutch' = 'missing';
   returnJet = false;
   breakaway = false;
+  lastDrop = false;
   capacitor = false;
   capacitorCharge = 0;
   grinding = false;
@@ -256,6 +258,7 @@ export class FieldKit {
       if (!this.returnJet) pool.push('returnJet');
       if (!this.breakaway) pool.push('breakaway');
       if (!this.capacitor) pool.push('capacitor');
+      if (!this.lastDrop) pool.push('lastDrop');
       if (!this.rank.kickturn) pool.push('kickturn');
     }
     const bumperWave = GLIDE_WAVES[this.rank.bumper];
@@ -333,7 +336,8 @@ export class FieldKit {
   choose(card: FieldCard) {
     if (!this.choices.includes(card)) return false;
     if (card in recipes) this[card as Evolution] = true;
-    else if (card === 'returnJet' || card === 'breakaway' || card === 'capacitor') this[card] = true;
+    else if (card === 'returnJet' || card === 'breakaway' || card === 'capacitor' || card === 'lastDrop')
+      this[card] = true;
     else if (card in this.rank) this.rank[card as Rank]++;
     this.unspent--;
     this.offers = [];

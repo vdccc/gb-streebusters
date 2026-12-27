@@ -1174,12 +1174,14 @@ export class Game implements GameView {
     const { x, z } = p;
     const stick = Math.hypot(input.x, input.z);
     this.glideHeld = !!input.glide;
+    const water = p.water;
     const dashed = this.phase === 'combat' ? this.dash(dt, input, stick) : 0;
     const driving = dt - dashed;
     const inGlide = p.gliding || (driving > 0 && this.glideHeld && p.water > 0);
     if (driving > 0) this.drive(driving, input, stick, inGlide);
     else if (dashed && !p.glideVelocity.x && !p.glideVelocity.z) p.gliding = false;
     if (!p.gliding || !p.dashCooldown) p.dashChain = 0;
+    if (water > 0 && !p.water && this.phase === 'combat') this.fight.lastDrop();
 
     p.moving = Math.abs(p.x - x) + Math.abs(p.z - z) > 0.001;
     p.aim.x = input.aim.x;

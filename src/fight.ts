@@ -221,6 +221,8 @@ export class Fight {
   private readonly crowd = new CrowdGrid();
   private crowdClock = 0;
   private nextId = 0;
+  private lastShooter = 0;
+  private nextShooter?: Unit;
   private relay?: Deployable;
   private sprinklerClock = 0;
   private readonly sprinklerSoaked = new Map<Hull, number>();
@@ -396,7 +398,9 @@ export class Fight {
     // An instant press opens its guard before this tick's incoming bolts can hit.
     if (this.arcCooldown > 0)
       this.arcCooldown = this.arcCooldown <= dt + 1e-8 ? 0 : this.arcCooldown - dt;
+    const water = p.water;
     const paidLanes = this.tools(dt, input.spray, input.pulse, input.burst);
+    if (water > 0 && !p.water) this.lastDrop();
     const caught = this.threats.sweepCounterjet(
       dt,
       p,
@@ -437,13 +441,34 @@ export class Fight {
       this.crowdClock = 0.075;
     }
     this.refreshPriorityRoutes(dt);
+    this.nextShooter = undefined;
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const unit = this.enemies[i];
       if (unit.hp > 0) this.moveUnit(unit, dt);
     }
+    this.armNextVolley();
     // A Roller can hit an actor already moved this step. Settle the whole pack once.
     for (let i = this.enemies.length - 1; i >= 0; i--) if (this.enemies[i].hp <= 0) this.wreckUnit(i);
     this.transferMomentum();
+  }
+
+  private queueVolley(unit: Unit) {
+    // Visit eligible IDs cyclically, independent of movement order and array swaps.
+    const next = this.nextShooter;
+    if (!next || next.hp <= 0) {
+      this.nextShooter = unit;
+      return;
+    }
+    const wrapped = unit.id <= this.lastShooter;
+    const nextWrapped = next.id <= this.lastShooter;
+    if (wrapped === nextWrapped ? unit.id < next.id : !wrapped) this.nextShooter = unit;
+  }
+
+  private armNextVolley() {
+    const unit = this.nextShooter;
+    if (!unit || unit.hp <= 0 || unit.stun) return;
+    this.startWindup(unit, this.game.player, { type: 'volley' });
+    if (unit.threat) this.lastShooter = unit.id;
   }
 
   private wreckUnit(i: number) {
@@ -868,6 +893,7 @@ export class Fight {
     // Resolve all jets against the same bodies, even when the first contact is lethal.
     const origin = bank && count === 2 ? lanes[1].from : p;
     const abrasion = !trickle && p.nozzle === 'narrow' ? abrasionBonus(game.survivors.rank.abrasion) : 0;
+    let railKills: Unit[] | undefined;
     for (const unit of this.washedUnits) {
       const pressure = rotary
         ? rotorPressure((unit.x - p.x) * Math.cos(heading) + (unit.z - p.z) * Math.sin(heading))
@@ -880,11 +906,12 @@ export class Fight {
       if (!('kind' in unit)) {
         const paste = game.survivors.grinding && p.nozzle === 'narrow';
         const exposure = game.survivors.rank.rust && !trickle ? dt * (paste ? GRIND_RATE : 1) : 0;
-        game.yokai!.damage(unit, power, exposure);
+        game.yokai!.damage(unit, shot === 'railgun' ? power * 0.4 : power, exposure);
         if (chain) this.conduct(unit);
         continue;
       }
       this.soak(unit, power, push * pressure, true, origin, abrasion);
+      if (shot === 'railgun' && unit.hp <= 0) (railKills ??= []).push(unit);
       if (chain) this.conduct(unit);
       if (compressed && emit) game.signal('compress', unit);
       // One dose per exposed bot, even when several lanes touch its hull.
@@ -903,7 +930,36 @@ export class Fight {
         }
       }
     }
+    // Finish piercing first: fragment kills never seed another cone.
+    if (railKills) for (const wreck of railKills) this.shrapnel(wreck, heading, force);
     if (!trickle && dt > 0) return rotary ? this.flameChords : lanes;
+  }
+
+  private shrapnel(wreck: Unit, heading: number, force: number) {
+    const { range, halfAngle, damage } = HAMMER_MODS.railgun.shrapnel;
+    const ux = Math.cos(heading);
+    const uz = Math.sin(heading);
+    const slope = Math.tan(halfAngle);
+    for (const unit of this.enemies) {
+      if (unit.hp <= 0) continue;
+      const dx = unit.x - wreck.x;
+      const dz = unit.z - wreck.z;
+      const forward = dx * ux + dz * uz;
+      if (forward <= 0 || Math.abs(dx * uz - dz * ux) > forward * slope) continue;
+      const d = Math.hypot(dx, dz);
+      if (d > range || this.trace(dx / d, dz / d, d, 0, 0, wreck) < d - 1e-5) continue;
+      this.soak(unit, damage * force, 0, true);
+    }
+
+    const fan: Point[] = [];
+    for (let i = -3; i <= 3; i++) {
+      const angle = heading + (i * halfAngle) / 3;
+      const x = Math.cos(angle);
+      const z = Math.sin(angle);
+      const d = this.trace(x, z, range, 0, 0, wreck);
+      fan.push({ x: wreck.x + x * d, z: wreck.z + z * d });
+    }
+    this.game.events.push({ kind: 'shrapnel', at: { x: wreck.x, z: wreck.z }, fan });
   }
 
   private readonly bulletContact: WallContact = {};
@@ -1116,6 +1172,24 @@ export class Fight {
     }
   }
 
+  lastDrop() {
+    const { game } = this;
+    if (!game.survivors.lastDrop) return;
+    const p = game.player;
+    const force = 1 + game.levels.force * 0.19;
+    const fan = JET_SPOKES.map((_, i) => {
+      const angle = (2 * Math.PI * i) / (JET_SPOKES.length - 1);
+      const x = Math.cos(angle);
+      const z = Math.sin(angle);
+      const d = this.trace(x, z, JET_RANGE);
+      return { x: p.x + x * d, z: p.z + z * d };
+    });
+    const origin = { x: p.x, z: p.z };
+    game.events.push({ kind: 'counterjet', from: origin, at: origin, fan });
+    this.jetHits(force);
+    game.signal('burst', p, JET_CORE);
+  }
+
   private counterjet(ux: number, uz: number, force: number) {
     const { game } = this;
     const p = game.player;
@@ -1135,29 +1209,38 @@ export class Fight {
       at: { x: p.x + ux * limit, z: p.z + uz * limit },
       fan,
     });
-    for (const unit of this.hulls) {
-      const dx = unit.x - p.x;
-      const dz = unit.z - p.z;
-      if (unit.hp <= 0 || !inCounterjet(dx * ux + dz * uz, dz * ux - dx * uz)) continue;
-      const d = Math.hypot(dx, dz);
-      if (d >= JET_RANGE || (d > 0 && this.trace(dx / d, dz / d, d) < d - 0.00001)) continue;
-      if (!('kind' in unit)) {
-        const boss = game.yokai!;
-        if (d < JET_CORE && !boss.deflect(p, unit.x, unit.z, ux, uz))
-          boss.damage(unit, jetDamage(d) * force);
-        continue;
-      }
-      const shove = push * (1 - (d / JET_RANGE) ** 3);
-      if (d < JET_CORE) this.soak(unit, jetDamage(d) * force, shove, true);
-      else this.shove(unit, shove, p);
-      this.armLaunch(unit);
-    }
+    this.jetHits(force, ux, uz);
     // Resolve cover before striking it so a breaking crate still shields this shot.
     const core = Math.min(limit, JET_CORE);
     this.washedProps.clear();
     this.trace(ux, uz, core, 0.88, jetDamage(core) * force);
     game.scrap.jet(p, ux, uz, limit, 0.92, push, 0.26);
     game.signal('burst', { x: p.x + ux * core, z: p.z + uz * core }, core);
+  }
+
+  private jetHits(force: number, ux = 0, uz = 0) {
+    const { game } = this;
+    const p = game.player;
+    const radial = !ux && !uz;
+    for (const unit of this.hulls) {
+      const dx = unit.x - p.x;
+      const dz = unit.z - p.z;
+      if (unit.hp <= 0 || (!radial && !inCounterjet(dx * ux + dz * uz, dz * ux - dx * uz))) continue;
+      const d = Math.hypot(dx, dz);
+      if (d >= JET_RANGE || (d > 0 && this.trace(dx / d, dz / d, d) < d - 0.00001)) continue;
+      if (!('kind' in unit)) {
+        const boss = game.yokai!;
+        const x = radial && d ? dx / d : ux;
+        const z = radial && d ? dz / d : uz;
+        if (d < JET_CORE && !boss.deflect(p, unit.x, unit.z, x, z))
+          boss.damage(unit, jetDamage(d) * force);
+        continue;
+      }
+      const shove = 45 * force * (1 - (d / JET_RANGE) ** 3);
+      if (d < JET_CORE) this.soak(unit, jetDamage(d) * force, shove, true);
+      else this.shove(unit, shove, p);
+      this.armLaunch(unit);
+    }
   }
 
   private spendPulse() {
@@ -1192,25 +1275,26 @@ export class Fight {
     if (wall) wall.stopped = false;
     // A continuous jet stops at the nearest visible bot and must not wet
     // pavement or break props beyond that point.
-    const piercing =
-      wall !== this.bulletContact &&
-      game.player.nozzle === 'hammer' &&
-      game.player.mutator === 'railgun' &&
-      !game.yokai;
-    let limit = piercing ? this.trace(ux, uz, reach, wash, damage, p) : reach;
+    const railgun =
+      wall !== this.bulletContact && game.player.nozzle === 'hammer' && game.player.mutator === 'railgun';
+    const contacts: { unit: Hull; entry: number }[] | undefined =
+      railgun && !game.yokai ? [] : undefined;
+    const maxHits = HAMMER_MODS.railgun.penetrations + 1;
+    let limit = contacts ? this.trace(ux, uz, reach, 0, 0, p) : reach;
     let first: Hull | undefined;
     for (const unit of this.hulls) {
       const dx = unit.x - p.x;
       const dz = unit.z - p.z;
       const forward = dx * ux + dz * uz;
       if (unit.hp <= 0 || forward < 0) continue;
-      const radius = 'kind' in unit ? UNITS[unit.kind].radius : unit.radius;
+      let radius = 'kind' in unit ? UNITS[unit.kind].radius : unit.radius;
+      if (railgun && 'kind' in unit && unit.airdropped) radius *= 0.76;
       if (forward > limit + radius) continue;
       // The other spiral already owns this hull for the current tick.
       if (wall === this.rotorContact && this.washedUnits.has(unit)) continue;
       const side = Math.abs(dx * uz - dz * ux);
       const outside = Math.max(0, side - (width + forward * spread));
-      if (outside > radius * 0.45) continue;
+      if (outside > (railgun ? radius : radius * 0.45)) continue;
       // Preserve the aim tolerance, but stop the jet at the leading surface.
       // A large bot can intercept a lane before one with a nearer center.
       const entry = Math.max(0, forward - Math.sqrt(radius * radius - outside * outside));
@@ -1218,14 +1302,25 @@ export class Fight {
       // Never let an edge or a body protruding through cover take the hit.
       const d = Math.hypot(dx, dz);
       if (d > 0 && this.trace(dx / d, dz / d, d, 0, 0, p) < d - 0.00001) continue;
-      if (piercing) {
-        this.washedUnits.add(unit);
+      if (contacts) {
+        // Keep only the nearest surfaces, independent of spawn order.
+        let i = contacts.length;
+        while (i > 0) {
+          const prev = contacts[i - 1];
+          if (prev.entry < entry || (prev.entry === entry && prev.unit.id < unit.id)) break;
+          i--;
+        }
+        if (i === maxHits) continue;
+        if (contacts.length === maxHits) contacts.pop();
+        contacts.splice(i, 0, { unit, entry });
+        if (contacts.length === maxHits) limit = contacts[maxHits - 1].entry;
         continue;
       }
       first = unit;
       limit = entry;
     }
-    const clipped = piercing ? limit : this.trace(ux, uz, limit, wash, damage, p, wall);
+    if (contacts) for (const hit of contacts) this.washedUnits.add(hit.unit);
+    const clipped = this.trace(ux, uz, limit, wash, damage, p, wall);
     if (first && clipped === limit && !wall?.stopped) {
       if (
         'kind' in first ||
@@ -1235,6 +1330,7 @@ export class Fight {
           p.z + uz * clipped,
           ux,
           uz,
+          railgun,
         )
       )
         this.washedUnits.add(first);
@@ -2022,7 +2118,8 @@ export class Fight {
     if (move.target || move.hold || length <= 0.04) {
       if (length > 0.04) unit.facing = Math.atan2(dx, dz);
       this.brakeUnit(unit, dt, r, flying);
-      if (move.target && unit.cooldown === 0) this.startWindup(unit, move.at, move.target);
+      if (move.target?.type === 'volley') this.queueVolley(unit);
+      else if (move.target && unit.cooldown === 0) this.startWindup(unit, move.at, move.target);
       return;
     }
     // Intentional drive is independent of the impulse velocity (water, ramming,
