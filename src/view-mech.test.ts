@@ -1,9 +1,49 @@
 import { expect, test } from 'bun:test';
 import * as T from 'three';
 import { Game, STEP } from './game';
-import { NOZZLE_ORDER, rotorOffset } from './nozzles';
+import { isWater, NOZZLE_ORDER, rotorOffset } from './nozzles';
 import { cabHeading, DRIVE, nozzle, RescueMech } from './view-mech';
 import { Waterworks } from './view-water';
+
+test('a deployed curtain uses clipped ends after a swap, without stealing jet lanes or leaving a ghost', () => {
+  const game = new Game();
+  const water = new Waterworks();
+  game.phase = 'combat';
+  game.player.nozzle = 'triple';
+  game.effects.push({
+    source: 'W09',
+    id: 1,
+    x: 1,
+    z: 2,
+    end: { x: 4, z: 2 },
+    radius: 0.05,
+    shape: 'line',
+    duration: 1,
+    remaining: 1,
+  });
+  const bounds = new T.Box3();
+  const matrix = new T.Matrix4();
+  for (const reduced of [false, true]) {
+    water.draw(game, STEP, reduced);
+    const rails = water.group.getObjectByName('Fitting paths') as T.InstancedMesh;
+    expect(rails.visible).toBe(true);
+    rails.getMatrixAt(0, matrix);
+    bounds
+      .setFromBufferAttribute(rails.geometry.getAttribute('position') as T.BufferAttribute)
+      .applyMatrix4(matrix);
+    expect(bounds.min.x).toBeCloseTo(1);
+    expect(bounds.max.x).toBeCloseTo(4);
+    expect(bounds.max.y).toBeGreaterThan(0.6);
+    const jets = water.group.getObjectByName('Traveling water') as T.Mesh<T.InstancedBufferGeometry>;
+    expect(jets.geometry.instanceCount).toBe(0);
+    water.clear();
+    expect(rails.visible).toBe(false);
+  }
+  water.draw(game, STEP, false);
+  game.effects.length = 0;
+  water.draw(game, STEP, false);
+  expect(water.group.getObjectByName('Fitting paths')!.visible).toBe(false);
+});
 
 test('swapping fittings displays one matching silhouette and anchors each lane on its lip', () => {
   const p = new Game().player;
@@ -22,6 +62,15 @@ test('swapping fittings displays one matching silhouette and anchors each lane o
     expect(heads.map((h) => h.name)).toEqual([id]);
     const box = new T.Box3().setFromObject(heads[0]);
     shapes.add(box.getSize(new T.Vector3()).toArray().join(','));
+    if (isWater(id)) {
+      const tip = nozzle(p, new T.Vector3());
+      expect(tip.z).toBeCloseTo(box.max.z, 3);
+      expect(tip.x).toBeGreaterThan(box.min.x);
+      expect(tip.x).toBeLessThan(box.max.x);
+      expect(tip.y).toBeGreaterThan(box.min.y);
+      expect(tip.y).toBeLessThan(box.max.y);
+      continue;
+    }
     const origins = new Set<number>();
     for (let lane = 0; lane < lanes[id]; lane++) {
       const mouth = nozzle(p, new T.Vector3(), lane);

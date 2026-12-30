@@ -1,8 +1,21 @@
+import { orbitRadius, ROTOR } from './expansion/rotor';
+export { orbitRadius, ROTOR } from './expansion/rotor';
+import { MOD_IDS, WATER_IDS, type ModId, type WaterId } from './expansion/ids';
+import { entries } from './expansion/registry';
+import { t } from './i18n';
 import type { Point } from './model';
 
-export const NOZZLE_ORDER = ['narrow', 'triple', 'wide', 'rotary', 'hammer', 'conductor'] as const;
+export const BASE_NOZZLE_ORDER = ['narrow', 'triple', 'wide', 'rotary', 'hammer', 'conductor'] as const;
+export type BaseNozzleId = (typeof BASE_NOZZLE_ORDER)[number];
+export const NOZZLE_ORDER = [...BASE_NOZZLE_ORDER, ...WATER_IDS] as const;
 export type NozzleId = (typeof NOZZLE_ORDER)[number];
-export type Spiral = { heading: number; phase: number; length: number; scale: number };
+export type Spiral = {
+  heading: number;
+  phase: number;
+  length: number;
+  scale: number;
+  waist?: { inner: number; outer: number; blend: number };
+};
 export type HoseLane = {
   from: Point;
   at: Point;
@@ -11,21 +24,59 @@ export type HoseLane = {
   spiral?: Spiral;
   beatPhase?: number;
 };
-export const MUTATORS = {
-  standard: { label: 'Standard', reach: 1, consumption: 1, push: 1 },
-  bank: { label: 'Bank Shot', reach: 0.85, consumption: 1.15, push: 1 },
-  saver: { label: 'Flow Saver', reach: 1, consumption: 0.8, push: 0.7 },
+export const BASE_MUTATORS = {
+  standard: { label: t('Standard', 'Стандарт'), reach: 1, consumption: 1, push: 1 },
+  bank: { label: t('Bank Shot', 'Рикошет'), reach: 0.85, consumption: 1.15, push: 1 },
+  saver: { label: t('Flow Saver', 'Экономия'), reach: 1, consumption: 0.8, push: 0.7 },
   gau: { label: 'GAU', reach: 1.3, consumption: 0.8, push: 0.22 },
-  railgun: { label: 'Railgun', reach: 2.1, consumption: 18, push: 1.1 },
-  backstop: { label: 'Backstop', reach: 0.85, consumption: 1, push: 1 },
+  railgun: { label: t('Railgun', 'Рельсотрон'), reach: 2.1, consumption: 18, push: 1.1 },
+  backstop: { label: t('Backstop', 'Упор'), reach: 0.85, consumption: 1, push: 1 },
 };
-export type Mutator = keyof typeof MUTATORS;
+export type BaseMutator = keyof typeof BASE_MUTATORS;
+export type Mutator = BaseMutator | ModId;
+
+function catalog<K extends WaterId | ModId, T>(ids: readonly K[], make: (id: K) => T) {
+  return Object.fromEntries(ids.map((id) => [id, make(id)])) as Record<K, T>;
+}
+
+export const MUTATORS = {
+  ...BASE_MUTATORS,
+  ...catalog(MOD_IDS, (id) => ({
+    ...BASE_MUTATORS.standard,
+    get label(): string {
+      return entries[id].label;
+    },
+    get description(): string {
+      return entries[id].description;
+    },
+  })),
+};
+
+export function isWater(id: NozzleId): id is WaterId {
+  return id[0] === 'W';
+}
+
+const signature = {
+  narrow: ['M01', 'M02', 'M03'],
+  triple: ['M04', 'M05', 'M06'],
+  wide: ['M07', 'M08', 'M09'],
+  rotary: ['M10', 'M11', 'M12'],
+  hammer: ['M13', 'M14', 'M15'],
+  conductor: ['M16', 'M17', 'M18'],
+} satisfies Record<BaseNozzleId, ModId[]>;
+
+export function isBaseMutator(value: Mutator): value is BaseMutator {
+  return Object.hasOwn(BASE_MUTATORS, value);
+}
 
 export const HAMMER_MODS = {
   gau: {
     width: 0.09,
     damage: 3.4,
-    description: '30 mm Gatling. Hold to spin up from 4 to 18 rounds/s in 2 seconds.',
+    description: t(
+      '30 mm Gatling. Hold to spin up from 4 to 18 rounds/s in 2 seconds.',
+      '30-мм пушка Гатлинга. Зажми огонь: за 2 с темп вырастет с 4 до 18 выстрелов в секунду.',
+    ),
   },
   railgun: {
     width: 0.045,
@@ -34,14 +85,19 @@ export const HAMMER_MODS = {
     impulse: 56,
     penetrations: 2,
     shrapnel: { range: 5, halfAngle: Math.PI / 6, damage: 24 },
-    description:
+    description: t(
       'Hold 1 s to pierce two bots and stop on the third. Kills spray shrapnel forward. Walls stop both. Release early to cancel. 1 s cooldown.',
+      'Удерживай 1 с. Снаряд пробивает двух ботов и застревает в третьем. Из разбитых ботов вперёд летят осколки. Стены останавливают и то и другое. Отпусти раньше, чтобы отменить выстрел. Перезарядка — 1 с.',
+    ),
   },
 };
 
 export const BACKSTOP = { distance: 0.75, damage: 1.4 };
 
 export function compatible(id: NozzleId, value: unknown): Mutator {
+  if (isWater(id)) return 'standard';
+  if (value === 'M19' || value === 'M20' || value === 'M21') return value;
+  for (const mod of signature[id]) if (mod === value) return mod;
   if (value === 'bank' && id === 'narrow') return value;
   if (id === 'hammer' && (value === 'backstop' || value === 'gau' || value === 'railgun')) return value;
   return value === 'saver' ? value : 'standard';
@@ -60,10 +116,13 @@ interface Fitting {
   angles: readonly number[];
 }
 
-export const NOZZLES: Record<NozzleId, Fitting> = {
+export const BASE_NOZZLES: Record<BaseNozzleId, Fitting> = {
   narrow: {
-    label: 'Needle',
-    description: 'Long, precise jet. Pick off the lead clanker.',
+    label: t('Needle', 'Игла'),
+    description: t(
+      'Long, precise jet. Pick off the lead clanker.',
+      'Точная дальняя струя. Сбей первого бота.',
+    ),
     reach: 1.24,
     damage: 1.1,
     pressure: 1.05,
@@ -73,8 +132,11 @@ export const NOZZLES: Record<NozzleId, Fitting> = {
     angles: [0],
   },
   triple: {
-    label: 'Trident',
-    description: 'Three angled jets cover one street and both flanks.',
+    label: t('Trident', 'Трезубец'),
+    description: t(
+      'Three angled jets cover one street and both flanks.',
+      'Три струи накрывают улицу и оба фланга.',
+    ),
     reach: 1,
     damage: 0.88,
     pressure: 1.03,
@@ -84,8 +146,11 @@ export const NOZZLES: Record<NozzleId, Fitting> = {
     angles: [0, -0.31, 0.31],
   },
   wide: {
-    label: 'Street Fan',
-    description: 'A short, broad sheet for clearing a whole crowd.',
+    label: t('Street Fan', 'Веер'),
+    description: t(
+      'A short, broad sheet for clearing a whole crowd.',
+      'Короткая широкая струя сметает целую толпу.',
+    ),
     reach: 0.78,
     damage: 0.64,
     pressure: 0.82,
@@ -95,8 +160,11 @@ export const NOZZLES: Record<NozzleId, Fitting> = {
     angles: [0, -0.24, 0.24, -0.48, 0.48],
   },
   rotary: {
-    label: 'Twin Rotor',
-    description: 'Each spiral hits a different target. Damage and shove fall as the spirals widen.',
+    label: t('Twin Rotor', 'Двойной ротор'),
+    description: t(
+      'Each spiral hits a different target. Damage and shove fall as the spirals widen.',
+      'Каждая спираль бьёт по своей цели. Чем шире спирали, тем слабее урон и толчок.',
+    ),
     reach: 1.06,
     damage: 0.87,
     pressure: 1.02,
@@ -106,8 +174,11 @@ export const NOZZLES: Record<NozzleId, Fitting> = {
     angles: [0, Math.PI],
   },
   hammer: {
-    label: 'Water Hammer',
-    description: 'Heavy pressure slugs knock the lead clanker back.',
+    label: t('Water Hammer', 'Гидроудар'),
+    description: t(
+      'Heavy pressure slugs knock the lead clanker back.',
+      'Мощные залпы отбрасывают первого бота.',
+    ),
     reach: 1.25,
     // A hard impact but only 0.18 / 0.48 duty cycle: 0.675 sustained per jet.
     damage: 1.8,
@@ -118,8 +189,11 @@ export const NOZZLES: Record<NozzleId, Fitting> = {
     angles: [0],
   },
   conductor: {
-    label: 'Chain Conductor',
-    description: 'Hit a wet bot to arc through three more. Soak the pack with Street Fan first.',
+    label: t('Chain Conductor', 'Проводник'),
+    description: t(
+      'Hit a wet bot to arc through three more. Soak the pack with Street Fan first.',
+      'Попади в мокрого бота, и разряд заденет ещё троих. Сначала промочи толпу «Веером».',
+    ),
     reach: 0.9,
     damage: 0.7,
     pressure: 0.35,
@@ -130,19 +204,22 @@ export const NOZZLES: Record<NozzleId, Fitting> = {
   },
 };
 
+export const NOZZLES = {
+  ...BASE_NOZZLES,
+  ...catalog(WATER_IDS, (id) => ({
+    get label(): string {
+      return entries[id].label;
+    },
+    get description(): string {
+      return entries[id].description;
+    },
+  })),
+};
+
 /** Time follows a running pump, not render frames. Holding a hammer valve builds a new slug every 0.48s. */
 export const HAMMER_OPEN = 0.18;
 export function valveOpen(id: NozzleId, t: number) {
   return id !== 'hammer' || t % 0.48 < HAMMER_OPEN;
-}
-
-// The two strands share a pitch and rotate half a turn apart. Keep the throat
-// straight inside the mech, then open out along a quadratic profile.
-export const ROTOR = { throat: 0.5, slope: 0.18, curve: 0.04, pitch: 2.4, speed: 7.5 };
-
-export function orbitRadius(distance: number) {
-  const d = Math.max(0, distance - ROTOR.throat);
-  return d * (ROTOR.slope + ROTOR.curve * d);
 }
 
 export function rotorPressure(distance: number) {

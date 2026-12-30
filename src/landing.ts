@@ -1,20 +1,52 @@
+import { language, t } from './i18n';
 import { districtRadius, rimRadius } from './island';
 import type { GameView, District, EnemyKind, Point, Surrounding } from './model';
+import type { ExtraDistrict } from './progression';
 
 export const BEARINGS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
 export type Bearing = (typeof BEARINGS)[number];
 export const bearingName: Record<Bearing, string> = {
-  N: 'North',
-  NE: 'Northeast',
-  E: 'East',
-  SE: 'Southeast',
-  S: 'South',
-  SW: 'Southwest',
-  W: 'West',
-  NW: 'Northwest',
+  N: t('North', 'Север'),
+  NE: t('Northeast', 'Северо-восток'),
+  E: t('East', 'Восток'),
+  SE: t('Southeast', 'Юго-восток'),
+  S: t('South', 'Юг'),
+  SW: t('Southwest', 'Юго-запад'),
+  W: t('West', 'Запад'),
+  NW: t('Northwest', 'Северо-запад'),
 };
 
+const compass: Record<Bearing, string> = {
+  N: 'С',
+  NE: 'СВ',
+  E: 'В',
+  SE: 'ЮВ',
+  S: 'Ю',
+  SW: 'ЮЗ',
+  W: 'З',
+  NW: 'СЗ',
+};
+
+export function bearingLabel(bearing: Bearing) {
+  return language === 'ru' ? compass[bearing] : bearing;
+}
+
+const arrivals: readonly (readonly [Bearing, Bearing])[] = [
+  ['W', 'NE'],
+  ['NW', 'E'],
+  ['W', 'E'],
+  ['N', 'SW'],
+  ['NE', 'W'],
+  ['N', 'S'],
+  ['E', 'NW'],
+  ['SW', 'N'],
+  ['NW', 'SE'],
+];
+const routes = arrivals.map((pair) => [...pair, ...BEARINGS.filter((b) => !pair.includes(b))]);
+
 export function bearingFor(wave: number, trip: number): Bearing {
+  const route = routes[wave - 11];
+  if (route) return route[trip % route.length];
   return BEARINGS[(4 + 2 * (wave - 1) + 3 * trip) % BEARINGS.length];
 }
 
@@ -53,6 +85,7 @@ interface Shipment {
   boss: boolean;
   diversion: boolean;
   delay: number;
+  minimumTick: number;
   berth: Berth;
   cargo: Cargo[];
   craft: LandingCraft | null;
@@ -88,7 +121,7 @@ function landingFile(start: Point, dx: number, dz: number): readonly Point[] {
 }
 
 export function berthFor(
-  district: District,
+  district: District | ExtraDistrict,
   bearing: Bearing,
   surrounding: Surrounding = 'island',
 ): Berth {
@@ -120,6 +153,7 @@ export function berthFor(
 interface LandingEvents {
   inbound(craft: LandingCraft): void;
   ramp(craft: LandingCraft): void;
+  admit?(cargo: Cargo): boolean;
   unload(cargo: Cargo, berth: Berth, seat: number): boolean;
   divert(cargo: Cargo[], berth: Berth): boolean;
 }
@@ -223,12 +257,17 @@ export class LandingFleet {
   private readonly shipments: Shipment[] = [];
 
   private pace?: ConvoyPace;
-  begin(game: GameView, duration: number) {
-    if (!game.short && !game.call && game.wave >= 2 && game.wave <= 10)
+  private readonly held: { berth: Berth; cargo: Cargo[] }[] = [];
+  private elapsed = 0;
+  private absolute = false;
+
+  begin(game: GameView, duration: number, fixed = false) {
+    this.absolute = fixed || (!game.call && game.wave >= 11 && game.short);
+    if (!fixed && !game.short && !game.call && game.wave >= 2 && game.wave <= 19)
       this.pace = new ConvoyPace(game, duration);
   }
 
-  schedule(berth: Berth, cargo: Cargo[], delay: number, diversion = false) {
+  schedule(berth: Berth, cargo: readonly Cargo[], delay: number, diversion = false, minimumTick = 0) {
     if (!cargo.length) return;
     this.shipments.push({
       berth,
@@ -236,6 +275,7 @@ export class LandingFleet {
       diversion,
       boss: cargo.some(({ kind }) => kind === 'permit' || kind === 'fund' || kind === 'market'),
       delay,
+      minimumTick,
       craft: null,
       phaseTime: 0,
       gap: 0,
@@ -261,12 +301,13 @@ export class LandingFleet {
 
   // Unlaunched cargo counts; empty ships sailing home do not.
   get pendingCargo() {
-    return this.shipments.some((job) => job.craft?.phase !== 'depart');
+    return this.held.length > 0 || this.shipments.some((job) => job.craft?.phase !== 'depart');
   }
 
   /** When the street is clear, skip only the idle wait before the next convoy.
    * Keep the approach, ramp, crowd, and spacing between later launches intact. */
   callNext() {
+    if (this.absolute) return;
     let delay = Infinity;
     for (const job of this.shipments) {
       if (job.craft?.phase === 'depart') continue;
@@ -280,10 +321,16 @@ export class LandingFleet {
 
   clear() {
     this.pace = undefined;
+    this.held.length = 0;
+    this.elapsed = 0;
+    this.absolute = false;
     this.shipments.length = this.vessels.length = 0;
   }
 
   step(dt: number, quick: boolean, events: LandingEvents) {
+    if (this.held.length) this.retryHeld(events);
+    const tick = Math.round(this.elapsed * 60);
+    this.elapsed += dt;
     const approach = quick ? 3.6 : APPROACH_DISTANCE;
     const gap = quick ? 0.18 : 0.32;
     let queued = false;
@@ -292,7 +339,7 @@ export class LandingFleet {
       let craft = job.craft;
       if (!craft) {
         job.delay -= dt;
-        if (job.delay > 1e-8 || queued) continue;
+        if (job.delay > 1e-8 || tick < job.minimumTick || queued) continue;
         const { berth } = job;
         // A retiring hull still occupies both its berth and a fleet slot.
         if (
@@ -376,10 +423,28 @@ export class LandingFleet {
     return craft;
   }
 
+  private retryHeld(events: LandingEvents) {
+    for (let i = 0; i < this.held.length; i++) {
+      const { cargo, berth } = this.held[i];
+      if (events.admit && !events.admit(cargo[0])) continue;
+      this.held.splice(i, 1);
+      this.redirect(berth, cargo);
+      return;
+    }
+  }
+
   private releaseRow(job: Shipment, craft: LandingCraft, events: LandingEvents, quick: boolean) {
     const before = craft.unloaded;
     const until = Math.min(job.cargo.length, before + ROW);
-    while (craft.unloaded < until) {
+    while (craft.unloaded < until && craft.unloaded < job.cargo.length) {
+      const seat = job.cargo[craft.unloaded];
+      if (!seat.escort && events.admit && !events.admit(seat)) {
+        let end = craft.unloaded + 1;
+        while (job.cargo[end]?.escort) end++;
+        const cargo = job.cargo.splice(craft.unloaded, end - craft.unloaded);
+        this.held.push({ berth: job.berth, cargo });
+        continue;
+      }
       if (!events.unload(job.cargo[craft.unloaded], job.berth, craft.unloaded)) break;
       craft.unloaded++;
       job.waited = 0;

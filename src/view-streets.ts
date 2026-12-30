@@ -1,6 +1,8 @@
 import * as T from 'three';
 import type { Building, District, DistrictMap, GameView, Ground, Objective, Point, Tile } from './model';
 import { streetWidths, WIDTH } from './world';
+import { EXTRA_DISTRICTS } from './progression';
+import { MachineryView } from './view-machinery';
 import { paintCanyonPads, paintLandmarks, paintWharves } from './view-wharves';
 import { outsideTown, rimDistance, rimRadius } from './island';
 import { IslandCoast, paintSeamarks } from './view-coast';
@@ -332,15 +334,16 @@ class Property {
     district: District,
     facing: T.Quaternion,
   ) {
+    const square = index === 2 && !EXTRA_DISTRICTS.some((id) => id === district);
     this.original = sculpt((paint) => {
-      if (index === 2) plaza(paint, lot, district);
+      if (square) plaza(paint, lot, district);
       else house(paint, lot, district, true);
     });
     this.closed = sculpt((paint) => scars(paint, lot));
     this.site = sculpt((paint) => worksite(paint, lot));
     this.towers = sculpt((paint) => condo(paint, lot, index, district));
     this.marker.quaternion.copy(facing);
-    position(this.marker, lot, index === 2 ? 1.65 : 3.16);
+    position(this.marker, lot, square ? 1.65 : 3.16);
     this.group.add(this.original, this.closed, this.site, this.towers, this.marker);
   }
 
@@ -384,6 +387,7 @@ const pavement: Record<Ground, (p: Sculpt, tile: Tile, district: District) => vo
 
 function environment(map: DistrictMap) {
   return sculpt((paint) => {
+    if (map.objectives.length < 3) return;
     if (map.surrounding === 'island') {
       paintSeamarks(paint, map);
       paintWharves(paint, map);
@@ -391,8 +395,10 @@ function environment(map: DistrictMap) {
     } else {
       paintCanyonPads(paint, map);
     }
-    if (map.district !== 'canada') paintLandmarks(paint, map);
-    frame(paint, map.district);
+    if (!EXTRA_DISTRICTS.some((id) => id === map.district)) {
+      if (map.district !== 'canada') paintLandmarks(paint, map);
+      frame(paint, map.district);
+    }
     for (const gate of map.gates) {
       if (map.berths.some(({ apron }) => gate === apron)) continue;
       entrance(paint, gate);
@@ -469,6 +475,7 @@ class Terrain {
           shade(hue, 0.97 + rough * 0.055),
           atlasBounds(cell + Math.floor(rough * 8)),
         );
+        if (tile.reserved || tile.landingFile) continue;
         if (rough > 0.976) {
           tree(paint, tile.x, tile.z, 0.41 + noise(tile.x, tile.z, 7) * 0.33, district, rough * 20);
         } else if (rough < 0.065) {
@@ -556,7 +563,7 @@ function lotShadows(map: DistrictMap) {
     shadowTexture = new T.CanvasTexture(canvas);
   }
 
-  const lots = [...map.buildings, ...map.objectives];
+  const lots = [...backdropBuildings(map), ...map.objectives];
   const shadows = new GroundBatch(lots.length, 0.32);
   shadows.mesh.material.map = shadowTexture;
   for (let i = 0; i < lots.length; i++) {
@@ -565,6 +572,19 @@ function lotShadows(map: DistrictMap) {
   }
   shadows.show(lots.length);
   return shadows;
+}
+
+function backdropBuildings(map: DistrictMap) {
+  if (map.objectives.length >= 3) return map.buildings;
+  return map.buildings.filter((b) => !map.objectives.some((o) => o.x === b.x && o.z === b.z));
+}
+
+function practiceWall(paint: Sculpt, { x, z }: Building) {
+  paint.box(x, 0.39, z, 1, 0.78, 1, ink);
+  paint.box(x, 0.83, z, 0.98, 0.12, 0.98, 0xa2aebb);
+  for (const offset of [-0.31, 0, 0.31]) {
+    paint.part('box', x + offset, 0.91, z, 0.13, 0.04, 0.84, gold, 0, 0.24);
+  }
 }
 
 const fountainSpray = new T.OctahedronGeometry(1);
@@ -587,26 +607,34 @@ export class DistrictScene {
   private readonly taps: SculptMesh[][];
   private readonly supplies: GroundBatch;
   private readonly claims: ClaimBoundaries;
+  private readonly machinery?: MachineryView;
 
   constructor(
     readonly map: DistrictMap,
     labelFacing: T.Quaternion,
   ) {
+    for (const id of EXTRA_DISTRICTS) {
+      if (id !== map.district) continue;
+      this.machinery = new MachineryView(id);
+      this.group.add(this.machinery.group);
+    }
     this.surround =
       map.surrounding === 'island' ? new IslandCoast(map.district) : new Canyon(map.district);
     this.scenery = environment(map);
     this.terrain = new Terrain(map);
     const snow = map.district === 'canada';
+    const buildings = backdropBuildings(map);
     this.blocks = sculpt((paint) => {
       if (snow) paintLandmarks(paint, map);
-      map.buildings.forEach((lot, index) => {
-        if (snow && lot.style !== 1 && lot.d > 1) condo(paint, lot, index, map.district);
+      buildings.forEach((lot, index) => {
+        if (lot.w === 1 && lot.d === 1) practiceWall(paint, lot);
+        else if (snow && lot.style !== 1 && lot.d > 1) condo(paint, lot, index, map.district);
         else house(paint, lot, map.district);
       });
     });
     this.newBlocks = sculpt((paint) => {
       if (snow) paintLandmarks(paint, map);
-      map.buildings.forEach((lot, index) => condo(paint, lot, index, map.district));
+      buildings.forEach((lot, index) => condo(paint, lot, index, map.district));
     });
     this.properties = map.objectives.map((lot, i) => new Property(lot, i, map.district, labelFacing));
     this.taps = map.taps.map((at) => [
@@ -615,7 +643,7 @@ export class DistrictScene {
     ]);
     this.claims = new ClaimBoundaries(map.tiles.length);
     this.shades = lotShadows(map);
-    if (map.district === 'croatia') {
+    if (map.district === 'croatia' && map.objectives[2]) {
       this.spray = new T.InstancedMesh(fountainSpray, fountainLight, 6);
       this.spray.frustumCulled = false;
       this.spray.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -642,6 +670,7 @@ export class DistrictScene {
 
   update(game: GameView, time: number, reduced: boolean, effects: number) {
     const { stamp } = game;
+    this.machinery?.draw(game, reduced);
     const progress = smooth(0.42, 0.83, stamp);
     this.blocks.visible = !this.map.demolished && progress === 0;
     this.newBlocks.visible = !this.map.demolished && progress > 0;
@@ -720,6 +749,7 @@ export class DistrictScene {
   }
 
   dispose() {
+    this.machinery?.dispose();
     this.surround.dispose();
     this.scenery.geometry.dispose();
     this.terrain.dispose();

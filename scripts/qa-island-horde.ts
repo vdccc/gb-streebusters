@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
-import { NOZZLES, NOZZLE_ORDER } from '../src/nozzles';
+import { BASE_NOZZLE_ORDER, NOZZLES } from '../src/nozzles';
 
 const server = await preview({
   preview: { host: '127.0.0.1', port: 0 },
@@ -40,11 +40,17 @@ try {
     assert.equal(await current(), 'narrow');
     await page.locator('#open-bench').click();
     await slotA.waitFor();
-    assert.deepEqual(NOZZLE_ORDER, ['narrow', 'triple', 'wide', 'rotary', 'hammer', 'conductor']);
+    assert.deepEqual(BASE_NOZZLE_ORDER, ['narrow', 'triple', 'wide', 'rotary', 'hammer', 'conductor']);
+    assert.deepEqual(await page.locator('#mutator-a option:not([hidden])').allTextContents(), [
+      'Standard',
+      'Bank Shot',
+      'Flow Saver',
+    ]);
+    assert.equal(await page.locator('#mutator-a option[value^="M"]').count(), 0);
     for (const slot of [slotA, slotB]) {
       assert.deepEqual(
         await slot.locator('option').allTextContents(),
-        NOZZLE_ORDER.map((id) => NOZZLES[id].label),
+        BASE_NOZZLE_ORDER.map((id) => NOZZLES[id].label),
       );
     }
     await page.keyboard.press('Tab');
@@ -56,7 +62,7 @@ try {
         .first()
         .evaluate((e) => e === document.activeElement),
     );
-    for (let i = 0; i <= NOZZLE_ORDER.length; i++) await page.keyboard.press('Tab');
+    for (let i = 0; i <= BASE_NOZZLE_ORDER.length; i++) await page.keyboard.press('Tab');
     assert(await slotB.evaluate((e) => e === document.activeElement));
     await page.locator('#mutator-a').selectOption('bank');
     await slotA.selectOption('wide');
@@ -86,7 +92,7 @@ try {
     await page.locator('#street[data-camera=field]').waitFor();
     await page.locator('.bearing:visible').first().waitFor({ state: 'hidden' });
     assert.equal(await swap.getAttribute('data-mutator'), 'saver');
-    for (const id of NOZZLE_ORDER) {
+    for (const id of BASE_NOZZLE_ORDER) {
       await page.locator('#open-bench').click();
       await slotA.waitFor();
       await slotA.selectOption(id);

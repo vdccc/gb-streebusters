@@ -1,5 +1,6 @@
 import { itemArt } from './upgrade-art';
 import { EMERGENCY_TANK, type Game } from './game';
+import { language, t } from './i18n';
 import './tank-rack.css';
 
 export class TankRack {
@@ -14,15 +15,20 @@ export class TankRack {
     const { price, liters } = EMERGENCY_TANK;
     this.root.className = 'tank-rack';
     this.root.setAttribute('role', 'group');
-    this.root.setAttribute('aria-label', 'Emergency water tanks');
+    this.root.setAttribute('aria-label', t('Emergency water tanks', 'Запасные баки с водой'));
+    const priceLabel = `${price} ${t('CP', 'ГО')}`;
+    const volume = `+${liters} ${t('L', 'л')}`;
+    const buy = t('Buy 1 emergency tank for ', 'Купить один запасной бак за ') + priceLabel;
+    const use = t('Use emergency tank, ', 'Использовать запасной бак, ') + volume;
     this.root.innerHTML = `
-      <span aria-live="polite"><span>Reserve </span><strong></strong></span>
-      <button type="button" id="buy-tank" aria-label="Buy 1 emergency tank for ${price} CP">
-        Buy 1 <b>${price} CP</b>
+      <span aria-live="polite"><span>${t('Reserve', 'Запас')} </span><strong></strong></span>
+      <button type="button" id="buy-tank" aria-label="${buy}">
+        ${t('Buy 1', 'Купить 1')} <b>${priceLabel}</b>
       </button>
-      <button type="button" id="buy-all-tanks">Buy all <b></b></button>
-      <button type="button" id="use-tank" aria-label="Use emergency tank, +${liters} L" title="Use one emergency tank (R)" aria-keyshortcuts="R">
-        <kbd>R</kbd> +${liters} L
+      <button type="button" id="buy-all-tanks">${t('Buy all', 'Купить все')} <b></b></button>
+      <button type="button" id="use-tank" aria-label="${use}"
+        title="${t('Use one emergency tank (R)', 'Использовать запасной бак (R)')}" aria-keyshortcuts="R">
+        <kbd>R</kbd> ${volume}
       </button>`;
     this.root.querySelector('span')!.prepend(itemArt('action:reserve', 'mark'));
     this.count = this.root.querySelector('strong')!;
@@ -43,10 +49,12 @@ export class TankRack {
       this.affordable = affordable;
       this.buy.disabled = this.buyAll.disabled = !affordable;
       const cost = affordable * EMERGENCY_TANK.price;
-      this.buyAll.querySelector('b')!.textContent = affordable ? `${cost} CP` : '—';
-      this.buyAll.ariaLabel = affordable
-        ? `Buy all: ${affordable} emergency ${affordable === 1 ? 'tank' : 'tanks'} for ${cost} CP`
-        : 'Buy all emergency tanks';
+      this.buyAll.querySelector('b')!.textContent = affordable ? `${cost} ${t('CP', 'ГО')}` : '—';
+      this.buyAll.ariaLabel = !affordable
+        ? t('Buy all emergency tanks', 'Купить все запасные баки')
+        : language === 'ru'
+          ? `Купить все запасные баки: ${affordable} шт. за ${cost} ГО`
+          : `Buy all: ${affordable} emergency ${affordable === 1 ? 'tank' : 'tanks'} for ${cost} CP`;
     }
     if (this.use.disabled === game.canUseTank) this.use.disabled = !game.canUseTank;
     const hidden = game.phase !== 'prep';

@@ -1,80 +1,191 @@
+import type { Rules } from './rules';
 import { ABRASION_WAVES } from './abrasion';
+import { t } from './i18n';
 import type { Point } from './model';
 import { RUST_GATES } from './corrosion';
+import { GEAR_IDS, type GearId } from './expansion/ids';
+import { entries } from './expansion/registry';
+import { forkGroups, forkRecipes } from './expansion/gear-forks';
+
+const gearCards = Object.fromEntries(
+  GEAR_IDS.map((id) => [id, [entries[id].label, entries[id].description] as const]),
+) as Record<GearId, readonly [string, string]>;
+
+export function gearMaxRank(id: GearId) {
+  return id >= 'G11' && id <= 'G14' ? MAX_RANK : 1;
+}
 
 export const KIT = {
-  rotor: ['Meter Wasp', 'An orbiting service drone chips at a nearby machine. Higher ranks hit harder.'],
+  rotor: [
+    t('Meter Wasp', 'Оса-счётчик'),
+    t(
+      'An orbiting service drone chips at a nearby machine. Higher ranks hit harder.',
+      'Ремонтный дрон кружит вокруг тебя и жалит ближайшего бота. Чем выше ранг, тем больнее.',
+    ),
+  ],
   ring: [
-    'Drain Bell',
-    'Automatically sends a pressure ring through nearby machines. Higher ranks widen the ring.',
+    t('Drain Bell', 'Сливной колокол'),
+    t(
+      'Automatically sends a pressure ring through nearby machines. Higher ranks widen the ring.',
+      'Сам бьёт по ботам вокруг кольцевой волной. Чем выше ранг, тем шире кольцо.',
+    ),
   ],
   echo: [
-    'Pressure Echo',
-    'Manual Pulse kills in the inner ⅔ send traveling waves. Up to 5 hops, −35% per hop. First 3 stun.',
+    t('Pressure Echo', 'Эхо давления'),
+    t(
+      'Manual Pulse kills in the inner ⅔ send traveling waves. Up to 5 hops, −35% per hop. First 3 stun.',
+      'Запусти Импульс вручную. Убитые в пределах ⅔ радиуса пускают волны. До 5 скачков, −35% за скачок. Первые 3 оглушают.',
+    ),
   ],
   gate: [
-    'Pressure Gate',
-    'Adds 12% side-gear impact per rank. Pair with Drain Bell III or Turbine Bearings III from wave 4.',
+    t('Pressure Gate', 'Клапан давления'),
+    t(
+      'Adds 12% side-gear impact per rank. Pair with Drain Bell III or Turbine Bearings III from wave 4.',
+      'Каждый ранг усиливает удары доп. снаряжения на 12%. С волны 4 сочетай со «Сливным колоколом III» или «Подшипниками турбины III».',
+    ),
   ],
-  coil: ['Return Coil', 'Gear recharges 12% faster per rank. Pair with Meter Wasp III from wave 4.'],
+  coil: [
+    t('Return Coil', 'Возвратная катушка'),
+    t(
+      'Gear recharges 12% faster per rank. Pair with Meter Wasp III from wave 4.',
+      'Каждый ранг ускоряет перезарядку снаряжения на 12%. С волны 4 сочетай с «Осой-счётчиком III».',
+    ),
+  ],
   abrasion: [
-    'Abrasive Jet',
-    'Pressurized Narrow spray deals more hull damage and bypasses part of heavy armor.',
+    t('Abrasive Jet', 'Абразивная струя'),
+    t(
+      'Pressurized Narrow spray deals more hull damage and bypasses part of heavy armor.',
+      'Под напором «Игла» наносит больше урона корпусу и частично пробивает тяжёлую броню.',
+    ),
   ],
   returnJet: [
-    'Return to Sender',
-    'Counterjet reverses up to three caught bolts back along their incoming paths.',
+    t('Return to Sender', 'Возврат отправителю'),
+    t(
+      'Counterjet reverses up to three caught bolts back along their incoming paths.',
+      'Контрструя отправляет до трёх пойманных снарядов обратно по той же траектории.',
+    ),
   ],
-  lastDrop: ['Last Drop', 'Empty the tank in combat to fire Counterjet in every direction.'],
+  lastDrop: [
+    t('Last Drop', 'Последняя капля'),
+    t(
+      'Empty the tank in combat to fire Counterjet in every direction.',
+      'Опустоши бак в бою, и Контрструя ударит во все стороны.',
+    ),
+  ],
   breakaway: [
-    'Breakaway Planter',
-    'When bots destroy a planter, its last splash clears nearby hostile bolts.',
+    t('Breakaway Planter', 'Взрывная клумба'),
+    t(
+      'When bots destroy a planter, its last splash clears nearby hostile bolts.',
+      'Когда боты ломают клумбу, последний всплеск смывает вражеские снаряды вокруг.',
+    ),
   ],
   capacitor: [
-    'Capacitor Bank',
-    'Each bolt caught by Counterjet stores a charge (max 3). Chain Conductor spends one per chain for +3 damage on each jump.',
+    t('Capacitor Bank', 'Блок конденсаторов'),
+    t(
+      'Each bolt caught by Counterjet stores a charge (max 3). Chain Conductor spends one per chain for +3 damage on each jump.',
+      'Каждый пойманный Контрструёй снаряд даёт один заряд (до 3). «Проводник» тратит заряд на цепь и наносит +3 урона за каждый скачок.',
+    ),
   ],
   grinding: [
-    'Grinding Paste',
-    'Rust Injector + Abrasive Jet. Pressurized Narrow builds rust 50% faster on heavies. A gold bar means 1.2s to finish with a fast ram.',
+    t('Grinding Paste', 'Притирочная паста'),
+    t(
+      'Rust Injector + Abrasive Jet. Pressurized Narrow builds rust 50% faster on heavies. A gold bar means 1.2s to finish with a fast ram.',
+      'Инъектор ржавчины + Абразивная струя. Под напором «Иглы» тяжёлые боты ржавеют на 50% быстрее. Видишь золотую полоску? У тебя 1,2 с, чтобы добить бота тараном с разгона.',
+    ),
   ],
   rust: [
-    'Rust Injector',
-    'Keep the hose on a bot for 0.7s to rust its drive. Slows movement up to 36%, even on bosses.',
+    t('Rust Injector', 'Инъектор ржавчины'),
+    t(
+      'Keep the hose on a bot for 0.7s to rust its drive. Slows movement up to 36%, even on bosses.',
+      'Поливай бота 0,7 с, и его привод заржавеет. Замедляет до 36% даже боссов.',
+    ),
   ],
   bumper: [
-    'Momentum Plow',
-    'Lose 15% less speed per rank when ramming bots. Heavy hulls still slow you more.',
+    t('Momentum Plow', 'Инерционный отвал'),
+    t(
+      'Lose 15% less speed per rank when ramming bots. Heavy hulls still slow you more.',
+      'Каждый ранг снижает потерю скорости при таране на 15%. Тяжёлые боты по-прежнему тормозят сильнее.',
+    ),
   ],
   kickturn: [
-    'Kickturn',
-    'Unlimited Kickturns per glide. Release Glide and steer back at speed. Each turn costs 4 L.',
+    t('Kickturn', 'Разворот'),
+    t(
+      'Unlimited Kickturns per glide. Release Glide and steer back at speed. Each turn costs 4 L.',
+      'За одно скольжение можно развернуться сколько угодно раз. На скорости отпусти Скольжение и рули назад. Каждый разворот стоит 4 л.',
+    ),
   ],
-  magnet: ['Salvage Reel', 'Adds 1.4 m of pickup range per rank. Pair with Drain Bell III from wave 4.'],
+  magnet: [
+    t('Salvage Reel', 'Лебёдка'),
+    t(
+      'Adds 1.4 m of pickup range per rank. Pair with Drain Bell III from wave 4.',
+      'Каждый ранг даёт +1,4 м к радиусу сбора. С волны 4 сочетай со «Сливным колоколом III».',
+    ),
+  ],
   bearings: [
-    'Turbine Bearings',
-    'Coast with 8% less drag per rank on wet roads. Pair with Pressure Gate from wave 4.',
+    t('Turbine Bearings', 'Подшипники турбины'),
+    t(
+      'Coast with 8% less drag per rank on wet roads. Pair with Pressure Gate from wave 4.',
+      'Каждый ранг снижает трение на мокрой дороге на 8% при езде накатом. С волны 4 сочетай с «Клапаном давления».',
+    ),
   ],
-  surge: ['Gutter Surge', 'Drain Bell fork: a second wave hits beyond the ring. Locks out Catch Basin.'],
+  surge: [
+    t('Gutter Surge', 'Ливневая волна'),
+    t(
+      'Drain Bell fork: a second wave hits beyond the ring. Locks out Catch Basin.',
+      'Ветка Сливного колокола: вторая волна бьёт за пределами кольца. Блокирует «Водосборник».',
+    ),
+  ],
   basin: [
-    'Catch Basin',
-    'Drain Bell fork: manual Pulse reels in salvage and pushes wet bots 50% harder. Locks out Gutter Surge.',
+    t('Catch Basin', 'Водосборник'),
+    t(
+      'Drain Bell fork: manual Pulse reels in salvage and pushes wet bots 50% harder. Locks out Gutter Surge.',
+      'Ветка Сливного колокола: ручной Импульс притягивает лом и отбрасывает мокрых ботов на 50% сильнее. Блокирует «Ливневую волну».',
+    ),
   ],
-  wing: ['Wasp Fleet', 'Evolution: Meter Wasp clips a second machine for half damage per volley.'],
+  wing: [
+    t('Wasp Fleet', 'Рой ос'),
+    t(
+      'Evolution: Meter Wasp clips a second machine for half damage per volley.',
+      'Эволюция: каждый залп Осы-счётчика задевает второго бота и наносит ему половину урона.',
+    ),
+  ],
   rider: [
-    'Wake Rider',
-    'Wet-road Kickturns send a 2.5 m wake to each side. It shoves bots without damage or extra water.',
+    t('Wake Rider', 'На гребне'),
+    t(
+      'Wet-road Kickturns send a 2.5 m wake to each side. It shoves bots without damage or extra water.',
+      'Разворот на мокрой дороге пускает волну на 2,5 м в обе стороны. Она отбрасывает ботов без урона и расхода воды.',
+    ),
   ],
-  patch: ['Pit Stop', 'Restore 25 crew health immediately.'],
-  flush: ['Tank Flush', 'Restore 40 litres of hose water immediately.'],
-  voucher: ['Overtime Voucher', 'Bank 12 civic points for field works or repairs.'],
+  patch: [
+    t('Pit Stop', 'Пит-стоп'),
+    t('Restore 25 crew health immediately.', 'Сразу восстанавливает 25 ед. прочности меха.'),
+  ],
+  flush: [
+    t('Tank Flush', 'Промывка бака'),
+    t('Restore 40 litres of hose water immediately.', 'Сразу добавляет в бак 40 л воды.'),
+  ],
+  voucher: [
+    t('Overtime Voucher', 'Сверхурочные'),
+    t('Bank 12 civic points for field works or repairs.', 'Получи 12 ГО на оборону или ремонт.'),
+  ],
+  ...gearCards,
 } as const;
 export type FieldCard = keyof typeof KIT;
+export function isGearCard(card: FieldCard): card is GearId {
+  return card in gearCards;
+}
 export const combinations = ['rotor', 'ring', 'gate', 'coil', 'magnet', 'bearings'] as const;
 export const MAX_RANK = 3;
 type Rank = (typeof combinations)[number] | 'abrasion' | 'bumper' | 'kickturn' | 'echo' | 'rust';
 type DropKind = 'xp' | 'magnet' | 'cache' | 'impeller';
-export type Salvage = Point & { id: number; kind: DropKind; value: number; pulling: boolean };
+export type Salvage = Point & {
+  id: number;
+  kind: DropKind;
+  value: number;
+  pulling: boolean;
+  origin?: Point;
+  held?: boolean;
+};
 type Target = Point & { hp: number };
 export const SALVAGE_CAP = 128;
 export const recipes = {
@@ -98,16 +209,26 @@ export const recipes = {
     ['rust', 1],
     ['abrasion', 1],
   ],
-} as const satisfies Partial<Record<FieldCard, readonly (readonly [Rank, number])[]>>;
+  ...forkRecipes,
+} as const satisfies Partial<Record<FieldCard, readonly (readonly [Rank | GearId, number])[]>>;
 export type Evolution = keyof typeof recipes;
 export const evolutions = Object.keys(recipes) as readonly Evolution[];
+const exclusions: readonly (readonly Evolution[])[] = [['surge', 'basin'], ...forkGroups];
+export function siblings(card: FieldCard): readonly Evolution[] {
+  const group = exclusions.find((ids) => ids.includes(card as Evolution));
+  return group ? group.filter((id) => id !== card) : [];
+}
+
+export function evolutionWave(id: Evolution) {
+  return isGearCard(id) ? 14 : EVOLUTION_WAVE;
+}
 
 export function recipeStatus(kit: FieldKit, id: Evolution, wave: number) {
-  if (kit[id]) return 'owned';
-  if ((id === 'surge' && kit.basin) || (id === 'basin' && kit.surge)) return 'excluded';
-  if (wave < EVOLUTION_WAVE) return 'locked';
-  for (const [part, minimum] of recipes[id]) {
-    if (kit.rank[part] < minimum) return 'locked';
+  if (kit.cardRank(id)) return 'owned';
+  if (siblings(id).some((other) => kit.cardRank(other))) return 'excluded';
+  if (wave < evolutionWave(id)) return 'locked';
+  for (const [part, minimum] of kit.rules?.evolution[id].recipe ?? recipes[id]) {
+    if (kit.cardRank(part) < minimum) return 'locked';
   }
   return 'eligible';
 }
@@ -130,6 +251,12 @@ const BELL_ECHO_STRENGTH = 0.5;
 
 export class FieldKit {
   drops: Salvage[] = [];
+  onPickup?: (drop: Salvage) => void;
+  waspDisabled = false;
+  readonly gear: Partial<Record<GearId, number>> = {};
+  private gearQueue?: GearId[];
+  private preferRank = false;
+  campaignWave = 0;
   rank = {
     abrasion: 0,
     bumper: 0,
@@ -179,7 +306,11 @@ export class FieldKit {
   private rotorClock = 0;
   private ringClock = 0;
   private echoClock = -1;
-  constructor(seed: number, practicePicks = 0) {
+  constructor(
+    seed: number,
+    practicePicks = 0,
+    public rules?: Rules,
+  ) {
     this.unspent = practicePicks;
     this.level += practicePicks;
     this.wavesStarted = practicePicks;
@@ -215,7 +346,8 @@ export class FieldKit {
     return true;
   }
   private evolutionChoices(slots: number): FieldCard[] {
-    const ready = evolutions.filter((id) => recipeStatus(this, id, this.wavesStarted) === 'eligible');
+    const wave = this.campaignWave || Math.min(this.wavesStarted, EVOLUTION_WAVE);
+    const ready = evolutions.filter((id) => recipeStatus(this, id, wave) === 'eligible');
     const hand: FieldCard[] = [];
     // Both Bell forks take priority together; a lone fork joins the FIFO.
     if (ready[0] === 'surge' && ready[1] === 'basin') {
@@ -235,6 +367,46 @@ export class FieldKit {
     }
     return hand;
   }
+  private shuffleGear() {
+    const queue = GEAR_IDS.filter((id) => !(id in recipes));
+    for (let i = queue.length - 1; i > 0; i--) {
+      const j = Math.floor(this.random() * (i + 1));
+      [queue[i], queue[j]] = [queue[j], queue[i]];
+    }
+    return queue;
+  }
+
+  gearLimit(id: GearId) {
+    const caps: Partial<Record<FieldCard, { maxRank: number }>> | undefined = this.rules?.gear;
+    return caps?.[id]?.maxRank ?? gearMaxRank(id);
+  }
+
+  private offerGear(hand: FieldCard[], avoid: readonly FieldCard[]) {
+    const queue = (this.gearQueue ??= this.shuffleGear());
+    let first = -1;
+    let repeat = -1;
+    for (let i = 0; i < queue.length; i++) {
+      const id = queue[i];
+      const rank = this.gear[id] ?? 0;
+      if (rank >= this.gearLimit(id)) continue;
+      if (avoid.includes(id)) {
+        repeat = i;
+        continue;
+      }
+      if (first < 0) first = i;
+      if (!this.preferRank || rank) {
+        first = i;
+        break;
+      }
+    }
+    const index = first < 0 ? repeat : first;
+    if (index < 0) return;
+    const [card] = queue.splice(index, 1);
+    queue.push(card);
+    hand.push(card);
+    this.preferRank = !this.preferRank;
+  }
+
   private roll(avoid: readonly FieldCard[] = NO_CHOICES) {
     const level = this.draftLevel;
     const fresh = !avoid.length;
@@ -247,13 +419,22 @@ export class FieldKit {
       return;
     }
 
-    const pool: FieldCard[] = combinations.filter((k) => this.rank[k] < MAX_RANK);
+    const limits = this.rules?.gear;
+    const pool: FieldCard[] = combinations.filter(
+      (k) => this.rank[k] < (limits?.[k].maxRank ?? MAX_RANK),
+    );
     const abrasionWave = ABRASION_WAVES[this.rank.abrasion];
-    if (abrasionWave && this.wavesStarted >= abrasionWave) pool.push('abrasion');
+    if (
+      abrasionWave &&
+      this.wavesStarted >= abrasionWave &&
+      this.rank.abrasion < (limits?.abrasion.maxRank ?? ABRASION_WAVES.length)
+    )
+      pool.push('abrasion');
     // Use this queued pick's original KIT level, not the total earned so far.
     const rustGate = RUST_GATES[this.rank.rust];
     const rustReady = rustGate && this.wavesStarted >= rustGate.wave && level >= rustGate.level;
-    if (rustReady && !introduceRust) pool.push('rust');
+    if (rustReady && !introduceRust && this.rank.rust < (limits?.rust.maxRank ?? RUST_GATES.length))
+      pool.push('rust');
     if (this.wavesStarted >= 2) {
       if (!this.returnJet) pool.push('returnJet');
       if (!this.breakaway) pool.push('breakaway');
@@ -262,7 +443,12 @@ export class FieldKit {
       if (!this.rank.kickturn) pool.push('kickturn');
     }
     const bumperWave = GLIDE_WAVES[this.rank.bumper];
-    if (bumperWave && this.wavesStarted >= bumperWave) pool.push('bumper');
+    if (
+      bumperWave &&
+      this.wavesStarted >= bumperWave &&
+      this.rank.bumper < (limits?.bumper.maxRank ?? GLIDE_WAVES.length)
+    )
+      pool.push('bumper');
 
     const spares: FieldCard[] = ['patch', 'flush', 'voucher'];
     const guaranteed: FieldCard[] = [];
@@ -276,7 +462,10 @@ export class FieldKit {
       }
     }
     const room = 3 - hand.length - Number(sideTool);
-    const unlocked = ECHO_GATES.filter((g) => this.wavesStarted >= g.wave && level >= g.level).length;
+    const unlocked = Math.min(
+      limits?.echo.maxRank ?? ECHO_GATES.length,
+      ECHO_GATES.filter((g) => this.wavesStarted >= g.wave && level >= g.level).length,
+    );
     const echoReady = this.rank.echo < unlocked;
     const newEcho = unlocked > this.echoOfferedAt || this.rank.echo !== this.echoOfferedRank;
     if (echoReady && fresh && room > guaranteed.length && newEcho) {
@@ -295,6 +484,7 @@ export class FieldKit {
       .map((x) => x.card);
     if (sideTool) hand.push(shuffled.find((c) => c === 'ring' || c === 'rotor')!);
     const fillTo = 3 - guaranteed.length;
+    if (this.campaignWave >= 12 && hand.length < fillTo) this.offerGear(hand, avoid);
     const fill = (cards: FieldCard[], repeated: boolean) => {
       for (const card of cards) {
         if (hand.length >= fillTo) break;
@@ -335,26 +525,43 @@ export class FieldKit {
   }
   choose(card: FieldCard) {
     if (!this.choices.includes(card)) return false;
-    if (card in recipes) this[card as Evolution] = true;
-    else if (card === 'returnJet' || card === 'breakaway' || card === 'capacitor' || card === 'lastDrop')
-      this[card] = true;
-    else if (card in this.rank) this.rank[card as Rank]++;
+    this.install(card);
     this.unspent--;
     this.offers = [];
     this.closeDraft();
     return true;
   }
-  drop(at: Point, reward: number) {
+
+  cardRank(card: FieldCard): number {
+    if (isGearCard(card)) return this.gear[card] ?? 0;
+    if (card === 'patch' || card === 'flush' || card === 'voucher') return 0;
+    if (card in this.rank) return this.rank[card as Rank];
+    return Number(this[card as Exclude<typeof card, Rank>]);
+  }
+
+  install(card: FieldCard) {
+    if (card in recipes && siblings(card).some((id) => this.cardRank(id))) return;
+    if (isGearCard(card)) {
+      const current = this.gear[card] ?? 0;
+      if (current >= this.gearLimit(card)) return;
+      this.gear[card] = current + 1;
+      if (card === 'G15' || card === 'G16') this.waspDisabled = true;
+    } else if (card in recipes) this[card as Exclude<Evolution, GearId>] = true;
+    else if (card === 'returnJet' || card === 'breakaway' || card === 'capacitor' || card === 'lastDrop')
+      this[card] = true;
+    else if (card in this.rank) this.rank[card as Rank]++;
+  }
+  drop(at: Point, reward: number, planned?: 'cache' | 'magnet' | 'xp') {
     this.defeats++;
     // Boss caches contain extra salvage and magnetize every loose pickup.
-    const kind = reward >= 16 ? 'cache' : this.defeats % 17 === 0 ? 'magnet' : 'xp';
+    const kind = planned ?? (reward >= 16 ? 'cache' : this.defeats % 17 === 0 ? 'magnet' : 'xp');
     const value = kind === 'cache' ? 12 : Math.max(1, Math.min(5, Math.round(reward / 2)));
     if (this.drops.length - Number(this.impeller === 'ground') >= SALVAGE_CAP) {
       // Preserve accumulated XP even under dense hordes; never overwrite a rare cache.
-      let nearest = this.drops.find((coin) => coin.kind !== 'impeller')!,
+      let nearest = this.drops.find((coin) => coin.kind !== 'impeller' && !coin.held)!,
         best = Infinity;
       for (const coin of this.drops) {
-        if (coin.kind === 'impeller') continue;
+        if (coin.kind === 'impeller' || coin.held) continue;
         const d = (coin.x - at.x) ** 2 + (coin.z - at.z) ** 2;
         if (d < best) {
           best = d;
@@ -365,12 +572,16 @@ export class FieldKit {
       if (kind === 'cache' || (kind === 'magnet' && nearest.kind === 'xp')) nearest.kind = kind;
       return;
     }
-    this.drops.push({ x: at.x, z: at.z, id: ++this.serial, kind, value, pulling: false });
+    this.addDrop(at, kind, value);
+  }
+  private addDrop(at: Point, kind: DropKind, value: number) {
+    const { x, z } = at;
+    this.drops.push({ x, z, origin: { x, z }, id: ++this.serial, kind, value, pulling: false });
   }
   dropImpeller(at: Point) {
     if (this.impeller !== 'missing') return false;
     this.impeller = 'ground';
-    this.drops.push({ x: at.x, z: at.z, id: ++this.serial, kind: 'impeller', value: 0, pulling: false });
+    this.addDrop(at, 'impeller', 0);
     return true;
   }
   clearDistrict() {
@@ -384,7 +595,8 @@ export class FieldKit {
     this.ringFlash = 0;
     this.echoClock = -1;
   }
-  startWave() {
+  startWave(campaignWave = 0) {
+    this.campaignWave = campaignWave;
     this.wavesStarted++;
     // Prep is already a spending window. Credit any overflow held back by
     // wave one's throttle without disturbing a previously viewed hand.
@@ -402,6 +614,7 @@ export class FieldKit {
     // Extend the Reel for this instant only. Pickups still travel and resolve normally.
     const reach2 = (this.pickupReach + pulseRadius) ** 2;
     for (const drop of this.drops) {
+      if (drop.held) continue;
       if ((drop.x - p.x) ** 2 + (drop.z - p.z) ** 2 <= reach2) drop.pulling = true;
     }
   }
@@ -409,8 +622,9 @@ export class FieldKit {
   pickup(dt: number, p: Point) {
     const reach = this.pickupReach;
     for (let i = this.drops.length - 1; i >= 0; i--) {
-      const coin = this.drops[i],
-        dx = p.x - coin.x,
+      const coin = this.drops[i];
+      if (coin.held) continue;
+      const dx = p.x - coin.x,
         dz = p.z - coin.z,
         d = Math.hypot(dx, dz);
       if (d < reach) coin.pulling = true;
@@ -424,9 +638,10 @@ export class FieldKit {
       this.xp += coin.value;
       if (coin.kind === 'impeller') this.impeller = 'carried';
       if (coin.kind === 'cache' || coin.kind === 'magnet')
-        for (const other of this.drops) other.pulling = true;
+        for (const other of this.drops) if (!other.held) other.pulling = true;
       this.drops[i] = this.drops[this.drops.length - 1];
       this.drops.pop();
+      this.onPickup?.(coin);
     }
     this.bankDrafts();
   }
@@ -446,7 +661,7 @@ export class FieldKit {
     this.ringFlash = Math.max(0, this.ringFlash - dt);
     const force = 1 + this.rank.gate * SUPPORT_PER_RANK,
       cycle = 1 / (1 + this.rank.coil * SUPPORT_PER_RANK);
-    if (this.rank.rotor && (this.rotorClock -= dt) <= 0) {
+    if (!this.waspDisabled && this.rank.rotor && (this.rotorClock -= dt) <= 0) {
       let primary: T | undefined;
       for (let shot = 0; shot < (this.wing ? 2 : 1); shot++) {
         let best: T | undefined,

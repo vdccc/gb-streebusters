@@ -1,12 +1,25 @@
-import { compatible, NOZZLE_ORDER, type NozzleId, type Mutator } from './nozzles';
+import {
+  compatible,
+  isBaseMutator,
+  isWater,
+  NOZZLE_ORDER,
+  type NozzleId,
+  type Mutator,
+} from './nozzles';
 
 export type NozzlePair = { slots: [NozzleId, NozzleId]; mutators: [Mutator, Mutator]; active: 0 | 1 };
 
 const valid = (value: unknown): value is NozzleId => NOZZLE_ORDER.some((id) => id === value);
 
-/** Import the old single-nozzle or pair preference without enabling new perks by default. */
+/** Trial and in-run assemblies may use the full catalog. */
 export function readPair(saved: unknown, legacy?: unknown): NozzlePair {
-  if (saved && typeof saved === 'object' && 'slots' in saved && Array.isArray(saved.slots)) {
+  if (
+    saved &&
+    typeof saved === 'object' &&
+    'slots' in saved &&
+    Array.isArray(saved.slots) &&
+    saved.slots.length === 2
+  ) {
     const [a, b] = saved.slots;
     if (valid(a) && valid(b) && a !== b) {
       const mods = 'mutators' in saved && Array.isArray(saved.mutators) ? saved.mutators : [];
@@ -23,6 +36,17 @@ export function readPair(saved: unknown, legacy?: unknown): NozzlePair {
     mutators: ['standard', 'standard'],
     active: 0,
   };
+}
+
+/** Storage predates pairs and may contain a legacy single fitting. Never import late unlocks. */
+export function readGaragePair(saved: unknown, legacy?: unknown): NozzlePair {
+  const fallback = valid(legacy) && !isWater(legacy) ? legacy : 'narrow';
+  const pair = readPair(saved, fallback);
+  if (pair.slots.some(isWater)) return readPair(null, fallback);
+  for (const slot of [0, 1] as const) {
+    if (!isBaseMutator(pair.mutators[slot])) pair.mutators[slot] = 'standard';
+  }
+  return pair;
 }
 
 export function tune(pair: NozzlePair, slot: 0 | 1, value: string): NozzlePair {

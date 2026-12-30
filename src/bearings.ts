@@ -1,5 +1,7 @@
 import type { Game } from './game';
-import { BEARINGS, bearingFor, bearingName, CRAFT_LIMIT, type Berth } from './landing';
+import { language } from './i18n';
+import { BEARINGS, bearingLabel, bearingName, CRAFT_LIMIT, type Berth } from './landing';
+import { approach } from './expansion/hud';
 import { itemArt } from './upgrade-art';
 import type { Streets } from './view';
 import './bearings.css';
@@ -9,6 +11,8 @@ const insetX = 36;
 const insetY = 22;
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 type Phase = 'preview' | 'inbound' | 'unloading';
+const transports = { ship: 'корабль', carrier: 'транспорт', catapult: 'катапульта' };
+const phases = { preview: 'план высадки', inbound: 'приближение', unloading: 'высадка' };
 
 class Mark {
   readonly node = document.createElement('div');
@@ -28,17 +32,21 @@ class Mark {
 
   show({ transport, bearing }: Berth, phase: Phase) {
     const { node, label } = this;
+    const direction = bearingLabel(bearing);
     if (node.dataset.transport !== transport) {
       node.dataset.transport = transport;
       node.querySelector('svg')?.remove();
       node.prepend(itemArt(`transport:${transport}`, 'mark'));
-    } else if (!node.hidden && node.dataset.phase === phase && label.textContent === bearing) {
+    } else if (!node.hidden && node.dataset.phase === phase && label.textContent === direction) {
       return false;
     }
     node.hidden = false;
     node.dataset.phase = phase;
-    label.textContent = bearing;
-    this.report = `${bearingName[bearing]} · ${transport} ${phase}`;
+    label.textContent = direction;
+    this.report =
+      language === 'ru'
+        ? `${bearingName[bearing]} · ${transports[transport]}: ${phases[phase]}`
+        : `${bearingName[bearing]} · ${transport} ${phase}`;
     return true;
   }
 
@@ -102,18 +110,21 @@ export class Bearings {
   }
 
   draw(game: Game | null, overview: boolean) {
-    const preview = game?.phase === 'prep' && !game.yokai && overview;
+    const preview = game?.phase === 'prep' && !game.yokai && !game.receiver && overview;
     let count = 0;
     let changed = false;
-    if (game && (preview || (game.phase === 'combat' && game.landings.length))) {
+    if (
+      game &&
+      !game.yokai &&
+      !game.receiver &&
+      (preview || (game.phase === 'combat' && game.landings.length))
+    ) {
       if (this.dirty || this.preview !== preview) this.measure(preview);
       this.streets.project(game.player, this.player);
       for (let i = 0; i < CRAFT_LIMIT; i++) {
         const craft = game.landings[i];
         if (!preview && (!craft || craft.phase === 'depart')) continue;
-        const berth = preview
-          ? game.map.berths[BEARINGS.indexOf(bearingFor(game.wave, i))]
-          : craft.berth;
+        const berth = preview ? game.map.berths[BEARINGS.indexOf(approach(game, i))] : craft.berth;
         const phase = preview ? 'preview' : craft.phase === 'unload' ? 'unloading' : 'inbound';
         const mark = this.marks[count++];
         if (mark.show(berth, phase)) changed = true;

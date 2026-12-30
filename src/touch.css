@@ -77,6 +77,10 @@
   line-height: 1.15;
   white-space: nowrap;
 }
+.touch-action:lang(ru) {
+  font-size: 0.6875rem;
+  padding-inline: 1px;
+}
 .touch-action .item-mark {
   width: 24px;
   height: 24px;
@@ -121,6 +125,9 @@
   .touch-actions {
     grid-template-columns: clamp(68px, 12vw, 85px) clamp(56px, 10vw, 76px);
     gap: 4px;
+  }
+  .touch-actions:lang(ru) {
+    grid-template-columns: clamp(78px, 12vw, 85px) 76px;
   }
   .touch-action[data-action='dash'] {
     grid-column: 1 / -1;

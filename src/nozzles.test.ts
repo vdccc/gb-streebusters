@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { UNITS } from './content';
 import { Game, STEP } from './game';
 import type { Input } from './model';
-import { NOZZLES, NOZZLE_ORDER, rotorOffset, type NozzleId } from './nozzles';
+import { BASE_NOZZLE_ORDER, NOZZLES, rotorOffset, type NozzleId } from './nozzles';
 import { cellAt, distance } from './world';
 
 const spray: Input = {
@@ -109,7 +109,7 @@ test('a larger hull with a farther center can be the first contact on the edge o
 });
 
 test('overlapping jets never stack damage and only Twin Rotor can reach a second hull', () => {
-  for (const nozzle of NOZZLE_ORDER) {
+  for (const nozzle of BASE_NOZZLE_ORDER) {
     const g = yard(nozzle);
     ticks(g, 8);
     const front = target(g, 1, 0.5);
@@ -398,7 +398,7 @@ test('leaving combat clears a live spiral even on an immediate defeat', () => {
 });
 
 test('the hammer alternates recoil and rest; water is metered per valve, not lane', () => {
-  for (const nozzle of NOZZLE_ORDER) {
+  for (const nozzle of BASE_NOZZLE_ORDER) {
     const g = yard(nozzle);
     const center = target(g, 2, nozzle === 'rotary' ? -2 : 0.5);
     ticks(g, 8);

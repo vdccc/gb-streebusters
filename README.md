@@ -4,7 +4,7 @@
 
 🚧 🦺 🚿 **PUBLIC WORKS DISPATCH** 💦 🏘️ 🧹　( •̀ᴗ•́ )و
 
-🦺 You are a municipal street cleaner with a water hose 🚿, a tiny budget 🪙, and ten shifts until the neighborhood is rezoned 🗓️. Keep at least one property standing 🏠 and defeat Yokai to reach the final eviction 📋. Run score measures how much you saved, not whether you got to stay. 🥲 (╥﹏╥)
+You have a municipal hose, a small repair budget and 19 waves to defend six districts. Beat Yokai after wave 10 and The Receiver after wave 19. Even a successful run ends in eviction: your score measures how much you saved.
 
 ## Run locally
 
@@ -15,9 +15,11 @@ bun install
 bun run dev
 ```
 
-🌐 Open the URL Vite prints (usually `http://127.0.0.1:5173`). Pick **Start game** 📋 for a roughly 20-minute run, or **Short shift** ⏱️ for the same ten-wave campaign with compressed timers and lighter spawn budgets. Append `?short=1` to launch a short shift directly. Scores are saved locally 💾 and kept separate by mode.
+Open the URL Vite prints (usually `http://127.0.0.1:5173`). **Start game** and **Short shift** follow the same route. Short compresses wave timers and reduces shipment budgets. Append `?short=1` to launch it directly. The two modes have separate local records. Settings shows legacy ten-wave records separately; practice and Polygon runs never count.
 
-🗺️ The campaign moves from Croatia 🇭🇷 to Central Europe 🚧 to Canada 🇨🇦. Keep at least one of the marked properties standing through wave ten. Survive until the timer runs out or clear every shipment and announced airdrop to finish early. Drones reinforce the invasion, never an empty street after the last kill.
+The garage language menu switches between **English** and **Русский**. Streetbusters starts in the first supported language in your browser’s preferences, or English if neither matches. A manual choice takes priority on future visits in the same browser.
+
+Keep a marked property standing in each district. Survive the timer or clear all shipments and announced airdrops to finish a numbered wave early. Neither boss has a survival timer.
 
 ```sh
 bun run build         # type-check and emit dist/
@@ -25,6 +27,8 @@ bun run preview       # serve the production build locally
 bun test              # deterministic game simulation tests
 bun run format:check  # check formatting
 ```
+
+`make deploy` builds the game, cleans `../vdccc.github.io/` except for `.git`, `.jj`, and `.nojekyll`, then copies the contents of `dist/` into it. It does not commit or push.
 
 ## Custom soundtrack
 
@@ -49,12 +53,12 @@ Use `?music=0` to disable background music for this session without changing sou
 
 Append `?yokai=1` to the game URL to practice the boss directly with your saved nozzles and ten unspent field kit picks. Press **F** or tap the upgrade counter to choose each one during prep or combat. Use `?yokai=1&short=1` for the short-shift version. Restart repeats the duel. Practice scores do not count toward your best.
 
-After wave ten, both shift lengths give you one last prep in Northbank. Repair and refit before facing **Yokai**, a sword-wielding excavator. The clock now counts up: waiting won't win the fight.
+After wave ten, repair and refit in Northbank before facing **Yokai**, a sword-wielding excavator. The clock now counts up: waiting won't win the fight.
 
 - The opening ground strike destroys the buildings and hydrants, including field taps. You only need to keep the mech alive. Pass within two tiles of a purple canister dropped by a quadcopter to automatically refill 80 L, up to tank capacity. Full tanks leave the canister on the ground. Drops speed up below 80 L.
 - Yokai turns to follow frontal spray. After 1.2 seconds of deflection, it immediately counterthrusts. Break contact until the parry ends to reset the charge. Flank Yokai or use your Pulse to damage the arm. Breaking the arm stops deflection and halves sword damage. Tracks control normal rolling, not attack lunges or charges.
 - Yokai rolls forward during the windup. Expect a slash up close, a quick thrust at midrange and the same sword lunge to close longer gaps. Sidestep the marked lane or back out of the slash arc. On either flank or behind Yokai, watch for three full sweeps with an 11.5-tile radius. Each turn is faster than the last. Spray the rear case until it breaks, or corrode it with Rust Injector. The case comes off, but the machine keeps fighting.
-- When Yokai pulls the spare sword from the mask’s mouth, the mask ignites and becomes vulnerable. Its one-second flame burst follows you with a delay. A berserk thrust leads straight into two slashes, one in each direction. Spray into the fire or destroy the mask to stop the flamethrower. Destroy the exposed green graphics cards to finish the shift.
+- When Yokai pulls the spare sword from the mask’s mouth, the mask ignites and becomes vulnerable. Its one-second flame burst follows you with a delay. A berserk thrust leads straight into two slashes, one in each direction. Spray into the fire or destroy the mask to stop the flamethrower. Destroy the exposed green graphics cards to enter Lockworks with your remaining water and health.
 
 ## The Pier Run
 
@@ -62,13 +66,41 @@ Use **Map** to preview two arrivals. Island ships, canyon carriers and diagonal 
 
 🏘️ Wider avenues connect the plazas and the promenade without moving the objectives. Residents stay in their buildings; there are no resident side quests. Central Europe adds a freight apron and two bridge crossings. Canada adds long icy bypasses and a breakable lumber-yard route.
 
-🦾 The municipal mech carries a right-arm pressure cannon with six visible fittings and a left-side pulse unit. Shift powers twin jets, not the hose. Countersteer to brake, or release Shift to coast smoothly back into walking. Focus the hose to break common clankers quickly, but watch the other lanes. Small ground packs fan out across open approaches, fold through narrow gaps, and spread again outside them. Shooters don't forget their committed charge after a knockback.
+The municipal mech starts with six fitting choices for its right-arm pressure cannon and a left-side pulse unit. Shift powers twin jets, not the hose. Countersteer to brake, or release Shift to coast smoothly back into walking. Small ground packs fan out across open approaches, fold through narrow gaps, and spread again outside them.
 
 ⚡ Active kills and full-speed rams share the Scrap Streak. Extra sparks at 3×, electrical arcs at 10×, and core bursts at 20× are visual, not bonus damage. Graphics presets and Reduce shake and flashes still cap or simplify the effects.
 
 ## District shifts
 
-A run visits three districts on one of six island/canyon itineraries. Check the route in Pause. Restart keeps it; starting from the garage rolls another. Append `?route=1` through `?route=6` to pin it.
+A run visits six districts on one of six island/canyon itineraries. Check the route in Pause. Restart keeps it; starting from the garage rolls another. Append `?route=1` through `?route=6` to pin it.
+
+| Waves | District      | What to watch                                          |
+| ----- | ------------- | ------------------------------------------------------ |
+| 1–3   | Luka          | Keep a route to the taps.                              |
+| 4–6   | Tram Quarter  | Cover the bridges and freight apron.                   |
+| 7–10  | Northbank     | Open a path through the lumber yard before Yokai.      |
+| 11–13 | Lockworks     | Cross between currents or use the drift to reposition. |
+| 14–16 | Exchange Yard | The moving freight car blocks fire in both directions. |
+| 17–19 | Spillway      | Charge a numbered pad and redirect the pressure jet.   |
+
+From wave 11 the Bench offers 12 more fittings and 21 more mutators. The new fittings use Standard only. Your garage loadout stays separate. New Field Kit tools join the draws at wave 12; from wave 14 the Wasp and cart can evolve into mutually exclusive alternatives. **Equipment** shows requirements and the attack and support machines’ tells.
+
+### The Receiver
+
+After wave 19, repair the surviving properties on the same street. Stand on a numbered pad for 24 ticks, keep the dotted aim over it until the line locks, then sidestep. Shoot the corresponding open hatch. Closed hatches take no damage. Missed returns put a property at risk. Break all three couplings in any order while keeping the mech and at least one property alive.
+
+## Test Polygon
+
+Choose **Test Polygon** in the garage. It opens paused on F2 Line, seed 41. Run the Needle script, **Pin A**, select **Needle Stitch** for slot 1 and **Replay B**. Compare the first hit on the rear target, gaps and water use in Report. Use the timeline to inspect a tick. **Esc** pauses; **.** advances a single paused tick. Quarter speed changes playback, not the simulation step.
+
+Use Setup to change fixtures, actors, equipment and rules. F1–F6 cover targets, lines, packs, cover, convoys and refills; F7 and F8 cover bosses and hazards. A live edit changes the recorded run; use current edits as starting settings to begin a controlled comparison. Export JSON to reproduce the recipe and inputs or CSV for analysis. Sandbox and manually edited traces are not evidence of campaign balance.
+
+```sh
+bun scripts/balance.ts --suite anchors --mode paired --out /tmp/anchors
+bun scripts/balance.ts --spec trial.json --mode aa --out /tmp/repeat
+```
+
+Run A/A before comparing builds. Scripted and reactive runs answer different questions; neither measures human recognition or preference.
 
 Waves dispatch about four times as many machines, not four times the health. Enemies break into loose panels, wheels and motors. The actual hose jets can push those pieces around before they fade. Starting in wave two, a drone sweeps overhead before dropping five small bots at your last position. Move or glide out of the landing zone; the impact leaves cracks, dust and bouncing chunks.
 
@@ -102,7 +134,7 @@ Open **Fitting Bench** above the Pulse gauge during preparation to equip two fit
 - **Water Hammer**: **GAU** spins up from 4 to 18 small 30 mm water rounds per second over two seconds (0.8 L each). **Railgun** charges for one second, fires a narrow 80-damage jet (18 L), then cools for one second. The shot kicks your mech backward even at rest. The jet pierces and knocks back enemies but stops at walls. Release early to cancel the charge. With the standard fitting, each paid beat kicks you backward while gliding. **Backstop** trades 15% reach for 40% extra damage against targets within 0.75 tile of a hard face behind them.
 - **Chain Conductor**: wet a pack with Street Fan, swap, then hit a wet bot to arc to up to three more for 9/6/3 damage. A chain needs 0.4 s to recharge. **Capacitor Bank** stores up to three intercepted shots. Each successful chain spends one stored charge for +3 damage per link.
 
-The spray bends as you turn, takes time to reach its target and leaves windblown mist. A standard jet stops at terrain or the first living clanker in its lane. **Bank Shot** trades direct reach for one readable rebound off hard terrain on the Needle, and still stops at the first living bot it hits. **Flow Saver** fits any nozzle and uses 20% less water for 30% less shove. **Standard** leaves the nozzle unchanged. Wide fittings trade damage per jet for coverage across several lanes; use Pressure Echo for group damage or Counterjet to make space. Rust from defeated bots is the only persistent ground stain. Nearby marks blend together, and the hose rinses the part it hits.
+The spray bends as you turn, takes time to reach its target and leaves windblown mist. A standard jet stops at terrain or the first living clanker in its lane. **Bank Shot** trades direct reach for one readable rebound off hard terrain on the Needle, and still stops at the first living bot it hits. **Flow Saver** fits the six original nozzles and uses 20% less water for 30% less shove. **Standard** leaves the nozzle unchanged.
 
 ### Field kit
 

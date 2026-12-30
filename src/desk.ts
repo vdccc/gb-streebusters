@@ -8,7 +8,12 @@ import { graphicsMode, type GraphicsMode } from './graphics';
 import { MECH_REPAIR } from './game';
 import type { BuildFeedback } from './build-guide';
 import { BOSSES, BOSS_TACTICS, BUILD, CLANKER, DISTRICTS, POLICY, UPGRADES } from './content';
-import { bearingFor } from './landing';
+import { decimal, language, t } from './i18n';
+import { bearingLabel } from './landing';
+import { approach, receiverAction, threatenedLot } from './expansion/hud';
+import { CAMPAIGN_WAVES, EXTRA_DISTRICTS } from './progression';
+import { CALL_ORDER } from './calls';
+import './expansion/hud.css';
 import type { BuildKind, GameView, Phase, UpgradeId } from './model';
 import { surroundingFor } from './world';
 
@@ -40,19 +45,26 @@ type Overlay = PausePanel | 'briefing' | 'helper' | 'upgrade' | 'stamp' | 'evacu
 type Surface = Overlay | 'dispatch' | 'field';
 
 const PHASE: Record<Phase, string> = {
-  prep: 'Prep',
-  combat: 'Defense',
-  upgrade: 'Equipment',
-  eviction: 'Rezoned',
-  defeat: 'Evacuation',
-  summary: 'Report',
+  prep: t('Prep', 'Подготовка'),
+  combat: t('Defense', 'Оборона'),
+  upgrade: t('Equipment', 'Снаряжение'),
+  eviction: t('Rezoned', 'Перепланировка'),
+  defeat: t('Evacuation', 'Эвакуация'),
+  summary: t('Report', 'Отчёт'),
 };
 const TOOLS = ['planter', 'barrier', 'sprinkler', 'tap', 'cabinet'] as const;
-const numbers = new Intl.NumberFormat();
+const CP = t('CP', 'ГО');
+const HP = t('HP', 'ед.');
+const TERRAIN = { island: t('island', 'остров'), canyon: t('canyon', 'каньон') };
+const SPEAKERS: Record<string, string> = {
+  Dispatch: t('Dispatch', 'Диспетчер'),
+  Neon: t('Neon', 'Неон'),
+  Hydrogen: t('Hydrogen', 'Водород'),
+};
+const numbers = new Intl.NumberFormat(language);
 const formatNumber = (value: number) => numbers.format(Math.round(value));
 const formatPercent = (value: number) => `${Math.round(value * 100)}%`;
 const touchMode = () => document.documentElement.classList.contains('touch-play');
-const inputCopy = (value: string) => (touchMode() ? value.replace(/Tap E/g, 'Tap Use') : value);
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
@@ -122,8 +134,9 @@ function mountTool(
   const tool = BUILD[kind];
   const choice = createButton(parent, 'build-button');
   choice.dataset.kind = kind;
-  choice.setAttribute('aria-label', `${tool.name}, ${tool.cost} civic points`);
-  choice.setAttribute('aria-description', inputCopy(tool.description));
+  const price = language === 'ru' ? `городские очки: ${tool.cost}` : `${tool.cost} civic points`;
+  choice.setAttribute('aria-label', `${tool.name}, ${price}`);
+  choice.setAttribute('aria-description', tool.description);
   choice.setAttribute('aria-pressed', 'false');
 
   choice.append(itemArt(`build:${kind}`, 'mark'));
@@ -132,7 +145,7 @@ function mountTool(
   choice.setAttribute('aria-keyshortcuts', key);
   addText(choice, 'kbd', key).setAttribute('aria-hidden', 'true');
   addText(choice, 'span', tool.name, 'tool-name');
-  addText(choice, 'span', String(tool.cost), 'tool-cost');
+  addText(choice, 'span', `${tool.cost} ${CP}`, 'tool-cost');
   choice.addEventListener('click', () => select(kind));
   return { choice, kind, cost: tool.cost };
 }
@@ -146,16 +159,13 @@ type ObjectiveGauge = {
   shown: number;
 };
 
-const SHORT_PROPERTY: Record<string, string> = {
-  'Marina Flats': 'Marina',
-  'Old Post House': 'Post',
-  'Market Square': 'Market',
-  'Co-op Housing': 'Co-op',
-  'Tram Depot': 'Depot',
-  'Union Square': 'Union',
-  'Northbank Co-op': 'Northbank',
-  'Maple Court': 'Maple',
-  'Library Commons': 'Library',
+const SHORT_PROPERTY = {
+  croatia: [t('Marina', 'Порт'), t('Post', 'Почта'), t('Market', 'Рынок')],
+  europe: [t('Co-op', 'Жильё'), t('Depot', 'Депо'), t('Union', 'Союз')],
+  canada: [t('Northbank', 'Берег'), t('Maple', 'Клён'), t('Library', 'Библ.')],
+  lockworks: [t('West shed', 'Зап. склад'), t('East shed', 'Вост. склад'), t('Locks', 'Шлюзы')],
+  exchange: [t('West depot', 'Зап. депо'), t('East depot', 'Вост. депо'), t('Sorting', 'Сортир.')],
+  spillway: [t('West home', 'Зап. дом'), t('East home', 'Вост. дом'), t('Pump', 'Насос')],
 };
 
 function mountObjective(
@@ -169,14 +179,12 @@ function mountObjective(
   row.className = 'objective';
   row.append(itemArt(`objective:${map.district}:${index as 0 | 1 | 2}`, 'mark'));
   addText(row, 'span', name, 'objective-full');
-  addText(row, 'span', SHORT_PROPERTY[name] ?? name, 'objective-short').setAttribute(
-    'aria-hidden',
-    'true',
-  );
+  const short = SHORT_PROPERTY[map.district][index];
+  addText(row, 'span', short, 'objective-short').setAttribute('aria-hidden', 'true');
   row.title = name;
   const value = addText(row, 'strong', '');
   const bar = document.createElement('progress');
-  bar.setAttribute('aria-label', `${name} integrity`);
+  bar.setAttribute('aria-label', language === 'ru' ? `${name}: прочность` : `${name} integrity`);
   row.append(bar);
   const alert = addText(row, 'span', '', 'sr-only');
   alert.setAttribute('role', 'status');
@@ -189,24 +197,27 @@ function mountObjective(
 type Yokai = NonNullable<GameView['yokai']>;
 
 const YOKAI_ACTIONS = {
-  slash: 'Slash',
-  thrust: 'Thrust',
-  spin: 'Spin',
-  flame: 'Flame',
-  draw: 'Drawing sword',
-  recover: 'Recovering',
+  slash: t('Slash', 'Взмах'),
+  thrust: t('Thrust', 'Укол'),
+  spin: t('Spin', 'Вихрь'),
+  flame: t('Flame', 'Пламя'),
+  draw: t('Drawing sword', 'Обнажает меч'),
+  recover: t('Recovering', 'Приходит в себя'),
 } as const;
 
 function yokaiAction(boss: Yokai): string {
   const { action, winding, parts, parry } = boss;
-  if (boss.countering) return 'Counterthrust';
-  if (boss.counterCharge > 0) return `Counter ${Math.floor(boss.counterCharge * 100)}%`;
+  if (boss.countering) return t('Counterthrust', 'Ответный укол');
+  if (boss.counterCharge > 0) {
+    return `${t('Counter', 'Контратака')} ${Math.floor(boss.counterCharge * 100)}%`;
+  }
   if (action === 'hunt' || action === 'guard') {
-    if (parry > 0) return 'Deflected';
-    return parts.arm.hp > 0 ? 'Front guard' : 'Damaged guard';
+    if (parry > 0) return t('Deflected', 'Отбито');
+    return parts.arm.hp > 0 ? t('Front guard', 'Блок спереди') : t('Damaged guard', 'Блок ослаблен');
   }
   const attack = YOKAI_ACTIONS[action];
-  return winding ? `${attack} windup` : attack;
+  if (!winding) return attack;
+  return language === 'ru' ? `Замах: ${attack}` : `${attack} windup`;
 }
 
 class YokaiHud {
@@ -226,7 +237,7 @@ class YokaiHud {
     const { parts, berserk, action, winding } = boss;
     const exposed = parts.body.hp <= 0 && action !== 'draw';
     const target = exposed ? parts.core : parts.body;
-    this.target(exposed ? 'Cards' : 'Case');
+    this.target(exposed ? t('Cards', 'Карты') : t('Case', 'Корпус'));
     meter(this.center, Math.max(0, target.hp), target.capacity);
     for (const { part, bar } of this.sides) {
       const { hp, capacity } = parts[part];
@@ -235,9 +246,43 @@ class YokaiHud {
 
     this.panel.toggleAttribute('data-exposed', exposed);
     if (!combat) return;
-    this.stage(action === 'draw' ? 'Case opening' : berserk ? 'Berserk' : 'Armored');
+    const armor = berserk ? t('Berserk', 'Ярость') : t('Armored', 'В броне');
+    this.stage(action === 'draw' ? t('Case opening', 'Корпус открыт') : armor);
     this.action(yokaiAction(boss));
     this.panel.toggleAttribute('data-winding', winding);
+  }
+}
+
+class ReceiverHud {
+  private panel = el('receiver-hud');
+  private action = label('receiver-action');
+  private risk = label('receiver-risk');
+  private time = label<number>('receiver-time', (tenths) =>
+    tenths < 0 ? '' : `${decimal(tenths / 10, 1)}${t('s', ' с')}`,
+  );
+  private branches = [1, 2, 3].map((id) => {
+    const bar = el<HTMLProgressElement>(`receiver-${id}`);
+    bar.setAttribute('aria-label', t(`Hatch ${id}`, `Люк ${id}`));
+    return bar;
+  });
+
+  draw({ receiver, phase }: GameView) {
+    hide(this.panel, !receiver);
+    if (!receiver) return;
+    const prep = phase === 'prep';
+    const state = prep ? 'prep' : receiver.phase;
+    if (this.panel.dataset.phase !== state) this.panel.dataset.phase = state;
+    this.action(prep ? t('Break 3 hatches', 'Разбей 3 люка') : receiverAction(receiver));
+    this.time(prep ? -1 : Math.ceil(receiver.remaining / 6));
+    const index = threatenedLot(receiver);
+    const lot = SHORT_PROPERTY.spillway[index];
+    this.risk(!prep && lot ? t(`At risk: ${lot}`, `Угроза: ${lot}`) : '');
+    for (const face of receiver.couplings) {
+      const bar = this.branches[face.id - 1];
+      meter(bar, face.hp, face.maxHp);
+      bar.parentElement!.toggleAttribute('data-open', face === receiver.active);
+      bar.parentElement!.toggleAttribute('data-broken', !face.hp);
+    }
   }
 }
 
@@ -249,17 +294,16 @@ class FieldHud {
   private repairQuote = el('repair-mech-quote');
   private yokai = new YokaiHud();
   private phase = label('phase-name');
-  private wave = label<number | 'Yokai'>('wave-number', (value) =>
-    typeof value === 'number' ? `Wave ${value}` : value,
+  private receiver = new ReceiverHud();
+  private wave = label<number | string>('wave-number', (value) =>
+    typeof value === 'number' ? `${t('Wave', 'Волна')} ${value}` : value,
   );
+  private waveLimit = label<number>('wave-limit', (max) => (max ? `/${max}` : ''));
   private clock = el('wave-clock');
   private time = label('wave-clock', clock);
   private districtTag = el('district-tag');
   private districtMotif = label('district-motif');
-  private districtBearings = label<number>(
-    'district-bearings',
-    (wave) => `${bearingFor(wave, 0)} / ${bearingFor(wave, 1)}`,
-  );
+  private districtBearings = label('district-bearings');
   private districtName = label('district-name');
   private readonly chain = el('scrap-chain');
   private readonly chainCount = label<number>('scrap-chain-count', (count) => `${count}×`);
@@ -274,7 +318,7 @@ class FieldHud {
   private build = el('build-tools');
   private tools: ToolButton[];
   private effect = label('build-effect');
-  private price = label<number>('build-price', (cost) => (cost ? `${cost} CP` : ''));
+  private price = label<number>('build-price', (cost) => (cost ? `${cost} ${CP}` : ''));
   private hint = label('build-hint');
   private interaction = el('interaction');
   private interactionKey = el('interaction-key');
@@ -308,21 +352,26 @@ class FieldHud {
   }
 
   draw(game: GameView, subtitles: boolean, placement: BuildFeedback): void {
-    const { phase, yokai } = game;
-    const elapsed = !!yokai && phase === 'combat';
+    const { phase, yokai, receiver } = game;
+    const duel = !!(yokai || receiver);
+    const elapsed = duel && phase === 'combat';
     const district = DISTRICTS[game.map.district];
     if (this.root.dataset.phase !== phase) this.root.dataset.phase = phase;
     this.root.toggleAttribute('data-yokai', !!yokai);
     this.yokai.draw(yokai, elapsed);
-    hide(this.districtTag, phase !== 'prep' || !!yokai);
-    if (phase === 'prep' && !yokai) {
-      this.districtMotif(game.map.surrounding);
-      this.districtBearings(game.wave);
+    this.receiver.draw(game);
+    hide(this.districtTag, phase !== 'prep' || duel);
+    if (phase === 'prep' && !duel) {
+      this.districtMotif(TERRAIN[game.map.surrounding]);
+      this.districtBearings(`${bearingLabel(approach(game, 0))} / ${bearingLabel(approach(game, 1))}`);
     }
     this.districtName(district.site);
-    this.phase(elapsed ? 'Elapsed' : PHASE[phase]);
-    this.wave(yokai ? 'Yokai' : game.wave);
-    const timeLabel = elapsed ? 'Elapsed time' : 'Time remaining';
+    this.phase(elapsed ? t('Elapsed', 'Прошло') : PHASE[phase]);
+    this.wave(yokai ? t('Yokai', 'Ёкай') : receiver ? t('Receiver', 'Приёмник') : game.wave);
+    this.waveLimit(duel ? 0 : game.call ? CALL_ORDER.length : CAMPAIGN_WAVES);
+    const timeLabel = elapsed
+      ? t('Elapsed time', 'Прошло времени')
+      : t('Time remaining', 'Осталось времени');
     if (this.clock.ariaLabel !== timeLabel) this.clock.ariaLabel = timeLabel;
     this.time(Math.max(0, elapsed ? Math.floor(game.timer) : Math.ceil(game.timer)));
     this.dashboard.draw(game);
@@ -346,9 +395,9 @@ class FieldHud {
     if (!show) return;
     const gain = Math.ceil(game.mechRepairHealth);
     const cost = MECH_REPAIR.price;
-    const quote = game.canRepairMech ? `+${gain} HP · ${cost} CP` : `Need ${cost} CP`;
+    const quote = game.canRepairMech ? repairQuote(gain) : `${t('Need', 'Нужно')} ${cost} ${CP}`;
     text(this.repairQuote, quote);
-    const title = `Repair mech: restore ${gain} HP for ${cost} CP`;
+    const title = repairTitle(gain);
     if (this.repair.title !== title) this.repair.title = title;
   }
 
@@ -373,8 +422,8 @@ class FieldHud {
 
   private quote(button: HTMLButtonElement, game: GameView, index?: number) {
     const cost = game.propertyRepairCost(index);
-    const caption = index === undefined ? 'Repair all' : 'Repair';
-    const label = cost ? caption + ' · ' + cost + ' CP' : caption;
+    const caption = index === undefined ? t('Repair all', 'Чинить всё') : t('Repair', 'Чинить');
+    const label = cost ? `${caption} · ${cost} ${CP}` : caption;
     text(button, label);
     if (index !== undefined) {
       const description = game.map.objectives[index].name + ': ' + label;
@@ -409,17 +458,19 @@ class FieldHud {
       const gauge = this.gauges[i];
       if (prep) this.quote(gauge.repair, game, i);
       const { row, value, bar } = gauge;
+      row.toggleAttribute('data-risk', game.phase === 'combat' && i === threatenedLot(game.receiver));
       const current = Math.max(0, Math.ceil(hp));
       const state = hp <= 0 ? 'lost' : hp <= capacity * 0.25 ? 'low' : 'intact';
       if (row.dataset.state !== state) {
         row.dataset.state = state;
-        const warning = state === 'lost' ? 'lost' : 'integrity low';
+        const warning =
+          state === 'lost' ? t('lost', 'объект потерян') : t('integrity low', 'низкая прочность');
         text(gauge.alert, state === 'intact' ? '' : `${name}: ${warning}`);
       }
       if (gauge.shown === current && bar.max === capacity) continue;
       gauge.shown = current;
-      bar.setAttribute('aria-valuetext', `${current} of ${capacity}`);
-      text(value, current ? String(current) : 'Lost');
+      bar.setAttribute('aria-valuetext', `${current} ${t('of', 'из')} ${capacity}`);
+      text(value, current ? String(current) : t('Lost', 'Потерян'));
       meter(bar, current, capacity);
     }
   }
@@ -463,7 +514,7 @@ class FieldHud {
       this.interaction.prepend(mark);
       this.interactionMark = mark;
     }
-    this.interactionLabel(inputCopy(interaction.label));
+    this.interactionLabel(interaction.label);
     hide(this.interactionKey, touchMode() || interaction.kind === 'refill');
   }
 
@@ -474,18 +525,18 @@ class FieldHud {
       return;
     }
 
-    const policy = POLICY[game.wave];
+    const policy = game.receiver ? game.forecast : POLICY[game.wave];
     if (policy) this.policyText(policy);
     hide(this.policy, !policy);
 
     const { notice } = game;
     const boss = BOSSES[game.wave];
     const tactic = boss && BOSS_TACTICS[boss];
-    if (notice && !notice.grant && notice.text !== policy && (!notice.subtitle || subtitles)) {
-      this.noticeSpeaker(notice.speaker);
-      this.noticeText(inputCopy(notice.text));
+    if (notice && !notice.grant && !notice.policy && (!notice.subtitle || subtitles)) {
+      this.noticeSpeaker(SPEAKERS[notice.speaker] ?? notice.speaker);
+      this.noticeText(notice.text);
     } else if (tactic) {
-      this.noticeSpeaker('Forecast');
+      this.noticeSpeaker(t('Forecast', 'Прогноз'));
       this.noticeText(tactic);
     } else {
       hide(this.notice, true);
@@ -573,7 +624,8 @@ class ClankerDesk {
     this.selected = item;
     setPressed(item, true);
     this.showDemo(entry.art);
-    text(this.answer, inputCopy(entry.answer));
+    const answer = touchMode() && 'touchAnswer' in entry ? entry.touchAnswer : entry.answer;
+    text(this.answer, answer);
     replayArt(this.demo);
   }
 }
@@ -588,17 +640,35 @@ class RunReport {
   private waves = label('record-waves', formatNumber);
   private disabled = label('record-disabled', formatNumber);
   private longest = label('record-chain', formatNumber);
-  private water = label<number>('record-liters', (value) => `${formatNumber(value)} L`);
+  private water = label<number>('record-liters', (value) => `${formatNumber(value)} ${t('L', 'л')}`);
   private title = label('summary-title');
   private caption = label('summary-caption');
 
   draw(game: GameView): void {
     const { score } = game;
-    this.title(game.evicted ? 'YOU HAVE BEEN EVICTED' : 'EMERGENCY EVACUATION');
-    let caption = 'The work order closed before the shift was complete.';
+    this.title(
+      game.evicted
+        ? t('YOU HAVE BEEN EVICTED', 'ТЕБЯ ВЫСЕЛИЛИ')
+        : t('EMERGENCY EVACUATION', 'ЭКСТРЕННАЯ ЭВАКУАЦИЯ'),
+    );
+    let caption = t(
+      'The work order closed before the shift was complete.',
+      'Наряд закрыли до конца смены.',
+    );
     if (game.evicted) {
-      const result = game.call ? 'Shift complete.' : 'Yokai defeated.';
-      caption = `${result} The city has rezoned the block. Your lease was outside the context window.`;
+      const result = game.call
+        ? t('Shift complete.', 'Смена окончена.')
+        : game.yokai
+          ? t('Yokai defeated.', 'Ёкай повержен.')
+          : t(
+              'All 19 waves cleared. The Receiver is offline.',
+              'Все 19 волн отбиты. Приёмник отключён.',
+            );
+      const reason = t(
+        'The city has rezoned the block. Your lease was outside the context window.',
+        'Мэрия сменила назначение квартала. Твой договор аренды не поместился в окно контекста.',
+      );
+      caption = `${result} ${reason}`;
     }
     this.caption(caption);
     this.total(score.total);
@@ -631,6 +701,17 @@ function surfaceFor(
   return game.phase === 'upgrade' ? 'upgrade' : 'field';
 }
 
+function repairQuote(gain: number): string {
+  return `+${gain} ${HP} · ${MECH_REPAIR.price} ${CP}`;
+}
+
+function repairTitle(gain: number): string {
+  const cost = MECH_REPAIR.price;
+  return language === 'ru'
+    ? `Ремонт меха: восстановить ${gain} ед. прочности за ${cost} ГО`
+    : `Repair mech: restore ${gain} HP for ${cost} CP`;
+}
+
 function mountMechService(actions: DeskActions) {
   const host = el('upgrade-service');
   host.append(el<HTMLTemplateElement>('mech-service').content.cloneNode(true));
@@ -643,16 +724,15 @@ function mountMechService(actions: DeskActions) {
     const hp = Math.floor(game.player.hp);
     const gain = Math.ceil(game.mechRepairHealth);
     const full = gain === 0;
-    text(status, `${hp}/${MECH_REPAIR.maxHealth} HP · ${game.points} CP available`);
-    text(repair, full ? 'Full health' : `+${gain} HP · ${MECH_REPAIR.price} CP`);
+    const balance = language === 'ru' ? `доступно ${game.points} ГО` : `${game.points} CP available`;
+    text(status, `${hp}/${MECH_REPAIR.maxHealth} ${HP} · ${balance}`);
+    text(repair, full ? t('Full health', 'Мех цел') : repairQuote(gain));
     if (repair.disabled !== !game.canRepairMech) {
       if (!game.canRepairMech && document.activeElement === repair)
         status.focus({ preventScroll: true });
       repair.disabled = !game.canRepairMech;
     }
-    const name = full
-      ? 'Mech at full health'
-      : `Repair mech: restore ${gain} HP for ${MECH_REPAIR.price} CP`;
+    const name = full ? t('Mech at full health', 'Мех полностью исправен') : repairTitle(gain);
     if (repair.getAttribute('aria-label') !== name) repair.setAttribute('aria-label', name);
   };
 }
@@ -726,6 +806,7 @@ export class Desk {
     const entering = next !== this.surface;
     if (next === 'summary' && game) {
       if (entering) this.report.draw(game);
+      hide(el('summary-best').parentElement!, !!game.yokai);
       this.summaryBest(best);
     } else if (game && (next === 'field' || entering)) {
       this.field.draw(game, this.settings.subtitles, placement);
@@ -762,13 +843,16 @@ export class Desk {
   private drawSettings(game: GameView | null): void {
     const paused = !!game;
     const caption = game
-      ? (['croatia', 'europe', 'canada'] as const)
-          .map((district) => `${DISTRICTS[district].site}: ${surroundingFor(district, game.route)}`)
+      ? (['croatia', 'europe', 'canada', ...(game.call ? [] : EXTRA_DISTRICTS)] as const)
+          .map((district) => {
+            const terrain = surroundingFor(district, game.route);
+            return `${DISTRICTS[district].site}: ${TERRAIN[terrain]}`;
+          })
           .join(' · ')
-      : 'Adjust audio, aim, effects and subtitles.';
+      : t('Adjust audio, aim, effects and subtitles.', 'Настрой звук, прицел, эффекты и субтитры.');
     this.controlsHelp.drawPause(paused);
-    text(el('settings-title'), paused ? 'Shift paused' : 'Settings');
-    text(el('settings-caption'), game?.yokai ? game.forecast : caption);
+    text(el('settings-title'), paused ? t('Shift paused', 'Пауза') : t('Settings', 'Настройки'));
+    text(el('settings-caption'), game?.yokai || game?.receiver ? game.forecast : caption);
     hide(el('settings-back'), paused);
     hide(el('resume-game'), !paused);
     hide(el('pause-restart'), !paused);
@@ -776,7 +860,11 @@ export class Desk {
   }
 
   private drawUpgrade(game: GameView): void {
-    text(el('upgrade-caption'), `Wave ${game.wave} cleared. Pick one to continue.`);
+    const caption =
+      language === 'ru'
+        ? `Волна ${game.wave} отбита. Выбери улучшение, чтобы продолжить.`
+        : `Wave ${game.wave} cleared. Pick one to continue.`;
+    text(el('upgrade-caption'), caption);
     const list = el('upgrade-choices');
     list.replaceChildren();
     for (const [index, id] of game.choices.entries()) this.mountUpgrade(list, game, id, index);
@@ -790,7 +878,8 @@ export class Desk {
     stampUpgrade(choice, id);
     addText(choice, 'strong', upgrade.name);
     addText(choice, 'span', upgrade.description, 'upgrade-description');
-    const level = addText(choice, 'span', `Level ${game.levels[id] + 1}/3`, 'upgrade-level');
+    const rank = `${t('Level', 'Уровень')} ${game.levels[id] + 1}/3`;
+    const level = addText(choice, 'span', rank, 'upgrade-level');
     addText(level, 'kbd', key).setAttribute('aria-hidden', 'true');
     choice.addEventListener('click', () => this.actions.upgrade(id));
   }

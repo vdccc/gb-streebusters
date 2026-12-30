@@ -1,7 +1,10 @@
+import { mountPolygon, type PolygonController } from './polygon/controls';
 import { Bearings } from './bearings';
 import { Desk, type PausePanel, type Settings } from './desk';
 import { Dashboard } from './dashboard';
 import { Game, STEP } from './game';
+import { mountLanguage, t } from './i18n';
+import { load, save } from './storage';
 import { BurstMeter } from './burst-meter';
 import { BuildGuide } from './build-guide';
 import type { BuildKind, Input, Phase, Point, UpgradeId } from './model';
@@ -13,7 +16,7 @@ import { mountCatalogue } from './catalogue';
 import { Streets } from './view';
 import { graphicsMode } from './graphics';
 import { mountNozzles } from './nozzle-controls';
-import { readPair, type NozzlePair } from './nozzle-pair';
+import { readGaragePair } from './nozzle-pair';
 import { FieldKitHUD } from './survivors-ui';
 import { TankRack } from './tank-rack';
 import './style.css';
@@ -32,7 +35,6 @@ const DEFAULT_SETTINGS: Settings = {
   subtitles: true,
   graphics: 'auto',
 };
-const STORAGE = 'streetbusters.v1';
 const BINDINGS: Record<string, BuildKind | undefined> = {
   Digit1: 'planter',
   Digit2: 'barrier',
@@ -57,23 +59,6 @@ const LIVE: Readonly<Partial<Record<Phase, true>>> = {
   upgrade: true,
 };
 
-function load<T>(key: string, fallback: T): T {
-  try {
-    const value = localStorage.getItem(`${STORAGE}.${key}`);
-    return value === null ? fallback : (JSON.parse(value) as T);
-  } catch {
-    return fallback;
-  }
-}
-
-function save(key: string, value: Settings | NozzlePair | string | number | boolean) {
-  try {
-    localStorage.setItem(`${STORAGE}.${key}`, JSON.stringify(value));
-  } catch {
-    // The shift remains playable when browser storage is disabled.
-  }
-}
-
 function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSearchParams) {
   const pin = query.get('route') ?? '';
   const fixedRoute = /^[1-6]$/.test(pin) ? Number(pin) : undefined;
@@ -83,7 +68,18 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   const settings = { ...DEFAULT_SETTINGS, ...load<Partial<Settings>>('settings', {}) };
   settings.graphics = graphicsMode(settings.graphics);
   streets.setGraphics(settings.graphics);
-  const best = { normal: load('best', 0), short: load('shortBest', 0) };
+  function score(key: string) {
+    const n = load<unknown>(key, 0);
+    return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : 0;
+  }
+  const best = { normal: score('best19'), short: score('shortBest19') };
+  const legacy = document.getElementById('legacy-best')!;
+  if (score('best') || score('shortBest')) {
+    legacy.textContent = `${t('10-wave records · Normal / Short', 'Рекорды за 10 волн · Обычная / Короткая')}: ${score('best')} / ${score('shortBest')}`;
+    legacy.hidden = false;
+  }
+  let polygon: PolygonController | undefined;
+  let mouseCapture: number | undefined;
   let game: Game | null = null;
   let paused: PausePanel | null = null;
   let helper = false;
@@ -132,7 +128,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     focusStreet();
   }
   const dashboard = new Dashboard(firePulse);
-  const pair = readPair(load('nozzlePair', null), load('nozzle', null));
+  let pair = readGaragePair(load('nozzlePair', null), load('nozzle', null));
   const practice = new Practice(
     preview,
     streets,
@@ -146,14 +142,19 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   const catalogue = mountCatalogue(
     document.querySelector<HTMLButtonElement>('#open-equipment')!,
     document.getElementById('pause-equipment')!,
+    () => (game ? nozzles.current() : pair),
   );
   dashboard.nozzlePair(pair);
   const nozzles = mountNozzles(
     pair,
-    (pair) => {
-      save('nozzlePair', pair);
-      dashboard.nozzlePair(pair);
-      applyHose(pair);
+    (next) => {
+      if (polygon) return;
+      if (!game || game.wave <= 10) {
+        pair = structuredClone(next);
+        save('nozzlePair', pair);
+      }
+      dashboard.nozzlePair(next);
+      game?.equip(next);
       if (!paused) focusStreet();
     },
     inField,
@@ -189,10 +190,10 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     impellerWork.hidden = !available && fitting !== 'pump' && fitting !== 'clutch';
     if (impellerWork.hidden) return;
     impellerStatus.textContent = available
-      ? 'One part, one permanent fitting.'
+      ? t('One part, one permanent fitting.', 'Одна деталь, один выбор. Заменить её не получится.')
       : fitting === 'pump'
-        ? 'Booster Pump installed.'
-        : 'Ram Clutch installed.';
+        ? t('Booster Pump installed.', 'Установлен усиленный насос.')
+        : t('Ram Clutch installed.', 'Установлена таранная муфта.');
     for (const button of impellerButtons) {
       button.disabled = !available;
       button.dataset.installed = String(button.dataset.impeller === fitting);
@@ -201,13 +202,6 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
 
   function atBench() {
     return paused === 'bench' && game?.phase === 'prep';
-  }
-
-  function applyHose(pair: NozzlePair) {
-    if (!game) return;
-    game.stopHose();
-    game.player.nozzle = pair.slots[pair.active];
-    game.player.mutator = pair.mutators[pair.active];
   }
 
   function clearTouchAim() {
@@ -230,6 +224,11 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
 
   function useField() {
     if (!game || paused || helper || drafting()) return;
+    if (polygon) {
+      if (game.interaction)
+        polygon.session.action({ kind: 'interact', interaction: game.interaction.kind });
+      return;
+    }
     if (game.interact()) {
       clearInput();
       helper = true;
@@ -241,7 +240,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   }
 
   const thrusterControl = {
-    label: 'Glide',
+    label: t('Glide', 'Скольжение'),
     press: () => {
       if (!inField()) return;
       sound.unlock();
@@ -261,7 +260,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   }
 
   const dashControl = {
-    label: 'Dash',
+    label: t('Dash', 'Рывок'),
     press: () => {
       if (game?.phase !== 'combat' || !inField()) return;
       sound.unlock();
@@ -274,11 +273,11 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
 
   const rig = new TouchRig(document.getElementById('hud')!, {
     burst: {
-      label: 'Counterjet',
+      label: t('Counterjet', 'Контрструя'),
       press: pressBurst,
     },
     pulse: {
-      label: 'Pulse',
+      label: t('Pulse', 'Импульс'),
       press: () => {
         if (game?.phase === 'combat') input.pulse = true;
       },
@@ -286,7 +285,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     glide: thrusterControl,
     dash: dashControl,
     use: {
-      label: 'Use',
+      label: t('Use', 'Действие'),
       press: () => {
         sound.unlock();
         useField();
@@ -296,7 +295,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   const pulseText = rig.buttons.get('pulse')!.querySelector('span')!;
   const burstMeter = new BurstMeter(document.getElementById('hud')!, rig.buttons.get('burst')!);
   const glideButton = rig.buttons.get('glide')!;
-  glideButton.setAttribute('aria-label', 'Hold to glide');
+  glideButton.setAttribute('aria-label', t('Hold to glide', 'Удерживай для скольжения'));
   const dashButton = rig.buttons.get('dash')!;
   dashButton.setAttribute('aria-describedby', 'dash-status');
 
@@ -317,6 +316,9 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     lastTap = '';
     dashDirection = undefined;
     clearTouchAim();
+    if (mouseCapture !== undefined && canvas.hasPointerCapture(mouseCapture))
+      canvas.releasePointerCapture(mouseCapture);
+    mouseCapture = undefined;
     if (reason !== 'phase') rig.reset();
     input.spray = false;
     input.burst = false;
@@ -326,7 +328,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     touchGlide = false;
     elapsed = 0;
     const active = game;
-    if (active) {
+    if (active && !polygon) {
       active.stopHose();
       active.player.thrusting = false;
       active.player.moving = false;
@@ -341,12 +343,15 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     short: boolean,
     route = fixedRoute ?? 1 + Math.floor(Math.random() * 6),
     start: Game['start'] = 'campaign',
+    variationSeed = Math.floor(Math.random() * 4294967296),
   ) {
     practice.stop();
     clearInput();
     setOverview(false);
-    game = new Game(short, undefined, false, route, start);
-    applyHose(nozzles.current());
+    game = new Game(short, undefined, false, route, start, { variationSeed });
+    nozzles.set('campaign', structuredClone(pair), game);
+    dashboard.nozzlePair(pair);
+    game.equip(pair);
     aimAt = null;
     pointer = null;
     Object.assign(input.aim, game.player.aim);
@@ -358,9 +363,11 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   }
 
   function pause(panel: PausePanel = 'settings') {
+    if (polygon) return polygon.pause();
     if (!game || !LIVE[game.phase] || paused || helper || drafting()) return;
     if (panel === 'bench' && game.phase !== 'prep') return;
     clearInput();
+    if (panel === 'bench') nozzles.set('campaign', nozzles.current(), game);
     paused = panel;
   }
 
@@ -406,14 +413,15 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
       menu: () => {
         clearInput();
         game = null;
-        const saved = nozzles.current();
-        practice.select(saved.slots[saved.active]);
+        nozzles.set('garage', structuredClone(pair));
+        dashboard.nozzlePair(pair);
+        practice.select(pair.slots[pair.active]);
         setOverview(false);
         helper = false;
         paused = null;
       },
       restart: () => {
-        if (game) begin(game.short, game.route, game.start);
+        if (game) begin(game.short, game.route, game.start, game.variationSeed);
       },
       skip,
       select: pickTool,
@@ -444,6 +452,40 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     focusStreet();
   });
 
+  const labButton = document.querySelector<HTMLButtonElement>('#polygon')!;
+  labButton.addEventListener('click', () => {
+    if (game || polygon) return;
+    sound.unlock();
+    practice.stop();
+    clearInput();
+    pointer = aimAt = null;
+    document.body.classList.add('in-polygon');
+    polygon = mountPolygon({
+      streets,
+      clearInput,
+      exit() {
+        document.getElementById('dispatch')!.hidden = false;
+        document.getElementById('hud')!.hidden = true;
+        clearInput();
+        polygon?.dispose();
+        polygon = undefined;
+        game = null;
+        pointer = aimAt = null;
+        document.body.classList.remove('in-polygon');
+        nozzles.set('garage', structuredClone(pair));
+        dashboard.nozzlePair(pair);
+        practice.select(pair.slots[pair.active]);
+        streets.selectActor(undefined);
+        labButton.focus();
+      },
+    });
+    game = polygon.session.game;
+    nozzles.set('polygon', polygon.session.pair, game);
+    Object.assign(input.aim, game.player.aim);
+    previous = performance.now();
+    focusStreet();
+  });
+
   function recordEnding(run: Game) {
     endingRecorded = true;
     if (run.start === 'yokai') return;
@@ -451,11 +493,12 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     const total = run.score.total;
     if (total > best[mode]) {
       best[mode] = total;
-      save(run.short ? 'shortBest' : 'best', total);
+      save(run.short ? 'shortBest19' : 'best19', total);
     }
   }
 
   function aimPointer(event: PointerEvent) {
+    if (polygon && event.target !== canvas) return;
     if (event.pointerType === 'touch') return;
     mouseOnStreet = event.target === canvas;
     if (pointer === null) pointer = { x: event.clientX, z: event.clientY };
@@ -472,6 +515,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   });
   canvas.addEventListener('pointerdown', (event) => {
     if (!game || paused || helper || drafting()) return;
+    if (polygon?.session.paused) return;
     if (event.pointerType === 'touch') {
       if (touchAim || (game?.phase !== 'prep' && game?.phase !== 'combat')) return;
       event.preventDefault();
@@ -497,6 +541,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     if (game?.phase !== 'combat') return;
     if (event.button === 0) {
       input.spray = true;
+      mouseCapture = event.pointerId;
       canvas.setPointerCapture(event.pointerId);
     }
     if (event.button === 2) pressBurst();
@@ -546,6 +591,18 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
 
   window.addEventListener('keydown', (event) => {
     if (!game || drafting() || event.defaultPrevented) return;
+    if (polygon && event.target instanceof Element && event.target.closest('#polygon-ui')) return;
+    if (polygon && !event.repeat) {
+      if (event.code === 'KeyQ') {
+        polygon.session.action({ kind: 'swap', slot: polygon.session.pair.active === 0 ? 1 : 0 });
+        return;
+      }
+      if (event.code === 'KeyR') {
+        polygon.session.action({ kind: 'bottle' });
+        return;
+      }
+      if (event.code === 'KeyF' || event.code === 'Enter' || /^Digit/.test(event.code)) return;
+    }
     if (event.code === 'Escape' && !event.repeat) {
       event.preventDefault();
       if (paused === 'bench') resume();
@@ -618,6 +675,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     clearInput();
   });
   window.addEventListener('blur', () => {
+    polygon?.pause();
     if (!game) practice.stop();
     clearInput();
   });
@@ -626,6 +684,12 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     const frameSeconds = (now - previous) / 1000;
     const dt = Math.max(0, Math.min(0.1, frameSeconds));
     previous = now;
+    if (polygon && game !== polygon.session.game) {
+      clearInput();
+      game = polygon.session.game;
+      aimAt = pointer = null;
+      Object.assign(input.aim, game.player.aim);
+    }
     if (!game && practice.running) {
       elapsed += dt;
       while (elapsed >= STEP && practice.running) {
@@ -645,11 +709,12 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
         if (button.hidden !== !combat) button.hidden = !combat;
       }
       const cooldown = Math.ceil(game.player.pulseCooldown);
-      const pulseLabel = cooldown ? `Pulse ${cooldown}s` : 'Pulse';
+      const pulse = t('Pulse', 'Импульс');
+      const pulseLabel = cooldown ? `${pulse} ${cooldown}${t('s', ' с')}` : pulse;
       if (pulseText.textContent !== pulseLabel) pulseText.textContent = pulseLabel;
       syncGlide(glideButton, game.player, game.phase === 'prep' || combat);
     }
-    if (game && !paused && !helper && !drafting()) {
+    if (game && (polygon || (!paused && !helper && !drafting()))) {
       const dx =
         +Boolean(keys.has('KeyD') || keys.has('ArrowRight')) -
         +Boolean(keys.has('KeyA') || keys.has('ArrowLeft'));
@@ -666,8 +731,21 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
         input.aim.x += (aimAt.x - input.aim.x) * snap;
         input.aim.z += (aimAt.z - input.aim.z) * snap;
       }
-      elapsed += dt;
-      while (elapsed >= STEP) {
+      if (polygon) {
+        polygon.frame(dt, () => {
+          const sample = {
+            ...input,
+            aim: { ...input.aim },
+            x: dashDirection?.[0] ?? moveX,
+            z: dashDirection?.[1] ?? moveZ,
+          };
+          dashDirection = undefined;
+          input.burst = input.pulse = input.dash = false;
+          return sample;
+        });
+        game = polygon.session.game;
+      } else elapsed += dt;
+      while (!polygon && elapsed >= STEP) {
         const phase: Phase = game.phase;
         // A quick second tap can be released before the next simulation tick.
         input.x = dashDirection?.[0] ?? moveX;
@@ -679,12 +757,14 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
         input.dash = false;
         elapsed -= STEP;
         if (phase !== game.phase) {
+          if (game.phase === 'prep') nozzles.set('campaign', nozzles.current(), game);
           clearInput('phase');
           buildGuide.reset();
         }
       }
     }
-    if (game && !endingRecorded && (game.evicted || game.phase === 'defeat')) recordEnding(game);
+    if (!polygon && game && !endingRecorded && (game.evicted || game.phase === 'defeat'))
+      recordEnding(game);
     if (
       game?.build &&
       game.phase === 'prep' &&
@@ -697,27 +777,33 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     ) {
       buildGuide.hover(streets.aim(pointer.x, pointer.z));
     }
-    const placement = buildGuide.draw(paused || helper ? null : game, isTouch());
-    desk.draw(game, paused, helper, game?.short ? best.short : best.normal, placement);
+    const placement = buildGuide.draw(paused || helper || polygon ? null : game, isTouch());
+    if (!polygon) desk.draw(game, paused, helper, game?.short ? best.short : best.normal, placement);
+    else {
+      document.getElementById('dispatch')!.hidden = true;
+      document.getElementById('hud')!.hidden = false;
+    }
     catalogue(paused === 'settings' ? game : null);
-    if (game) tankRack.draw(game);
-    drawImpeller();
+    if (game && !polygon) tankRack.draw(game);
+    if (!polygon) drawImpeller();
     burstMeter.draw(playing && game?.phase === 'combat' ? game.player : null, pointer, isTouch());
-    fieldKit.draw(game && !paused && !helper ? game : null);
+    fieldKit.draw(game && !polygon && !paused && !helper ? game : null);
     const camera = !game ? 'attract' : overview ? 'district' : isTouch() ? 'follow' : 'field';
     if (!document.hidden && !paused && !helper) streets.sampleFrame(frameSeconds);
     streets.draw(game ?? preview, dt, settings.reduced, camera, placement);
-    bearings.draw(game, overview);
+    bearings.draw(polygon ? null : game, overview);
     if (game) {
+      const audible = !paused && !helper && !drafting() && !polygon?.session.paused && !document.hidden;
       sound.render(
         game.events,
-        !paused && !helper && !drafting() && game.player.spraying,
+        audible && game.player.spraying,
         game.player.water,
         settings.volume,
-        !paused && !helper && !drafting() && game.phase === 'combat' ? 'game' : 'calm',
+        audible && game.phase === 'combat' ? 'game' : 'calm',
         game.enemies.length,
-        !paused && !helper && !drafting() && game.player.thrusting,
-        playing && game.player.mutator === 'railgun' ? game.player.hammerCharge : 0,
+        audible && game.player.thrusting,
+        audible && playing && game.player.mutator === 'railgun' ? game.player.hammerCharge : 0,
+        game,
       );
       game.events.length = 0;
     } else {
@@ -742,6 +828,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   requestAnimationFrame(update);
 }
 
+mountLanguage();
 const canvas = document.querySelector<HTMLCanvasElement>('#street');
 if (!canvas) throw new Error('Missing street canvas');
 canvas.tabIndex = -1;
@@ -755,8 +842,10 @@ function launch(street: HTMLCanvasElement): void {
     const alert = document.createElement('p');
     alert.setAttribute('role', 'alert');
     alert.className = 'startup-error';
-    alert.textContent =
-      'Streetbusters could not open the street. Try a browser with WebGL 2 enabled, then reload.';
+    alert.textContent = t(
+      'Streetbusters could not open the street. Try a browser with WebGL 2 enabled, then reload.',
+      'Не удалось загрузить улицу. Включи WebGL 2 в браузере и обнови страницу.',
+    );
     document.body.append(alert);
     console.error(error);
   }

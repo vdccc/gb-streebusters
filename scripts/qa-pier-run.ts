@@ -18,7 +18,8 @@ async function pauseAndCheckRoute(page: Page, route: number, short = true) {
   await caption.waitFor();
   assert.equal(
     await caption.innerText(),
-    `Luka District: ${terrain(1)} · Tram Quarter: ${terrain(2)} · Northbank: ${terrain(4)}`,
+    `Luka District: ${terrain(1)} · Tram Quarter: ${terrain(2)} · Northbank: ${terrain(4)} · ` +
+      `Lockworks: ${terrain(1)} · Exchange Yard: ${terrain(2)} · Spillway: ${terrain(4)}`,
   );
 }
 
@@ -166,31 +167,64 @@ async function checkRouteRolls(page: Page) {
     await dev.listen();
     const url = dev.resolvedUrls?.local[0];
     assert(url);
-    // Scope the deterministic draws to main.ts; never change Three.js or simulation randomness.
+    // Sample the run identity, never provide route draws in a particular consumption order.
     await page.route('**/src/main.ts', async (route) => {
       const response = await route.fetch();
       const fixture = `
-        const Math = Object.create(globalThis.Math);
-        const rolls = [0.75, 0.25, 0.58];
-        Math.random = () => rolls.shift();
+        import { Game as Shift } from '/src/game.ts';
+        const tick = Shift.prototype.step;
+        let current;
+        let generation = 0;
+        Shift.prototype.step = function(dt,input) {
+          if (current !== this) {
+            current = this;
+            window.runIdentity = {generation: ++generation,route: this.route, variation: this.variationSeed};
+          }
+          return tick.call(this,dt,input);
+        };
       `;
       await route.fulfill({ response, body: fixture + (await response.text()) });
     });
+    let generation = 0;
+    async function identity(short = true) {
+      await page.locator('#hud[data-phase="prep"]').waitFor();
+      const handle = await page.waitForFunction((previous) => {
+        const run = (
+          window as typeof window & {
+            runIdentity?: { generation: number; route: number; variation: number };
+          }
+        ).runIdentity;
+        return run && run.generation > previous ? run : undefined;
+      }, generation);
+      const { generation: current, ...run } = (await handle.jsonValue())!;
+      generation = current;
+      await handle.dispose();
+      assert(Number.isInteger(run.route) && run.route >= 1 && run.route <= 6);
+      assert(Number.isInteger(run.variation));
+      await pauseAndCheckRoute(page, run.route, short);
+      return run;
+    }
     for (const invalid of ['0', '7', '01', 'letters']) {
       await page.goto(new URL(`?short=1&route=${invalid}`, url).href);
-      await pauseAndCheckRoute(page, 5);
+      generation = 0;
+      await identity();
     }
-
+    await page.goto(new URL('?short=1&route=5', url).href);
+    generation = 0;
+    const initial = await identity();
+    assert.equal(initial.route, 5);
     await page.locator('#pause-restart').click();
-    await pauseAndCheckRoute(page, 5);
+    assert.deepEqual(await identity(), initial);
     await page.locator('#pause-menu').click();
     await page.locator('#start-run').click();
-    await pauseAndCheckRoute(page, 2, false);
+    const next = await identity(false);
+    assert.equal(next.route, initial.route);
+    assert.notEqual(next.variation, initial.variation);
     await page.locator('#pause-restart').click();
-    await pauseAndCheckRoute(page, 2, false);
+    assert.deepEqual(await identity(false), next);
     await page.locator('#pause-menu').click();
     await page.locator('#start-short').click();
-    await pauseAndCheckRoute(page, 4);
+    assert.notEqual((await identity()).variation, next.variation);
     if (process.env.QA_ROLLER === '1') await rollerRun(page, url);
   } finally {
     await dev.close();

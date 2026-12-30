@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { chromium, type Locator, type Page } from 'playwright-core';
 import { preview } from 'vite';
+import { ATTACK_IDS, GEAR_IDS, MOD_IDS, SUPPORT_IDS, WATER_IDS } from '../src/expansion/ids';
+import { entries as expansion } from '../src/expansion/registry';
+
+const additions = new Map<string, { label: string; description: string }>([
+  ...WATER_IDS.map((id) => [`nozzle:${id}`, expansion[id]] as const),
+  ...MOD_IDS.map((id) => [`mutator:${id}`, expansion[id]] as const),
+  ...GEAR_IDS.map((id) => [`field:${id}`, expansion[id]] as const),
+  ...[...ATTACK_IDS, ...SUPPORT_IDS].map((id) => [`enemy:${id}`, expansion[id]] as const),
+] as const);
 
 const pairKey = 'streetbusters.v1.nozzlePair';
 const savedPair = JSON.stringify({ slots: ['narrow', 'wide'], mutators: ['bank', 'saver'], active: 1 });
@@ -11,7 +20,14 @@ async function checkBay(page: Page, saved: boolean) {
   const bounds = await page.locator('#garage-stage').boundingBox();
   assert(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width);
   assert(bounds.y + bounds.height <= height && bounds.height > 100, 'live bay must fit on screen');
-  for (const id of ['start-run', 'start-short', 'open-briefing', 'open-settings', 'open-equipment']) {
+  for (const id of [
+    'start-run',
+    'start-short',
+    'open-briefing',
+    'open-settings',
+    'open-equipment',
+    'language',
+  ]) {
     const box = await page.locator(`#${id}`).boundingBox();
     assert(box && box.x >= 0 && box.y >= 0, id);
     assert(box.x + box.width <= width && box.y + box.height <= height, id);
@@ -23,7 +39,7 @@ async function checkBay(page: Page, saved: boolean) {
       `bay must not cover ${id}`,
     );
   }
-  assert.equal(await page.locator('.dispatch-actions button').count(), 2);
+  assert.equal(await page.locator('.dispatch-actions :is(#start-run, #start-short)').count(), 2);
   assert.equal(await page.locator('#menu-best').textContent(), '1,234');
   assert.equal(await page.locator('#start-bonglandia, #prototype-link, #depot').count(), 0);
   assert.equal(await page.getByRole('button', { name: /test spray/i }).count(), 0);
@@ -64,7 +80,18 @@ async function catalogue(page: Page, touch: boolean) {
       await activate(entry);
       const key = await entry.getAttribute('data-entry');
       assert(key);
+      assert(!entries.has(key), `Duplicate equipment entry ${key}`);
       entries.add(key);
+      const addition = additions.get(key);
+      if (addition) {
+        const detail = dialog.locator('.catalogue-detail');
+        assert.equal(await detail.locator('h3').textContent(), addition.label, key);
+        const spec = await detail.locator('.catalogue-spec').innerText();
+        assert(spec && !/undefined|NaN/.test(spec), `Missing specifications for ${key}`);
+        const effect = await detail.locator('.catalogue-spec + p').textContent();
+        assert(effect?.includes(addition.description), `Wrong effect for ${key}`);
+        await activate(dialog.locator('#replay-art'));
+      }
       const svg = dialog.locator('.catalogue-stage svg.item-demo');
       assert.equal(await svg.getAttribute('data-art'), key);
       const drawing = await svg.evaluate((el) => {
@@ -82,10 +109,12 @@ async function catalogue(page: Page, touch: boolean) {
       assert(!drawings.has(drawing.paths), `Duplicate effect for ${key}`);
       drawings.add(drawing.paths);
       if (touch) assert.equal(drawing.active, 0, `Reduced motion for ${key}`);
+      else if (addition) assert(drawing.active > 0, `Replay did not animate ${key}`);
     }
     await activate(dialog.locator('#replay-art'));
   }
-  assert(drawings.size >= 60);
+  assert.equal(additions.size, 81);
+  for (const key of additions.keys()) assert(entries.has(key), `Missing equipment entry ${key}`);
   assert(entries.has('nozzle:conductor') && entries.has('field:capacitor'));
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.activeElement?.id === 'open-equipment');
@@ -172,6 +201,40 @@ async function start(page: Page, touch: boolean, short: boolean) {
   await page.keyboard.press('Escape');
 }
 
+async function checkLanguage(page: Page) {
+  const garage = page.locator('#street[data-camera=attract]');
+  const start = page.locator('#start-run strong');
+  const selector = page.locator('#language');
+  await page.goto(base);
+  await garage.waitFor();
+  assert.equal(await selector.inputValue(), 'ru');
+  assert.equal(await start.innerText(), 'Начать игру');
+  await page.getByRole('button', { name: 'Управление' }).click();
+  await page.getByText('Взаимодействовать', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('combobox', { name: 'Язык' }).selectOption('en');
+  await page.locator('html[lang=en] #street[data-camera=attract]').waitFor();
+  assert.equal(await start.innerText(), 'Start game');
+  await page.goto(`${base}?short=1&route=2`);
+  await page.locator('#hud[data-phase=prep]').waitFor();
+  assert.equal(await page.locator('#wave-number').innerText(), 'Wave 1');
+  await page.locator('#pause-game').click();
+  await page.locator('#pause-menu').click();
+
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('ru');
+  await page.locator('html[lang=ru] #street[data-camera=attract]').waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('route'), '2');
+  await page.locator('#start-run').click();
+  await page.locator('#hud[data-phase=prep]').waitFor();
+  assert.equal(await page.locator('#wave-number').innerText(), 'Волна 1');
+  await page.getByRole('button', { name: 'К бою' }).click();
+  await page.locator('#hud[data-phase=combat]').waitFor();
+  console.log(
+    'PASS Russian browser locale, translated guide, saved override and garage after quick-start',
+  );
+}
+
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'silent' });
 const listen = server.httpServer.address();
 assert(listen && typeof listen === 'object');
@@ -181,6 +244,12 @@ const browser = await chromium.launch({
   args: ['--enable-unsafe-swiftshader'],
 });
 try {
+  const russian = await browser.newPage({ locale: 'ru-RU', viewport: { width: 1080, height: 720 } });
+  try {
+    await checkLanguage(russian);
+  } finally {
+    await russian.close();
+  }
   const layouts = [
     { name: 'desktop', width: 1220, height: 740, touch: false },
     { name: 'landscape', width: 740, height: 360, touch: true },
@@ -189,6 +258,7 @@ try {
   ];
   for (const { name, width, height, touch } of layouts) {
     const page = await browser.newPage({
+      locale: 'en-US',
       viewport: { width, height },
       hasTouch: touch,
       isMobile: touch,
@@ -200,7 +270,8 @@ try {
       await page.addInitScript(
         ({ pairKey, savedPair }) => {
           localStorage.setItem('streetbusters.v1.bonglandiaUnlocked', 'true');
-          localStorage.setItem('streetbusters.v1.best', '1234');
+          localStorage.setItem('streetbusters.v1.best', '2345');
+          localStorage.setItem('streetbusters.v1.best19', '1234');
           if (location.search === '?bonglandia=1') localStorage.setItem(pairKey, savedPair);
         },
         { pairKey, savedPair },

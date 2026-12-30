@@ -26,6 +26,18 @@ const TIP: Record<NozzleId, number> = {
   rotary: 0.425,
   hammer: 0.365,
   conductor: 0.465,
+  W01: 0.39,
+  W02: 0.48,
+  W03: 0.35,
+  W04: 0.53,
+  W05: 0.46,
+  W06: 0.42,
+  W07: 0.56,
+  W08: 0.38,
+  W09: 0.315,
+  W10: 0.36,
+  W11: 0.52,
+  W12: 0.44,
 };
 const TRIDENT = [0, 0.19, -0.19];
 const FAN = [0, 0.12, -0.12, 0.24, -0.24];
@@ -164,6 +176,68 @@ function cannon(p: Sculpt) {
   p.part('tube', 0, 0, -0.017, 0.28, 0.105, 0.28, frame, AXLE);
 }
 
+// Cast heads share one throat. The attachment is visible above it from the street camera.
+function launcher(id: NozzleId, p: Sculpt, z: number) {
+  p.part('tube', 0, 0, z / 2, 0.22, z - 0.04, 0.22, navy, AXLE);
+  p.part('tube', 0, 0, z - 0.066, 0.25, 0.065, 0.25, gold, AXLE);
+  p.part('tube', 0, 0, z - 0.018, 0.182, 0.036, 0.182, aqua, AXLE);
+  switch (id) {
+    case 'W01':
+      for (const side of [-1, 1]) {
+        p.box(side * 0.16, 0, 0.17, 0.14, 0.32, 0.28, ceramic);
+        p.box(side * 0.16, 0.17, 0.17, 0.07, 0.035, 0.22, enamel);
+      }
+      break;
+    case 'W02':
+      for (const at of [0.09, 0.21, 0.33]) p.box(0, 0, at, 0.51, 0.28, 0.06, amber);
+      break;
+    case 'W03':
+      p.part('tube', 0, 0, 0.15, 0.49, 0.23, 0.49, enamel, AXLE);
+      p.part('tube', 0, 0, 0.19, 0.51, 0.055, 0.51, ceramic, AXLE);
+      break;
+    case 'W04':
+      p.part('tube', 0, 0, 0.32, 0.19, 0.52, 0.19, steel, 0, 0, AXLE);
+      for (const side of [-1, 1]) p.box(side * 0.24, 0, 0.32, 0.08, 0.27, 0.23, amber);
+      break;
+    case 'W05':
+      p.box(0, 0, 0.12, 0.47, 0.2, 0.12, ceramic);
+      p.box(-0.2, 0, 0.24, 0.1, 0.2, 0.33, enamel);
+      p.box(-0.156, 0, 0.38, 0.18, 0.18, 0.08, aqua);
+      break;
+    case 'W06':
+      p.part('ball', 0, 0.06, 0.17, 0.43, 0.51, 0.36, enamel);
+      p.part('tube', 0, 0.3, 0.17, 0.19, 0.06, 0.19, gold);
+      break;
+    case 'W07':
+      p.box(-0.13, 0, 0.25, 0.09, 0.22, 0.46, ceramic);
+      for (const at of [0.1, 0.37]) p.part('tube', -0.21, 0, at, 0.18, 0.23, 0.18, amber);
+      break;
+    case 'W08':
+      p.part('bevel', 0, 0.08, 0.16, 0.32, 0.38, 0.32, steel);
+      p.box(0, 0.27, 0.16, 0.43, 0.08, 0.12, amber);
+      break;
+    case 'W09':
+      p.box(0, 0, 0.11, 0.58, 0.19, 0.14, cobalt);
+      for (const side of [-1, 1]) p.box(side * 0.25, 0, 0.17, 0.08, 0.41, 0.22, ceramic);
+      break;
+    case 'W10':
+      p.box(0, -0.09, 0.15, 0.56, 0.11, 0.22, steel);
+      p.part('tube', 0, -0.13, 0.25, 0.16, 0.66, 0.16, enamel, 0, 0, AXLE);
+      break;
+    case 'W11':
+      for (const side of [-1, 1]) {
+        p.part('box', side * 0.16, 0, 0.2, 0.38, 0.11, 0.1, amber, 0, side * 0.6);
+        p.box(side * 0.3, 0, 0.09, 0.07, 0.17, 0.1, steel);
+      }
+      break;
+    case 'W12':
+      p.part('tube', 0, 0.04, 0.18, 0.33, 0.38, 0.33, aqua, 0, 0, AXLE);
+      for (const side of [-1, 1])
+        p.part('tube', side * 0.19, 0.04, 0.18, 0.4, 0.06, 0.4, cobalt, 0, 0, AXLE);
+      break;
+  }
+}
+
 // Build the couplings just once; only the selected fitting costs a draw.
 function fitting(id: NozzleId, p: Sculpt) {
   const z = TIP[id];
@@ -215,6 +289,9 @@ function fitting(id: NozzleId, p: Sculpt) {
         p.box(x, 0, 0.225, 0.115, 0.145, 0.058, gold);
         p.box(x, 0, z - 0.037, 0.103, 0.137, 0.074, aqua);
       }
+      break;
+    default:
+      launcher(id, p, z);
   }
 }
 

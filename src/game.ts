@@ -1,17 +1,29 @@
+import type { NozzlePair } from './nozzle-pair';
+import { TrialRandom } from './polygon/random';
+import { afterDefense, CAMPAIGN_WAVES, YOKAI_AFTER } from './progression';
+import { Mechanics } from './expansion/runtime';
+import { planDispatch, type DispatchPlan } from './expansion/dispatch';
+import { HaulRoutes } from './expansion/routes';
+import { Receiver } from './expansion/receiver';
+import { Lockworks } from './expansion/lockworks';
+import { Exchange } from './expansion/exchange';
+import { Spillway } from './expansion/spillway';
+import type { Machinery } from './model';
+import type { Footprint } from './expansion/contracts';
+import { Observation } from './polygon/observe';
+import type { Cover } from './expansion/contacts';
+import type { SpawnSpec, TrialSpec } from './polygon/scenario';
+import type { TrialObserver } from './polygon/events';
+import { DEFAULT_RULES, type Rules } from './rules';
 import { Yokai, YOKAI_RADIUS, DEMOLITION_TIME } from './yokai';
 import { EnemyScrap } from './enemy-scrap';
 import { ARRIVAL, FRAGRANCE_WAVES, HYDROGEN_BANTER, UTILITY_GRANTS } from './civic';
-import { BOSSES, BUILD, POLICY, TANK_CAPACITY, TANK_UPGRADE, UPGRADES } from './content';
+import { BOSSES, BUILD, POLICY, TANK_UPGRADE, UPGRADES } from './content';
 import { Fight } from './fight';
+import { language, t } from './i18n';
 import {
   approachVelocity,
-  DASH_COOLDOWN,
-  DASH_COST,
   DASH_MIN_SPEED,
-  DASH_SECONDS,
-  DASH_SPEED,
-  GLIDE_DRAIN,
-  GLIDE_MAX_SPEED,
   GLIDE_MIN_SPEED,
   isSlipstream,
   Kickturn,
@@ -59,20 +71,20 @@ import { ScrapStreak } from './streak';
 export const STEP = 1 / 60;
 export const EMERGENCY_TANK = { price: 12, liters: 40, limit: 5 } as const;
 export const MECH_REPAIR = { price: 12, health: 25, maxHealth: 100 } as const;
-const LAPS = 10;
 const REPAIR = 10;
 const PERMIT_REPAIR = 4;
 export const EVACUATION = 3.1;
 const REZONING = 4.4;
 const ECONOMY_BONUS = 2;
 const PLAYER_RADIUS = 0.25;
-const WALK_SPEED = 5.4;
 const PROP_PLOW_SPEED = 8;
 const PROP_PLOW_LOSS = 0.75;
-const TAP_FLOW = 48; // L/s, doubling after two seconds at the same tap.
 const TAP_RAMP_SECONDS = 2;
-const REFILLING = { kind: 'refill', label: 'Refilling' } as const;
-const GENERAL_THREAT = 'Protect the marked properties. Keep an open lane to a tap.';
+const REFILLING = { kind: 'refill', label: t('Refilling', 'Заправка') } as const;
+const GENERAL_THREAT = t(
+  'Protect the marked properties. Keep an open lane to a tap.',
+  'Защищай отмеченные здания. Оставь проход к крану.',
+);
 const TIMINGS = { normal: [20, 90], short: [9, 11] } as const;
 const CALL_TIMINGS = { normal: [20, 46], short: [9, 24] } as const;
 const UPGRADE_LIST = Object.keys(UPGRADES) as UpgradeId[];
@@ -100,7 +112,22 @@ function scoreFootprint(map: DistrictMap) {
   return { report, pavement: report };
 }
 
+export interface GameOptions {
+  readonly rules?: Rules;
+  readonly trial?: boolean;
+  readonly variationSeed?: number;
+  readonly observer?: TrialObserver;
+}
+
 export class Game implements GameView {
+  readonly covers: Cover[] = [];
+  readonly observe?: Observation;
+  combatTick = 0;
+  private dashRules = DEFAULT_RULES.ability.dash;
+  rules: Rules;
+  readonly trial: boolean;
+  readonly variationSeed: number;
+  readonly observer?: TrialObserver;
   map: DistrictMap;
   private scoring: { report: Tile[]; pavement: Tile[] };
   readonly scrap = new EnemyScrap();
@@ -133,10 +160,19 @@ export class Game implements GameView {
   private housingCheck = new Flow();
   private placementKey = NO_CELL;
   private placementValid = false;
+  private haulRoutes?: HaulRoutes;
+  layoutRevision = 0;
+
+  private invalidatePlacement() {
+    this.placementKey = NO_CELL;
+    this.layoutRevision++;
+  }
 
   private readonly durations: readonly [number, number];
+  dispatch?: DispatchPlan;
   readonly survivors: FieldKit;
   private fight = new Fight(this);
+  mechanics?: Mechanics;
   private occupied = new Map<number, Deployable>();
   private noticeTime = 0;
   private clankerGrants = 0;
@@ -165,35 +201,224 @@ export class Game implements GameView {
 
   constructor(
     readonly short = false,
-    seed = 0x53425553,
+    readonly seed = 0x53425553,
     oneCall = false,
     readonly route = 1 + ((seed >>> 0) % 6),
     readonly start: 'campaign' | 'yokai' = 'campaign',
+    options: GameOptions = {},
   ) {
-    const district = start === 'yokai' ? districtFor(LAPS) : districtFor(1);
+    this.rules = options.rules ?? DEFAULT_RULES;
+    this.trial = options.trial ?? false;
+    this.variationSeed = options.variationSeed ?? seed;
+    this.observer = options.observer;
+    if (options.observer) this.observe = new Observation(options.observer, () => this.combatTick);
+    const district = start === 'yokai' ? districtFor(YOKAI_AFTER) : districtFor(1);
     this.map = makeMap(district, surroundingFor(district, route));
     this.scoring = scoreFootprint(this.map);
     this.player = this.newPlayer();
     this.rng = seed || 1;
-    this.survivors = new FieldKit(seed, start === 'yokai' ? LAPS : 0);
+    this.survivors = new FieldKit(seed, start === 'yokai' ? YOKAI_AFTER : 0, this.rules);
     const timings = oneCall ? CALL_TIMINGS : TIMINGS;
     this.durations = short ? timings.short : timings.normal;
     this.timer = this.durations[0];
     this.loadCivicSites();
     if (start === 'yokai') {
-      this.wave = LAPS;
+      this.wave = YOKAI_AFTER;
       claimConstructionYard(this.map);
       this.startFinale();
       return;
     }
-    this.survivors.startWave();
+    this.survivors.startWave(this.wave);
     if (oneCall) {
       this.call = { target: CALL_ORDER[0], missed: 0, limit: MISSED_CALL_LIMIT };
-      this.say('Dispatch', 'One address per wave. Start when you’re ready.', 6);
+      this.say(
+        'Dispatch',
+        t(
+          'One address per wave. Start when you’re ready.',
+          'Одна волна — один адрес. Начинай, когда будешь готов.',
+        ),
+        6,
+      );
     } else {
-      this.say('Dispatch', 'Protect the marked properties. Use prep to place a sprinkler.', 9);
+      this.say(
+        'Dispatch',
+        t(
+          'Protect the marked properties. Use prep to place a sprinkler.',
+          'Защищай отмеченные здания. До начала волны поставь поливатель.',
+        ),
+        9,
+      );
     }
   }
+
+  scheduledMotion() {
+    if (!this.machinery || this.receiver) return [];
+    return [this.machinery.forecast(this, Math.max(0, this.warningTick - this.combatTick))];
+  }
+
+  get hazardActive() {
+    return this.phase !== 'combat' || this.combatTick > this.warningTick;
+  }
+
+  selectedSlot: 0 | 1 = 0;
+  readonly effects: Footprint[] = [];
+  readonly intents: Footprint[] = [];
+  machinery?: Machinery;
+  receiver?: Receiver;
+
+  get cleared() {
+    return this.fight.cleared;
+  }
+
+  setRules(rules: Rules) {
+    this.rules = this.survivors.rules = rules;
+    this.invalidatePlacement();
+  }
+
+  trialRandom?: TrialRandom;
+  private warningTick = 0;
+  get locks() {
+    return this.fight.locks;
+  }
+
+  equip(pair: NozzlePair) {
+    this.stopHose();
+    this.selectedSlot = pair.active;
+    this.player.nozzle = pair.slots[pair.active];
+    this.player.mutator = pair.mutators[pair.active];
+  }
+
+  configureTrial(spec: TrialSpec) {
+    const tunedDirector = spec.edits.some((edit) => edit.key === 'trial.director.mode');
+    this.trialRandom = new TrialRandom(
+      spec.seed,
+      tunedDirector ? this.rules.trial.director.mode : spec.director,
+    );
+    this.warningTick = spec.hazard?.warningTick ?? 0;
+    if (!this.trial && spec.terminal !== 'campaign') throw new Error('Fixture outside trial');
+    this.survivors.campaignWave = spec.wave;
+    this.map = structuredClone(spec.terrain);
+    if (spec.edits.some((edit) => edit.key === 'economy.lot.hp')) {
+      for (const lot of this.map.objectives) {
+        lot.hp = Math.min(lot.hp / lot.capacity, 1) * this.rules.economy.lot.hp;
+        lot.capacity = this.rules.economy.lot.hp;
+      }
+    }
+    this.scoring = scoreFootprint(this.map);
+    this.wave = spec.wave;
+    this.phase = spec.phase;
+    this.timer = this.trial ? spec.horizon / 60 : this.durations[Number(spec.phase === 'combat')];
+    this.points = spec.points;
+    this.emergencyTanks = spec.reserves;
+    this.pressure = spec.pressure;
+    this.scenery.restore(spec.props);
+    this.setupMachinery();
+    if (spec.hazard?.enabled === false) this.warningTick = Number.MAX_SAFE_INTEGER;
+    if (spec.encounter === 'receiver' && this.machinery instanceof Spillway)
+      this.receiver = new Receiver(this, this.machinery.valves);
+    if (spec.encounter === 'yokai') this.yokai = new Yokai(this);
+
+    const { position, velocity, aim, ...stats } = spec.player;
+    const { active, slots, mutators } = spec.pair;
+    this.selectedSlot = active;
+    Object.assign(this.player, stats, position, {
+      aim: { ...aim },
+      glideVelocity: { ...velocity },
+      nozzle: slots[active],
+      mutator: mutators[active],
+    });
+    Object.assign(this.levels, spec.upgrades);
+    for (const card of spec.kit) this.survivors.install(card);
+    this.survivors.drops = spec.salvage.map((drop) => ({
+      ...drop,
+      origin: { ...(drop.origin ?? { x: drop.x, z: drop.z }) },
+    }));
+    for (const original of spec.deployables) {
+      const item = { ...original };
+      this.deployables.push(item);
+      this.occupied.set(cellAt(item.x, item.z), item);
+    }
+    if (!this.trial) this.prepareDispatch();
+    this.refreshRoutes();
+    if (!this.trial && this.phase === 'combat' && !this.yokai && !this.receiver)
+      this.fight.begin(this.timer, BOSSES[this.wave]);
+  }
+
+  get valves() {
+    return this.machinery instanceof Spillway ? this.machinery.valves : undefined;
+  }
+
+  private prepareDispatch() {
+    if (this.call || this.wave <= 10) return;
+    this.machinery?.reset();
+    this.dispatch = planDispatch({
+      wave: this.wave,
+      short: this.short,
+      seed: this.seed,
+      route: this.route,
+      variationSeed: this.variationSeed,
+      previous: this.dispatch,
+      tuning: this.rules.dispatch,
+      properties: this.map.objectives.flatMap((lot, i) => (lot.hp > 0 ? [i] : [])),
+      arc: this.player.nozzle === 'conductor' || this.survivors.capacitor,
+      circuit: this.deployables.some((d) => d.kind === 'cabinet'),
+      salvage: this.survivors.drops.length > 0,
+    });
+  }
+
+  private setupMachinery() {
+    const { district } = this.map;
+    this.machinery =
+      district === 'lockworks'
+        ? new Lockworks()
+        : district === 'exchange'
+          ? new Exchange()
+          : district === 'spillway'
+            ? new Spillway()
+            : undefined;
+  }
+
+  damageMech(damage: number, source: string) {
+    const p = this.player;
+    if (p.hurt > 0 || p.hp <= 0) return;
+    const before = p.hp;
+    const scaled = damage * (this.call ? 0.66 : 1);
+    let applied = scaled;
+    if (this.mechanics)
+      for (const { handler } of this.mechanics.mounted.values())
+        applied -= handler.absorb?.(this.combat, applied) ?? 0;
+    if (applied > 0) p.hurt = 0.55;
+    p.hp = Math.max(0, before - applied);
+    this.observe?.impact(source, 'mech', 'mech', before, p.hp, damage, {
+      actorId: 'hostile',
+      mitigated: damage - scaled,
+      absorbed: scaled - applied,
+    });
+    this.signal('hit', p, 1);
+  }
+
+  get devices() {
+    return this.mechanics?.ctx.devices;
+  }
+  get statuses() {
+    return this.mechanics?.ctx.statuses;
+  }
+
+  get combat() {
+    return this.fight.context;
+  }
+
+  arrival(spec: SpawnSpec) {
+    this.fight.arrival(spec);
+  }
+
+  spawnFixture(spec: SpawnSpec) {
+    if (!this.trial) throw new Error('Fixture outside trial');
+    return this.fight.spawnFixture(spec);
+  }
+
+  readonly shotBlocked = (index: number) =>
+    !this.map.tiles[index]?.shotTransparent && this.blocked(index);
 
   get echoFronts() {
     return this.fight.echoFronts;
@@ -238,18 +463,37 @@ export class Game implements GameView {
   get forecast() {
     if (this.yokai)
       return this.yokai.berserk
-        ? 'Yokai: dodge the spin and spray the green cards. Break the mask to stop the flame.'
-        : 'Yokai: flank the guard and break the case. Pass near purple canisters for an automatic 80 L refill.';
-    const shift = this.phase === 'prep' ? this.wave : Math.min(this.wave + 1, LAPS);
+        ? t(
+            'Yokai: dodge the spin and spray the green cards. Break the mask to stop the flame.',
+            'Ёкай: уклоняйся от вращающихся клинков и бей струёй по зелёным видеокартам. Сломай маску, чтобы погасить пламя.',
+          )
+        : t(
+            'Yokai: flank the guard and break the case. Pass near purple canisters for an automatic 80 L refill.',
+            'Ёкай: обойди защиту сбоку и разбей корпус. Проезжай рядом с фиолетовыми канистрами, чтобы пополнить бак на 80 л.',
+          );
+    if (this.receiver)
+      return t(
+        'Stand on a numbered pad until it charges. Wait for the solid line, step aside, then shoot the open hatch.',
+        'Заряди площадку с номером. Дождись сплошной линии, отойди в сторону и стреляй в открытый люк.',
+      );
+    const shift =
+      this.phase === 'prep'
+        ? this.wave
+        : Math.min(this.wave + 1, this.call ? CALL_ORDER.length : CAMPAIGN_WAVES);
     const incoming = ARRIVAL[shift] ?? GENERAL_THREAT;
     const policy = POLICY[shift];
     const damaged = this.map.objectives.find((o) => o.hp > 0 && o.hp < o.capacity * 0.55);
     let advice = '';
     if (this.player.water < this.player.tank * 0.3)
-      advice = ' Your tank is low. Refill at the west blue tap.';
-    else if (damaged) advice = ` ${damaged.name} is exposed. Repair it during prep.`;
-    else if (shift > 1 && !this.deployables.length) advice = ' Use prep to place a defense.';
-    return `Wave ${shift}: ${incoming}${policy ? ` ${policy}` : ''}${advice}`;
+      advice = t(' Your tank is low. Refill at a blue tap.', ' Воды мало. Заправься у синего крана.');
+    else if (damaged)
+      advice =
+        language === 'ru'
+          ? ` Под угрозой: ${damaged.name}. Почини здание во время подготовки.`
+          : ` ${damaged.name} is exposed. Repair it during prep.`;
+    else if (shift > 1 && !this.deployables.length)
+      advice = t(' Use prep to place a defense.', ' Займись обороной до начала волны.');
+    return `${t('Wave', 'Волна')} ${shift}: ${incoming}${policy ? ` ${policy}` : ''}${advice}`;
   }
 
   get interaction(): ContextAction | null {
@@ -281,16 +525,39 @@ export class Game implements GameView {
     }
 
     this.clock(dt);
+    if (this.phase === 'combat') {
+      if (!this.mechanics && (this.trial || this.wave > 10)) {
+        this.mechanics = new Mechanics(this.combat);
+        this.survivors.onPickup = (drop) => {
+          if (drop.value)
+            this.observe?.resource('pickup', 'xp', this.survivors.xp - drop.value, this.survivors.xp);
+          for (const { handler } of this.mechanics!.mounted.values())
+            handler.pickup?.(this.combat, drop);
+        };
+      }
+      this.mechanics?.preMove(input);
+      if (this.receiver) this.receiver.beforeMove();
+      else if (this.machinery instanceof Spillway && this.combatTick >= this.warningTick)
+        this.machinery.beforeMove(this);
+    }
     this.movePlayer(dt, input);
     if (this.phase === 'combat') {
+      if (this.receiver) this.receiver.step();
+      else if (this.combatTick >= this.warningTick) this.machinery?.step(this);
+      this.mechanics?.run('postMove');
       this.streak.step(dt);
       this.fight.step(dt, input);
+      if (this.observe) this.measureTick(input);
       if (this.player.water <= 0) this.player.boosted = this.player.thrusting = false;
     }
     if (
       this.player.hp <= 0 ||
-      (!this.call && !this.yokai && !this.map.objectives.some((o) => o.hp > 0))
+      (!this.call &&
+        !this.yokai &&
+        (!this.trial || this.map.objectives.length > 0) &&
+        !this.map.objectives.some((o) => o.hp > 0))
     ) {
+      if (this.phase === 'combat') this.combatTick++;
       this.finish(false);
       return;
     }
@@ -305,11 +572,32 @@ export class Game implements GameView {
     }
     if (this.phase === 'combat') {
       this.fight.stepGear(dt);
+      this.mechanics?.settle();
+      this.combatTick++;
       if (this.yokai) {
         this.timer = this.yokai.age;
         if (!this.map.demolished && this.timer >= DEMOLITION_TIME) this.demolishDistrict();
         if (this.yokai.parts.core.hp <= 0) {
           this.wreck(this.yokai, 30);
+          this.defenseScore += 500;
+          if (this.start === 'yokai' || this.trial) this.finish(true);
+          else {
+            this.survivors.endWave();
+            this.streak.end();
+            this.fight.clear();
+            this.stopRefill();
+            this.stopGlide();
+            this.hoseBusy = this.player.moving = false;
+            this.yokai = undefined;
+            this.nextWave();
+          }
+        }
+        return;
+      }
+      if (this.receiver) {
+        this.timer = this.receiver.ageTicks / 60;
+        if (this.receiver.done) {
+          this.wreck(this.receiver.couplings[0], 30);
           this.defenseScore += 500;
           this.finish(true);
         }
@@ -318,6 +606,7 @@ export class Game implements GameView {
     }
     this.timer = Math.max(0, this.timer - dt);
     // The timer is a survival limit, not a mandatory wait after the last kill.
+    if (this.trial) return;
     if (this.timer <= 1e-8 || (this.phase === 'combat' && this.fight.cleared)) this.advance();
   }
 
@@ -377,7 +666,8 @@ export class Game implements GameView {
   buyEmergencyTank(all = false) {
     const count = all ? this.affordableTanks : Number(this.canBuyTank);
     if (!count) return false;
-    this.points -= count * EMERGENCY_TANK.price;
+    this.credit(-count * EMERGENCY_TANK.price, 'bottle');
+    this.observe?.resource('purchase', 'bottles', this.emergencyTanks, this.emergencyTanks + count);
     this.emergencyTanks += count;
     this.signal('build', this.player);
     return true;
@@ -397,19 +687,45 @@ export class Game implements GameView {
   useEmergencyTank() {
     if (!this.canUseTank) return false;
     this.emergencyTanks--;
-    this.topUp(EMERGENCY_TANK.liters);
+    this.observe?.resource('use', 'bottles', this.emergencyTanks + 1, this.emergencyTanks);
+    this.supply(EMERGENCY_TANK.liters, 'bottle');
     this.signal('refill', this.player);
     return true;
   }
 
   topUp(liters: number) {
+    this.supply(liters, 'supply');
+  }
+
+  private credit(delta: number, source: string) {
+    const before = this.points;
+    this.points += delta;
+    this.observe?.resource(source, 'cp', before, this.points);
+  }
+
+  private restore(amount: number, source: string) {
+    const before = this.player.hp;
+    this.player.hp = Math.min(this.rules.player.mech.hp, before + amount);
+    this.observe?.resource(source, 'hp', before, this.player.hp);
+  }
+
+  private supply(liters: number, source: string) {
     const p = this.player;
+    const before = p.water;
     p.water = Math.min(p.tank, p.water + liters);
+    this.observe?.resource(
+      source,
+      'water',
+      before,
+      p.water,
+      'mech',
+      Math.max(0, before + liters - p.tank),
+    );
     if (p.water === p.tank) this.stopRefill();
   }
 
   get mechRepairHealth() {
-    return Math.max(0, Math.min(MECH_REPAIR.health, MECH_REPAIR.maxHealth - this.player.hp));
+    return Math.max(0, Math.min(MECH_REPAIR.health, this.rules.player.mech.hp - this.player.hp));
   }
 
   get canRepairMech() {
@@ -424,8 +740,8 @@ export class Game implements GameView {
 
   repairMech() {
     if (!this.canRepairMech) return false;
-    this.points -= MECH_REPAIR.price;
-    this.player.hp += this.mechRepairHealth;
+    this.credit(-MECH_REPAIR.price, 'mechRepair');
+    this.restore(this.mechRepairHealth, 'mechRepair');
     this.signal('build', this.player);
     return true;
   }
@@ -445,22 +761,23 @@ export class Game implements GameView {
     const index = cellAt(at.x, at.z);
     if (!this.canPlace(this.build, index)) {
       const message =
-        this.points < BUILD[this.build].cost
-          ? 'Not enough civic points.'
-          : 'Site occupied or route blocked.';
+        this.points < this.rules.build[this.build].cost
+          ? t('Not enough civic points.', 'Не хватает городских очков.')
+          : t('Site occupied or route blocked.', 'Место занято или проход перекрыт.');
       if (notify) this.say('Dispatch', message, 2.4);
       return false;
     }
     const { x, z } = this.map.tiles[index];
     const kind = this.build;
     const capacity =
-      BUILD[kind].hp + (kind === 'barrier' || kind === 'planter' ? this.levels.barrier * 40 : 0);
+      this.rules.build[kind].hp +
+      (kind === 'barrier' || kind === 'planter' ? this.levels.barrier * 40 : 0);
     const item = { x, z, kind, hp: capacity, capacity };
-    this.points -= BUILD[kind].cost;
+    this.credit(-this.rules.build[kind].cost, kind);
     this.deployables.push(item);
     this.occupied.set(index, item);
     this.layoutChanged = true;
-    this.placementKey = NO_CELL;
+    this.invalidatePlacement();
     this.signal('build', item);
     return true;
   }
@@ -475,7 +792,7 @@ export class Game implements GameView {
         return true;
       case 'pickup':
         this.pickup = null;
-        this.points += 9;
+        this.credit(9, 'pickup');
         this.signal('build', this.player);
         break;
       case 'repair':
@@ -489,8 +806,38 @@ export class Game implements GameView {
     return this.player.hp > 0 && (this.phase === 'prep' || this.phase === 'combat');
   }
 
+  private measureTick(input: Input) {
+    const { observe, player: p } = this;
+    const status = (source: string, state: string) =>
+      observe!.emit(source, 'mech', { kind: 'status', status: state, duration: 1 });
+    if (p.water <= 0) status('mech', 'dry');
+    if (p.moving) status('mech', 'travel');
+    if (p.refilling && !input.spray) status('tap', 'idle-refill');
+    for (const id of ['pulse', 'counterjet', 'dash'] as const) {
+      const cooldown =
+        id === 'pulse' ? p.pulseCooldown : id === 'counterjet' ? p.burstCooldown : p.dashCooldown;
+      const ability = this.rules.ability[id];
+      if (!ability.enabled) continue;
+      status(id, cooldown > 0 ? 'cooldown' : p.water < ability.cost ? 'unaffordable' : 'ready-idle');
+    }
+    for (const enemy of this.enemies) {
+      const state = this.statuses?.get(enemy.id);
+      if (
+        enemy.stun ||
+        (state?.slowUntil ?? 0) > this.combatTick ||
+        (state?.heldUntil ?? 0) > this.combatTick
+      )
+        observe!.emit('control', enemy.id, { kind: 'status', status: 'impaired', duration: 1 });
+    }
+  }
+
   openFieldDraft() {
     if (!this.canDraft || !this.survivors.openDraft()) return false;
+    this.observe?.emit('draft', 'mech', {
+      kind: 'decision',
+      choice: 'offer',
+      options: [...this.survivors.choices],
+    });
     this.stopHose();
     this.player.boosted = this.player.thrusting = false;
     this.signal('upgrade', this.player);
@@ -503,15 +850,17 @@ export class Game implements GameView {
 
   chooseFieldCard(card: FieldCard) {
     if (!this.canDraft || !this.survivors.choose(card)) return false;
-    if (card === 'patch') this.player.hp = Math.min(100, this.player.hp + 25);
+    this.observe?.emit('draft', 'mech', { kind: 'decision', choice: card });
+    if (card === 'patch') this.restore(25, card);
     if (card === 'flush') this.topUp(40);
-    if (card === 'voucher') this.points += 12;
+    if (card === 'voucher') this.credit(12, card);
     this.signal('stamp', this.player);
     return true;
   }
 
   buyUpgrade(id: UpgradeId) {
     if (this.phase !== 'upgrade' || !this.choices.includes(id)) return false;
+    this.observe?.emit('upgrade', 'mech', { kind: 'decision', choice: id, options: [...this.choices] });
     this.applyUpgrade(id);
     this.choices = [];
     this.nextWave();
@@ -523,7 +872,8 @@ export class Game implements GameView {
     if (id === 'permit') this.repairPermits++;
     if (id === 'tank') {
       this.player.tank += TANK_UPGRADE;
-      this.player.water += TANK_UPGRADE;
+      this.observe?.resource(id, 'tank', this.player.tank - TANK_UPGRADE, this.player.tank);
+      this.supply(TANK_UPGRADE, id);
     }
     if (id === 'barrier') {
       for (const item of this.deployables) {
@@ -539,10 +889,15 @@ export class Game implements GameView {
     if (this.notice?.grant) this.notice = null;
     if (this.clankerGrants >= 4) return;
     if (!this.clankerGrants) {
-      this.points += 5;
+      this.credit(5, 'grant');
       this.clankerGrants++;
       this.lastClankerWave = this.wave;
-      this.announceGrant('Field grant issued: +5 CP. I put the rest of the funding in the plan.');
+      this.announceGrant(
+        t(
+          'Field grant issued: +5 CP. I put the rest of the funding in the plan.',
+          'Грант одобрен: +5 ГО. Остальное финансирование я включил в план.',
+        ),
+      );
       return;
     }
     if (this.wave - this.lastClankerWave < 4 - this.levels.helper) return;
@@ -558,7 +913,9 @@ export class Game implements GameView {
     this.lastClankerWave = this.wave;
     this.applyUpgrade(utility);
     const upgrade = UPGRADES[utility];
-    this.announceGrant(`Free field upgrade: ${upgrade.name}. ${upgrade.description}`);
+    this.announceGrant(
+      `${t('Free field upgrade', 'Бесплатное улучшение')}: ${upgrade.name}. ${upgrade.description}`,
+    );
   }
 
   private announceGrant(text: string) {
@@ -602,7 +959,8 @@ export class Game implements GameView {
 
   // Raised sprinkler spray clears low planters, not barricades or scenery.
   readonly sprinklerBlocked = (index: number) =>
-    this.terrainBlocks(index) || this.occupied.get(index)?.kind === 'barrier';
+    !this.map.tiles[index]?.shotTransparent &&
+    (this.terrainBlocks(index) || this.occupied.get(index)?.kind === 'barrier');
 
   slide(at: Point, dx: number, dz: number, radius: number, flying = false) {
     if (this.clearAt(at.x + dx, at.z, radius, flying)) at.x += dx;
@@ -626,9 +984,17 @@ export class Game implements GameView {
   damageObjective(index: number, damage: number) {
     if (!this.attackable(index)) return;
     const objective = this.map.objectives[index];
+    const before = objective.hp;
     objective.hp = Math.max(0, objective.hp - damage);
+    if (this.mechanics)
+      for (const { handler } of this.mechanics.mounted.values())
+        handler.property?.(this.combat, index, before - objective.hp);
+    this.observe?.impact('strike', 'property', index, before, objective.hp, damage, {
+      actorId: 'hostile',
+    });
     if (objective.hp > 0) return;
     this.layoutChanged = true;
+    this.invalidatePlacement();
     if (this.call) {
       this.signal('claim', objective);
       return;
@@ -646,11 +1012,15 @@ export class Game implements GameView {
     this.occupied.delete(cellAt(item.x, item.z));
     this.deployables.splice(this.deployables.indexOf(item), 1);
     this.layoutChanged = true;
-    this.placementKey = NO_CELL;
+    this.invalidatePlacement();
   }
 
   damageBuild(item: Deployable, damage: number) {
-    item.hp -= damage;
+    const before = item.hp;
+    item.hp = Math.max(0, before - damage);
+    this.observe?.impact('strike', 'build', cellAt(item.x, item.z), before, item.hp, damage, {
+      actorId: 'hostile',
+    });
     if (item.hp > 0) return;
     this.removeBuild(item);
     this.signal('claim', item);
@@ -658,9 +1028,10 @@ export class Game implements GameView {
 
   wreck(at: Point, reward: number, direct = false, ramFrom?: Point) {
     if (direct && this.phase === 'combat') this.streak.add();
-    this.survivors.drop(at, reward);
+    const seat = 'id' in at ? `${this.wave}:${at.id}` : `${this.wave}:boss`;
+    this.survivors.drop(at, reward, this.trialRandom?.pickup(seat, reward));
     this.disabled++;
-    this.points += reward;
+    this.credit(reward, 'wreck');
     this.efficiencyCredit += reward * 3;
     const streak = direct && this.phase === 'combat' ? this.streak.count : 0;
     this.events.push({ kind: 'shutdown', at: { x: at.x, z: at.z }, from: ramFrom, streak });
@@ -691,9 +1062,9 @@ export class Game implements GameView {
     return {
       x,
       z,
-      hp: 100,
-      water: TANK_CAPACITY,
-      tank: TANK_CAPACITY,
+      hp: this.rules.player.mech.hp,
+      water: this.rules.player.mech.tank,
+      tank: this.rules.player.mech.tank,
       pulseCooldown: 0,
       perfectFlash: 0,
       burstCooldown: 0,
@@ -726,8 +1097,8 @@ export class Game implements GameView {
       this.build = null;
       this.notice = null;
       this.refreshRoutes();
-      if (this.yokai) this.timer = 0;
-      else this.fight.begin(this.timer, BOSSES[this.wave]);
+      if (this.yokai || this.receiver) this.timer = 0;
+      else if (!this.trial) this.fight.begin(this.timer, BOSSES[this.wave]);
       this.signal('wave', this.player);
     } else if (this.phase === 'combat') {
       this.resolve();
@@ -756,28 +1127,42 @@ export class Game implements GameView {
       this.scoring.report.reduce((sum, t) => sum + (1 - t.dirt) * (t.claimed ? 0.25 : 1), 0) /
       this.scoring.report.length;
     this.defenseScore += Math.round(42 * districtHealth);
-    const income = missedCall ? 7 : 6 + Math.floor(4 * districtHealth + cleaned * 5);
-    this.points += income + ECONOMY_BONUS * this.levels.economy;
+    const income = missedCall
+      ? 7
+      : this.rules.economy.shift.grant + Math.floor(4 * districtHealth + cleaned * 5);
+    this.credit(income + ECONOMY_BONUS * this.levels.economy, 'income');
     this.desirability = Math.min(1.5, this.desirability + cleaned * districtHealth * 0.06);
     this.pressure = (this.call ? this.wave : this.completed) * 0.58 + this.desirability;
     if (this.call && this.call.missed >= this.call.limit) {
       this.finish(false);
       return;
     }
-    if (this.wave === LAPS) {
-      if (this.call) this.finish(true);
-      else this.startFinale();
-      return;
+    switch (afterDefense(this.wave, !!this.call)) {
+      case 'finish':
+        return this.finish(true);
+      case 'yokai':
+        return this.startFinale();
+      case 'receiver': {
+        if (!(this.machinery instanceof Spillway)) throw new Error('Receiver requires Spillway');
+        this.machinery.reset();
+        this.dispatch = undefined;
+        this.receiver = new Receiver(this, this.machinery.valves);
+        this.phase = 'prep';
+        this.timer = this.durations[0];
+        this.notice = null;
+        this.choices = [];
+        return;
+      }
     }
 
     // Apply the existing free recovery before quoting optional paid repairs.
-    if (this.call || this.wave >= 3)
-      this.player.hp = Math.min(MECH_REPAIR.maxHealth, this.player.hp + (this.call ? 32 : 10));
+    if (this.call || this.wave >= 3) this.restore(this.call ? 32 : 10, 'recovery');
     this.timer = 0;
     this.phase = 'upgrade';
     const pool = UPGRADE_LIST.filter((id) => this.levels[id] < 3);
+    if (!pool.length) return this.nextWave();
     this.choices = Array.from(
-      { length: 3 },
+      { length: Math.min(3, pool.length) },
       () => pool.splice(Math.floor(this.random() * pool.length), 1)[0],
     );
     this.signal('upgrade', this.player);
@@ -798,6 +1183,9 @@ export class Game implements GameView {
     }
 
     for (const lot of map.objectives) {
+      this.observe?.impact('demolition', 'property', map.objectives.indexOf(lot), lot.hp, 0, lot.hp, {
+        actorId: 'yokai',
+      });
       lot.hp = 0;
       delete lot.construction;
     }
@@ -816,10 +1204,10 @@ export class Game implements GameView {
     this.yokai = new Yokai(this);
     this.phase = 'prep';
     this.timer = this.durations[0];
-    this.survivors.startWave();
+    this.survivors.startWave(this.wave);
     this.notice = null;
-    this.player.water = this.player.tank;
-    this.player.hp = Math.min(MECH_REPAIR.maxHealth, this.player.hp + MECH_REPAIR.health);
+    this.supply(this.player.tank - this.player.water, 'duel');
+    this.restore(MECH_REPAIR.health, 'duel');
     this.player.pulseCooldown = this.player.hurt = 0;
     // Regroup south of the crossroads, keeping equipment and the surviving properties.
     let nearest = Infinity;
@@ -838,7 +1226,8 @@ export class Game implements GameView {
   private nextWave() {
     this.wave++;
     // Redeem banked picks in prep using this wave’s single reroll.
-    this.survivors.startWave();
+    this.observe?.emit('campaign', this.wave, { kind: 'phase', phase: 'prep', wave: this.wave });
+    this.survivors.startWave(this.wave);
     this.phase = 'prep';
     this.timer = this.durations[0];
     const next = districtFor(this.wave);
@@ -854,7 +1243,8 @@ export class Game implements GameView {
       this.layoutChanged = true;
       this.loadCivicSites();
     }
-    if (this.wave >= 5) this.map.taps[1].active = false;
+    this.prepareDispatch();
+    if (this.wave >= 5 && this.wave <= 10) this.map.taps[1].active = false;
     if (this.wave === 7) claimConstructionYard(this.map);
     if (this.wave === FRAGRANCE_WAVES[this.map.district]) this.pickup = this.map.helper;
     if (this.call) {
@@ -866,11 +1256,11 @@ export class Game implements GameView {
       }
       this.layoutChanged = true;
       if (this.call.target !== was) this.stageCrew(this.map.objectives[this.call.target]);
-      this.player.water = this.player.tank;
+      this.supply(this.player.tank - this.player.water, 'call');
     }
-    this.placementKey = NO_CELL;
+    this.invalidatePlacement();
     const policy = POLICY[this.wave];
-    if (policy) this.say('Hydrogen', policy, 8);
+    if (policy) this.say('Hydrogen', policy, 8, { policy: true });
     else {
       const banter = HYDROGEN_BANTER[this.wave % HYDROGEN_BANTER.length];
       this.say('Hydrogen', banter, 5, { subtitle: true });
@@ -879,6 +1269,8 @@ export class Game implements GameView {
 
   private finish(evicted: boolean) {
     this.yokai = undefined;
+    this.mechanics?.clear();
+    this.dispatch = undefined;
     this.fight.cancelAirdrops();
     this.fight.landings.clear();
     this.fight.threats.clear();
@@ -920,18 +1312,18 @@ export class Game implements GameView {
     if (
       index === NO_CELL ||
       this.scenery.blocked(index) ||
-      this.points < BUILD[kind].cost ||
+      this.points < this.rules.build[kind].cost ||
       this.occupied.has(index)
     )
       return false;
     const tile = this.map.tiles[index];
     const playerOffset = Math.max(Math.abs(tile.x - this.player.x), Math.abs(tile.z - this.player.z));
-    if (tile.solid || playerOffset <= 0.5 + PLAYER_RADIUS) return false;
+    if (tile.reserved || tile.solid || playerOffset <= 0.5 + PLAYER_RADIUS) return false;
     if (this.yokai && distance(tile, this.yokai) < 2) return false;
     const { gates, objectives, taps, helper } = this.map;
     const plaza = objectives[2];
     if (
-      (Math.abs(tile.x - plaza.x) < plaza.w / 2 && Math.abs(tile.z - plaza.z) < plaza.d / 2) ||
+      (plaza && Math.abs(tile.x - plaza.x) < plaza.w / 2 && Math.abs(tile.z - plaza.z) < plaza.d / 2) ||
       index === cellAt(helper.x, helper.z) ||
       taps.some((tap) => index === cellAt(tap.x, tap.z))
     )
@@ -943,6 +1335,11 @@ export class Game implements GameView {
     const key = index * this.map.tiles.length + playerCell;
     if (key === this.placementKey) return this.placementValid;
     this.placementKey = key;
+    if (this.machinery) {
+      this.haulRoutes ??= new HaulRoutes();
+      if (!this.haulRoutes.allows(this.map, this.blocked, this.layoutRevision, index))
+        return (this.placementValid = false);
+    }
     const routes = this.housingCheck;
     this.buildFlow(routes, index);
     if (gates.some((g) => routes.distance[cellAt(g.x, g.z)] < 0)) return (this.placementValid = false);
@@ -951,7 +1348,8 @@ export class Game implements GameView {
     routes.fill(this.blocked, index);
     const reachable = (at: Point) => routes.distance[cellAt(at.x, at.z)] >= 0;
     this.placementValid =
-      reachable(taps[0]) &&
+      (!this.machinery || (reachable(this.map.start) && gates.every(reachable))) &&
+      (!taps.length || reachable(taps[0])) &&
       reachable(helper) &&
       objectives.every(
         (o) => o.hp <= 0 || this.map.tiles.some((t, i) => routes.distance[i] >= 0 && frontage(o, t)),
@@ -1010,6 +1408,7 @@ export class Game implements GameView {
 
   private buildFlow(flow: Flow, candidate = NO_CELL, attackRoutes = false) {
     flow.clear();
+    if (this.trial && !this.map.objectives.length) flow.seed(cellAt(this.player.x, this.player.z));
     for (let k = 0; k < this.map.objectives.length; k++) {
       const objective = this.map.objectives[k];
       if (objective.hp <= 0 || (attackRoutes && !this.attackable(k))) continue;
@@ -1024,11 +1423,12 @@ export class Game implements GameView {
   private newScenery() {
     return new StreetScenery(() => {
       this.layoutChanged = true;
-      this.placementKey = NO_CELL;
+      this.invalidatePlacement();
     });
   }
 
   private loadCivicSites() {
+    this.setupMachinery();
     this.scrap.clear();
     this.scenery = this.newScenery();
     const { start, taps, helper, gates } = this.map;
@@ -1038,10 +1438,13 @@ export class Game implements GameView {
   private findInteraction() {
     if (this.phase !== 'prep' && this.phase !== 'combat') return null;
     if (this.pickup && distance(this.player, this.pickup) < 1.8) {
-      return { kind: 'pickup', label: 'Coolcode: Claude Code Fragrance · +9 CP' } as const;
+      return {
+        kind: 'pickup',
+        label: t('Coolcode: Claude Code Fragrance · +9 CP', 'Coolcode: духи Claude Code · +9 ГО'),
+      } as const;
     }
     if (distance(this.player, this.map.helper) < 1.8) {
-      return { kind: 'helper', label: 'Ask Coolcode' } as const;
+      return { kind: 'helper', label: t('Ask Coolcode', 'Спросить Coolcode') } as const;
     }
     if (this.phase === 'combat') return this.player.refilling ? REFILLING : null;
     const target = this.nearRepair();
@@ -1050,21 +1453,25 @@ export class Game implements GameView {
       if (!this.closestTap()) return null;
       const label =
         this.player.water >= this.player.tank
-          ? 'Tank full'
+          ? t('Tank full', 'Бак полон')
           : this.hoseBusy
-            ? 'Release spray to refill'
+            ? t('Release spray to refill', 'Отпусти струю для заправки')
             : this.glideHeld
-              ? 'Release glide to refill'
+              ? t('Release glide to refill', 'Отпусти скольжение для заправки')
               : this.player.gliding
-                ? 'Refill after coasting'
-                : 'Tap ready';
+                ? t('Refill after coasting', 'Заправка после остановки')
+                : t('Tap ready', 'Кран готов');
       return { kind: 'refill', label } as const;
     }
     const name = 'name' in target ? target.name : BUILD[target.kind].name;
-    return { kind: 'repair', label: `Repair ${name} · ${this.repairCost} CP`, target } as const;
+    const label =
+      language === 'ru'
+        ? `Ремонт: ${name} · ${this.repairCost} ГО`
+        : `Repair ${name} · ${this.repairCost} CP`;
+    return { kind: 'repair', label, target } as const;
   }
 
-  private closestTap() {
+  closestTap() {
     return (
       this.map.taps.find((t) => t.active && distance(t, this.player) < 1.85) ??
       this.deployables.find((t) => t.kind === 'tap' && t.hp > 0 && distance(t, this.player) < 1.85)
@@ -1112,33 +1519,49 @@ export class Game implements GameView {
   private repair(target: Objective | Deployable) {
     const cost = this.repairCost;
     if (this.points < cost) {
-      this.say('Dispatch', `A repair costs ${cost} civic points.`, 3);
+      this.say(
+        'Dispatch',
+        language === 'ru' ? `Ремонт стоит ${cost} ГО.` : `A repair costs ${cost} civic points.`,
+        3,
+      );
       return;
     }
-    this.points -= cost;
+    this.credit(-cost, 'repair');
     if (this.repairPermits > 0) this.repairPermits--;
+    const before = target.hp;
     target.hp = Math.min(target.capacity, target.hp + 65);
+    this.observe?.resource(
+      'repair',
+      'hp',
+      before,
+      target.hp,
+      'kind' in target ? cellAt(target.x, target.z) : this.map.objectives.indexOf(target),
+    );
     this.signal('build', target);
-    this.say('Dispatch', 'Repair approved and billed.');
+    this.say('Dispatch', t('Repair approved and billed.', 'Ремонт одобрен. Счёт выставлен.'));
   }
 
   private startDash(input: Input, stick: number) {
     const p = this.player;
-    if (!p.gliding || p.water < DASH_COST || (p.dashCooldown > 0 && p.dashChain !== 1)) return;
+    const dash = this.rules.ability.dash;
+    if (!dash.enabled || !p.gliding || p.water < dash.cost || (p.dashCooldown > 0 && p.dashChain !== 1))
+      return;
     const v = p.glideVelocity;
     const speed = Math.hypot(v.x, v.z);
     if (speed < DASH_MIN_SPEED) return;
 
     const steer = stick >= 0.5;
-    const scale = DASH_SPEED / (steer ? stick : speed);
+    this.dashRules = dash;
+    const scale = dash.speed / (steer ? stick : speed);
     v.x = (steer ? input.x : v.x) * scale;
     v.z = (steer ? input.z : v.z) * scale;
     this.kickturn.cancelWindow();
-    p.water -= DASH_COST;
-    this.liters += DASH_COST;
+    p.water -= dash.cost;
+    this.observe?.resource('dash', 'water', p.water + dash.cost, p.water);
+    this.liters += dash.cost;
     p.dashChain = p.dashChain === 1 ? 2 : 0;
-    p.dashTime = DASH_SECONDS;
-    p.dashCooldown = DASH_COOLDOWN;
+    p.dashTime = dash.duration;
+    p.dashCooldown = dash.cooldown;
     p.dodged = false;
     this.signal('dash', p);
   }
@@ -1150,7 +1573,7 @@ export class Game implements GameView {
     if (p.dashCooldown > 0) p.dashCooldown = p.dashCooldown - dt <= 1e-8 ? 0 : p.dashCooldown - dt;
     if (!p.dashTime) return 0;
 
-    p.dashAge = DASH_SECONDS - p.dashTime;
+    p.dashAge = this.dashRules.duration - p.dashTime;
     p.boosted = p.thrusting = false;
     const duration = Math.min(dt, p.dashTime);
     const spent = this.travel(duration, 0, 0, 'dash');
@@ -1159,8 +1582,8 @@ export class Game implements GameView {
 
     const v = p.glideVelocity;
     const speed = Math.hypot(v.x, v.z);
-    const wet = isSlipstream(this.map.tiles[cellAt(p.x, p.z)]);
-    const limit = wet ? SLIPSTREAM_SPEED : GLIDE_MAX_SPEED;
+    const wet = this.mechanics?.ctx.modifiers.film || isSlipstream(this.map.tiles[cellAt(p.x, p.z)]);
+    const limit = wet ? SLIPSTREAM_SPEED : this.rules.ability.glide.speed;
     if (speed > limit) {
       v.x *= limit / speed;
       v.z *= limit / speed;
@@ -1178,7 +1601,8 @@ export class Game implements GameView {
     const dashed = this.phase === 'combat' ? this.dash(dt, input, stick) : 0;
     const driving = dt - dashed;
     const inGlide = p.gliding || (driving > 0 && this.glideHeld && p.water > 0);
-    if (driving > 0) this.drive(driving, input, stick, inGlide);
+    if (driving > 0 && !this.mechanics?.ctx.modifiers.retracing)
+      this.drive(driving, input, stick, inGlide);
     else if (dashed && !p.glideVelocity.x && !p.glideVelocity.z) p.gliding = false;
     if (!p.gliding || !p.dashCooldown) p.dashChain = 0;
     if (water > 0 && !p.water && this.phase === 'combat') this.fight.lastDrop();
@@ -1200,16 +1624,23 @@ export class Game implements GameView {
     const p = this.player;
     const { x, z } = p;
     const tile = this.map.tiles[cellAt(x, z)];
-    const speed = WALK_SPEED * (tile.claimed ? 0.69 : 1 - tile.dirt * 0.22);
+    const mods = this.mechanics?.ctx.modifiers;
+    const speed =
+      this.rules.player.mech.speed * (mods?.walk ?? 1) * (tile.claimed ? 0.69 : 1 - tile.dirt * 0.22);
     const velocity = p.glideVelocity;
-    const wet = isSlipstream(tile);
-    const drain = wet ? SLIPSTREAM_DRAIN : GLIDE_DRAIN;
-    const thrustFor = input.glide && p.water > 0 ? Math.min(dt, p.water / drain) : 0;
+    const wet = mods?.film || isSlipstream(tile);
+    const glide = this.rules.ability.glide;
+    const drain = wet ? SLIPSTREAM_DRAIN : glide.drain;
+    const thrustFor =
+      !mods?.cutThrust && glide.enabled && input.glide && p.water > 0
+        ? Math.min(dt, p.water / drain)
+        : 0;
     const started = !p.thrusting && thrustFor > 0;
     const cruising = Math.hypot(velocity.x, velocity.z) >= GLIDE_MIN_SPEED;
     if (!p.gliding) this.ramClutchSpent = false;
     if (this.kickturn.steer(p, input, stick, dt, this.survivors.rank.kickturn)) {
       p.water -= KICKTURN_COST;
+      this.observe?.resource('kickturn', 'water', p.water + KICKTURN_COST, p.water);
       this.liters += KICKTURN_COST;
       if (wet && this.phase === 'combat' && this.survivors.rider)
         this.fight.wake(-input.z / stick, input.x / stick);
@@ -1234,7 +1665,8 @@ export class Game implements GameView {
       p.water = Math.max(0, p.water - spent);
       if (p.water <= 1e-8) p.water = 0;
       this.liters += spent;
-      const target = wet ? SLIPSTREAM_SPEED : GLIDE_MAX_SPEED;
+      this.observe?.resource('glide', 'water', p.water + spent, p.water);
+      const target = wet ? SLIPSTREAM_SPEED : glide.speed;
       this.travel(thrustFor, dx * target, dz * target, 'thrust');
     }
     const unpowered = dt - thrustFor;
@@ -1261,8 +1693,21 @@ export class Game implements GameView {
     const rising = Math.min(dt, ramp - start);
     this.refillSeconds = start + rising;
     const meanFlow = 1 + (start + this.refillSeconds) / (2 * ramp);
-    const liters = TAP_FLOW * (meanFlow * rising + 2 * (dt - rising));
-    p.water = Math.min(p.tank, p.water + liters * (1 + 0.4 * this.levels.refill));
+    const liters = this.rules.economy.tap.flow * (meanFlow * rising + 2 * (dt - rising));
+    const before = p.water;
+    const drawn = liters * (1 + 0.4 * this.levels.refill);
+    p.water = Math.min(p.tank, before + drawn);
+    this.observe?.resource(
+      'tap',
+      'water',
+      before,
+      p.water,
+      'mech',
+      Math.max(0, before + drawn - p.tank),
+    );
+    if (this.mechanics)
+      for (const { handler } of this.mechanics.mounted.values())
+        handler.draw?.(this.combat, p.water - before);
     p.refilling = p.water < p.tank;
     if (!p.refilling) this.stopRefill();
     if (this.runningClock % 0.25 < dt) this.signal('refill', p);
@@ -1341,7 +1786,7 @@ export class Game implements GameView {
     const velocity = p.glideVelocity;
     const dashing = mode === 'dash';
     const fast = velocity.x ** 2 + velocity.z ** 2 > SLIPSTREAM_SPEED ** 2;
-    const limit = dashing ? DASH_SPEED : fast ? RECOIL_LIMIT : SLIPSTREAM_SPEED;
+    const limit = dashing ? this.dashRules.speed : fast ? RECOIL_LIMIT : SLIPSTREAM_SPEED;
     const slices = Math.ceil((dt * limit) / PLAYER_RADIUS);
     const step = dt / slices;
     for (let i = 0; i < slices; i++) {
@@ -1353,7 +1798,7 @@ export class Game implements GameView {
           velocity,
           targetX,
           targetZ,
-          step,
+          mode === 'thrust' ? step * (this.mechanics?.ctx.modifiers.steer ?? 1) : step,
           mode,
           this.ramRecovery <= 0,
           p.boosted,
@@ -1431,7 +1876,7 @@ export class Game implements GameView {
     this.worldClock = 0;
     let clean = 0;
     for (const tile of this.map.tiles) tile.wet = Math.max(0, tile.wet - elapsed * 0.65);
-    if (this.phase === 'combat' && !this.yokai) {
+    if (this.phase === 'combat' && !this.yokai && !this.receiver) {
       for (const tile of this.scoring.pavement) {
         if (!tile.solid && !tile.claimed) clean += 1 - tile.dirt;
       }

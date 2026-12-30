@@ -1,5 +1,11 @@
 import {
   BACKSTOP,
+  BASE_MUTATORS,
+  BASE_NOZZLE_ORDER,
+  HAMMER_OPEN,
+  isBaseMutator,
+  isWater,
+  type BaseMutator,
   HAMMER_MODS,
   compatible,
   MUTATORS,
@@ -10,16 +16,29 @@ import {
 } from './nozzles';
 import { equip, tune, type NozzlePair } from './nozzle-pair';
 import { itemArt, jetPath, replayArt, type ArtKey } from './upgrade-art';
+import { decimal, language, t } from './i18n';
+import type { Game } from './game';
+import { DEFAULT_RULES } from './rules';
+import { YOKAI_AFTER } from './progression';
 
-const effects: Record<Mutator, string> = {
-  standard: 'Unmodified flow. Keeps the nozzle’s full reach and shove.',
-  bank: 'Needle only. Bounce once off a wall. −15% reach, +15% water use.',
-  saver: 'Use 20% less water for 30% less shove.',
+const effects: Record<BaseMutator, string> = {
+  standard: t(
+    'Unmodified flow. Keeps the nozzle’s full reach and shove.',
+    'Обычная струя. Дальность и сила толчка не меняются.',
+  ),
+  bank: t(
+    'Needle only. Bounce once off a wall. −15% reach, +15% water use.',
+    'Только для Иглы. Один отскок от стены. Дальность −15%, расход воды +15%.',
+  ),
+  saver: t('Use 20% less water for 30% less shove.', 'Расход воды −20%, сила толчка −30%.'),
   gau: HAMMER_MODS.gau.description,
   railgun: HAMMER_MODS.railgun.description,
   backstop:
-    `Hammer only. −15% reach. Deal ${BACKSTOP.damage}× damage with a wall or barricade ` +
-    `within ${BACKSTOP.distance} tile behind the hull.`,
+    language === 'ru'
+      ? `Только для Гидроудара. Дальность −15%. Урон ×${decimal(BACKSTOP.damage)}, ` +
+        `если позади меха в пределах ${decimal(BACKSTOP.distance)} кл. есть стена или баррикада.`
+      : `Hammer only. −15% reach. Deal ${BACKSTOP.damage}× damage with a wall or barricade ` +
+        `within ${BACKSTOP.distance} tile behind the hull.`,
 };
 
 function mountPart(host: HTMLElement, select: HTMLSelectElement) {
@@ -36,24 +55,92 @@ function mountPart(host: HTMLElement, select: HTMLSelectElement) {
   select.addEventListener('focus', replay);
   row.addEventListener('pointerenter', replay);
   return (key: ArtKey, description: string) => {
+    if (effect.textContent !== description) effect.textContent = description;
     if (diagram?.dataset.art === key) return;
     diagram?.remove();
     diagram = itemArt(key, 'demo');
     row.prepend(diagram);
-    effect.textContent = description;
     if (!host.closest('[hidden]')) replay();
   };
 }
 
-function performanceLine(fitting: NozzleId, modifier: Mutator) {
-  const nozzle = NOZZLES[fitting];
-  const mod = MUTATORS[modifier];
+function performanceLine(fitting: NozzleId, modifier: Mutator, game?: Game) {
+  const rules = game?.rules ?? DEFAULT_RULES;
+  const recycle = 1 - 0.12 * (game?.levels.recycle ?? 0);
+  if (isWater(fitting)) {
+    const launch = rules.mechanic[fitting];
+    const cost = decimal(launch.cost * recycle, 2);
+    if (fitting === 'W08') {
+      const rate = decimal(rules.mechanic.W08.flow * recycle, 2);
+      const duration = decimal(rules.mechanic.W08.duration / 60, 2);
+      return t(
+        `${cost} L to plant + ${rate} L/s for up to ${duration} s`,
+        `${cost} л на установку + ${rate} л/с до ${duration} с`,
+      );
+    }
+    const interval = decimal(launch.interval / 60, 2);
+    const utility = fitting === 'W02' || fitting === 'W03' || fitting === 'W11';
+    const note = utility ? t(' · No direct damage', ' · Без прямого урона') : '';
+    return t(`${cost} L/cast · ${interval} s`, `${cost} л за выстрел · ${interval} с`) + note;
+  }
+  const nozzle = rules.nozzle[fitting];
+  const mod = rules.mod[modifier];
   const reach = Math.round(100 * nozzle.reach * mod.reach);
   const pressure = Math.round(100 * nozzle.pressure * mod.push);
-  if (modifier === 'gau' || modifier === 'railgun')
-    return `Reach ${reach}% · ${HAMMER_MODS[modifier].damage} damage · ${mod.consumption} L/shot`;
-  const water = Math.round(100 * nozzle.consumption * mod.consumption);
-  return `Reach ${reach}% · Pressure ${pressure}% · Flow ${water}%`;
+  if (modifier === 'gau' || modifier === 'railgun') {
+    const damage = decimal(HAMMER_MODS[modifier].damage);
+    const cost = decimal(Number((mod.consumption * recycle).toFixed(3)));
+    return language === 'ru'
+      ? `Дальность ${reach}% · Урон ${damage} · ${cost} л/выстрел`
+      : `Reach ${reach}% · ${damage} damage · ${cost} L/shot`;
+  }
+  const flow = nozzle.consumption * mod.consumption;
+  const liters = flow * recycle * (game?.call ? 5 : 9) * ((game?.wave ?? 1) >= 3 ? 1.15 : 1);
+  const customBeat = modifier === 'M13' || modifier === 'M14' || modifier === 'M15';
+  const amount = customBeat
+    ? decimal(liters * HAMMER_OPEN, 2) + t(' L/beat', ' л за залп')
+    : decimal(liters, 2) + t(' L/s', ' л/с');
+  if (!isBaseMutator(modifier)) return amount;
+  const water = Math.round(100 * flow);
+  return language === 'ru'
+    ? `Дальность ${reach}% · Давление ${pressure}% · Расход ${water}% · ${amount}`
+    : `Reach ${reach}% · Pressure ${pressure}% · Flow ${water}% · ${amount}`;
+}
+
+const groups = [
+  t('Standard fittings', 'Обычные насадки'),
+  t('Control crossings', 'Контроль проходов'),
+  t('Time the release', 'Выбор момента'),
+  t('Use cover', 'Стрельба из укрытия'),
+  t('Movement and recovery', 'Движение и пополнение'),
+];
+
+function populate(
+  select: HTMLSelectElement,
+  patterns: HTMLElement,
+  expanded: boolean,
+  choose: (id: NozzleId) => void,
+) {
+  select.replaceChildren();
+  patterns.replaceChildren();
+  let list: HTMLSelectElement | HTMLOptGroupElement = select;
+  const order = expanded ? NOZZLE_ORDER : BASE_NOZZLE_ORDER;
+  return order.map((id, i) => {
+    if (expanded && (!i || (i >= BASE_NOZZLE_ORDER.length && i % 3 === 0))) {
+      list = document.createElement('optgroup');
+      list.label = groups[i ? 1 + (i - BASE_NOZZLE_ORDER.length) / 3 : 0];
+      select.append(list);
+    }
+    const nozzle = NOZZLES[id];
+    list.append(new Option(nozzle.label, id));
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.append(itemArt(`nozzle:${id}`, 'mark'), nozzle.label);
+    button.setAttribute('aria-description', nozzle.description);
+    button.addEventListener('click', () => choose(id));
+    patterns.append(button);
+    return button;
+  });
 }
 
 function mountAssembly(slot: 0 | 1, change: (apply: typeof equip, value: string) => void) {
@@ -63,7 +150,7 @@ function mountAssembly(slot: 0 | 1, change: (apply: typeof equip, value: string)
   const host = document.createElement('div');
   host.className = 'hose-assembly';
   host.setAttribute('role', 'group');
-  host.setAttribute('aria-label', `Slot ${letter.toUpperCase()}`);
+  host.setAttribute('aria-label', `${t('Slot', 'Слот')} ${letter.toUpperCase()}`);
   select.parentElement!.before(host);
   const status = document.createElement('span');
   status.id = `${select.id}-status`;
@@ -74,50 +161,66 @@ function mountAssembly(slot: 0 | 1, change: (apply: typeof equip, value: string)
   const patterns = document.createElement('div');
   patterns.className = 'bench-patterns';
   host.append(patterns);
-  const alternatives = NOZZLE_ORDER.map((id) => {
-    const nozzle = NOZZLES[id];
-    select.add(new Option(nozzle.label, id));
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.append(itemArt(`nozzle:${id}`, 'mark'), nozzle.label);
-    button.setAttribute('aria-description', nozzle.description);
-    button.addEventListener('click', () => change(equip, id));
-    patterns.append(button);
-    return button;
-  });
+  let expanded: boolean | undefined;
+  let alternatives: HTMLButtonElement[] = [];
 
   const modDemo = mountPart(host, mod);
-  for (const [id, part] of Object.entries(MUTATORS)) mod.add(new Option(part.label, id));
   const line = document.createElement('output');
   line.htmlFor.add(select.id, mod.id);
   host.append(line);
   select.addEventListener('change', () => change(equip, select.value));
   mod.addEventListener('change', () => change(tune, mod.value));
 
-  return (pair: NozzlePair) => {
+  return (pair: NozzlePair, unlocked: boolean, game?: Game) => {
+    if (unlocked !== expanded) {
+      expanded = unlocked;
+      alternatives = populate(select, patterns, expanded, (id) => change(equip, id));
+      mod.replaceChildren();
+      for (const [id, part] of Object.entries(expanded ? MUTATORS : BASE_MUTATORS))
+        mod.add(new Option(part.label, id));
+    }
     const fitting = pair.slots[slot];
     const modifier = pair.mutators[slot];
     select.value = fitting;
-    for (const option of mod.options)
-      option.disabled = compatible(fitting, option.value) !== option.value;
+    for (const option of mod.options) {
+      option.hidden = option.disabled = compatible(fitting, option.value) !== option.value;
+    }
+    mod.disabled = isWater(fitting);
     mod.value = modifier;
     host.dataset.active = String(slot === pair.active);
-    status.textContent = slot === pair.active ? 'Active' : 'Standby';
+    status.textContent = slot === pair.active ? t('Active', 'В работе') : t('Standby', 'В запасе');
     alternatives.forEach((button, index) => {
       button.setAttribute('aria-pressed', String(NOZZLE_ORDER[index] === fitting));
     });
     nozzleDemo(`nozzle:${fitting}`, NOZZLES[fitting].description);
-    modDemo(`mutator:${modifier}`, effects[modifier]);
-    line.value = performanceLine(fitting, modifier);
+    const description = isBaseMutator(modifier) ? effects[modifier] : MUTATORS[modifier].description;
+    modDemo(
+      `mutator:${modifier}`,
+      isWater(fitting)
+        ? t(
+            'Standard only. Swap fittings to use a mutator.',
+            'Только «Стандарт». Для модификатора смени насадку.',
+          )
+        : description,
+    );
+    line.value = performanceLine(fitting, modifier, game);
   };
 }
 
 function switchLabel(id: NozzleId, modifier: Mutator, label: string) {
+  if (!isBaseMutator(modifier)) return MUTATORS[modifier].label;
   if (modifier === 'gau' || modifier === 'railgun') return MUTATORS[modifier].label;
+  if (language === 'ru') {
+    const short = id === 'conductor' ? 'Цепь' : NOZZLES[id].label;
+    if (modifier === 'saver') return `${short} Э`;
+    return id === 'conductor' ? short : label;
+  }
   if (id !== 'conductor') return label;
   // Match the dial's S for Saver; a pending Field Kit shares this switch's width.
   return modifier === 'saver' ? 'Chain S' : 'Chain';
 }
+
+type Context = 'garage' | 'campaign' | 'polygon';
 
 export function mountNozzles(
   pair: NozzlePair,
@@ -125,6 +228,8 @@ export function mountNozzles(
   inField: () => boolean,
   atBench: () => boolean,
 ) {
+  let context: Context = 'garage';
+  let game: Game | undefined;
   const switcher = document.querySelector<HTMLButtonElement>('#swap-nozzle')!;
   const active = switcher.querySelector('strong')!;
   const standby = switcher.querySelector('small')!;
@@ -133,7 +238,7 @@ export function mountNozzles(
   switcher.querySelector('b')!.replaceChildren(itemArt('action:swap', 'mark'));
   const assemblies = ([0, 1] as const).map((slot) =>
     mountAssembly(slot, (apply, value) => {
-      if (atBench()) {
+      if (atBench() && value) {
         pair = apply(pair, slot, value);
         onChange(pair);
       }
@@ -141,9 +246,12 @@ export function mountNozzles(
     }),
   );
   document.getElementById('bench-caption')!.textContent =
-    'Pick a nozzle and mutator for each slot. Choosing the other nozzle swaps both fittings. ' +
-    'For a chain, soak a group with Street Fan, then switch to Chain Conductor. ' +
-    'Readings compare open valves to the standard hose.';
+    language === 'ru'
+      ? 'Выбери насадку и модификатор для каждого слота. Если выбрать насадку из другого слота, комплекты поменяются местами. ' +
+        'Для цепной реакции намочи врагов Веером и переключись на Проводник. Значения даны для открытых клапанов относительно обычного шланга.'
+      : 'Pick a nozzle and mutator for each slot. Choosing the other nozzle swaps both fittings. ' +
+        'For a chain, soak a group with Street Fan, then switch to Chain Conductor. ' +
+        'Readings compare open valves to the standard hose.';
 
   function show() {
     const id = pair.slots[pair.active];
@@ -158,11 +266,29 @@ export function mountNozzles(
     if (otherMod === 'backstop') standby.append((stopMark ??= itemArt('mutator:backstop', 'mark')));
     spray.setAttribute('d', jetPath(id, mod));
     switcher.dataset.nozzle = id;
-    switcher.title = label + ': ' + NOZZLES[id].description + ' Edit at the bench between waves.';
+    switcher.title =
+      label +
+      ': ' +
+      NOZZLES[id].description +
+      t(' Edit at the bench between waves.', ' Настрой в мастерской между волнами.');
     const next =
       NOZZLES[other].label + (otherMod === 'standard' ? '' : ` · ${MUTATORS[otherMod].label}`);
-    switcher.setAttribute('aria-label', label + ' equipped. Switch to ' + next);
-    for (const render of assemblies) render(pair);
+    switcher.setAttribute(
+      'aria-label',
+      language === 'ru'
+        ? `Сейчас: ${label}. Переключиться на ${next}`
+        : label + ' equipped. Switch to ' + next,
+    );
+    const unlocked =
+      context === 'polygon' || (context === 'campaign' && (game?.wave ?? 0) > YOKAI_AFTER);
+    for (const render of assemblies) render(pair, unlocked, game);
+  }
+
+  function set(owner: Context, value: NozzlePair, run?: Game) {
+    context = owner;
+    game = run;
+    pair = value;
+    show();
   }
 
   function swap() {
@@ -173,5 +299,5 @@ export function mountNozzles(
   }
   switcher.addEventListener('click', swap);
   show();
-  return { swap, current: () => pair };
+  return { swap, set, current: () => pair };
 }

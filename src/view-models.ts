@@ -43,7 +43,233 @@ function tracks(paint: Sculpt, width: number, length: number, metal: number) {
   }
 }
 
+function cab(p: Sculpt, enamel: number) {
+  for (const x of [-0.27, 0.27]) {
+    for (const z of [-0.21, 0.21]) p.part('tube', x, 0.16, z, 0.31, 0.17, 0.31, ink, 0, 0, AXLE);
+    p.box(x, 0.33, 0, 0.19, 0.09, 0.78, steel);
+  }
+  p.part('bevel', 0, 0.44, 0, 0.57, 0.42, 0.72, enamel);
+  visor(p, 0, 0.49, 0.36, 0.46, amber);
+}
+
+function barrel(p: Sculpt, x: number, y: number, z: number, width: number, length: number) {
+  p.part('tube', x, y, z, width, length, width, steel, AXLE);
+  p.part('tube', x, y, z + length / 2, width * 0.76, 0.05, width * 0.76, ink, AXLE);
+}
+
+function spool(p: Sculpt, y: number, z: number, rim: number) {
+  p.part('tube', 0, y, z, 0.49, 0.52, 0.49, ink, 0, 0, AXLE);
+  for (const x of [-0.25, 0.25]) p.part('tube', x, y, z, 0.68, 0.09, 0.68, rim, 0, 0, AXLE);
+}
+
 export const machines: Record<EnemyKind, (paint: Sculpt) => void> = {
+  A01(p) {
+    cab(p, red);
+    for (const x of [-0.32, 0.32]) {
+      p.part('box', x, 0.13, 0.06, 0.09, 0.16, 1.05, steel, -0.09);
+      p.part('ridge', x, 0.75, -0.26, 0.07, 0.45, 0.48, amber);
+    }
+    p.box(0.44, 0.55, 0.42, 0.33, 0.13, 0.13, gold);
+  },
+  A02(p) {
+    cab(p, copper);
+    for (const x of [-0.21, 0, 0.21]) barrel(p, x, 0.81, 0.2, 0.17, 0.89);
+    p.box(0, 0.94, -0.15, 0.66, 0.08, 0.23, amber);
+  },
+  A03(p) {
+    cab(p, amber);
+    for (const x of [-0.27, 0.27]) p.box(x, 0.95, 0, 0.1, 0.87, 0.19, ink);
+    p.box(0, 1.32, 0, 0.7, 0.13, 0.31, gold);
+    p.box(0, 1.05, 0.23, 0.44, 0.52, 0.32, steel);
+    p.box(0, 0.77, 0.32, 0.54, 0.11, 0.44, slate);
+  },
+  A04(p) {
+    cab(p, clay);
+    for (const side of [-1, 1]) {
+      p.box(side * 0.39, 0.8, 0.18, 0.15, 0.18, 0.93, red);
+      p.box(side * 0.39, 0.57, 0.6, 0.16, 0.51, 0.12, paper);
+    }
+    p.box(0, 0.87, -0.22, 0.91, 0.17, 0.13, steel);
+  },
+  A05(p) {
+    cab(p, red);
+    spool(p, 0.98, -0.19, amber);
+    p.box(0, 0.75, 0.32, 0.13, 0.12, 0.49, ink);
+    p.box(0, 0.74, 0.58, 0.42, 0.13, 0.09, paper);
+  },
+  A06(p) {
+    cab(p, slate);
+    p.part('tube', 0, 0.86, 0, 0.26, 0.55, 0.26, amber);
+    p.part('tube', 0, 1.13, 0, 1, 0.12, 1, steel);
+    for (const x of [-0.22, 0, 0.22]) p.box(x, 1.2, 0, 0.09, 0.03, 0.64, ink);
+  },
+  A07(p) {
+    cab(p, copper);
+    p.box(-0.34, 0.83, 0, 0.17, 0.66, 0.21, slate);
+    p.box(0.11, 1.06, 0, 1.18, 0.16, 0.13, paper);
+    for (const x of [-0.34, 0.03, 0.4]) p.box(x, 1.06, 0, 0.16, 0.17, 0.14, red);
+  },
+  A08(p) {
+    cab(p, amber);
+    p.box(0, 0.88, 0, 0.15, 0.56, 0.14, steel);
+    barrel(p, 0, 1.16, 0.11, 0.26, 0.85);
+    p.part('tube', 0, 1.16, 0.55, 0.17, 0.05, 0.17, water, AXLE);
+    p.box(0.33, 0.9, 0, 0.06, 0.84, 0.06, paper);
+  },
+  A09(p) {
+    cab(p, red);
+    p.part('tube', 0, 0.87, 0.25, 0.81, 0.13, 0.81, steel, AXLE);
+    p.part('tube', 0, 0.87, 0.25, 0.34, 0.24, 0.34, gold, AXLE);
+    for (const a of [-0.8, 0, 0.8]) p.part('box', 0, 0.87, 0.25, 0.88, 0.08, 0.07, ink, 0, 0, a);
+  },
+  A10(p) {
+    cab(p, copper);
+    p.part('bevel', 0, 0.92, -0.13, 0.62, 0.48, 0.59, amber);
+    for (const x of [-0.32, 0.32]) p.part('tube', x, 0.5, 0.4, 0.19, 0.68, 0.19, steel, -0.44);
+    p.part('tube', 0, 1.19, -0.13, 0.44, 0.08, 0.44, ink);
+  },
+  A11(p) {
+    cab(p, red);
+    for (let i = 0; i < 5; i++) barrel(p, 0, 0.91, -0.26 + i * 0.18, 0.36 + 0.085 * i, 0.14);
+  },
+  A12(p) {
+    cab(p, clay);
+    p.part('tube', 0, 0.9, 0, 0.72, 0.56, 0.72, ink);
+    p.part('tube', 0, 1.19, 0, 0.66, 0.04, 0.66, red);
+    p.part('tube', 0, 1.22, 0, 0.47, 0.03, 0.47, gold);
+    p.part('ridge', 0, 0.95, 0.41, 0.29, 0.26, 0.37, steel);
+  },
+  A13(p) {
+    cab(p, amber);
+    for (const s of [-1, 1]) {
+      p.part('box', 0, 0.76, 0.07, 0.13, 0.14, 1.2, slate, 0, s * 0.77);
+      p.part('box', s * 0.34, 0.76, 0.56, 0.13, 0.19, 0.4, paper, 0, -s * 0.77);
+    }
+    p.part('tube', 0, 0.86, 0.07, 0.21, 0.15, 0.21, red);
+  },
+  A14(p) {
+    cab(p, copper);
+    p.part('tube', 0, 0.97, 0.03, 0.46, 0.91, 0.46, steel, 0.56);
+    p.part('tube', 0, 1.32, 0.25, 0.53, 0.14, 0.53, ink, 0.56);
+    p.box(-0.38, 0.69, -0.21, 0.27, 0.39, 0.39, amber);
+  },
+  A15(p) {
+    cab(p, red);
+    spool(p, 0.74, 0.44, steel);
+    for (const x of [-0.35, 0.35]) p.part('box', x, 0.54, 0.26, 0.1, 0.12, 0.89, amber, -0.53);
+  },
+  S01(p) {
+    cab(p, gunmetal);
+    for (const x of [-0.3, 0, 0.3]) p.part('box', x, 0.72, 0.32, 0.21, 0.66, 0.15, copper, -0.36);
+    p.box(0, 1, 0.21, 0.91, 0.11, 0.15, amber);
+  },
+  S02(p) {
+    cab(p, steel);
+    for (const s of [-1, 1]) {
+      p.part('box', s * 0.36, 0.85, 0, 0.08, 0.84, 0.08, paper, 0, 0, -s * 0.6);
+      p.box(s * 0.52, 1.17, 0, 0.23, 0.21, 0.12, s < 0 ? red : water);
+    }
+  },
+  S03(p) {
+    cab(p, plum);
+    p.part('tube', 0, 0.93, 0, 0.61, 0.64, 0.61, copper);
+    p.part('tube', 0, 1.19, 0, 0.66, 0.08, 0.66, paper);
+    p.box(0, 1.34, 0, 0.55, 0.11, 0.1, red);
+    barrel(p, 0, 0.9, 0.42, 0.21, 0.44);
+  },
+  S04(p) {
+    cab(p, steel);
+    p.box(0, 0.98, -0.21, 0.26, 0.73, 0.19, ink);
+    p.box(0, 1.26, 0.04, 0.56, 0.15, 0.65, paper);
+    p.box(0, 1.07, 0.23, 0.42, 0.25, 0.27, water);
+    p.box(0, 0.91, 0.23, 0.51, 0.09, 0.34, steel);
+  },
+  S05(p) {
+    cab(p, gunmetal);
+    for (const x of [-0.35, 0.35]) {
+      p.box(x, 0.62, 0, 0.16, 0.71, 0.18, steel);
+      p.box(x, 0.29, 0, 0.32, 0.18, 0.66, plum);
+      p.box(x, 1, 0, 0.23, 0.09, 0.26, amber);
+    }
+    p.box(0, 0.8, 0, 0.73, 0.13, 0.14, paper);
+  },
+  S06(p) {
+    cab(p, plum);
+    p.part('tube', 0, 0.88, 0, 0.72, 0.45, 0.72, plum);
+    p.part('tube', 0, 1.12, 0, 0.75, 0.08, 0.75, paper);
+    for (const s of [-1, 1]) p.part('box', s * 0.28, 1.24, 0, 0.07, 0.49, 0.07, amber, 0, 0, -s * 0.9);
+  },
+  S07(p) {
+    cab(p, steel);
+    for (const x of [-0.33, 0.33]) p.part('tube', x, 0.53, 0, 0.26, 0.86, 0.26, paper);
+    p.part('tube', 0, 0.31, 0.52, 0.34, 0.94, 0.34, water, 0, 0, AXLE);
+  },
+  S08(p) {
+    cab(p, plum);
+    for (const x of [-0.42, 0.42]) p.box(x, 0.87, 0, 0.07, 0.63, 0.07, steel);
+    p.part('box', 0, 1.18, 0, 1.17, 0.09, 0.87, plum, 0.18);
+    for (const x of [-0.36, 0, 0.36]) p.part('box', x, 1.23, 0, 0.16, 0.02, 0.87, paper, 0.18);
+  },
+  S09(p) {
+    cab(p, steel);
+    spool(p, 0.93, 0, plum);
+    p.box(0, 1.21, 0.21, 0.07, 0.08, 0.64, ink);
+    p.box(0, 1.05, 0.51, 0.08, 0.37, 0.09, amber);
+    p.box(0.07, 0.88, 0.51, 0.21, 0.09, 0.09, amber);
+  },
+  S10(p) {
+    cab(p, gunmetal);
+    for (const x of [-0.34, 0.34]) p.box(x, 0.95, 0, 0.14, 0.68, 0.47, plum);
+    p.box(0, 1.28, 0, 0.96, 0.16, 0.58, amber);
+    p.box(0, 1.28, 0.3, 0.44, 0.06, 0.04, ink);
+  },
+  S11(p) {
+    cab(p, plum);
+    p.box(-0.21, 0.99, 0, 0.08, 0.86, 0.08, paper);
+    p.part('ridge', 0.08, 1.21, 0, 0.11, 0.44, 0.64, amber, 0, AXLE);
+    barrel(p, 0.18, 0.81, 0.15, 0.26, 0.42);
+  },
+  S12(p) {
+    cab(p, steel);
+    for (const x of [-0.24, 0.24]) {
+      p.part('tube', x, 0.85, 0, 0.23, 0.53, 0.23, plum);
+      p.part('tube', x, 1.15, 0, 0.28, 0.11, 0.28, amber);
+    }
+    p.box(0, 1.19, 0, 0.51, 0.07, 0.08, water);
+  },
+  S13(p) {
+    cab(p, plum);
+    for (let i = 0; i < 3; i++)
+      p.part('box', 0, 0.75 + i * 0.14, 0, 0.77, 0.115, 0.63, paper, 0, i * 0.21);
+    p.box(0, 1.17, 0, 0.22, 0.21, 0.23, steel);
+    p.box(0, 1.28, 0, 0.45, 0.09, 0.18, ink);
+  },
+  S14(p) {
+    cab(p, gunmetal);
+    p.box(0, 0.89, -0.29, 0.83, 0.26, 0.21, red);
+    for (const x of [-0.31, 0.31]) {
+      p.box(x, 0.89, 0, 0.21, 0.26, 0.63, red);
+      p.box(x, 0.89, 0.41, 0.21, 0.26, 0.19, paper);
+    }
+  },
+  S15(p) {
+    cab(p, steel);
+    p.box(0, 0.92, -0.17, 0.08, 0.71, 0.08, ink);
+    for (let i = 0; i < 4; i++) {
+      const diameter = 0.42 - 0.075 * i;
+      p.part(
+        'tube',
+        0,
+        1.16 - i * 0.04,
+        -0.2 + i * 0.19,
+        diameter,
+        0.21,
+        diameter,
+        i % 2 ? paper : amber,
+        1.78,
+      );
+    }
+  },
   courier(paint) {
     // A low delivery bot on outboard inline wheels, with a bright swept-back pennant.
     for (const sign of [-1, 1]) {

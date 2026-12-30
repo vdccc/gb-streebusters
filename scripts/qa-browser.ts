@@ -101,6 +101,7 @@ async function checkHose(page: Page) {
 async function checkFreshShift(page: Page) {
   await checkText(page, '#phase-name', 'Prep');
   await checkText(page, '#wave-number', 'Wave 1');
+  await checkText(page, '#wave-limit', '/19');
   await checkText(page, '#civic-points', '36');
   await page.waitForFunction(() =>
     ['#water-meter', '#health-meter'].every((selector) => {
@@ -364,7 +365,7 @@ async function checkEarlyDefeat(page: Page) {
     await pickUpgrade(page, wave);
   }
   await checkText(page, '#summary-title', 'EMERGENCY EVACUATION');
-  assert(Number(await page.locator('#record-waves').textContent()) < 10);
+  assert(Number(await page.locator('#record-waves').textContent()) <= 3);
   await setDrive(page, null);
   await page.locator('#summary-restart').click();
   await page.locator('#hud[data-phase="prep"]').waitFor();
@@ -419,11 +420,58 @@ async function checkDockedHud(page: Page) {
   console.log('PASS browser: fixed objectives, prep shelf, policy and compact cockpit');
 }
 
+async function checkNewDistrict(page: Page, wave: number, district: string) {
+  await checkText(page, '#wave-number', `Wave ${wave}`);
+  await checkText(page, '#district-name', district);
+  assert(await page.locator('#summary').isHidden());
+  assert(await page.locator('#yokai-hud').isHidden());
+  const map = page.locator('#map-view');
+  await map.click();
+  assert.equal(await map.getAttribute('aria-pressed'), 'true');
+  await map.click();
+  await page.locator('#pause-game').click();
+  await page.locator('#resume-game').click();
+  await setDrive(page, 'defend');
+}
+
+async function observeReceiver(page: Page) {
+  await page.evaluate(() => {
+    const panel = document.querySelector<HTMLElement>('#receiver-hud')!;
+    const seen = new Set<string>();
+    const sample = () => {
+      if (panel.getClientRects().length && panel.dataset.phase) {
+        seen.add(panel.dataset.phase);
+        if (panel.querySelector('[data-broken]')) seen.add('break');
+        sessionStorage.setItem('qa-receiver', JSON.stringify([...seen]));
+      }
+      if (!document.querySelector('#summary')!.getClientRects().length) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+}
+
 async function checkCompletion(page: Page, short: boolean) {
+  // Match the headless campaign's variation seed. The route suite separately
+  // exercises random starts and retained restart seeds.
+  await page.locator(short ? '#start-short' : '#start-run').evaluate((button) => {
+    button.addEventListener(
+      'click',
+      () => {
+        const random = Math.random;
+        Math.random = () => {
+          Math.random = random;
+          return 0x53425553 / 2 ** 32;
+        };
+      },
+      { capture: true, once: true },
+    );
+  });
   await page.locator(short ? '#start-short' : '#start-run').click();
   await page.locator('#hud[data-phase="prep"]').waitFor();
   await checkFreshShift(page);
   page.setDefaultTimeout(20000);
+  const key = short ? 'streetbusters.v1.shortBest19' : 'streetbusters.v1.best19';
+  const previous = await page.evaluate((k) => localStorage.getItem(k), key);
   if (short) {
     await page.setViewportSize({ width: 1366, height: 768 });
     // Sample a live streak, never reveal the hidden badge on the prep screen.
@@ -452,8 +500,36 @@ async function checkCompletion(page: Page, short: boolean) {
 
   await page.locator('#hud[data-yokai] #yokai-hud').waitFor();
   await checkText(page, '#yokai-target', 'Cards');
+  await checkNewDistrict(page, 11, 'Lockworks');
+  assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), previous);
+  for (let wave = 11; wave <= 18; wave++) {
+    const next = wave === 13 ? 'Exchange Yard' : wave === 16 ? 'Spillway' : undefined;
+    if (wave === 18) await observeReceiver(page);
+    await pickUpgrade(page, wave, next ? 'click' : undefined);
+    if (next) await checkNewDistrict(page, wave + 1, next);
+  }
+  await checkText(page, '#wave-number', 'Receiver');
   await checkText(page, '#summary-title', 'YOU HAVE BEEN EVICTED');
-  await checkText(page, '#record-waves', '10');
+  await checkText(page, '#record-waves', '19');
+  const phases: string[] = await page.evaluate(() =>
+    JSON.parse(sessionStorage.getItem('qa-receiver') ?? '[]'),
+  );
+  for (const phase of [
+    'prep',
+    'rise',
+    'track',
+    'lock',
+    'discharge',
+    'bypass',
+    'recovery',
+    'return',
+    'exposed',
+    'break',
+    'warn',
+    'blast',
+    'clear',
+  ])
+    assert(phases.includes(phase), `Receiver never presented ${phase}`);
   if (short) {
     const [center, top] = await page.evaluate(() =>
       JSON.parse(sessionStorage.getItem('qa-streak') || '[]'),
@@ -469,6 +545,10 @@ async function checkCompletion(page: Page, short: boolean) {
   const finalScore = await page.locator('#score-total').textContent();
   assert(finalScore);
   await checkText(page, '#summary-best', finalScore);
+  assert.equal(
+    await page.evaluate((k) => Number(localStorage.getItem(k)), key),
+    Number(finalScore.replace(/\D/g, '')),
+  );
   assert.equal(
     await page
       .locator('#summary .score-lines')
@@ -519,7 +599,7 @@ async function checkCampaign(browser: Browser) {
         const driver = 'import { installCampaignDrive } from "/scripts/qa-drive.ts";';
         await route.fulfill({ response, body: `${driver}\ninstallCampaignDrive();\n${source}` });
       });
-      await page.goto(url);
+      await page.goto(new URL('?route=1', url).href);
       await checkEarlyDefeat(page);
       await checkCompletion(page, true);
       await checkCompletion(page, false);

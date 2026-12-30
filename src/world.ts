@@ -1,3 +1,8 @@
+import { extensionDistrict } from './progression';
+import { buildDistrict } from './expansion/layout';
+import { LOCKWORKS } from './expansion/lockworks';
+import { EXCHANGE } from './expansion/exchange';
+import { SPILLWAY } from './expansion/spillway';
 import type {
   Building,
   District,
@@ -9,27 +14,20 @@ import type {
   Tile,
 } from './model';
 
-import { canal, districtRadius, outerGround, outsideTown, rimDistance } from './island';
+import { t } from './i18n';
+import { canal, outerGround, outsideTown, rimDistance } from './island';
+import { WIDTH, DEPTH, cellAt } from './grid';
 import { BEARINGS, berthFor } from './landing';
 
-// Stable flow/occupancy indices across district changes; exterior cells are solid sea.
-export const WIDTH = (districtRadius('canada') + 1) * 2;
-export const DEPTH = WIDTH;
+export { WIDTH, DEPTH, NO_CELL, cellAt, frontage, Flow } from './grid';
 const SIZE = WIDTH * DEPTH;
-export const NO_CELL = -1;
-
-export function cellAt(x: number, z: number) {
-  const col = Math.floor(x + WIDTH / 2);
-  const row = Math.floor(z + DEPTH / 2);
-  return col < 0 || col >= WIDTH || row < 0 || row >= DEPTH ? NO_CELL : row * WIDTH + col;
-}
 
 export function distance(a: Point, b: Point) {
   return Math.hypot(a.x - b.x, a.z - b.z);
 }
 
 export function districtFor(wave: number): District {
-  return wave <= 3 ? 'croatia' : wave <= 6 ? 'europe' : 'canada';
+  return extensionDistrict(wave) ?? (wave <= 3 ? 'croatia' : wave <= 6 ? 'europe' : 'canada');
 }
 
 function structure(x: number, z: number, w: number, d: number, style: number): Building {
@@ -72,12 +70,30 @@ const blocks = {
 };
 
 export const objectiveNames = {
-  croatia: ['Marina Flats', 'Old Post House', 'Market Square'],
-  europe: ['Co-op Housing', 'Tram Depot', 'Union Square'],
-  canada: ['Northbank Co-op', 'Maple Court', 'Library Commons'],
+  lockworks: LOCKWORKS.properties.map((lot) => lot.name),
+  exchange: EXCHANGE.properties.map((lot) => lot.name),
+  spillway: SPILLWAY.properties.map((lot) => lot.name),
+  croatia: [
+    t('Marina Flats', 'Дома у порта'),
+    t('Old Post House', 'Старая почта'),
+    t('Market Square', 'Рыночная площадь'),
+  ],
+  europe: [
+    t('Co-op Housing', 'Жилой кооператив'),
+    t('Tram Depot', 'Трамвайное депо'),
+    t('Union Square', 'Площадь Союза'),
+  ],
+  canada: [
+    t('Northbank Co-op', 'ЖК «Северный берег»'),
+    t('Maple Court', 'Кленовый двор'),
+    t('Library Commons', 'Библиотека'),
+  ],
 };
 
 export const streetWidths = {
+  lockworks: { avenue: 3, cross: 3 },
+  exchange: { avenue: 3, cross: 3 },
+  spillway: { avenue: 3, cross: 3 },
   croatia: { avenue: 2, cross: 2 },
   europe: { avenue: 3, cross: 2 },
   canada: { avenue: 4, cross: 3 },
@@ -142,11 +158,19 @@ function tileAt(
 }
 
 export function surroundingFor(district: District, route: number): Surrounding {
-  const bit = district === 'croatia' ? 1 : district === 'europe' ? 2 : 4;
+  const bit =
+    district === 'croatia' || district === 'lockworks'
+      ? 1
+      : district === 'europe' || district === 'exchange'
+        ? 2
+        : 4;
   return route & bit ? 'canyon' : 'island';
 }
 
 export function makeMap(district: District, surrounding: Surrounding = 'island'): DistrictMap {
+  if (district === 'lockworks') return buildDistrict(LOCKWORKS, surrounding);
+  if (district === 'exchange') return buildDistrict(EXCHANGE, surrounding);
+  if (district === 'spillway') return buildDistrict(SPILLWAY, surrounding);
   const buildings = blocks[district]();
   const [west, east, square] = objectiveNames[district];
   const objectives = [
@@ -205,59 +229,3 @@ export function claimConstructionYard(map: DistrictMap) {
 function inside(b: Building, x: number, z: number) {
   return Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2;
 }
-
-export function frontage(b: Building, tile: Point) {
-  const dx = Math.abs(tile.x - b.x);
-  const dz = Math.abs(tile.z - b.z);
-  return dx <= b.w / 2 + 0.5 && dz <= b.d / 2 + 0.5 && (dx <= b.w / 2 || dz <= b.d / 2);
-}
-
-export class Flow {
-  readonly distance = new Int16Array(SIZE);
-  readonly target = new Int8Array(SIZE);
-  private readonly queue = new Int16Array(SIZE);
-  private count = 0;
-
-  clear() {
-    this.distance.fill(-1);
-    this.target.fill(-1);
-    this.count = 0;
-  }
-
-  seed(index: number, target = 0) {
-    if (this.distance[index] >= 0) return;
-    this.distance[index] = 0;
-    this.target[index] = target;
-    this.queue[this.count++] = index;
-  }
-
-  fill(blocked: (index: number) => boolean, candidate = NO_CELL) {
-    const distances = this.distance;
-    for (let cursor = 0; cursor < this.count; cursor++) {
-      const at = this.queue[cursor];
-      const col = at % WIDTH;
-      for (let side = 0; side < 4; side++) {
-        if ((side === 0 && col === 0) || (side === 1 && col === WIDTH - 1)) continue;
-        const next = at + OFFSETS[side];
-        if (next < 0 || next >= SIZE || distances[next] >= 0 || next === candidate || blocked(next))
-          continue;
-        distances[next] = distances[at] + 1;
-        this.target[next] = this.target[at];
-        this.queue[this.count++] = next;
-      }
-    }
-  }
-
-  next(index: number) {
-    if (this.distance[index] <= 0) return index;
-    const col = index % WIDTH;
-    for (let side = 0; side < 4; side++) {
-      if ((side === 0 && col === 0) || (side === 1 && col === WIDTH - 1)) continue;
-      const next = index + OFFSETS[side];
-      if (this.distance[next] === this.distance[index] - 1) return next;
-    }
-    return index;
-  }
-}
-
-const OFFSETS = [-1, 1, -WIDTH, WIDTH];

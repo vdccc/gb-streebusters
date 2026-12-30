@@ -1,6 +1,8 @@
 import type { BuildFeedback } from './build-guide';
 import * as T from 'three';
 import type { GameView, Point } from './model';
+import { HEADER, VALVES } from './expansion/valves';
+import { groundRing } from './view-craft';
 import { YokaiView } from './view-yokai';
 import { YokaiTells } from './view-yokai-tells';
 import { AirDropView } from './view-airdrop';
@@ -64,6 +66,12 @@ export class Streets {
   private readonly motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly debris = new DestructionView();
   private readonly fieldKit = new FieldKitView();
+  private readonly selection = new T.Mesh(
+    groundRing(0.86, 1),
+    new T.MeshBasicMaterial({ color: 0xfff18c, transparent: true, depthTest: false }),
+  );
+  private selectionId?: number;
+  private selectionPending = false;
   private readonly quality = new GraphicsQuality();
   private readonly observer = new ResizeObserver(() => (this.needsResize = true));
   private garage?: GarageView;
@@ -102,10 +110,13 @@ export class Streets {
     this.bounce.position.set(16, 8, -14);
     this.scene.background = this.backdrop;
     this.scene.fog = this.aerialHaze;
+    this.selection.renderOrder = 20;
+    this.selection.visible = false;
     this.scene.add(
       sky,
       sun,
       this.bounce,
+      this.selection,
       this.actors.group,
       this.water.group,
       this.rust.mesh,
@@ -235,6 +246,23 @@ export class Streets {
     this.garage.draw(this.renderer, game.player, reduced, this.garageHits);
   }
 
+  selectActor(id: number | undefined) {
+    this.selectionId = id;
+    this.selectionPending = true;
+  }
+
+  private highlight(game: GameView) {
+    if (this.tracked !== game.player && !this.selectionPending) this.selectionId = undefined;
+    this.selectionPending = false;
+    this.selection.visible = false;
+    if (this.selectionId === undefined) return;
+    const unit = game.enemies.find((actor) => actor.id === this.selectionId && actor.hp > 0);
+    if (!unit) return;
+    this.selection.position.set(unit.x, 0.08, unit.z);
+    this.selection.scale.setScalar((game.rules?.enemy[unit.kind].radius ?? 0.55) + 0.43);
+    this.selection.visible = true;
+  }
+
   draw(
     game: GameView,
     dt: number,
@@ -245,13 +273,15 @@ export class Streets {
     reduced ||= this.motionPreference.matches;
     if (mode === 'attract') return this.drawGarage(game, dt, reduced);
     const leavingGarage = this.mode === 'attract';
+    this.highlight(game);
     if (this.tracked !== game.player) {
       this.impact.reset();
       this.airdrop.clear();
     }
     const radius = districtRadius(game.map.district);
-    const switched = this.mode !== mode || this.radius !== radius || this.finale !== !!game.yokai;
-    this.finale = !!game.yokai;
+    const finale = !!game.yokai || !!game.receiver;
+    const switched = this.mode !== mode || this.radius !== radius || this.finale !== finale;
+    this.finale = finale;
     this.radius = radius;
     this.mode = mode;
     this.resize();
@@ -268,6 +298,14 @@ export class Streets {
     const { player, yokai } = game;
     if (mode === 'district') {
       this.focus.x = this.focus.z = 0;
+    } else if (game.receiver) {
+      const { routed, candidate, relief } = game.receiver;
+      const id = routed ?? candidate ?? relief;
+      const goal = id ? VALVES[id - 1] : HEADER;
+      const dx = this.camera.right * 0.72;
+      const dz = (this.camera.top * 0.65) / GROUND_SCALE;
+      this.focus.x = T.MathUtils.clamp((goal.x + HEADER.x) / 2, player.x - dx, player.x + dx);
+      this.focus.z = T.MathUtils.clamp((goal.z + HEADER.z) / 2, player.z - dz, player.z + dz);
     } else {
       // Do not move the build grid underneath a stationary pointer in prep.
       const aim = game.phase === 'combat' ? player.aim : player;
@@ -327,7 +365,7 @@ export class Streets {
     this.rust.draw(game, dt);
     this.water.draw(game, dt, reduced, detail);
     this.debris.draw(game.scenery, dt, reduced, detail);
-    this.fieldKit.draw(game.survivors, game.player, reduced);
+    this.fieldKit.draw(game.survivors, game.player, reduced, game.effects);
 
     this.camera.position.set(
       this.focus.x,

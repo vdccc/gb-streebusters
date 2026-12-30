@@ -1,19 +1,31 @@
 import type { District, Point } from './model';
+import type { ExtraDistrict } from './progression';
+
+type TerrainDistrict = District | ExtraDistrict;
 
 /** Civic addresses stay put as the surrounding street grid grows. */
 export const ISLAND_RADIUS = 26;
 export const TOWN_WIDTH = 30;
 export const TOWN_DEPTH = 24;
 
-export function districtRadius(district: District = 'croatia') {
-  return district === 'canada' ? 35 : district === 'europe' ? 31 : ISLAND_RADIUS;
+const radii: Record<TerrainDistrict, number> = {
+  croatia: ISLAND_RADIUS,
+  europe: 31,
+  canada: 35,
+  lockworks: 29,
+  exchange: 32,
+  spillway: 35,
+};
+
+export function districtRadius(district: TerrainDistrict = 'croatia') {
+  return radii[district];
 }
 
-export function rimRadius(angle: number, district: District = 'croatia') {
+export function rimRadius(angle: number, district: TerrainDistrict = 'croatia') {
   return districtRadius(district) + 0.43 * Math.sin(3 * angle + 0.58) + 0.26 * Math.cos(5 * angle - 0.8);
 }
 
-export function rimDistance({ x, z }: Point, district: District = 'croatia') {
+export function rimDistance({ x, z }: Point, district: TerrainDistrict = 'croatia') {
   return rimRadius(Math.atan2(z, x), district) - Math.hypot(x, z);
 }
 
@@ -34,7 +46,7 @@ export function millYard({ x, z }: Point) {
 
 export function outerGround(
   at: Point,
-  district: District = 'croatia',
+  district: TerrainDistrict = 'croatia',
   edge = rimDistance(at, district),
 ) {
   const x = Math.abs(at.x);

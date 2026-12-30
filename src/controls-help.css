@@ -510,7 +510,6 @@
 .brief-touch {
   font-size: 0.8125rem;
   font-weight: 800;
-  white-space: nowrap;
   color: var(--ready);
 }
 .brief-touch,

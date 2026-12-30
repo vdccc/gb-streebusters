@@ -1,5 +1,6 @@
 import type { Point } from './model';
 import { itemArt } from './upgrade-art';
+import { t } from './i18n';
 
 export function touchLayout() {
   const pointer = matchMedia('(pointer: coarse)');
@@ -41,11 +42,11 @@ export class TouchRig {
     this.root.hidden = true;
     this.pad.className = 'touch-pad';
     this.pad.setAttribute('role', 'group');
-    this.pad.setAttribute('aria-label', 'Movement joystick');
+    this.pad.setAttribute('aria-label', t('Movement joystick', 'Джойстик движения'));
     const thumb = document.createElement('span');
     thumb.setAttribute('aria-hidden', 'true');
     const label = document.createElement('small');
-    label.textContent = 'Move';
+    label.textContent = t('Move', 'Двигайся');
     this.pad.append(thumb, label);
     const buttons = document.createElement('div');
     buttons.className = 'touch-actions';

@@ -246,6 +246,9 @@
   content: 'CP';
   font-size: 0.8125rem;
 }
+:lang(ru) .status-civic dt::after {
+  content: 'ГО';
+}
 #policy-notice {
   grid-area: policy;
   justify-self: start;
@@ -704,7 +707,7 @@
     margin-top: 32px;
   }
   .hud[data-phase='prep'] .build-tools {
-    top: 248px;
+    top: 212px;
   }
   .hud[data-phase='prep'] #policy-notice {
     margin-left: 108px;
@@ -725,6 +728,15 @@
   }
   .hud[data-dashboard='compact'][data-phase='prep'] .bulletins {
     margin-left: 108px;
+  }
+  .hud[data-dashboard='compact'][data-phase='prep'] .district-tag {
+    white-space: normal;
+  }
+}
+@media (orientation: portrait) and (max-height: 680px) {
+  .hud[data-dashboard='compact'][data-phase='prep'] .bulletins,
+  .hud[data-phase='prep'] #policy-notice {
+    margin-left: clamp(110px, 34vw, 154px);
   }
 }
 @media (min-width: 951px) and (max-height: 690px) {
@@ -926,5 +938,13 @@
   }
   .hud[data-yokai][data-phase='prep']:has(#repairs[open]) .build-tools {
     top: 326px;
+  }
+}
+@media (max-width: 400px) {
+  .hud[data-yokai][data-phase='combat'] .hud-top {
+    grid-template: 'clock actions' auto 'boss boss' auto 'status status' auto '. rack' auto / max-content 1fr;
+  }
+  .hud[data-yokai][data-phase='combat'] .mission-strip {
+    display: flex;
   }
 }

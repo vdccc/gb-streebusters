@@ -166,3 +166,25 @@ test('the rack tracks Bearings ranks and replaces the same slot with Wake Rider'
   ]);
   expect(cache.read(game)).toBe(evolved);
 });
+
+test('the rack updates installed tool ranks and replaces the Cart and Wasp without duplicate slots', () => {
+  const game = new Game(true, 41);
+  const cache = new GadgetCache();
+  const kit = game.survivors;
+  for (const rank of [1, 2, 3]) {
+    kit.install('G11');
+    kit.install('rotor');
+    expect(cache.read(game).map((g) => [g.id, g.rank])).toEqual([
+      ['G11', rank],
+      ['rotor', rank],
+    ]);
+  }
+  kit.install('gate');
+  kit.install('coil');
+  kit.install('G16');
+  kit.install('G18');
+  const items = cache.read(game);
+  expect(items.map((g) => g.id)).toEqual(['G18', 'G16', 'gate', 'coil']);
+  expect(items.filter((g) => g.evolved).map((g) => g.rank)).toEqual([3, 3]);
+  expect(cache.read(game)).toBe(items);
+});

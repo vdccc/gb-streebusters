@@ -41,6 +41,9 @@ const waterColors = {
   croatia: [0x81e6e2, 0x0baca4, 0x1686ac],
   europe: [0x849fca, 0x586eac, 0x454985],
   canada: [0x9acdee, 0x4986a2, 0x235975],
+  lockworks: [0x9be1cf, 0x237f76, 0x164653],
+  exchange: [0xddb097, 0x86616e, 0x352d4f],
+  spillway: [0x91e4f6, 0x267d97, 0x11375b],
 };
 
 /** Leave each radial arrival lane open all the way to the horizon. */

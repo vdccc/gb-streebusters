@@ -2,6 +2,8 @@ import { ABRASION_WAVES, abrasionBonus } from './abrasion';
 import { BOSS_TACTICS, BUILD, DISTRICTS, IMPACTS, UNITS, UPGRADES } from './content';
 import { GRIND_RAM_SPEED, GRIND_WINDOW, RUST_GATES, RUST_STUN, rustSlow } from './corrosion';
 import { JET_CORE, JET_RANGE } from './counterjet';
+import { isExpansionId, type MachineId } from './expansion/ids';
+import { entries } from './expansion/registry';
 import {
   BURST_LITERS,
   BURST_COOLDOWN,
@@ -11,6 +13,7 @@ import {
   RELAY_RADIUS,
 } from './fight';
 import { EMERGENCY_TANK, MECH_REPAIR, type Game } from './game';
+import { decimal, language, t } from './i18n';
 import type { Transport } from './landing';
 import type { BuildKind, District, EnemyKind, UpgradeId } from './model';
 import {
@@ -28,8 +31,14 @@ import {
   SLIPSTREAM_SPEED,
   WAKE_REACH,
 } from './movement';
+import type { NozzlePair } from './nozzle-pair';
 import {
   BACKSTOP,
+  BASE_NOZZLE_ORDER,
+  compatible,
+  isBaseMutator,
+  isWater,
+  type BaseMutator,
   HAMMER_MODS,
   MUTATORS,
   NOZZLES,
@@ -39,7 +48,10 @@ import {
 } from './nozzles';
 import {
   ECHO_GATES,
-  EVOLUTION_WAVE,
+  evolutionWave,
+  gearMaxRank,
+  isGearCard,
+  siblings,
   GLIDE_WAVES,
   KIT,
   MAX_RANK,
@@ -56,7 +68,7 @@ import './catalogue.css';
 type Entry = { key: ArtKey; name: string; effect: string; spec: string; recipe?: Evolution };
 type Inventory = Map<ArtKey, string>;
 type Action = Extract<ArtKey, `action:${string}`>;
-type Group = { name: string; entries: Entry[] };
+type Group = { id: string; name: string; entries: Entry[] };
 
 function keys<T extends object>(record: T) {
   return Object.keys(record) as (keyof T & string)[];
@@ -65,34 +77,82 @@ function keys<T extends object>(record: T) {
 const percent = (scale: number) => `${Math.round(scale * 100)}%`;
 
 function nozzle(id: NozzleId): Entry {
+  if (isWater(id)) {
+    const { label, description, tuning } = entries[id];
+    const cost = decimal(tuning.cost.shipped);
+    const interval = decimal(tuning.interval.shipped / 60);
+    const supply =
+      id === 'W08' ? ` + ${decimal(entries.W08.tuning.flow.shipped)} ${t('L/s', 'л/с')}` : '';
+    return {
+      key: `nozzle:${id}`,
+      name: label,
+      effect: description,
+      spec: t(
+        `Wave 11+ · Standard only · ${cost} L/cast${supply} · ${interval} s between casts`,
+        `Волна 11+ · Только «Стандарт» · ${cost} л за выстрел${supply} · Интервал ${interval} с`,
+      ),
+    };
+  }
   const part = NOZZLES[id];
   let effect = part.description;
   if (id === 'hammer') {
-    effect +=
-      ' The valve opens for 0.18 s every 0.48 s. While gliding, each powered beat kicks you 1.5 m/s opposite your aim, up to 17 m/s. Aim behind you to accelerate.';
+    effect += t(
+      ' The valve opens for 0.18 s every 0.48 s. While gliding, each powered beat kicks you 1.5 m/s opposite your aim, up to 17 m/s. Aim behind you to accelerate.',
+      ' Клапан открывается на 0,18 с каждые 0,48 с. В скольжении каждый удар под давлением добавляет 1,5 м/с против направления струи до предела в 17 м/с. Целься назад, чтобы разогнаться.',
+    );
   }
   if (id === 'conductor') {
-    effect =
-      'Soak a pack with Street Fan. Press Q or tap the nozzle, then spray a wet bot under pressure. The arc jumps to the nearest visible wet ground bot within 3 m, up to three times. Jumps deal 9, 6 and 3 damage before armor. Chains recharge in 0.4 s. Fits Standard or Flow Saver.';
+    effect = t(
+      'Soak a pack with Street Fan. Press Q or tap the nozzle, then spray a wet bot under pressure. The arc jumps to the nearest visible wet ground bot within 3 m, up to three times. Jumps deal 9, 6 and 3 damage before armor. Chains recharge in 0.4 s.',
+      'Намочи группу ботов Веером. Нажми Q или коснись насадки и ударь струёй под давлением по мокрому боту. Разряд до трёх раз перескакивает на ближайшего видимого мокрого бота на земле в радиусе 3 м. Урон до вычета брони: 9, 6 и 3. Перезарядка цепи — 0,4 с.',
+    );
   }
   return {
     key: `nozzle:${id}`,
     name: part.label,
     effect,
-    spec: `${(7.6 * part.reach).toFixed(2)} m · ${(9 * part.consumption).toFixed(2)} L/s while open · ${percent(part.damage)} damage · ${percent(part.pressure)} pressure${id === 'rotary' ? ' at the nozzle' : ''}`,
+    spec:
+      language === 'ru'
+        ? `${decimal(7.6 * part.reach, 2)} м · ${decimal(9 * part.consumption, 2)} л/с при открытом клапане · урон ${percent(part.damage)} · давление${id === 'rotary' ? ' у насадки' : ''} ${percent(part.pressure)}`
+        : `${(7.6 * part.reach).toFixed(2)} m · ${(9 * part.consumption).toFixed(2)} L/s while open · ${percent(part.damage)} damage · ${percent(part.pressure)} pressure${id === 'rotary' ? ' at the nozzle' : ''}`,
   };
 }
 
 const modifierEffect = {
-  standard: 'Keeps the original spray pattern. Jets stop at the first machine or wall.',
-  bank: 'Rebound once off a hard wall. A machine still stops the jet. Needle only.',
-  saver: 'Use less water at the expense of knockback. Fits every nozzle.',
-  gau: 'Water Hammer only. ' + HAMMER_MODS.gau.description,
-  railgun: 'Water Hammer only. ' + HAMMER_MODS.railgun.description,
-  backstop: `Water Hammer only. Deal ${percent(BACKSTOP.damage - 1)} more damage before armor if a wall or barricade sits within ${BACKSTOP.distance} m behind the first bot along the jet. Other bots, the rim and the canal don’t count.`,
-} satisfies Record<Mutator, string>;
+  standard: t(
+    'Keeps the original spray pattern. Jets stop at the first machine or wall.',
+    'Сохраняет форму струи. Струя останавливается на первой машине или стене.',
+  ),
+  bank: t(
+    'Rebound once off a hard wall. A machine still stops the jet. Needle only.',
+    'Струя один раз отскакивает от твёрдой стены. Машина по-прежнему останавливает струю. Только для Иглы.',
+  ),
+  saver: t(
+    'Use less water at the expense of knockback. Fits the six original nozzles.',
+    'Снижает расход воды, но ослабляет отталкивание. Подходит для шести начальных насадок.',
+  ),
+  gau: t('Water Hammer only. ', 'Только для Гидроудара. ') + HAMMER_MODS.gau.description,
+  railgun: t('Water Hammer only. ', 'Только для Гидроудара. ') + HAMMER_MODS.railgun.description,
+  backstop:
+    language === 'ru'
+      ? `Только для Гидроудара. Урон до вычета брони выше на ${percent(BACKSTOP.damage - 1)}, если за первым ботом по ходу струи в пределах ${decimal(BACKSTOP.distance)} м есть стена или баррикада. Другие боты, край карты и канал не в счёт.`
+      : `Water Hammer only. Deal ${percent(BACKSTOP.damage - 1)} more damage before armor if a wall or barricade sits within ${BACKSTOP.distance} m behind the first bot along the jet. Other bots, the rim and the canal don’t count.`,
+} satisfies Record<BaseMutator, string>;
 
 function modifier(id: Mutator): Entry {
+  if (!isBaseMutator(id)) {
+    const fittings = BASE_NOZZLE_ORDER.filter((base) => compatible(base, id) === id);
+    const fits =
+      fittings.length === BASE_NOZZLE_ORDER.length
+        ? t('All six original nozzles', 'Все шесть начальных насадок')
+        : fittings.map((base) => NOZZLES[base].label).join(', ');
+    return {
+      key: `mutator:${id}`,
+      name: entries[id].label,
+      effect: entries[id].description,
+      spec: t(`Wave 11+ · ${fits}`, `Волна 11+ · ${fits}`),
+    };
+  }
   const part = MUTATORS[id];
   return {
     key: `mutator:${id}`,
@@ -100,8 +160,12 @@ function modifier(id: Mutator): Entry {
     effect: modifierEffect[id],
     spec:
       id === 'gau' || id === 'railgun'
-        ? `${HAMMER_MODS[id].damage} damage · ${part.consumption} L/shot`
-        : `${percent(part.reach)} reach · ${percent(part.consumption)} water · ${percent(part.push)} shove`,
+        ? language === 'ru'
+          ? `${decimal(HAMMER_MODS[id].damage)} урона · ${decimal(part.consumption)} л/выстрел`
+          : `${HAMMER_MODS[id].damage} damage · ${part.consumption} L/shot`
+        : language === 'ru'
+          ? `Дальность ${percent(part.reach)} · расход воды ${percent(part.consumption)} · отталкивание ${percent(part.push)}`
+          : `${percent(part.reach)} reach · ${percent(part.consumption)} water · ${percent(part.push)} shove`,
   };
 }
 
@@ -122,50 +186,87 @@ const rankLimit: Record<Rank, number> = {
 
 const recipeLabels = {
   owned: '',
-  excluded: 'Locked out',
-  eligible: 'Eligible',
-  locked: 'Not yet eligible',
+  excluded: t('Locked out', 'Заблокировано'),
+  eligible: t('Eligible', 'Доступно'),
+  locked: t('Not yet eligible', 'Пока недоступно'),
 };
-const exclusions: Partial<Record<Evolution, Evolution>> = { basin: 'surge', surge: 'basin' };
 
 function gates(steps: readonly { wave: number; level: number }[]) {
-  return steps.map(({ wave, level }) => `Wave ${wave}, kit ${level}`).join(' · ');
+  return steps
+    .map(({ wave, level }) => `${t('Wave', 'Волна')} ${wave}, ${t('kit', 'комплект')} ${level}`)
+    .join(' · ');
 }
 
 const fieldSpecs: Partial<Record<FieldCard, string>> = {
-  abrasion: `Waves ${ABRASION_WAVES.join(' / ')}`,
-  bumper: `Waves ${GLIDE_WAVES.join(' / ')}`,
+  abrasion: `${t('Waves', 'Волны')} ${ABRASION_WAVES.join(' / ')}`,
+  bumper: `${t('Waves', 'Волны')} ${GLIDE_WAVES.join(' / ')}`,
   echo: gates(ECHO_GATES),
   rust: gates(RUST_GATES),
-  kickturn: 'Wave 2+ · One upgrade to rank 2/2',
-  returnJet: 'Wave 2+ · Single unlock',
-  capacitor: 'Wave 2+ · Single unlock · Up to 3 charges',
-  breakaway: 'Wave 2+ · Single unlock',
-  lastDrop: 'Wave 2+ · Single unlock',
+  kickturn: t('Wave 2+ · One upgrade to rank 2/2', 'Волна 2+ · Одно улучшение до ранга 2/2'),
+  returnJet: t('Wave 2+ · Single unlock', 'Волна 2+ · Один раз'),
+  capacitor: t('Wave 2+ · Single unlock · Up to 3 charges', 'Волна 2+ · Один раз · До 3 зарядов'),
+  breakaway: t('Wave 2+ · Single unlock', 'Волна 2+ · Один раз'),
+  lastDrop: t('Wave 2+ · Single unlock', 'Волна 2+ · Один раз'),
 };
 
 const fieldEffects: Partial<Record<FieldCard, string>> = {
-  rotor:
+  rotor: t(
     'The orbiting drone hits its nearest target within 4.5 m every 1.65 s. Deals 4, 6 or 8 damage by rank.',
-  ring: 'Hits all machines within 2.2, 2.7 or 3.2 m every 3.1 s. Deals 5, 6 or 7 damage by rank.',
-  bearings: `Release Glide and let go of steering on a freshly washed road. Coast drag drops by ${percent(COAST_REDUCTION)} per rank. Braking stays the same.`,
-  rider: `In combat, a ${KICKTURN_COST} L Kickturn on a freshly washed road sends a wake ${WAKE_REACH} m to each side of your new heading. It pushes each bot once and stops at cover. No damage or extra water.`,
-  abrasion: `Pressurized Needle hits deal ${ABRASION_WAVES.map((_, i) => percent(abrasionBonus(i + 1))).join(' / ')} extra damage and bypass the same share of armor reduction.`,
-  rust: `After 0.7 s of spray, rust slows even bosses. Maximum slow by rank: ${RUST_GATES.map((_, i) => percent(rustSlow(i + 1))).join(' / ')}. Rank IV stuns for ${RUST_STUN} s at full rust, once until it wears off.`,
-  echo: 'Kill a machine within 1.8 m with a manual Pulse. Its wreck sends out a wave. Each new kill carries 65% damage onward, up to five hops. The first three stun for 0.3 s. Heavier wrecks and higher ranks send stronger waves farther.',
-  capacitor:
+    'Дрон кружит вокруг меха и каждые 1,65 с бьёт ближайшую цель в радиусе 4,5 м. Урон по рангам: 4, 6 или 8.',
+  ),
+  ring: t(
+    'Hits all machines within 2.2, 2.7 or 3.2 m every 3.1 s. Deals 5, 6 or 7 damage by rank.',
+    'Каждые 3,1 с бьёт все машины в радиусе 2,2, 2,7 или 3,2 м. Урон по рангам: 5, 6 или 7.',
+  ),
+  bearings:
+    language === 'ru'
+      ? `Отпусти кнопку скольжения и не рули на свежевымытой дороге. Каждый ранг снижает сопротивление при движении накатом на ${percent(COAST_REDUCTION)}. Торможение не меняется.`
+      : `Release Glide and let go of steering on a freshly washed road. Coast drag drops by ${percent(COAST_REDUCTION)} per rank. Braking stays the same.`,
+  rider:
+    language === 'ru'
+      ? `В бою на свежевымытой дороге Разворот за ${KICKTURN_COST} л пускает волну на ${decimal(WAKE_REACH)} м в обе стороны от нового курса. Волна отталкивает каждого бота один раз и останавливается у укрытий. Без урона и дополнительного расхода воды.`
+      : `In combat, a ${KICKTURN_COST} L Kickturn on a freshly washed road sends a wake ${WAKE_REACH} m to each side of your new heading. It pushes each bot once and stops at cover. No damage or extra water.`,
+  abrasion:
+    language === 'ru'
+      ? `Под давлением Игла наносит на ${ABRASION_WAVES.map((_, i) => percent(abrasionBonus(i + 1))).join(' / ')} больше урона и игнорирует такую же долю защиты брони.`
+      : `Pressurized Needle hits deal ${ABRASION_WAVES.map((_, i) => percent(abrasionBonus(i + 1))).join(' / ')} extra damage and bypass the same share of armor reduction.`,
+  rust:
+    language === 'ru'
+      ? `Через 0,7 с под струёй ржавчина замедляет даже боссов. Предел по рангам: ${RUST_GATES.map((_, i) => percent(rustSlow(i + 1))).join(' / ')}. На IV ранге полная коррозия оглушает на ${decimal(RUST_STUN)} с один раз, пока ржавчина не сойдёт.`
+      : `After 0.7 s of spray, rust slows even bosses. Maximum slow by rank: ${RUST_GATES.map((_, i) => percent(rustSlow(i + 1))).join(' / ')}. Rank IV stuns for ${RUST_STUN} s at full rust, once until it wears off.`,
+  echo: t(
+    'Kill a machine within 1.8 m with a manual Pulse. Its wreck sends out a wave. Each new kill carries 65% damage onward, up to five hops. The first three stun for 0.3 s. Heavier wrecks and higher ranks send stronger waves farther.',
+    'Уничтожь машину в радиусе 1,8 м ручным Импульсом. Обломки пустят волну. Каждая новая жертва передаёт дальше 65% урона, до пяти раз. Первые три волны оглушают на 0,3 с. Чем тяжелее обломки и выше ранг, тем мощнее и дальше бьёт волна.',
+  ),
+  capacitor: t(
     'Store one charge for each bolt Counterjet catches, even with Return to Sender. Charges carry between waves. A Chain Conductor hit that jumps spends one charge, raising jump damage to 12, 9 and 6 before armor. A lone hit costs no charge.',
-  breakaway: 'When an enemy destroys a planter, its last splash clears hostile bolts within 2.5 m.',
-  lastDrop: 'Spend the last drop in combat to fire a 360° Counterjet. Damages within 3 m and shoves out to 5 m. Refill any amount to rearm.',
-  grinding: `Pressurized Needle builds rust 50% faster on heavy machines. When the gold bar fills, ram at ${GRIND_RAM_SPEED} m/s or faster within ${GRIND_WINDOW} s to finish the target.`,
-  surge:
+    'Каждый снаряд, пойманный Контрструёй, даёт заряд даже с «Возвратом отправителю». Заряды сохраняются между волнами. Когда разряд Проводника перескакивает на другую цель, он тратит заряд и наносит 12, 9 и 6 урона до вычета брони. Удар по одиночной цели заряда не тратит.',
+  ),
+  breakaway: t(
+    'When an enemy destroys a planter, its last splash clears hostile bolts within 2.5 m.',
+    'Когда враг уничтожает клумбу, последний всплеск сбивает вражеские снаряды в радиусе 2,5 м.',
+  ),
+  lastDrop: t(
+    'Spend the last drop in combat to fire a 360° Counterjet. Damages within 3 m and shoves out to 5 m. Refill any amount to rearm.',
+    'Опустоши бак в бою, чтобы выпустить Контрструю на 360°. Она наносит урон в радиусе 3 м и отталкивает на расстоянии до 5 м. Для перезарядки долей хоть немного воды.',
+  ),
+  grinding:
+    language === 'ru'
+      ? `Под давлением Игла на 50% быстрее разъедает тяжёлые машины. Когда золотая шкала заполнится, у тебя есть ${decimal(GRIND_WINDOW)} с, чтобы добить цель тараном на скорости от ${decimal(GRIND_RAM_SPEED)} м/с.`
+      : `Pressurized Needle builds rust 50% faster on heavy machines. When the gold bar fills, ram at ${GRIND_RAM_SPEED} m/s or faster within ${GRIND_WINDOW} s to finish the target.`,
+  surge: t(
     'An automatic Drain Bell hit sends a half-strength wave through the 3.2–5.1 m band after 0.37 s.',
-  basin: `Manual Pulse adds ${PULSE_RADIUS} m to pickup reach for an instant and shoves wet bots 50% harder.`,
+    'Через 0,37 с после автоматического удара Сливного колокола проходит волна в половину силы на расстоянии 3,2–5,1 м.',
+  ),
+  basin:
+    language === 'ru'
+      ? `Ручной Импульс на миг увеличивает радиус сбора на ${decimal(PULSE_RADIUS)} м и отталкивает мокрых ботов на 50% сильнее.`
+      : `Manual Pulse adds ${PULSE_RADIUS} m to pickup reach for an instant and shoves wet bots 50% harder.`,
 };
 
 function rankLabel(id: Rank, earned: number) {
   // The first Kickturn is standard equipment. Its only pick unlocks unlimited turns.
-  return `Rank ${earned + Number(id === 'kickturn')}/${rankLimit[id]}`;
+  return `${t('Rank', 'Ранг')} ${earned + Number(id === 'kickturn')}/${rankLimit[id]}`;
 }
 
 function offerKind(id: FieldCard, kit: Game['survivors']) {
@@ -173,27 +274,40 @@ function offerKind(id: FieldCard, kit: Game['survivors']) {
     const rank = id as Rank;
     return rankLabel(rank, kit.rank[rank] + 1).toUpperCase();
   }
-  if (id in recipes) return 'EVOLUTION';
+  if (id in recipes) return t('EVOLUTION', 'ЭВОЛЮЦИЯ');
+  if (isGearCard(id)) {
+    const limit = gearMaxRank(id);
+    if (limit === 1) return t('GADGET', 'ГАДЖЕТ');
+    return `${t('RANK', 'РАНГ')} ${kit.cardRank(id) + 1}/${limit}`;
+  }
   return id === 'returnJet' || id === 'breakaway' || id === 'capacitor' || id === 'lastDrop'
-    ? 'GADGET'
-    : 'SUPPLY';
+    ? t('GADGET', 'ГАДЖЕТ')
+    : t('SUPPLY', 'ПРИПАС');
 }
 
 function offerEffect(id: FieldCard, kit: Game['survivors']) {
   if (id === 'abrasion') {
     const bonus = percent(abrasionBonus(kit.rank.abrasion + 1));
-    return `Pressurized Needle hits deal +${bonus} damage and bypass ${bonus} of armor reduction.`;
+    return language === 'ru'
+      ? `Под давлением Игла наносит на ${bonus} больше урона и игнорирует ${bonus} защиты брони.`
+      : `Pressurized Needle hits deal +${bonus} damage and bypass ${bonus} of armor reduction.`;
   }
   if (id === 'bearings') {
     const reduction = percent((kit.rank.bearings + 1) * COAST_REDUCTION);
-    return `Release Glide and steering on a freshly washed road for ${reduction} less coast drag.`;
+    return language === 'ru'
+      ? `Отпусти кнопку скольжения и не рули на свежевымытой дороге. Сопротивление при движении накатом снизится на ${reduction}.`
+      : `Release Glide and steering on a freshly washed road for ${reduction} less coast drag.`;
   }
   if (id === 'grinding') return fieldEffects.grinding!;
   if (id !== 'rust' || !kit.rank.rust) return KIT[id][1];
   if (kit.rank.rust + 1 === RUST_GATES.length)
-    return `Full corrosion stuns a bot for ${RUST_STUN} s, once until the rust wears off.`;
+    return language === 'ru'
+      ? `При полной коррозии бот оглушён на ${decimal(RUST_STUN)} с. Повторно сработает, когда ржавчина сойдёт.`
+      : `Full corrosion stuns a bot for ${RUST_STUN} s, once until the rust wears off.`;
   const slow = percent(rustSlow(kit.rank.rust + 1));
-  return `Sustained hose spray slows movement by up to ${slow}, even on bosses.`;
+  return language === 'ru'
+    ? `Держи цель под струёй, чтобы замедлить её до ${slow}. Действует даже на боссов.`
+    : `Sustained hose spray slows movement by up to ${slow}, even on bosses.`;
 }
 
 export function fieldOffer(id: FieldCard, kit: Game['survivors']) {
@@ -205,9 +319,18 @@ function field(id: FieldCard): Entry {
   const effect = fieldEffects[id] ?? description;
   const key = `field:${id}` as const;
   if (!(id in recipes)) {
+    if (isGearCard(id)) {
+      const limit = gearMaxRank(id);
+      const kind = limit === 1 ? t('Gadget', 'Гаджет') : t(`${limit} ranks`, `Рангов: ${limit}`);
+      return { key, name, effect, spec: t(`Wave 12+ · ${kind}`, `Волна 12+ · ${kind}`) };
+    }
     const spec =
       fieldSpecs[id] ??
-      (id in rankLimit ? `Field kit · ${rankLimit[id as Rank]} ranks` : 'Supply · Immediate use');
+      (id in rankLimit
+        ? language === 'ru'
+          ? `Полевой комплект · Рангов: ${rankLimit[id as Rank]}`
+          : `Field kit · ${rankLimit[id as Rank]} ranks`
+        : t('Supply · Immediate use', 'Припас · Сразу в дело'));
     return { key, name, effect, spec };
   }
 
@@ -215,19 +338,43 @@ function field(id: FieldCard): Entry {
   const requirements = recipes[recipe]
     .map(([id, minimum]) => `${KIT[id][0]} ${'I'.repeat(minimum)}`)
     .join(' + ');
-  const spec = `Wave ${EVOLUTION_WAVE}+ · ${requirements} or higher`;
-  const fork = exclusions[recipe];
-  const exclusion = fork ? `Locks out ${KIT[fork][0]}.` : 'No exclusions.';
+  const wave = evolutionWave(recipe);
+  const spec =
+    language === 'ru'
+      ? `Волна ${wave}+ · ${requirements} или выше`
+      : `Wave ${wave}+ · ${requirements} or higher`;
+  const forks = siblings(recipe).map((other) => KIT[other][0]);
+  const exclusion = forks.length
+    ? t(`Locks out ${forks.join(', ')}.`, `Блокирует «${forks.join('», «')}».`)
+    : t('No exclusions.', 'Ничего не блокирует.');
   return { key, name, effect: `${effect} ${exclusion}`, spec, recipe };
 }
 
 const upgradeEffects: Partial<Record<UpgradeId, string>> = {
-  reserve: 'Carry one extra emergency bottle per rank. Capacity rises from five to eight bottles.',
-  width: 'Increase the stream’s starting width by 20% and its flare by 25% per rank.',
-  force: 'Increase hose, Pulse and Counterjet damage and knockback by 19% per rank.',
-  helper: 'Reduce the wait between Coolcode’s grants by one wave per rank, down to one wave.',
-  permit: 'Pay 4 CP instead of 10 CP for your next property or field repair. Does not cover the mech.',
-  sprinkler: 'Sprinklers add a 5-damage pulse at full pressure every 9, 7 or 5 seconds by rank.',
+  reserve: t(
+    'Carry one extra emergency bottle per rank. Capacity rises from five to eight bottles.',
+    'Каждый ранг даёт место для одной запасной бутылки. Вместимость растёт с пяти до восьми бутылок.',
+  ),
+  width: t(
+    'Increase the stream’s starting width by 20% and its flare by 25% per rank.',
+    'Каждый ранг расширяет струю у насадки на 20% и увеличивает угол разброса на 25%.',
+  ),
+  force: t(
+    'Increase hose, Pulse and Counterjet damage and knockback by 19% per rank.',
+    'Каждый ранг усиливает урон и отталкивание от струи, Импульса и Контрструи на 19%.',
+  ),
+  helper: t(
+    'Reduce the wait between Coolcode’s grants by one wave per rank, down to one wave.',
+    'Каждый ранг сокращает ожидание помощи Coolcode на одну волну. Минимум — одна волна.',
+  ),
+  permit: t(
+    'Pay 4 CP instead of 10 CP for your next property or field repair. Does not cover the mech.',
+    'Заплати 4 ГО вместо 10 за следующий ремонт здания или оборонительного сооружения. Не действует на меха.',
+  ),
+  sprinkler: t(
+    'Sprinklers add a 5-damage pulse at full pressure every 9, 7 or 5 seconds by rank.',
+    'При полном давлении поливатели выпускают импульс с уроном 5 каждые 9, 7 или 5 секунд в зависимости от ранга.',
+  ),
 };
 
 function upgrade(id: UpgradeId): Entry {
@@ -236,244 +383,426 @@ function upgrade(id: UpgradeId): Entry {
     key: `upgrade:${id}`,
     name,
     effect: upgradeEffects[id] ?? description,
-    spec: 'Wave reward · 3 ranks',
+    spec: t('Wave reward · 3 ranks', 'Награда за волну · 3 ранга'),
   };
 }
 
 const actions: Record<Action, [string, string, string]> = {
   'action:spray': [
-    'Spray',
-    'Hold to wash streets and soak the first machine in each lane. An empty tank gives 24% power at 57% reach.',
-    'Base flow 9 L/s · +15% from wave 3',
+    t('Spray', 'Струя'),
+    t(
+      'Hold to wash streets and soak the first machine in each lane. An empty tank gives 24% power at 57% reach.',
+      'Удерживай, чтобы мыть улицы и мочить первую машину на пути каждой струи. При пустом баке остаётся 24% мощности и 57% дальности.',
+    ),
+    t('Base flow 9 L/s · +15% from wave 3', 'Расход 9 л/с · +15% с волны 3'),
   ],
   'action:counterjet': [
-    'Counterjet',
-    'Press once to fire. While gliding, aim ahead to brake, behind to accelerate or sideways to turn. Recoil ends a dash. The core deals damage and the fan shoves. Guard up to three bolts for 0.2 s. Parry within 1.5 m in the first 80 ms to cut Pulse recharge by 0.5 s once.',
-    `${BURST_LITERS} L · ${BURST_COOLDOWN} s cooldown · ${JET_CORE} m core · ${JET_RANGE} m fan`,
+    t('Counterjet', 'Контрструя'),
+    t(
+      'Press once to fire. While gliding, aim ahead to brake, behind to accelerate or sideways to turn. Recoil ends a dash. The core deals damage and the fan shoves. Guard up to three bolts for 0.2 s. Parry within 1.5 m in the first 80 ms to cut Pulse recharge by 0.5 s once.',
+      'Нажми один раз для выстрела. В скольжении целься вперёд, чтобы затормозить, назад, чтобы ускориться, или вбок, чтобы повернуть. Отдача прерывает рывок. Центр струи наносит урон, веер отталкивает. За 0,2 с можно отбить до трёх снарядов. Парируй в радиусе 1,5 м за первые 80 мс, чтобы один раз сократить перезарядку Импульса на 0,5 с.',
+    ),
+    language === 'ru'
+      ? `${decimal(BURST_LITERS)} л · Перезарядка ${decimal(BURST_COOLDOWN)} с · Центр ${decimal(JET_CORE)} м · Веер ${decimal(JET_RANGE)} м`
+      : `${BURST_LITERS} L · ${BURST_COOLDOWN} s cooldown · ${JET_CORE} m core · ${JET_RANGE} m fan`,
   ],
   'action:pulse': [
-    'Pulse',
-    'Press Space or tap Pulse to wash the ground and blast nearby machines outward. The blast hits hardest up close. The nearest visible sprinkler in relay range fires on its next 0.2 s tick. A mint line shows the link in prep.',
-    `${PULSE_LITERS} L · ${PULSE_SECONDS} s recharge · ${PULSE_RADIUS} m blast · ${RELAY_RADIUS} m relay`,
+    t('Pulse', 'Импульс'),
+    t(
+      'Press Space or tap Pulse to wash the ground and blast nearby machines outward. The blast hits hardest up close. The nearest visible sprinkler in relay range fires on its next 0.2 s tick. A mint line shows the link in prep.',
+      'Нажми пробел или «Импульс», чтобы вымыть землю и отбросить машины вокруг. Вблизи удар сильнее. Ближайший видимый поливатель в радиусе связи сработает на следующем такте (каждые 0,2 с). При подготовке связь видна по мятной линии.',
+    ),
+    language === 'ru'
+      ? `${decimal(PULSE_LITERS)} л · Перезарядка ${decimal(PULSE_SECONDS)} с · Удар ${decimal(PULSE_RADIUS)} м · Связь ${decimal(RELAY_RADIUS)} м`
+      : `${PULSE_LITERS} L · ${PULSE_SECONDS} s recharge · ${PULSE_RADIUS} m blast · ${RELAY_RADIUS} m relay`,
   ],
   'action:glide': [
-    'Glide',
-    'Hold Shift or Glide to accelerate. Release to coast or steer back to brake. Wash a clear road for faster, cheaper Glide and wider turns.',
-    `${GLIDE_MAX_SPEED} m/s · ${GLIDE_DRAIN} L/s dry · ${SLIPSTREAM_SPEED} m/s · ${SLIPSTREAM_DRAIN.toFixed(1)} L/s wet`,
+    t('Glide', 'Скольжение'),
+    t(
+      'Hold Shift or Glide to accelerate. Release to coast or steer back to brake. Wash a clear road for faster, cheaper Glide and wider turns.',
+      'Удерживай Shift или «Скольжение», чтобы разогнаться. Отпусти, чтобы ехать накатом, или направь меха назад, чтобы затормозить. Вымой дорогу: скорость вырастет, расход воды снизится, а повороты станут шире.',
+    ),
+    language === 'ru'
+      ? `На сухой дороге: ${decimal(GLIDE_MAX_SPEED)} м/с · ${decimal(GLIDE_DRAIN)} л/с · На мокрой: ${decimal(SLIPSTREAM_SPEED)} м/с · ${decimal(SLIPSTREAM_DRAIN, 1)} л/с`
+      : `${GLIDE_MAX_SPEED} m/s · ${GLIDE_DRAIN} L/s dry · ${SLIPSTREAM_SPEED} m/s · ${SLIPSTREAM_DRAIN.toFixed(1)} L/s wet`,
   ],
   'action:dash': [
-    'Chain Dash',
-    `In combat, glide at ${DASH_MIN_SPEED} m/s or faster. Double-tap a movement key to dash in that direction, or tap Dash on touch. Both work while coasting. If your first dash destroys a light bot by ramming it, dash once more during the same glide. Walls and heavies break the chain.`,
-    `${DASH_COST} L each · ${DASH_SPEED} m/s for ${DASH_SECONDS} s · ${DASH_COOLDOWN} s cooldown`,
+    t('Chain Dash', 'Серия рывков'),
+    language === 'ru'
+      ? `В бою разгонись в скольжении до ${decimal(DASH_MIN_SPEED)} м/с или быстрее. Дважды нажми клавишу движения для рывка в эту сторону или коснись кнопки «Рывок». Работает и накатом. Если первым рывком протаранишь и уничтожишь лёгкого бота, можешь сделать ещё один рывок за то же скольжение. Стены и тяжёлые боты прерывают серию.`
+      : `In combat, glide at ${DASH_MIN_SPEED} m/s or faster. Double-tap a movement key to dash in that direction, or tap Dash on touch. Both work while coasting. If your first dash destroys a light bot by ramming it, dash once more during the same glide. Walls and heavies break the chain.`,
+    language === 'ru'
+      ? `По ${decimal(DASH_COST)} л · ${decimal(DASH_SPEED)} м/с на ${decimal(DASH_SECONDS)} с · Перезарядка ${decimal(DASH_COOLDOWN)} с`
+      : `${DASH_COST} L each · ${DASH_SPEED} m/s for ${DASH_SECONDS} s · ${DASH_COOLDOWN} s cooldown`,
   ],
   'action:dodge': [
-    'Perfect Dodge',
-    'Glide, then double-tap a movement key or tap Dash to slip past an incoming bolt. The first near miss in the opening 0.12 s cuts the current Pulse recharge by 0.5 s instead of 0.25 s. Direct hits still hurt.',
-    'Once per dash · Near misses, dodges and parries share a 1 s limit per Pulse recharge',
+    t('Perfect Dodge', 'Идеальное уклонение'),
+    t(
+      'Glide, then double-tap a movement key or tap Dash to slip past an incoming bolt. The first near miss in the opening 0.12 s cuts the current Pulse recharge by 0.5 s instead of 0.25 s. Direct hits still hurt.',
+      'В скольжении дважды нажми клавишу движения или коснись кнопки «Рывок», чтобы проскочить рядом со снарядом. Первый близкий пролёт за начальные 0,12 с сокращает текущую перезарядку Импульса на 0,5 с вместо 0,25 с. Прямые попадания всё ещё наносят урон.',
+    ),
+    t(
+      'Once per dash · Near misses, dodges and parries share a 1 s limit per Pulse recharge',
+      'Раз за рывок · Близкие пролёты, уклонения и парирования вместе дают до 1 с за перезарядку Импульса',
+    ),
   ],
   'action:kickturn': [
-    'Kickturn',
-    'At 8 m/s or faster, release Glide and steer back within 150 ms. Carry 80% of your speed into the turn.',
-    `${KICKTURN_COST} L · Once per glide, unlimited after upgrading`,
+    t('Kickturn', 'Разворот'),
+    t(
+      'At 8 m/s or faster, release Glide and steer back within 150 ms. Carry 80% of your speed into the turn.',
+      'На скорости от 8 м/с отпусти кнопку скольжения и направь меха назад за 150 мс. Сохранишь 80% скорости.',
+    ),
+    language === 'ru'
+      ? `${decimal(KICKTURN_COST)} л · Раз за скольжение, после улучшения — без ограничений`
+      : `${KICKTURN_COST} L · Once per glide, unlimited after upgrading`,
   ],
   'action:ram': [
-    'Ram',
-    'Glide into bots to shove them. Fast rams deal damage and stagger heavies. A hard ram, Counterjet or manual Pulse can launch a light bot at 6 m/s or more for up to 0.22 s. Each light collision deals 8 to both bots and transfers 60% of the head-on speed. Two collisions max. Against a heavy, inspector or solid obstacle, only the launched bot takes 12.',
-    `Above ${GLIDE_RAM_SPEED} m/s · 0.5 s between rams on the same machine · Speed lost: 1.25 m/s on lights, 3 m/s on heavies`,
+    t('Ram', 'Таран'),
+    t(
+      'Glide into bots to shove them. Fast rams deal damage and stagger heavies. A hard ram, Counterjet or manual Pulse can launch a light bot at 6 m/s or more for up to 0.22 s. Each light collision deals 8 to both bots and transfers 60% of the head-on speed. Two collisions max. Against a heavy, inspector or solid obstacle, only the launched bot takes 12.',
+      'Врезайся в ботов в скольжении, чтобы их оттолкнуть. Быстрый таран наносит урон и ошеломляет тяжёлых ботов. Сильный таран, Контрструя или ручной Импульс могут отбросить лёгкого бота со скоростью от 6 м/с на срок до 0,22 с. При столкновении с другим лёгким ботом оба получают 8 урона, а второму передаётся 60% скорости по линии удара. Максимум два столкновения. При ударе о тяжёлого бота, инспектора или препятствие только отброшенный бот получает 12 урона.',
+    ),
+    language === 'ru'
+      ? `Свыше ${decimal(GLIDE_RAM_SPEED)} м/с · 0,5 с между ударами по одной машине · Потеря скорости: 1,25 м/с на лёгких, 3 м/с на тяжёлых`
+      : `Above ${GLIDE_RAM_SPEED} m/s · 0.5 s between rams on the same machine · Speed lost: 1.25 m/s on lights, 3 m/s on heavies`,
   ],
   'action:graze': [
-    'Near Miss',
-    'Glide just past an incoming bolt without getting hit to shorten the current Pulse recharge.',
-    '0.25 s per bolt · Up to 1 s per Pulse recharge, shared with dodges and parries',
+    t('Near Miss', 'Близкий пролёт'),
+    t(
+      'Glide just past an incoming bolt without getting hit to shorten the current Pulse recharge.',
+      'Проскользни вплотную к снаряду, не задев его, чтобы сократить текущую перезарядку Импульса.',
+    ),
+    t(
+      '0.25 s per bolt · Up to 1 s per Pulse recharge, shared with dodges and parries',
+      '0,25 с за снаряд · Вместе с уклонениями и парированиями до 1 с за перезарядку Импульса',
+    ),
   ],
   'action:swap': [
-    'Swap nozzle',
-    'Press Q or tap the nozzle to switch between your two fittings. Try soaking a group with Street Fan, then switching to Chain Conductor. Change the pair at the Fitting Bench during prep.',
-    'Two slots · No water cost',
+    t('Swap nozzle', 'Смена насадки'),
+    t(
+      'Press Q or tap the nozzle to switch between your two fittings. Try soaking a group with Street Fan, then switching to Chain Conductor. Change the pair at the Fitting Bench during prep.',
+      'Нажми Q или коснись насадки, чтобы переключаться между двумя насадками. Попробуй намочить группу Веером и перейти на Проводник. Сменить пару можно в Мастерской при подготовке.',
+    ),
+    t('Two slots · No water cost', 'Два слота · Без расхода воды'),
   ],
   'action:use': [
-    'Use',
-    'Talk to Coolcode or collect fragrance. During prep, repair a nearby standing property or field work for up to 65 HP.',
-    'Repair 10 CP · 4 CP with a permit',
+    t('Use', 'Использовать'),
+    t(
+      'Talk to Coolcode or collect fragrance. During prep, repair a nearby standing property or field work for up to 65 HP.',
+      'Поговори с Coolcode или забери духи. При подготовке можно восстановить до 65 ед. прочности ближайшему уцелевшему зданию или оборонительному сооружению.',
+    ),
+    t('Repair 10 CP · 4 CP with a permit', 'Ремонт 10 ГО · С разрешением 4 ГО'),
   ],
   'action:refill': [
-    'Auto-refill',
-    'Stay at the same working tap. Stop spraying, using abilities and gliding. Flow doubles over 2 s once you stop coasting.',
-    'Within 1.85 m · 48–96 L/s before upgrades',
+    t('Auto-refill', 'Автозаправка'),
+    t(
+      'Stay at the same working tap. Stop spraying, using abilities and gliding. Flow doubles over 2 s once you stop coasting.',
+      'Оставайся у одного работающего крана. Не стреляй, не применяй способности и не скользи. Когда перестанешь катиться, за 2 с напор удвоится.',
+    ),
+    t('Within 1.85 m · 48–96 L/s before upgrades', 'В радиусе 1,85 м · 48–96 л/с без улучшений'),
   ],
   'action:reserve': [
-    'Emergency tank',
-    `Buy in prep. Press R or tap +40 L to restore up to ${EMERGENCY_TANK.liters} L. No bottle is spent when the gauge reads full.`,
-    `${EMERGENCY_TANK.price} CP each · Carry ${EMERGENCY_TANK.limit}–${EMERGENCY_TANK.limit + 3} with Reserve Rack`,
+    t('Emergency tank', 'Запасной бак'),
+    language === 'ru'
+      ? `Купи при подготовке. Нажми R или «+40 л», чтобы долить до ${EMERGENCY_TANK.liters} л. При полном баке бутылка не тратится.`
+      : `Buy in prep. Press R or tap +40 L to restore up to ${EMERGENCY_TANK.liters} L. No bottle is spent when the gauge reads full.`,
+    language === 'ru'
+      ? `По ${EMERGENCY_TANK.price} ГО · Запас: ${EMERGENCY_TANK.limit}–${EMERGENCY_TANK.limit + 3} с улучшением «${UPGRADES.reserve.name}»`
+      : `${EMERGENCY_TANK.price} CP each · Carry ${EMERGENCY_TANK.limit}–${EMERGENCY_TANK.limit + 3} with Reserve Rack`,
   ],
   'action:repair': [
-    'Mech repair',
-    `Restore up to ${MECH_REPAIR.health} HP during prep or between waves. Does not repair properties.`,
-    `${MECH_REPAIR.price} CP · ${MECH_REPAIR.maxHealth} HP maximum`,
+    t('Mech repair', 'Ремонт меха'),
+    language === 'ru'
+      ? `Восстанови до ${MECH_REPAIR.health} ед. прочности при подготовке или между волнами. Здания не ремонтирует.`
+      : `Restore up to ${MECH_REPAIR.health} HP during prep or between waves. Does not repair properties.`,
+    language === 'ru'
+      ? `${MECH_REPAIR.price} ГО · Максимальная прочность: ${MECH_REPAIR.maxHealth} ед.`
+      : `${MECH_REPAIR.price} CP · ${MECH_REPAIR.maxHealth} HP maximum`,
   ],
   'action:impeller': [
-    'Salvaged Impeller',
-    'Recover the part from the first heavy wreck, excluding escorts and replicas. At the Bench in prep, install either Booster Pump or Ram Clutch for the rest of the shift.',
-    'Wave 7+ · One part per shift',
+    t('Salvaged Impeller', 'Трофейная крыльчатка'),
+    t(
+      'Recover the part from the first heavy wreck, excluding escorts and replicas. At the Bench in prep, install either Booster Pump or Ram Clutch for the rest of the shift.',
+      'Забери деталь из обломков первой тяжёлой машины. Эскорт и копии не в счёт. При подготовке в Мастерской установи Усиленный насос или Таранную муфту до конца смены.',
+    ),
+    t('Wave 7+ · One part per shift', 'Волна 7+ · Одна деталь за смену'),
   ],
   'action:pump': [
-    'Booster Pump',
-    'Reach full refill speed 40% sooner at any tap. Maximum flow stays the same. Locks out Ram Clutch.',
-    'Salvaged Impeller · Full flow in 1.2 s instead of 2 s',
+    t('Booster Pump', 'Усиленный насос'),
+    t(
+      'Reach full refill speed 40% sooner at any tap. Maximum flow stays the same. Locks out Ram Clutch.',
+      'У любого крана заправка выходит на полную скорость на 40% быстрее. Максимальный напор не меняется. Блокирует Таранную муфту.',
+    ),
+    t(
+      'Salvaged Impeller · Full flow in 1.2 s instead of 2 s',
+      'Трофейная крыльчатка · Полный напор за 1,2 с вместо 2 с',
+    ),
   ],
   'action:clutch': [
-    'Ram Clutch',
-    'Halve the speed lost on the first heavy ram of each continuous glide. Works with Momentum Plow. Locks out Booster Pump.',
-    'Salvaged Impeller · Lose 1.5 m/s instead of 3 m/s before upgrades',
+    t('Ram Clutch', 'Таранная муфта'),
+    t(
+      'Halve the speed lost on the first heavy ram of each continuous glide. Works with Momentum Plow. Locks out Booster Pump.',
+      'При первом таране тяжёлого бота за непрерывное скольжение теряешь вдвое меньше скорости. Совместима с Инерционным отвалом. Блокирует Усиленный насос.',
+    ),
+    t(
+      'Salvaged Impeller · Lose 1.5 m/s instead of 3 m/s before upgrades',
+      'Трофейная крыльчатка · Потеря 1,5 м/с вместо 3 м/с без улучшений',
+    ),
   ],
   'action:salvage': [
-    'Salvage',
-    'Move within 2.2 m to draw in salvage. Press F or tap the yellow triangle to spend a queued pick. Later saves the same three cards.',
-    'First pick at 8 XP · One redraw per wave',
+    t('Salvage', 'Лом'),
+    t(
+      'Move within 2.2 m to draw in salvage. Press F or tap the yellow triangle to spend a queued pick. Later saves the same three cards.',
+      'Подойди на 2,2 м, чтобы притянуть лом. Нажми F или коснись жёлтого треугольника, чтобы выбрать накопленное улучшение. Кнопка «Позже» сохранит те же три карты.',
+    ),
+    t(
+      'First pick at 8 XP · One redraw per wave',
+      'Первый выбор за 8 ед. опыта · Одна замена карт за волну',
+    ),
   ],
   'action:magnet': [
-    'Magnet pickup',
-    'Collect to pull every loose pickup across the district to your mech.',
-    'Every 17th defeat unless a boss drops a cache',
+    t('Magnet pickup', 'Магнит'),
+    t(
+      'Collect to pull every loose pickup across the district to your mech.',
+      'Подбери магнит, чтобы притянуть к меху все предметы, лежащие в районе.',
+    ),
+    t(
+      'Every 17th defeat unless a boss drops a cache',
+      'За каждого 17-го врага, если с босса не выпал тайник',
+    ),
   ],
   'action:cache': [
-    'Boss cache',
-    'Collect the cache from a defeated boss to draw in every loose pickup and earn bonus salvage.',
-    '12 XP · Boss waves 3, 6 and 10',
+    t('Boss cache', 'Тайник босса'),
+    t(
+      'Collect the cache from a defeated boss to draw in every loose pickup and earn bonus salvage.',
+      'Забери тайник побеждённого босса, чтобы притянуть все разбросанные предметы и получить дополнительный лом.',
+    ),
+    t('12 XP · Boss waves 3, 6 and 10', '12 ед. опыта · Волны с боссами: 3, 6 и 10'),
   ],
   'action:fragrance': [
-    'Claude Code Fragrance',
-    'Use near Coolcode to collect 9 civic points. Unclaimed bottles stay behind when you change districts.',
-    '+9 CP · Appears on waves 2, 5 and 8',
+    t('Claude Code Fragrance', 'Духи Claude Code'),
+    t(
+      'Use near Coolcode to collect 9 civic points. Unclaimed bottles stay behind when you change districts.',
+      'Нажми «Использовать» рядом с Coolcode и получи 9 городских очков. Если сменишь район, несобранные флаконы останутся там.',
+    ),
+    t('+9 CP · Appears on waves 2, 5 and 8', '+9 ГО · Появляются на волнах 2, 5 и 8'),
   ],
   'action:clanker': [
-    'Ask Coolcode',
-    'Find Coolcode south of the west tap for local advice and 5 CP on your first visit. Later grants upgrade refill, recycling or sprinklers.',
-    'Four grants per shift · Four waves apart before upgrades',
+    t('Ask Coolcode', 'Спросить Coolcode'),
+    t(
+      'Find Coolcode south of the west tap for local advice and 5 CP on your first visit. Later grants upgrade refill, recycling or sprinklers.',
+      'Найди Coolcode к югу от западного крана. При первой встрече получишь местный совет и 5 ГО. Затем Coolcode улучшает заправку, переработку или поливатели.',
+    ),
+    t(
+      'Four grants per shift · Four waves apart before upgrades',
+      'Помощь четыре раза за смену · Без улучшений — раз в четыре волны',
+    ),
   ],
 };
 
 function build(id: BuildKind): Entry {
   const { name, cost, hp, description } = BUILD[id];
   const details = {
-    planter: 'Cleans within 1.3 m.',
-    barrier: 'Takes 34% less melee damage.',
-    sprinkler: `Up to 6.5 damage/s within 2.45 m. Pulse triggers the nearest visible head within ${RELAY_RADIUS} m. Overlap and simultaneous injections don’t stack.`,
-    tap: 'Stay within 1.85 m and finish coasting to refill.',
-    cabinet:
+    planter: t('Cleans within 1.3 m.', 'Моет в радиусе 1,3 м.'),
+    barrier: t('Takes 34% less melee damage.', 'Получает на 34% меньше урона в ближнем бою.'),
+    sprinkler:
+      language === 'ru'
+        ? `До 6,5 урона/с в радиусе 2,45 м. Импульс запускает ближайший видимый поливатель в радиусе ${decimal(RELAY_RADIUS)} м. Урон в зонах пересечения и при одновременных срабатываниях не суммируется.`
+        : `Up to 6.5 damage/s within 2.45 m. Pulse triggers the nearest visible head within ${RELAY_RADIUS} m. Overlap and simultaneous injections don’t stack.`,
+    tap: t(
+      'Stay within 1.85 m and finish coasting to refill.',
+      'Остановись в радиусе 1,85 м для заправки.',
+    ),
+    cabinet: t(
       'Wet the box and each tile along the route to at least 25%. Current travels up to 3 steps through open, unclaimed tiles, never diagonally. It hits up to 3 ground bots, nearest by path first, for 8 damage each before armor. Simultaneous hits don’t stack. Recharges in 2 s after a hit.',
+      'Намочи щиток и каждую клетку пути хотя бы на 25%. Ток проходит до трёх шагов по открытым незанятым клеткам, без диагоналей. Бьёт до трёх наземных ботов по 8 урона до вычета брони, начиная с ближайшего по пути. Одновременные удары не суммируются. Перезарядка после удара — 2 с.',
+    ),
   };
   return {
     key: `build:${id}`,
     name,
     effect: `${description} ${details[id]}`,
-    spec: `Prep · ${cost} CP · ${hp} base HP`,
+    spec:
+      language === 'ru'
+        ? `Подготовка · ${cost} ГО · Базовая прочность: ${hp} ед.`
+        : `Prep · ${cost} CP · ${hp} base HP`,
   };
 }
 
 function properties(district: District): Entry[] {
-  const sites = ['Northwest', 'Northeast', 'Central plaza'];
+  const sites =
+    district === 'exchange' || district === 'spillway'
+      ? [t('Southwest', 'Юго-запад'), t('Southeast', 'Юго-восток'), t('North', 'Север')]
+      : [
+          t('Northwest', 'Северо-запад'),
+          t('Northeast', 'Северо-восток'),
+          district === 'lockworks' ? t('Center', 'Центр') : t('Central plaza', 'Центральная площадь'),
+        ];
   return ([0, 1, 2] as const).map((index) => ({
     key: `objective:${district}:${index}`,
     name: objectiveNames[district][index],
-    effect:
+    effect: t(
       'Repair during prep for up to 65 HP. At 55% health or less, a Developer can turn this property into a construction site.',
-    spec: `${DISTRICTS[district].site} · ${sites[index]} · ${index === 2 ? 170 : 150} HP`,
+      'При подготовке можно восстановить до 65 ед. прочности. Если осталось 55% или меньше, застройщик может превратить здание в стройплощадку.',
+    ),
+    spec:
+      language === 'ru'
+        ? `${DISTRICTS[district].site} · ${sites[index]} · Прочность: ${index === 2 ? 170 : 150} ед.`
+        : `${DISTRICTS[district].site} · ${sites[index]} · ${index === 2 ? 170 : 150} HP`,
   }));
 }
 
-const machineNames: Record<EnemyKind, string> = {
-  courier: 'Courier',
-  clerk: 'Clerk',
-  sludge: 'Sludge Hauler',
-  dozer: 'Dozer',
-  inspector: 'Inspector',
-  drone: 'Drone',
-  replicator: 'Replicator',
-  developer: 'Developer',
-  permit: 'Permit Office',
-  fund: 'Property Fund',
-  market: 'Housing Market',
+const machineNames: Record<Exclude<EnemyKind, MachineId>, string> = {
+  courier: t('Courier', 'Курьер'),
+  clerk: t('Clerk', 'Клерк'),
+  sludge: t('Sludge Hauler', 'Жижевоз'),
+  dozer: t('Dozer', 'Бульдозер'),
+  inspector: t('Inspector', 'Инспектор'),
+  drone: t('Drone', 'Дрон'),
+  replicator: t('Replicator', 'Репликатор'),
+  developer: t('Developer', 'Застройщик'),
+  permit: t('Permit Office', 'Бюро разрешений'),
+  fund: t('Property Fund', 'Фонд недвижимости'),
+  market: t('Housing Market', 'Рынок жилья'),
 };
 
 const attacks = {
-  courier:
+  courier: t(
     'The red pennant marks a fast pursuer. It chases 1.5 m farther than other machines before closing for a strike.',
-  clerk:
+    'Быстрого преследователя выдаёт красный вымпел. Перед атакой преследует цель на 1,5 м дальше других машин.',
+  ),
+  clerk: t(
     'Closes in on a property to file a claim. Draw it away or soak it before the melee ring closes.',
-  sludge:
+    'Подбирается к зданию, чтобы заявить на него права. Отвлеки его или облей, пока не сомкнулось кольцо атаки.',
+  ),
+  sludge: t(
     'Fouls pavement and fires a continuous flame after a 0.65 s windup. Sidestep or spray into the flame with a pressurized hose to push it back.',
-  dozer:
+    'Пачкает дорогу и после подготовки длиной 0,65 с выпускает непрерывную струю огня. Шагни в сторону или направь струю воды под давлением прямо в огонь, чтобы оттеснить пламя.',
+  ),
+  dozer: t(
     'Sidestep when the lanes turn solid. A Clerk, Courier or Sludge Hauler in the way takes the shot. Three lanes become five at wave 6. Melee deals 2.25× damage to field works.',
-  inspector:
+    'Шагни в сторону, когда полосы станут сплошными. Клерк, курьер или жижевоз на пути примет удар на себя. С волны 6 полос станет пять вместо трёх. В ближнем бою наносит оборонительным сооружениям в 2,25 раза больше урона.',
+  ),
+  inspector: t(
     'Seeks unattended taps and sprinklers. A single strike destroys any field work except a barricade.',
-  drone: 'Flies over walls. Leave the marked circle before it drops sludge onto the street.',
-  replicator:
+    'Ищет незащищённые краны и поливатели. Одним ударом сносит любое оборонительное сооружение, кроме баррикады.',
+  ),
+  drone: t(
+    'Flies over walls. Leave the marked circle before it drops sludge onto the street.',
+    'Перелетает через стены. Выйди из отмеченного круга, пока дрон не сбросил жижу на улицу.',
+  ),
+  replicator: t(
     'Prints up to three Clerks, seven seconds apart. Dodge between the seven spokes of its volley.',
-  developer: 'Condemns a property at 55% HP or less. Repair before combat and dodge its single bolt.',
+    'Печатает до трёх клерков с интервалом в семь секунд. Уворачивайся в промежутках между семью лучами залпа.',
+  ),
+  developer: t(
+    'Condemns a property at 55% HP or less. Repair before combat and dodge its single bolt.',
+    'Приговаривает здание к сносу, если осталось не больше 55% прочности. Почини здание до боя и уклоняйся от одиночных снарядов.',
+  ),
 };
 
 function machine(id: EnemyKind): Entry {
+  if (isExpansionId(id)) {
+    const role = id[0] === 'A' ? t('Attacker', 'Атака') : t('Support', 'Поддержка');
+    const hp = UNITS[id].hp;
+    return {
+      key: `enemy:${id}`,
+      name: entries[id].label,
+      effect: entries[id].description,
+      spec: t(`${role} · ${hp} base HP`, `${role} · Базовая прочность: ${hp} ед.`),
+    };
+  }
   const impact = IMPACTS[id];
-  const footprint = impact ? ` · ${impact.radius} m radius · ${impact.windup} s windup` : '';
+  const footprint = impact
+    ? language === 'ru'
+      ? ` · Радиус ${decimal(impact.radius)} м · Замах ${decimal(impact.windup)} с`
+      : ` · ${impact.radius} m radius · ${impact.windup} s windup`
+    : '';
   return {
     key: `enemy:${id}`,
     name: machineNames[id],
     effect: id in attacks ? attacks[id as keyof typeof attacks] : BOSS_TACTICS[id]!,
-    spec: `${UNITS[id].hp} base HP${footprint}`,
+    spec:
+      language === 'ru'
+        ? `Базовая прочность: ${UNITS[id].hp} ед.${footprint}`
+        : `${UNITS[id].hp} base HP${footprint}`,
   };
 }
 
 const transports: Record<Transport, Omit<Entry, 'key'>> = {
   ship: {
-    name: 'Landing ship',
-    spec: 'Island · All eight bearings',
-    effect:
+    name: t('Landing ship', 'Десантный корабль'),
+    spec: t('Island · All eight bearings', 'Остров · Все восемь направлений'),
+    effect: t(
       'The ship lowers its ramp and unloads up to three bots at a time. If the pier stays blocked, the remaining cargo can divert to another pier.',
+      'Корабль опускает трап и высаживает до трёх ботов за раз. Если причал остаётся заблокированным, оставшийся десант может отправиться к другому причалу.',
+    ),
   },
   carrier: {
-    name: 'Cargo carrier',
-    spec: 'Canyon · N, E, S, W',
-    effect:
+    name: t('Cargo carrier', 'Грузовой вертолёт'),
+    spec: t('Canyon · N, E, S, W', 'Каньон · С, В, Ю, З'),
+    effect: t(
       'Twin rotors carry a pallet to a striped staging pad. Bots walk off after the hoist lowers them. A red circle marks a separate drop that targets your mech.',
+      'Два винта несут поддон на полосатую площадку. Лебёдка опускает груз, и боты сходят с поддона. Красный круг отмечает отдельный сброс прямо на меха.',
+    ),
   },
   catapult: {
-    name: 'Catapult pod',
-    spec: 'Canyon · NE, SE, SW, NW',
-    effect:
+    name: t('Catapult pod', 'Капсула катапульты'),
+    spec: t('Canyon · NE, SE, SW, NW', 'Каньон · СВ, ЮВ, ЮЗ, СЗ'),
+    effect: t(
       'A launcher fires a pod across the canyon. Touchdown deals no damage. The pod opens on the striped pad and waits until its bots unload or divert to a clear pad.',
+      'Катапульта забрасывает капсулу через каньон. Приземление не наносит урона. Капсула раскрывается на полосатой площадке и ждёт, пока боты выйдут или переместятся на свободную площадку.',
+    ),
   },
 };
 
 const groups: Group[] = [
-  { name: 'Fittings', entries: [...NOZZLE_ORDER.map(nozzle), ...keys(MUTATORS).map(modifier)] },
-  { name: 'Gear', entries: [...keys(KIT).map(field), ...keys(UPGRADES).map(upgrade)] },
   {
-    name: 'Abilities',
+    id: 'fittings',
+    name: t('Fittings', 'Насадки'),
+    entries: [...NOZZLE_ORDER.map(nozzle), ...keys(MUTATORS).map(modifier)],
+  },
+  {
+    id: 'gear',
+    name: t('Gear', 'Улучшения'),
+    entries: [...keys(KIT).map(field), ...keys(UPGRADES).map(upgrade)],
+  },
+  {
+    id: 'abilities',
+    name: t('Abilities', 'Способности'),
     entries: keys(actions).map((key) => {
       const [name, effect, spec] = actions[key];
       return { key, name, effect, spec };
     }),
   },
-  { name: 'Field works', entries: keys(BUILD).map(build) },
-  { name: 'Properties', entries: keys(DISTRICTS).flatMap(properties) },
+  { id: 'field-works', name: t('Field works', 'Оборона'), entries: keys(BUILD).map(build) },
+  { id: 'properties', name: t('Properties', 'Здания'), entries: keys(DISTRICTS).flatMap(properties) },
   {
-    name: 'Machines',
+    id: 'machines',
+    name: t('Machines', 'Машины'),
     entries: [
       ...keys(UNITS).map(machine),
       {
         key: 'enemy:roller',
-        name: 'Road Roller',
-        spec: `Dozer · ${UNITS.dozer.hp} base HP · Waves 4, 7, 9`,
-        effect:
+        name: t('Road Roller', 'Дорожный каток'),
+        spec:
+          language === 'ru'
+            ? `Бульдозер · Базовая прочность: ${UNITS.dozer.hp} ед. · Волны 4, 7, 9`
+            : `Dozer · ${UNITS.dozer.hp} base HP · Waves 4, 7, 9`,
+        effect: t(
           'The striped drum locks a lane for 0.75 s. Sidestep to send it up to 8 m through light bots for 16 damage each. It stops on you for 16 damage. A wall or heavy bot costs it 20 HP and stuns it for 0.8 s.',
+          'Полосатый валец целится вдоль полосы 0,75 с. Шагни в сторону, и каток проедет до 8 м сквозь лёгких ботов, нанося каждому 16 урона. Врезавшись в меха, он остановится и нанесёт 16 урона. При ударе о стену или тяжёлого бота каток теряет 20 ед. прочности и оглушается на 0,8 с.',
+        ),
       },
       ...keys(transports).map((id): Entry => ({ key: `transport:${id}`, ...transports[id] })),
     ],
   },
 ];
 
-function inventory(game: Game): Inventory {
+const equipped = t('Equipped', 'Установлено');
+const charges = (count: number) => `${count}/3 ${t('charges', 'заряда')}`;
+
+function inventory(game: Game, pair: NozzlePair): Inventory {
   const items: Inventory = new Map();
   const kit = game.survivors;
   for (const id of keys(kit.rank)) {
@@ -481,36 +810,48 @@ function inventory(game: Game): Inventory {
     items.set(`field:${id}`, rankLabel(id, kit.rank[id]));
   }
   for (const id of evolutions) {
-    if (kit[id]) items.set(`field:${id}`, 'Evolved');
+    if (kit.cardRank(id)) items.set(`field:${id}`, t('Evolved', 'Эволюция'));
   }
-  if (kit.returnJet) items.set('field:returnJet', 'Equipped');
-  if (kit.capacitor) items.set('field:capacitor', `Equipped · ${kit.capacitorCharge}/3 charges`);
-  if (kit.breakaway) items.set('field:breakaway', 'Equipped');
-  if (kit.lastDrop) items.set('field:lastDrop', 'Equipped');
-  if (kit.impeller === 'carried') items.set('action:impeller', 'Recovered');
+  for (const id of keys(kit.gear)) {
+    const rank = kit.cardRank(id);
+    if (!rank || id in recipes) continue;
+    const limit = gearMaxRank(id);
+    items.set(`field:${id}`, limit === 1 ? equipped : `${t('Rank', 'Ранг')} ${rank}/${limit}`);
+  }
+  if (kit.returnJet) items.set('field:returnJet', equipped);
+  if (kit.capacitor) items.set('field:capacitor', `${equipped} · ${charges(kit.capacitorCharge)}`);
+  if (kit.breakaway) items.set('field:breakaway', equipped);
+  if (kit.lastDrop) items.set('field:lastDrop', equipped);
+  if (kit.impeller === 'carried') items.set('action:impeller', t('Recovered', 'Подобрано'));
   if (kit.impeller === 'clutch' || kit.impeller === 'pump') {
-    items.set(`action:${kit.impeller}`, 'Installed');
+    items.set(`action:${kit.impeller}`, t('Installed', 'Установлено'));
   }
   for (const id of keys(game.levels)) {
-    if (game.levels[id]) items.set(`upgrade:${id}`, `Rank ${game.levels[id]}/3`);
+    if (game.levels[id]) items.set(`upgrade:${id}`, `${t('Rank', 'Ранг')} ${game.levels[id]}/3`);
   }
 
-  items.set(`nozzle:${game.player.nozzle}`, `Active · ${MUTATORS[game.player.mutator].label}`);
-  items.set(`mutator:${game.player.mutator}`, 'Active');
-  // The bench owns the second assembly; Game tracks only the firing nozzle.
-  for (const slot of ['a', 'b']) {
-    const fitting = document.querySelector<HTMLSelectElement>(`#nozzle-${slot}`)!.value as NozzleId;
-    if (fitting === game.player.nozzle) continue;
-    const mod = document.querySelector<HTMLSelectElement>(`#mutator-${slot}`)!.value as Mutator;
-    items.set(`nozzle:${fitting}`, `Standby · ${MUTATORS[mod].label}`);
-    items.set(`mutator:${mod}`, mod === game.player.mutator ? 'Both slots' : 'Standby');
-  }
+  items.set(
+    `nozzle:${game.player.nozzle}`,
+    `${t('Active', 'Активна')} · ${MUTATORS[game.player.mutator].label}`,
+  );
+  items.set(`mutator:${game.player.mutator}`, t('Active', 'Активен'));
+  const standby = pair.active === 0 ? 1 : 0;
+  const fitting = pair.slots[standby];
+  const mod = pair.mutators[standby];
+  items.set(`nozzle:${fitting}`, `${t('Standby', 'В запасе')} · ${MUTATORS[mod].label}`);
+  items.set(
+    `mutator:${mod}`,
+    mod === game.player.mutator ? t('Both slots', 'Оба слота') : t('Standby', 'В запасе'),
+  );
 
-  items.set('action:reserve', `${game.emergencyTanks}/${game.emergencyTankLimit} in reserve`);
+  items.set(
+    'action:reserve',
+    `${game.emergencyTanks}/${game.emergencyTankLimit} ${t('in reserve', 'в запасе')}`,
+  );
   for (const id of keys(BUILD)) {
     let count = 0;
     for (const item of game.deployables) if (item.kind === id && item.hp > 0) count++;
-    if (count) items.set(`build:${id}`, `${count} placed`);
+    if (count) items.set(`build:${id}`, language === 'ru' ? `На карте: ${count}` : `${count} placed`);
   }
   return items;
 }
@@ -520,25 +861,30 @@ function fieldProgress(item: Entry, game: Game | null) {
   const kit = game.survivors;
   const part = kit.impeller;
   if (item.key === 'field:capacitor' && !kit.capacitor)
-    return game.wave >= 2 ? 'Eligible' : 'Not yet eligible';
+    return game.wave >= 2 ? recipeLabels.eligible : recipeLabels.locked;
   if (item.key === 'nozzle:conductor' && kit.capacitor)
-    return `${KIT.capacitor[0]} · ${kit.capacitorCharge}/3 charges`;
+    return `${KIT.capacitor[0]} · ${charges(kit.capacitorCharge)}`;
   if (item.key === 'field:kickturn' && !kit.rank.kickturn)
-    return `${rankLabel('kickturn', 0)} · One turn per glide`;
+    return `${rankLabel('kickturn', 0)} · ${t('One turn per glide', 'Один разворот за скольжение')}`;
   if (item.key === 'field:bearings' && kit.rank.bearings)
-    return `${percent(kit.rank.bearings * COAST_REDUCTION)} less coast drag on wet roads`;
-  if (item.key === 'action:impeller' && part === 'ground') return 'On the street';
+    return language === 'ru'
+      ? `Сопротивление накатом на мокрой дороге ниже на ${percent(kit.rank.bearings * COAST_REDUCTION)}`
+      : `${percent(kit.rank.bearings * COAST_REDUCTION)} less coast drag on wet roads`;
+  if (item.key === 'action:impeller' && part === 'ground') return t('On the street', 'На улице');
   if (part === 'pump' || part === 'clutch') {
-    if (item.key === 'action:impeller') return `${actions[`action:${part}`][0]} installed`;
-    if (item.key === (part === 'pump' ? 'action:clutch' : 'action:pump')) return 'Locked out';
+    if (item.key === 'action:impeller') {
+      const name = actions[`action:${part}`][0];
+      return language === 'ru' ? `Установлено: ${name}` : `${name} installed`;
+    }
+    if (item.key === (part === 'pump' ? 'action:clutch' : 'action:pump')) return recipeLabels.excluded;
   }
   if (!item.recipe) return '';
 
   const status = recipeLabels[recipeStatus(kit, item.recipe, game.wave)];
   const progress = recipes[item.recipe]
-    .map(([id]) => `${KIT[id][0]} ${kit.rank[id]}/${rankLimit[id]}`)
+    .map(([id, minimum]) => `${KIT[id][0]} ${kit.cardRank(id)}/${minimum}`)
     .join(' · ');
-  return `${status ? `${status} · ` : ''}Wave ${game.wave} · ${progress}`;
+  return `${status ? `${status} · ` : ''}${t('Wave', 'Волна')} ${game.wave} · ${progress}`;
 }
 
 function control(label: string) {
@@ -586,18 +932,18 @@ function press(button: HTMLButtonElement) {
   button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
-function catalogue(game: Game | null) {
+function catalogue(game: Game | null, pair: NozzlePair) {
   const panel = document.createElement('div');
   panel.className = 'catalogue';
-  const categories = selector('Equipment groups', 'catalogue-groups');
-  const entries = selector('Items', 'catalogue-list');
+  const categories = selector(t('Equipment groups', 'Разделы снаряжения'), 'catalogue-groups');
+  const entries = selector(t('Items', 'Предметы'), 'catalogue-list');
   const detail = document.createElement('section');
   detail.className = 'catalogue-detail';
   detail.tabIndex = 0;
-  detail.setAttribute('aria-label', 'Item details');
+  detail.setAttribute('aria-label', t('Item details', 'Описание предмета'));
   const stage = document.createElement('div');
   stage.className = 'catalogue-stage';
-  const replay = control('Replay');
+  const replay = control(t('Replay', 'Повторить'));
   replay.id = 'replay-art';
   const text = document.createElement('div');
   text.setAttribute('aria-live', 'polite');
@@ -605,11 +951,11 @@ function catalogue(game: Game | null) {
   detail.append(stage, replay, text);
   panel.append(categories, entries, detail);
 
-  const owned = game ? inventory(game) : new Map<ArtKey, string>();
+  const owned = game ? inventory(game, pair) : new Map<ArtKey, string>();
   const available = [...groups];
   if (game) {
     const entries = groups.flatMap((group) => group.entries.filter((item) => owned.has(item.key)));
-    available.unshift({ name: 'Owned', entries });
+    available.unshift({ id: 'owned', name: t('Owned', 'В наличии'), entries });
   }
 
   function select(item: Entry, button: HTMLButtonElement) {
@@ -671,7 +1017,7 @@ function catalogue(game: Game | null) {
 
   for (const group of available) {
     const tab = control(group.name);
-    tab.dataset.group = group.name.toLowerCase().replace(' ', '-');
+    tab.dataset.group = group.id;
     tab.setAttribute('aria-pressed', 'false');
     tab.tabIndex = -1;
     tab.onclick = () => show(group, tab);
@@ -686,14 +1032,15 @@ function catalogue(game: Game | null) {
 export function mountCatalogue(
   button: HTMLButtonElement,
   pauseHost: HTMLElement,
+  currentPair: () => NozzlePair,
 ): (game: Game | null) => void {
   const dialog = document.createElement('dialog');
   dialog.id = 'equipment-dialog';
   const heading = document.createElement('h2');
   heading.id = 'equipment-heading';
-  heading.textContent = 'Equipment';
+  heading.textContent = t('Equipment', 'Снаряжение');
   dialog.setAttribute('aria-labelledby', heading.id);
-  const close = control('Close');
+  const close = control(t('Close', 'Закрыть'));
   close.onclick = () => dialog.close();
   const header = document.createElement('header');
   header.append(heading, close);
@@ -703,7 +1050,7 @@ export function mountCatalogue(
   button.setAttribute('aria-haspopup', 'dialog');
   button.setAttribute('aria-controls', dialog.id);
   button.addEventListener('click', () => {
-    const view = catalogue(null);
+    const view = catalogue(null, currentPair());
     dialog.append(view.panel);
     dialog.showModal();
     view.start();
@@ -715,7 +1062,7 @@ export function mountCatalogue(
 
   const disclosure = document.createElement('details');
   const summary = document.createElement('summary');
-  summary.textContent = 'Equipment';
+  summary.textContent = t('Equipment', 'Снаряжение');
   disclosure.append(summary);
   pauseHost.append(disclosure);
   pauseHost.hidden = true;
@@ -728,12 +1075,20 @@ export function mountCatalogue(
   let paused: Game | null = null;
   disclosure.addEventListener('toggle', () => {
     if (!disclosure.open || !paused || disclosure.childElementCount > 1) return;
-    const view = catalogue(paused);
+    const view = catalogue(paused, currentPair());
     const kit = paused.survivors;
     const level = document.createElement('p');
     level.className = 'catalogue-level';
-    level.textContent = `Wave ${paused.wave} · Kit ${kit.level} · ${kit.xp}/${kit.goal} XP`;
-    if (kit.pending) level.append(` · ${kit.pending} ready · Next pick: level ${kit.draftLevel}`);
+    level.textContent =
+      language === 'ru'
+        ? `Волна ${paused.wave} · Комплект ${kit.level} · Опыт ${kit.xp}/${kit.goal}`
+        : `Wave ${paused.wave} · Kit ${kit.level} · ${kit.xp}/${kit.goal} XP`;
+    if (kit.pending)
+      level.append(
+        language === 'ru'
+          ? ` · Доступно: ${kit.pending} · Следующий выбор: уровень ${kit.draftLevel}`
+          : ` · ${kit.pending} ready · Next pick: level ${kit.draftLevel}`,
+      );
     disclosure.append(level, view.panel);
     view.start();
   });

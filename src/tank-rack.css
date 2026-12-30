@@ -68,6 +68,11 @@
   .tank-rack {
     gap: 2px;
   }
+  .tank-rack button:lang(ru) {
+    min-width: 44px;
+    padding-inline: 1px;
+    font-size: 0.75rem;
+  }
   .tank-rack :is(#buy-tank, #buy-all-tanks) {
     min-width: 52px;
   }

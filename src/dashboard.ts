@@ -1,4 +1,5 @@
 import vector from './dashboard.svg?raw';
+import { decimal, language, t } from './i18n';
 import { GadgetCache, gadgetIds, GADGET_SLOTS, type Gadget } from './gadgets';
 import { actionArt } from './art-actions';
 import { itemArt, jetPath, upgradePath } from './upgrade-art';
@@ -17,16 +18,40 @@ const attribute = (node: Element, name: string, value: string) => {
   if (node.getAttribute(name) !== value) node.setAttribute(name, value);
 };
 
-function dashState({ phase, player }: GameView) {
+const pulseLabels = {
+  disabled: t('OFF', 'ВЫКЛ'),
+  dry: t('DRY', 'СУХО'),
+  ready: t('READY', 'ГОТОВ'),
+};
+
+function pulseState({ player, rules }: GameView) {
+  const pulse = rules?.ability.pulse;
+  if (pulse?.enabled === false) return 'disabled';
+  if (player.pulseCooldown > 0) return 'cooldown';
+  return player.water < (pulse?.cost ?? PULSE_LITERS) ? 'dry' : 'ready';
+}
+
+function dashState({ phase, player, rules }: GameView) {
   if (phase !== 'combat') return 'idle';
   if (player.dashTime > 0) return 'active';
+  if (rules?.ability.dash.enabled === false) return 'idle';
+
   const chain = player.dashChain === 1;
   if (!chain && player.dashCooldown > 0) return 'cooldown';
-  if (player.water < DASH_COST) return 'dry';
+  if (player.water < (rules?.ability.dash.cost ?? DASH_COST)) return 'dry';
   const { x, z } = player.glideVelocity;
   if (!player.gliding || Math.hypot(x, z) < DASH_MIN_SPEED) return 'idle';
   return chain ? 'chain' : 'ready';
 }
+
+const dashLabels = {
+  idle: 'недоступен',
+  active: 'выполняется',
+  cooldown: 'перезарядка',
+  dry: 'мало воды',
+  chain: 'можно повторить',
+  ready: 'готов',
+};
 
 export class Dashboard {
   private readonly root = document.getElementById('dashboard')!;
@@ -52,6 +77,7 @@ export class Dashboard {
   private previous = {
     water: -1,
     hp: -1,
+    maxHp: -1,
     pulse: -1,
     dashTenths: -1,
     capacitorCharge: -1,
@@ -86,6 +112,23 @@ export class Dashboard {
     this.capacitor.append(itemArt('field:capacitor', 'mark'));
     for (let i = 0; i < 3; i++) this.capacitor.append(document.createElement('i'));
     for (const element of this.art.querySelectorAll('[id]')) this.items.set(element.id, element);
+    put(this.item('dashboard-title'), t('Breakwater cockpit', 'Кабина Breakwater'));
+    put(
+      this.item('desktop-hud-description'),
+      t(
+        'Live water and health dials, nozzle fittings, reserves, civic points, Dash and Pulse recovery, and acquired mech gadgets.',
+        'Вода и прочность, насадки, запасные баки, городские очки, перезарядка рывка и импульса, снаряжение меха.',
+      ),
+    );
+    for (let i = 0; i < 2; i++) {
+      put(this.item(`dash-nozzle-${i}`), `${t('Nozzle', 'Насадка')} ${i + 1}`);
+    }
+    put(this.item('structural-pressure'), decimal(0, 1));
+    put(this.item('dash-kickturns'), t('TURN 1', 'РАЗВОРОТ 1'));
+    attribute(this.item('dash-gadgets'), 'aria-label', t('Equipment: none', 'Снаряжение: нет'));
+    for (let i = 1; i <= GADGET_SLOTS; i++) {
+      put(this.item(`dash-gadget-title-${i}`), t('Empty gadget slot', 'Пустой слот снаряжения'));
+    }
     const defs = this.art.querySelector('defs')!;
     for (const id of gadgetIds) {
       const symbol = document.createElementNS('http://www.w3.org/2000/svg', 'symbol');
@@ -102,7 +145,12 @@ export class Dashboard {
           : `<path d="${upgradePath(id)}"/>`;
       defs.append(symbol);
     }
-    this.pulse = this.installButton('dash-pulse-mount', 'dash-fire-pulse', 'Fire water pulse', pulse);
+    this.pulse = this.installButton(
+      'dash-pulse-mount',
+      'dash-fire-pulse',
+      t('Fire water pulse', 'Выпусти водяной импульс'),
+      pulse,
+    );
     this.pulse.setAttribute('aria-keyshortcuts', 'Space');
     this.visibleSize.addEventListener('change', this.layout);
     new MutationObserver(this.layout).observe(document.documentElement, {
@@ -148,7 +196,11 @@ export class Dashboard {
         this.item(`dash-nozzle-${i}`),
         (mod === 'standard' ? label : `${label} · ${MUTATORS[mod].label}`).toUpperCase(),
       );
-      put(this.item(`dash-mod-${i}`), mod === 'bank' ? '↗' : mod === 'saver' ? 'S' : '');
+      const mark = this.item(`dash-mod-${i}`);
+      const numbered = mod.startsWith('M');
+      attribute(mark, 'font-size', numbered ? '12' : '15');
+      const symbol = mod === 'bank' ? '↗' : mod === 'saver' ? t('S', 'Э') : '';
+      put(mark, numbered ? mod.slice(1) : symbol);
       attribute(this.item(`nozzle-${i + 1}`), 'data-active', String(i === pair.active));
       attribute(this.item(`dash-jet-${i}`), 'd', jetPath(pair.slots[i], mod));
     }
@@ -164,7 +216,13 @@ export class Dashboard {
     }
 
     attribute(this.switcher, 'aria-describedby', meter.id);
-    attribute(meter, 'aria-label', `Chain Conductor, Capacitor Bank: ${charge} of 3 charges`);
+    attribute(
+      meter,
+      'aria-label',
+      language === 'ru'
+        ? `Проводник, Блок конденсаторов: зарядов ${charge} из 3`
+        : `Chain Conductor, Capacitor Bank: ${charge} of 3 charges`,
+    );
     attribute(meter, 'aria-valuenow', String(charge));
     for (let i = 1; i < meter.children.length; i++) {
       attribute(meter.children[i], 'data-filled', String(i <= charge));
@@ -185,16 +243,16 @@ export class Dashboard {
     attribute(sweep, 'opacity', ratio > 0 ? '1' : '0');
   }
 
-  private drawWarnings(player: Player) {
+  private drawWarnings(player: Player, maxHp: number) {
     const lowWater = player.water <= player.tank * 0.2;
-    const lowHealth = player.hp <= 28;
+    const lowHealth = player.hp <= maxHp * 0.28;
     if (lowWater === this.lowWater && lowHealth === this.lowHealth) return;
     this.lowWater = lowWater;
     this.lowHealth = lowHealth;
     attribute(this.item('water'), 'data-low', String(lowWater));
     attribute(this.item('health'), 'data-low', String(lowHealth));
-    const water = lowWater ? 'Low water.' : '';
-    const health = lowHealth ? 'Low health.' : '';
+    const water = lowWater ? t('Low water.', 'Мало воды.') : '';
+    const health = lowHealth ? t('Low health.', 'Низкая прочность.') : '';
     this.warnings.textContent = `${water} ${health}`.trim();
   }
 
@@ -204,13 +262,21 @@ export class Dashboard {
     if (this.dash.dataset.dash === state && this.previous.dashTenths === tenths) return;
     this.previous.dashTenths = tenths;
     attribute(this.dash, 'data-dash', state);
-    put(this.dashValue, tenths ? `Dash in ${(tenths / 10).toFixed(1)}s` : `Dash: ${state}`);
+    const label = language === 'ru' ? dashLabels[state] : state;
+    put(
+      this.dashValue,
+      tenths
+        ? `${t('Dash in ', 'Рывок через ')}${decimal(tenths / 10, 1)}${t('s', ' с')}`
+        : `${t('Dash', 'Рывок')}: ${label}`,
+    );
   }
 
   draw(game: GameView) {
     const { player } = game;
     const water = Math.max(0, Math.min(player.tank, Math.ceil(player.water)));
-    const hp = Math.max(0, Math.min(100, Math.ceil(player.hp)));
+    const maxHp = game.rules?.player.mech.hp ?? 100;
+    const hp = Math.max(0, Math.min(maxHp, Math.ceil(player.hp)));
+    if (this.health.max !== maxHp) this.health.max = maxHp;
     if (this.water.max !== player.tank) this.water.max = player.tank;
     if (this.water.value !== water) this.water.value = water;
     if (this.health.value !== hp) this.health.value = hp;
@@ -221,17 +287,24 @@ export class Dashboard {
       this.liquid('water', waterRatio / 100);
       this.previous.water = waterRatio;
     }
-    if (hp !== this.previous.hp) {
-      this.liquid('health', hp / 100);
+    if (hp !== this.previous.hp || maxHp !== this.previous.maxHp) {
+      this.liquid('health', hp / maxHp);
+      this.previous.maxHp = maxHp;
       put(this.item('health-value'), String(hp));
       this.previous.hp = hp;
     }
     const turns = game.kickturnsRemaining ?? 1;
-    put(this.item('dash-kickturns'), `TURN ${turns === Infinity ? '∞' : turns}`);
+    put(this.item('dash-kickturns'), `${t('TURN', 'РАЗВОРОТ')} ${turns === Infinity ? '∞' : turns}`);
     const tank = this.item('water');
     const boosted = player.thrusting && player.boosted;
     attribute(tank, 'data-boosted', String(boosted));
-    attribute(this.water, 'aria-label', boosted ? 'Water tank, Glide boost active' : 'Water tank');
+    attribute(
+      this.water,
+      'aria-label',
+      boosted
+        ? t('Water tank, Glide boost active', 'Бак с водой, ускорение при скольжении включено')
+        : t('Water tank', 'Бак с водой'),
+    );
     attribute(
       tank,
       'data-pressure',
@@ -242,14 +315,14 @@ export class Dashboard {
       'data-jet',
       player.thrusting ? 'thrust' : player.gliding ? 'coast' : water ? 'ready' : 'dry',
     );
-    this.drawWarnings(player);
+    this.drawWarnings(player, maxHp);
     this.drawDash(game);
     const charge = game.survivors?.capacitor ? game.survivors.capacitorCharge : -1;
     if (charge !== this.previous.capacitorCharge) this.drawCapacitor(charge);
     if (this.previousPlayer !== player) this.hitCue?.cancel();
     else if (this.lastHP > hp) {
       const reduced = document.documentElement.dataset.reduced === 'true' || this.reduced.matches;
-      this.impact.firstElementChild!.textContent = '−' + (this.lastHP - hp) + ' HP';
+      this.impact.firstElementChild!.textContent = '−' + (this.lastHP - hp) + t(' HP', ' ед.');
       this.hitCue?.cancel();
       this.hitCue = this.impact.animate(
         [{ opacity: reduced ? 0.65 : 1 }, { opacity: 0.65, offset: 0.55 }, { opacity: 0 }],
@@ -267,9 +340,9 @@ export class Dashboard {
     }
     const press = Math.round(game.pressure * 10);
     if (press !== this.previous.pressure) {
-      const value = (press / 10).toFixed(1);
+      const value = decimal(press / 10, 1);
       put(this.item('structural-pressure'), value);
-      attribute(this.water, 'aria-description', 'Pressure ' + value);
+      attribute(this.water, 'aria-description', t('Pressure ', 'Давление ') + value);
       this.previous.pressure = press;
     }
     const reserve = game.emergencyTanks ?? 0;
@@ -299,31 +372,27 @@ export class Dashboard {
       this.previous.reserves = reserve;
       this.previous.reserveLimit = reserveLimit;
     }
-    const pulsePct = Math.round(clamp(1 - player.pulseCooldown / PULSE_SECONDS) * 100);
+    const pulse = game.rules?.ability.pulse;
+    const cooldown = pulse?.cooldown ?? PULSE_SECONDS;
+    const pulsePct = Math.round(clamp(1 - player.pulseCooldown / cooldown) * 100);
     if (pulsePct !== this.previous.pulse) {
       attribute(this.item('dash-pulse-level'), 'width', String((262 * pulsePct) / 100));
       this.previous.pulse = pulsePct;
     }
-    const status =
-      player.pulseCooldown > 0
-        ? `${Math.ceil(player.pulseCooldown)}s`
-        : player.water < PULSE_LITERS
-          ? 'DRY'
-          : 'READY';
-    put(this.pulseReadout, status);
-    attribute(
-      this.item('dash-pulse'),
-      'data-state',
-      status === 'READY' ? 'ready' : status === 'DRY' ? 'dry' : 'cooldown',
-    );
-    const flash = game.phase === 'combat' && player.pulseCooldown > PULSE_SECONDS - 0.4;
+    const status = pulseState(game);
+    const readout =
+      status === 'cooldown' ? `${Math.ceil(player.pulseCooldown)}${t('s', ' с')}` : pulseLabels[status];
+    put(this.pulseReadout, readout);
+    attribute(this.item('dash-pulse'), 'data-state', status);
+    const flash =
+      game.phase === 'combat' && status === 'cooldown' && player.pulseCooldown > cooldown - 0.4;
     attribute(this.item('dash-pulse'), 'data-flash', String(flash));
     attribute(
       this.item('dash-perfect'),
       'visibility',
       player.perfectFlash > 0 && game.phase === 'combat' ? 'visible' : 'hidden',
     );
-    const disabled = game.phase !== 'combat' || status !== 'READY';
+    const disabled = game.phase !== 'combat' || status !== 'ready';
     if (this.pulse.disabled !== disabled) this.pulse.disabled = disabled;
     this.drawGadgets(game);
   }
@@ -332,9 +401,11 @@ export class Dashboard {
     const next = this.rack.read(game);
     if (next === this.gadgets) return;
     const labels = next.map(
-      ({ name, rank, evolved }) => `${name}, rank ${rank}${evolved ? ', evolved' : ''}`,
+      ({ name, rank, evolved }) =>
+        `${name}, ${t('rank', 'ранг')} ${rank}${evolved ? t(', evolved', ', эволюция') : ''}`,
     );
-    attribute(this.item('dash-gadgets'), 'aria-label', `Equipment: ${labels.join('; ') || 'none'}`);
+    const equipment = labels.join('; ') || t('none', 'нет');
+    attribute(this.item('dash-gadgets'), 'aria-label', `${t('Equipment', 'Снаряжение')}: ${equipment}`);
     const extra = next.length - GADGET_SLOTS;
     put(this.item('dash-more'), extra > 0 ? `+${extra}` : '');
 
@@ -351,7 +422,7 @@ export class Dashboard {
       if (gadget) attribute(icon, 'href', `#dash-part-${gadget.id}`);
       else icon.removeAttribute('href');
       put(this.item(`dash-gadget-rank-${n}`), gadget ? String(gadget.rank) : '');
-      const label = labels[i] ?? 'Empty gadget slot';
+      const label = labels[i] ?? t('Empty gadget slot', 'Пустой слот снаряжения');
       put(this.item(`dash-gadget-title-${n}`), label);
       attribute(slot, 'aria-label', label);
     }

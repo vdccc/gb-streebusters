@@ -94,6 +94,7 @@ test('third pick offers Rust I, with cockpit priority and no early repeat ranks'
   }
   Object.assign(kit.rank, { rotor: 1, ring: 1, gate: 1, coil: 1, magnet: 1, bumper: 0 });
   expect(equippedGadgets(game).map((g) => g.id)).toEqual([
+    ...(kit.breakaway ? ['breakaway' as const] : []),
     ...(kit.capacitor ? ['capacitor' as const] : []),
     'rotor',
     'ring',

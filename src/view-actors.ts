@@ -4,6 +4,8 @@ import { BUILD_MARK_LIMIT, FOOTPRINT_LIMIT, type BuildFeedback } from './build-g
 import * as T from 'three';
 import { IMPACTS, MAX_ENEMIES as MAX_UNITS, MELEE_REACH_SCALE, meleeWindup, UNITS } from './content';
 import type { Enemy, GameView, Point } from './model';
+import type { Status } from './expansion/contracts';
+import { MachineWarnings } from './view-threats';
 import { EVACUATION } from './game';
 import { Ejection, showEjection } from './view-ejection';
 import { cabHeading, RescueMech } from './view-mech';
@@ -45,7 +47,7 @@ const ringInset = 0.924;
 const wire = groundRing(ringInset / 2, 0.5, 32);
 const point = groundRing(0, 0.5, 4);
 const plane = new T.PlaneGeometry(1, 1);
-const METERS = {
+const METERS: Partial<Record<Enemy['kind'], number>> = {
   clerk: 1.28,
   courier: 1.19,
   sludge: 1.06,
@@ -76,8 +78,9 @@ function fleet<K extends string>(recipes: Record<K, (paint: Sculpt) => void>, ca
 }
 
 function corrodingFleet() {
-  const bodies = fleet(machines, MAX_UNITS);
-  const material = (bodies.clerk.material as T.MeshLambertMaterial).clone();
+  const bodies: Partial<Record<Enemy['kind'], T.InstancedMesh>> = {};
+  const clerk = sculpt(machines.clerk);
+  const material = clerk.material.clone();
   material.onBeforeCompile = (shader) => {
     shader.vertexShader =
       `
@@ -111,12 +114,39 @@ function corrodingFleet() {
     `,
       );
   };
-  for (const body of Object.values(bodies)) {
+  const demand: Partial<Record<Enemy['kind'], number>> = {};
+  const visible: T.InstancedMesh[] = [];
+
+  function resize(kind: Enemy['kind'], count: number, group: T.Group) {
+    const old = bodies[kind];
+    if (old && count <= old.instanceMatrix.count) return;
+    if (old) {
+      group.remove(old);
+      old.dispose();
+      old.geometry.dispose();
+    }
+    const capacity = Math.min(MAX_UNITS, 2 ** Math.ceil(Math.log2(count)));
+    const body = instancedSculpt(kind === 'clerk' ? clerk : machines[kind], capacity);
+    body.name = `machine-${kind}`;
     body.material = material;
-    const rust = new T.InstancedBufferAttribute(new Float32Array(MAX_UNITS * 2), 2);
+    bodies[kind] = body;
+    group.add(body);
+    const rust = new T.InstancedBufferAttribute(new Float32Array(capacity * 2), 2);
     body.geometry.setAttribute('hullRust', rust.setUsage(T.DynamicDrawUsage));
   }
-  return bodies;
+  function prepare(enemies: readonly Enemy[], group: T.Group) {
+    for (const mesh of visible) mesh.count = 0;
+    visible.length = 0;
+    for (const { kind } of enemies) demand[kind] = (demand[kind] ?? 0) + 1;
+    for (const { kind } of enemies) {
+      const count = demand[kind];
+      if (!count) continue;
+      resize(kind, count, group);
+      visible.push(bodies[kind]!);
+      demand[kind] = 0;
+    }
+  }
+  return { bodies, visible, prepare };
 }
 
 function finisherBadge() {
@@ -246,8 +276,8 @@ const telegraphColors: Partial<Record<Enemy['kind'], number>> = {
 
 class Telegraphs {
   readonly rings = new GroundBatch(MAX_UNITS * 4, 0.94, 5, wire);
-  // One booked Roller can also paint two rails and up to eight paired chevrons.
-  readonly marks = new GroundBatch(MAX_UNITS * 8 + 18, 0.86, 5);
+  // Two rails, a bed and up to eight pairs of arrows per eight-tile Roller.
+  readonly marks = new GroundBatch(MAX_UNITS * 19, 0.86, 5);
   private ringCount = 0;
   private markCount = 0;
 
@@ -636,15 +666,10 @@ export class Actors {
     for (const sign of [-1, 1])
       p.part('box', sign * 0.14, 0.055, 0, 0.075, 0.25, 0.22, 0xa2e0d6, -0.32, 0, sign * -0.22);
   }, MAX_UNITS);
-  private readonly drum = instancedSculpt(rollerDrum, 1);
+  private readonly drum = instancedSculpt(rollerDrum, MAX_UNITS);
+  private readonly warnings = new MachineWarnings();
   private readonly defenses = fleet(equipment, WIDTH * DEPTH);
-  private readonly instances = [
-    ...Object.values(this.enemies),
-    ...Object.values(this.defenses),
-    this.mast,
-    this.fins,
-    this.drum,
-  ];
+  private readonly instances = [...Object.values(this.defenses), this.mast, this.fins, this.drum];
   private readonly tools = new MachineTools();
   private readonly brush = new T.Object3D();
   private readonly shade = new T.Color();
@@ -673,6 +698,7 @@ export class Actors {
     this.group.add(this.cursor.mesh, this.symbols.mesh, this.shadows.mesh, this.buildMarks.mesh);
     this.circuit.mesh.name = 'switchbox-footprint';
     this.group.add(this.circuit.mesh);
+    this.group.add(this.warnings.group);
     this.drum.name = 'road-roller-drum';
     this.danger.marks.mesh.name = 'enemy-telegraph-marks';
     this.group.add(this.danger.rings.mesh, this.danger.marks.mesh);
@@ -726,8 +752,8 @@ export class Actors {
     this.rig.pose(player, stride, reduced, leaving);
   }
 
-  private shapeEnemy(enemy: Enemy, time: number, reduced: boolean) {
-    const body = this.enemies[enemy.kind];
+  private shapeEnemy(enemy: Enemy, time: number, reduced: boolean, status?: Status) {
+    const body = this.enemies.bodies[enemy.kind]!;
     const n = body.count++;
     const elapsed = reduced ? 0 : time;
     const step = elapsed * 8 + enemy.id * 2.39;
@@ -742,7 +768,13 @@ export class Actors {
     if (enemy.roll) heading = Math.atan2(enemy.roll.dx, enemy.roll.dz);
     else if (enemy.impact) heading = Math.atan2(enemy.impact.x - enemy.x, enemy.impact.z - enemy.z);
     const lean = reduced || mass >= 7 ? 0 : Math.sin(step) * (tracked ? 0.015 : 0.038 / mass);
-    this.brush.rotation.set(0, heading, lean);
+    const phase = status?.phase;
+    const spent = phase === 'recovery' || phase === 'exit' || phase === 'severed' || phase === 'exposed';
+    const braced = status?.attacking && !spent;
+    if (braced && status.aim) heading = Math.atan2(status.aim.x - enemy.x, status.aim.z - enemy.z);
+    const pitch = spent ? 0.17 : braced ? -0.11 : 0;
+    const dent = enemy.hp < enemy.capacity * 0.4 && !METERS[enemy.kind] ? 0.1 : 0;
+    this.brush.rotation.set(pitch, heading, lean + dent);
     const livery = enemy.livery;
     // Keep boss attachments registered to their chassis.
     const mini = enemy.airdropped ? 0.76 : 1;
@@ -756,6 +788,7 @@ export class Actors {
     body.geometry
       .getAttribute('hullRust')
       .setXY(n, rustStrength(enemy.corrosion), (enemy.id % 127) * 1.17);
+    if (spent) this.shade.multiplyScalar(0.72);
     if (enemy.stun) this.shade.lerp(this.stunned, 0.74);
     body.setColorAt(n, this.shade);
     this.tools.put(enemy, y, heading, reduced, this.shade);
@@ -788,8 +821,10 @@ export class Actors {
       this.shadows.at(shadow++, x, 0.031, z, 1.55, 2.64, ink, y);
     }
     const combat = game.phase === 'combat';
+    this.enemies.prepare(game.enemies, this.group);
+    this.warnings.draw(game);
     for (const enemy of game.enemies) {
-      this.shapeEnemy(enemy, time, reduced || !combat);
+      this.shapeEnemy(enemy, time, reduced || !combat, game.statuses?.get(enemy.id));
       const { radius, mass } = UNITS[enemy.kind];
       const mini = enemy.airdropped ? 0.76 : 1;
       this.shadows.at(
@@ -807,7 +842,7 @@ export class Actors {
         enemy.hp > 0 &&
         ramFinisherTarget(game.survivors?.grinding, mass, enemy.kind, enemy.corrosion);
       if (enemy.hp === enemy.capacity && mass < 7 && !ready) continue;
-      const y = METERS[enemy.kind] * mini;
+      const y = (METERS[enemy.kind] ?? 1.7) * mini;
       if (ready) this.bars.markFinisher(enemy.x, y, enemy.z, radius);
       this.bars.put(
         enemy.x,
@@ -838,7 +873,8 @@ export class Actors {
         this.bars.put(prop.x, 1.0, prop.z, 0.83, prop.hp / prop.capacity, 0x8dffe7);
     }
     this.bars.show();
-    for (const body of Object.values(this.enemies))
+    this.uploadFleet(this.enemies.visible);
+    for (const body of this.enemies.visible)
       if (body.count) body.geometry.getAttribute('hullRust').needsUpdate = true;
     this.uploadFleet(this.instances);
     this.uploadFleet(this.tools.meshes);

@@ -1,6 +1,8 @@
 import { UPGRADES } from './content';
+import { t } from './i18n';
 import type { GameView } from './model';
 import { KIT } from './survivors';
+import { GEAR_IDS } from './expansion/ids';
 
 const gear = [
   'rotor',
@@ -19,8 +21,11 @@ const fittings = ['width', 'reach', 'force', 'tank', 'refill', 'recycle', 'reser
 export const GADGET_SLOTS = 8;
 const unlocks = ['grinding', 'returnJet', 'breakaway', 'capacitor', 'lastDrop'] as const;
 const flags = ['wing', 'surge', 'basin', 'rider', ...unlocks] as const;
-const installed = { pump: 'Booster Pump', clutch: 'Ram Clutch' };
-export const gadgetIds = [...gear, ...flags, 'pump', 'clutch', ...fittings] as const;
+const installed = {
+  pump: t('Booster Pump', 'Усиленный насос'),
+  clutch: t('Ram Clutch', 'Таранная муфта'),
+};
+export const gadgetIds = [...gear, ...flags, ...GEAR_IDS, 'pump', 'clutch', ...fittings] as const;
 type GadgetId = (typeof gadgetIds)[number];
 export type Gadget = { id: GadgetId; name: string; rank: number; evolved: boolean };
 
@@ -32,11 +37,22 @@ export function equippedGadgets({ survivors, levels }: Pick<GameView, 'survivors
     for (const id of unlocks) {
       if (survivors[id]) result.push({ id, name: KIT[id][0], rank: 1, evolved: id === 'grinding' });
     }
+    const installedGear = survivors.gear;
+    for (const key of GEAR_IDS) {
+      const rank = installedGear[key];
+      if (!rank || key >= 'G15') continue;
+      let id = key;
+      if (key === 'G11' && installedGear.G17) id = 'G17';
+      if (key === 'G11' && installedGear.G18) id = 'G18';
+      result.push({ id, name: KIT[id][0], rank, evolved: id !== key });
+    }
     for (const key of gear) {
       const rank = survivors.rank[key];
       if (!rank) continue;
       let id: GadgetId = key;
       if (key === 'rotor' && survivors.wing) id = 'wing';
+      if (key === 'rotor' && installedGear.G15) id = 'G15';
+      if (key === 'rotor' && installedGear.G16) id = 'G16';
       if (key === 'ring' && survivors.surge) id = 'surge';
       if (key === 'ring' && survivors.basin) id = 'basin';
       if (key === 'bearings' && survivors.rider) id = 'rider';
@@ -78,6 +94,7 @@ export class GadgetCache {
     let dirty = this.player !== player || this.impeller !== survivors?.impeller;
     for (const id of gear) if (this.changed(id, survivors?.rank[id] ?? 0)) dirty = true;
     for (const id of flags) if (this.changed(id, survivors?.[id] ?? false)) dirty = true;
+    for (const id of GEAR_IDS) if (this.changed(id, survivors?.gear[id] ?? 0)) dirty = true;
     for (const id of fittings) if (this.changed(id, levels[id])) dirty = true;
 
     if (dirty) {

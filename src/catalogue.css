@@ -139,6 +139,11 @@
   border-bottom: 1px solid var(--line);
 }
 
+.catalogue-list button:lang(ru),
+.catalogue-detail h3:lang(ru) {
+  hyphens: auto;
+}
+
 .catalogue-list .item-mark {
   grid-row: 1 / span 2;
   width: 2rem;

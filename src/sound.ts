@@ -1,8 +1,32 @@
 import { dispatchLoops } from './music';
 import { noTracks, OpusMusic, type MusicCue, type MusicTracks } from './opus-music';
 import type { GameEvent } from './model';
+import type { Game } from './game';
+import type { IntentLock } from './expansion/intents';
+
+type Note = readonly [number, number, number, number, OscillatorType];
 
 const NOTES = {
+  spray: [165, 690, 0.13, 0.145, 'triangle'],
+  splash: [640, 116, 0.095, 0.09, 'triangle'],
+  intercept: [1890, 960, 0.15, 0.105, 'square'],
+  gate: [134, 223, 0.42, 0.11, 'sawtooth'],
+  current: [280, 64, 0.5, 0.18, 'triangle'],
+  freight: [1318, 1318, 0.37, 0.13, 'sine'],
+  travel: [87, 136, 0.28, 0.12, 'square'],
+  brake: [765, 124, 0.26, 0.09, 'sawtooth'],
+  intake: [63, 195, 0.65, 0.19, 'triangle'],
+  track: [294, 440, 0.29, 0.115, 'triangle'],
+  lock: [932, 466, 0.2, 0.14, 'square'],
+  prime: [988, 1976, 0.31, 0.19, 'sine'],
+  returned: [523, 1568, 0.5, 0.21, 'triangle'],
+  missed: [207, 52, 0.51, 0.15, 'sawtooth'],
+  open: [659, 784, 0.37, 0.17, 'sine'],
+  broken: [890, 38, 0.42, 0.21, 'sawtooth'],
+  relief: [196, 622, 0.43, 0.125, 'square'],
+  blast: [330, 49, 0.27, 0.26, 'triangle'],
+  victory: [392, 784, 0.9, 0.23, 'triangle'],
+  fifth: [587, 1174, 0.9, 0.18, 'sine'],
   railshot: [185, 33, 0.6, 0.62, 'sine'],
   railCrack: [2350, 100, 0.14, 0.28, 'sawtooth'],
   eject: [95, 1320, 1.15, 0.22, 'sawtooth'],
@@ -52,6 +76,146 @@ export function streakZapTier(events: readonly GameEvent[]) {
   return best >= 20 ? 2 : best >= 10 ? 1 : 0;
 }
 
+// Each family has a timbre and contour. Pitch identifies a chassis within it.
+const pitches = {
+  A01: 294,
+  A02: 370,
+  A03: 466,
+  A04: 587,
+  A05: 740,
+  A06: 330,
+  A07: 415,
+  A08: 523,
+  A09: 659,
+  A10: 831,
+  A11: 147,
+  A12: 185,
+  A13: 233,
+  A14: 294,
+  A15: 370,
+  S01: 440,
+  S02: 494,
+  S03: 554,
+  S04: 622,
+  S05: 698,
+  S06: 784,
+  S07: 880,
+  S08: 988,
+  S09: 1109,
+  S10: 1245,
+  S11: 1397,
+  S12: 1568,
+  S13: 1760,
+  S14: 1976,
+  S15: 2217,
+  dozer: 110,
+  roller: 220,
+} satisfies Record<IntentLock['kind'], number>;
+
+function lockNote(kind: IntentLock['kind'], strike: boolean): Note {
+  const pitch = pitches[kind];
+  if (kind[0] === 'S') return [pitch, pitch * (strike ? 0.75 : 1.5), 0.26, 0.14, 'sine'];
+  if (kind <= 'A05') return [pitch, pitch * (strike ? 0.33 : 2), 0.17, 0.085, 'square'];
+  if (kind <= 'A10') return [pitch, pitch * (strike ? 2 : 0.6), 0.24, 0.105, 'sawtooth'];
+  return [pitch, pitch * (strike ? 0.25 : 3), 0.35, 0.19, 'triangle'];
+}
+
+const mechanisms = {
+  warning: 'gate',
+  flow: 'current',
+  idle: undefined,
+  warn: 'freight',
+  travel: 'travel',
+  dwell: 'brake',
+  rise: 'intake',
+  track: 'track',
+  locked: 'lock',
+  lock: 'lock',
+  exposed: 'open',
+  blast: 'blast',
+  discharge: undefined,
+  return: undefined,
+  bypass: undefined,
+  recovery: undefined,
+  rest: undefined,
+  clear: undefined,
+  shutdown: undefined,
+} as const;
+
+const motorPitch: Partial<Record<keyof typeof mechanisms, number>> = {
+  flow: 83,
+  travel: 109,
+  track: 147,
+  locked: 220,
+  lock: 220,
+};
+
+type Street = Pick<Game, 'locks' | 'combatTick' | 'receiver' | 'machinery'>;
+
+/** Audio remembers edges, never advances a simulation timer. Pausing keeps the
+ * last sample so that resuming a warning doesn't sound like a second attack. */
+export class StreetCues {
+  private street?: Street;
+  private machine?: Game['machinery'] | Game['receiver'];
+  private phase?: keyof typeof mechanisms;
+  private primeMask = 0;
+  private broken = 0;
+  private readonly locks = new WeakMap<IntentLock, boolean>();
+  readonly notes: Note[] = [];
+
+  sample(street?: Street, paused = false) {
+    this.notes.length = 0;
+    const machine = street?.receiver ?? street?.machinery;
+    if (street !== this.street || machine !== this.machine) {
+      this.street = street;
+      this.machine = machine;
+      this.reset();
+    }
+    if (!street || paused) return 0;
+    this.commitments(street);
+    if (!machine) return 0;
+
+    const phase = machine.phase;
+    if (phase !== this.phase) {
+      this.phase = phase;
+      const cue = street.receiver && phase === 'warn' ? 'relief' : mechanisms[phase];
+      if (cue) this.notes.push(NOTES[cue]);
+      if (phase === 'discharge') {
+        const routed = 'returned' in machine ? machine.returned : street.receiver?.routed;
+        this.notes.push(routed ? NOTES.returned : NOTES.missed);
+      }
+    }
+    if ('valves' in machine) this.valves(machine.valves, street.receiver?.breakOrder.length ?? 0);
+    return motorPitch[phase] ?? 0;
+  }
+
+  private reset() {
+    this.phase = undefined;
+    this.primeMask = this.broken = 0;
+  }
+
+  private valves(bank: NonNullable<Game['receiver']>['valves'], broken: number) {
+    let mask = 0;
+    for (const pad of bank.pads) if (pad.primed) mask |= 1 << pad.id;
+    if (mask & ~this.primeMask) this.notes.push(NOTES.prime);
+    if (broken > this.broken) this.notes.push(NOTES.broken);
+    this.primeMask = mask;
+    this.broken = broken;
+  }
+
+  private commitments(street: Street) {
+    for (const lock of street.locks) {
+      if (street.combatTick > lock.end) continue;
+      const previous = this.locks.get(lock);
+      if (previous) continue;
+      const strike = street.combatTick > lock.strike;
+      if (previous === undefined) this.notes.push(lockNote(lock.kind, false));
+      if (strike) this.notes.push(lockNote(lock.kind, true));
+      this.locks.set(lock, strike);
+    }
+  }
+}
+
 export class Sound {
   private context?: AudioContext;
   private output?: GainNode;
@@ -71,6 +235,8 @@ export class Sound {
   private zapNoise?: AudioBuffer;
   private lastZap = -Infinity;
   private readonly heard = new Set<GameEvent['kind']>();
+  private readonly street = new StreetCues();
+  private motor?: { tone: OscillatorNode; level: GainNode };
 
   constructor(private readonly tracks: MusicTracks | null = noTracks) {
     if (!tracks || typeof document === 'undefined' || !(tracks.calm.length || tracks.game.length))
@@ -101,6 +267,7 @@ export class Sound {
     enemyCount = 0,
     thrusting = false,
     charge = 0,
+    game?: Game,
   ) {
     this.cue = cue;
     const ac = this.context;
@@ -116,19 +283,27 @@ export class Sound {
       this.lastBattle = intensity;
       this.battle?.gain.setTargetAtTime(intensity, now, 0.4);
     }
-    const pressure = spraying ? (water > 0.18 ? 1 : 0.4) : 0;
+    const paused = cue !== 'game' && game?.phase === 'combat';
+    const audible = volume > 0 && !document.hidden && !paused;
+    const pressure = spraying && audible ? (water > 0.18 ? 1 : 0.4) : 0;
     if (pressure !== this.lastPressure) {
       this.lastPressure = pressure;
       this.hose.gain.setTargetAtTime(pressure * 0.29, now, 0.04);
       this.hiss.frequency.setTargetAtTime(pressure === 1 ? 1700 : 680, now, 0.08);
     }
-    const thrust = thrusting && !document.hidden;
+    const thrust = thrusting && audible;
     if (thrust !== this.lastThrust) {
       this.lastThrust = thrust;
       this.thruster?.gain.setTargetAtTime(thrust ? 0.29 : 0, now, thrust ? 0.045 : 0.072);
     }
-    this.railHum(ac, this.output, document.hidden || !volume ? 0 : charge);
-    if (volume === 0 || !events.length) return;
+    this.railHum(ac, this.output, audible ? charge : 0);
+    const live = game?.phase === 'combat' || game?.phase === 'eviction';
+    const pitch = this.street.sample(live ? game : undefined, paused);
+    this.motorHum(ac, this.output, audible && cue === 'game' ? pitch : 0);
+    if (!audible) return;
+    if (cue === 'game' || game?.phase === 'eviction')
+      for (const note of this.street.notes) this.note(ac, this.output, note);
+    if (!events.length) return;
     const tier = streakZapTier(events);
     if (tier && !document.hidden && now - this.lastZap >= 0.145 && this.zapNoise) {
       this.lastZap = now;
@@ -137,7 +312,8 @@ export class Sound {
     const heard = this.heard;
     heard.clear();
     for (const { kind, strength } of events) {
-      if (kind === 'arc' || kind === 'splash' || kind === 'spray' || kind === 'shrapnel') continue;
+      if (kind === 'arc' || kind === 'shrapnel') continue;
+      if ((kind === 'spray' || kind === 'splash') && strength !== undefined) continue;
       if (kind === 'defeat' && strength === 1) {
         this.note(ac, this.output, NOTES.airdrop);
         this.note(ac, this.output, NOTES.crash);
@@ -151,13 +327,51 @@ export class Sound {
       }
       if (kind !== 'crackle' && heard.has(kind)) continue;
       heard.add(kind);
-      if (kind === 'railshot') {
-        this.note(ac, this.output, NOTES.railCrack);
-        this.note(ac, this.output, NOTES.railshot);
-      } else if (kind === 'flyover') this.flyover(ac, this.output, strength ?? 1.65);
-      else if (kind === 'foghorn') this.foghorn(ac, this.output);
-      else if (kind === 'rotors') this.rotors(ac, this.output);
-      else this.note(ac, this.output, NOTES[kind]);
+      switch (kind) {
+        case 'railshot':
+          this.note(ac, this.output, NOTES.railCrack);
+          this.note(ac, this.output, NOTES.railshot);
+          break;
+        case 'stamp':
+          this.note(ac, this.output, NOTES.stamp);
+          this.note(ac, this.output, NOTES.victory);
+          this.note(ac, this.output, NOTES.fifth);
+          break;
+        case 'flyover':
+          this.flyover(ac, this.output, strength ?? 1.65);
+          break;
+        case 'foghorn':
+          this.foghorn(ac, this.output);
+          break;
+        case 'rotors':
+          this.rotors(ac, this.output);
+          break;
+        default:
+          this.note(ac, this.output, NOTES[kind]);
+      }
+    }
+  }
+
+  private motorHum(ac: AudioContext, output: GainNode, pitch: number) {
+    if (!pitch) {
+      if (!this.motor) return;
+      this.motor.level.gain.setTargetAtTime(0, ac.currentTime, 0.008);
+      this.motor.tone.stop(ac.currentTime + 0.05);
+      this.motor = undefined;
+      return;
+    }
+    if (!this.motor) {
+      const tone = ac.createOscillator(),
+        level = ac.createGain();
+      tone.type = 'triangle';
+      tone.frequency.value = pitch;
+      level.gain.value = 0;
+      tone.connect(level).connect(output);
+      tone.start();
+      level.gain.setTargetAtTime(0.072, ac.currentTime, 0.045);
+      this.motor = { tone, level };
+    } else if (this.motor.tone.frequency.value !== pitch) {
+      this.motor.tone.frequency.setTargetAtTime(pitch, ac.currentTime, 0.025);
     }
   }
 
@@ -294,6 +508,9 @@ export class Sound {
       this.syncMusic();
       if (document.hidden) {
         this.railHum(ac, output, 0);
+        this.motorHum(ac, output, 0);
+        this.lastPressure = 0;
+        hose.gain.setTargetAtTime(0, ac.currentTime, 0.025);
         this.lastThrust = false;
         thruster.gain.setTargetAtTime(0, ac.currentTime, 0.045);
       }
@@ -376,11 +593,7 @@ export class Sound {
     }
   }
 
-  private note(
-    ac: AudioContext,
-    output: GainNode,
-    [from, to, seconds, loudness, type]: (typeof NOTES)[keyof typeof NOTES],
-  ) {
+  private note(ac: AudioContext, output: GainNode, [from, to, seconds, loudness, type]: Note) {
     const now = ac.currentTime;
     const oscillator = ac.createOscillator();
     oscillator.type = type;

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { ROTOR, type NozzleId, type Spiral } from './nozzles';
+import { ROTOR, type BaseNozzleId, type Spiral } from './nozzles';
 import type { Point } from './model';
 
 export const PARRY_LANE = 8;
@@ -9,7 +9,7 @@ export const THRUSTER_LANE = 6;
 const tube = new T.PlaneGeometry(1, 1, 64, 7);
 
 // x: core width, y: flattening, z: corkscrew, w: foam (negative for split rails) or thruster boost.
-type StreamStyle = NozzleId | 'burst' | 'thruster';
+type StreamStyle = BaseNozzleId | 'burst' | 'thruster';
 const profiles: Record<StreamStyle, readonly [number, number, number, number]> = {
   narrow: [0.8, 1, 0.24, 0.26],
   triple: [0.88, 0.91, 0.35, 0.43],
@@ -28,6 +28,7 @@ const material = new T.ShaderMaterial({
   forceSinglePass: true,
   vertexShader: `
     attribute vec4 mouth, tip, stream, style, coil;
+    attribute vec3 waist;
     attribute vec2 sweep;
     varying vec3 vNormal, vWorld;
     varying vec2 vJet;
@@ -36,7 +37,12 @@ const material = new T.ShaderMaterial({
     varying float vCoil;
     float orbit(float distance) {
       float d=max(0.,distance-${ROTOR.throat});
-      return d*(${ROTOR.slope}+${ROTOR.curve}*d)*coil.w;
+      float radius=d*(${ROTOR.slope}+${ROTOR.curve}*d)*coil.w;
+      if (waist.z>0.) {
+        float outside=max(3.-distance,distance-5.);
+        radius*=mix(waist.x,waist.y,smoothstep(0.,waist.z,outside));
+      }
+      return radius;
     }
     void main(){
       float t=mix(stream.x,stream.y,uv.x), theta=uv.y*6.2831853;
@@ -69,6 +75,7 @@ const material = new T.ShaderMaterial({
         float lift=min(1.25,radius*.58)*(1.-smoothstep(.88,1.,t));
         center.y+=lift*(1.+sin(phase));
         float slope=(${ROTOR.slope}+2.*${ROTOR.curve}*max(0.,distance-${ROTOR.throat}))*coil.w;
+        if (waist.z>0.) slope=(orbit(distance+.01)-orbit(distance-.01))*50.;
         vec2 tangent=forward+across*(slope*cos(phase)-radius*${ROTOR.pitch}*sin(phase));
         axis=normalize(vec3(tangent.x,lift*${ROTOR.pitch}*cos(phase),tangent.y));
         side=normalize(vec3(-axis.z,0.,axis.x));
@@ -167,6 +174,7 @@ export class WaterStreamBank {
   private readonly styles = attr(4);
   private readonly sweeps = attr(2);
   private readonly coils = attr(4);
+  private readonly waists = attr(3);
   readonly mesh = new T.Mesh(this.geo, material);
   private readonly lanes: Lane[] = Array.from({ length: CAP }, (_, i) => ({
     x: 0,
@@ -200,6 +208,7 @@ export class WaterStreamBank {
     this.geo.setAttribute('style', this.styles);
     this.geo.setAttribute('sweep', this.sweeps);
     this.geo.setAttribute('coil', this.coils);
+    this.geo.setAttribute('waist', this.waists);
     this.mesh.name = 'Traveling water';
     this.mesh.renderOrder = 6;
     this.mesh.frustumCulled = false;
@@ -263,13 +272,18 @@ export class WaterStreamBank {
     if (i === BURST_LANE) this.burstTime = 0.18;
   }
 
-  draw(dt: number, reduced: boolean, boosted = false) {
+  draw(dt: number, reduced: boolean, boosted = false, cutHose = false) {
     let n = 0;
     for (let i = 0; i < CAP; i++) {
       const l = this.lanes[i];
       if (!l.alive) continue;
       const pouring = l.seen || (i === BURST_LANE && this.burstTime > 0);
       l.seen = false;
+      if (!pouring && cutHose && i < BURST_LANE) {
+        l.alive = false;
+        l.spiral = undefined;
+        continue;
+      }
       // The simulation already advances the hose front; only the separate burst needs a visual lead.
       if (l.mode !== 'hammer')
         l.front = i !== BURST_LANE || reduced ? 1 : Math.min(1, l.front + dt / l.travel);
@@ -300,6 +314,9 @@ export class WaterStreamBank {
       const coil = l.spiral;
       if (coil) this.coils.setXYZW(n, coil.heading, coil.phase, coil.length, coil.scale);
       else this.coils.setW(n, 0);
+      const waist = coil?.waist;
+      if (waist) this.waists.setXYZ(n, waist.inner, waist.outer, waist.blend);
+      else this.waists.setZ(n, 0);
       this.sweeps.setXY(n++, l.lagX, l.lagZ);
     }
     this.burstTime = Math.max(0, this.burstTime - dt);
@@ -311,6 +328,7 @@ export class WaterStreamBank {
         this.streams.needsUpdate =
         this.styles.needsUpdate =
         this.coils.needsUpdate =
+        this.waists.needsUpdate =
         this.sweeps.needsUpdate =
           true;
   }

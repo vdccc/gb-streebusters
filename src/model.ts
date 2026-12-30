@@ -1,12 +1,25 @@
+import type { DispatchPlan } from './expansion/dispatch';
+import type { Rules } from './rules';
+import type { Device, Status } from './expansion/contracts';
+import type { MachineId } from './expansion/ids';
+import type { ExtraDistrict } from './progression';
+import type { Receiver } from './expansion/receiver';
+import type { Lockworks } from './expansion/lockworks';
+import type { Exchange } from './expansion/exchange';
+import type { Spillway } from './expansion/spillway';
+import type { Footprint } from './expansion/contracts';
+import type { Cover } from './expansion/contacts';
 import type { Berth } from './landing';
 import type { HoseLane, Mutator, NozzleId } from './nozzles';
 
 export type Point = { x: number; z: number };
 export type Surrounding = 'island' | 'canyon';
-export type District = 'croatia' | 'europe' | 'canada';
+export type District = 'croatia' | 'europe' | 'canada' | ExtraDistrict;
+export type Machinery = Lockworks | Exchange | Spillway;
 export type Phase = 'prep' | 'combat' | 'upgrade' | 'eviction' | 'defeat' | 'summary';
 export type Ground = 'road' | 'paving' | 'garden' | 'rail' | 'construction';
 export type EnemyKind =
+  | MachineId
   | 'clerk'
   | 'courier'
   | 'sludge'
@@ -40,6 +53,8 @@ export interface Tile extends Point {
   claimed: boolean;
   solid: boolean;
   landingFile?: true;
+  shotTransparent?: true;
+  reserved?: true;
 }
 
 export interface Building extends Point {
@@ -143,6 +158,8 @@ export interface FlameJet extends Point {
 }
 
 export interface ThreatBolt extends Point {
+  travel?: number;
+  ownerId?: number;
   returned?: boolean;
   dx: number;
   dz: number;
@@ -171,6 +188,7 @@ export interface Enemy extends Point {
 }
 
 export interface Deployable extends Point {
+  primed?: boolean;
   kind: BuildKind;
   chargeCooldown?: number;
   hp: number;
@@ -178,6 +196,7 @@ export interface Deployable extends Point {
 }
 
 export type Signal =
+  | 'intercept'
   | 'flyover'
   | 'airdrop'
   | 'rotors'
@@ -234,7 +253,13 @@ export type GameEvent = {
   lane?: number;
   nozzle?: NozzleId;
 };
-export type Notice = { speaker: string; text: string; subtitle?: boolean; grant?: true };
+export type Notice = {
+  speaker: string;
+  text: string;
+  subtitle?: boolean;
+  grant?: true;
+  policy?: true;
+};
 export type ContextAction = {
   kind: 'refill' | 'repair' | 'helper' | 'pickup';
   label: string;
@@ -256,6 +281,16 @@ export interface CallStatus {
 }
 
 export interface GameView {
+  readonly receiver?: Receiver;
+  readonly machinery?: Machinery;
+  readonly effects?: readonly Footprint[];
+  readonly intents?: readonly Footprint[];
+  readonly covers?: readonly Cover[];
+  readonly statuses?: ReadonlyMap<number, Status>;
+  readonly devices?: readonly Device[];
+  readonly dispatch?: DispatchPlan;
+  readonly hazardActive?: boolean;
+  readonly rules?: Rules;
   readonly yokai?: import('./yokai').Yokai;
   readonly route: number;
   readonly streak?: import('./streak').ScrapStreak;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { defenseInput, duelInput, idle, prepareShortWave, upgradePriority } from '../scripts/qa-drive';
+import { CampaignPilot, idle, upgradePriority } from '../scripts/qa-drive';
 import { conductingCells } from './conduction';
 import { BUILD } from './content';
 import { Game, STEP } from './game';
@@ -17,12 +17,11 @@ function build(game: Game, x: number, z: number) {
   return game.place({ x, z });
 }
 
-function runWave(game: Game) {
-  game.skip();
-  // Field-kit draft frames don't advance the wave clock. Leave headroom for actual choices.
-  const budget = Math.ceil(game.timer / STEP) + 60;
+function runWave(game: Game, pilot: CampaignPilot) {
+  pilot.prepare(game, (input) => game.step(STEP, input));
+  const budget = Math.ceil((game.receiver || game.yokai ? 60 : game.timer) / STEP) + 60;
   for (let i = 0; i < budget && game.phase === 'combat'; i++) {
-    game.step(STEP, defenseInput(game));
+    game.step(STEP, pilot.input(game));
     game.events.length = 0;
   }
 }
@@ -32,6 +31,7 @@ function expectFresh(game: Game) {
   expect(game.points).toBe(36);
   expect(game.wave).toBe(1);
   expect(game.yokai).toBeUndefined();
+  expect(game.receiver).toBeUndefined();
   expect(game.map.district).toBe('croatia');
   expect(game.pressure).toBe(0);
   expect(game.completed).toBe(0);
@@ -193,16 +193,17 @@ describe('street shift', () => {
     );
   });
 
-  test('plays ten waves across three districts and defeats Yokai before eviction', () => {
+  test('plays nineteen short waves, clears both unnumbered duels and earns one eviction', () => {
     const game = new Game(true);
+    const pilot = new CampaignPilot();
     const districts: string[] = [];
     let lastPressure = -1;
-    for (let wave = 1; wave <= 10; wave++) {
+    for (let wave = 1; wave <= 19; wave++) {
       expect(game.wave).toBe(wave);
       if (!districts.includes(game.map.district)) districts.push(game.map.district);
       expect(game.pressure).toBeGreaterThan(lastPressure);
       const activeTaps = game.map.taps.filter((tap) => tap.active);
-      expect(activeTaps).toHaveLength(wave >= 5 ? 1 : 2);
+      expect(activeTaps).toHaveLength(wave >= 5 && wave <= 10 ? 1 : 2);
       const routes = new Flow();
       routes.clear();
       routes.seed(cellAt(game.player.x, game.player.z));
@@ -210,30 +211,44 @@ describe('street shift', () => {
       expect(activeTaps.some((tap) => routes.distance[cellAt(tap.x, tap.z)] >= 0)).toBe(true);
       if (wave === 7) expect(game.map.tiles.some((tile) => tile.ground === 'construction')).toBe(true);
       lastPressure = game.pressure;
-      expect(Object.values(game.levels).reduce((sum, level) => sum + level, 0)).toBe(wave - 1);
-      prepareShortWave(game, (input) => game.step(STEP, input));
-      runWave(game);
-      expect(game.phase).toBe(wave === 10 ? 'prep' : 'upgrade');
+      expect(Object.values(game.levels).reduce((sum, level) => sum + level, 0)).toBe(
+        wave - (wave > 10 ? 2 : 1),
+      );
+      runWave(game, pilot);
+      expect(game.phase).toBe(wave === 10 || wave === 19 ? 'prep' : 'upgrade');
+      expect(game.completed).toBe(wave);
       expect(game.points).toBeGreaterThanOrEqual(0);
       expect(game.player.water).toBeGreaterThanOrEqual(0);
       expect(game.player.water).toBeLessThanOrEqual(game.player.tank);
-      if (wave < 10) {
+      if (wave === 10) {
+        expect(game.yokai?.berserk).toBe(false);
+        const boss = game.yokai!;
+        runWave(game, pilot);
+        expect(boss.parts.core.hp).toBe(0);
+        expect(game.yokai).toBeUndefined();
+        expect(game.evicted).toBe(false);
+        expect(game.completed).toBe(10);
+        expect(game.phase).toBe('prep');
+        expect(game.map.district).toBe('lockworks');
+      } else if (wave !== 19) {
         const choice = upgradePriority.find((id) => game.choices.includes(id)) ?? game.choices[0];
         expect(game.buyUpgrade(choice)).toBe(true);
         expect(game.phase).toBe('prep');
         expect(game.wave).toBe(wave + 1);
       }
     }
-    expect(districts).toEqual(['croatia', 'europe', 'canada']);
+    expect(districts).toEqual(['croatia', 'europe', 'canada', 'lockworks', 'exchange', 'spillway']);
     expect(game.evicted).toBe(false);
-    expect(game.yokai?.berserk).toBe(false);
-    const boss = game.yokai!;
-    game.skip();
-    for (let i = 0; i < 60 / STEP && game.yokai; i++) game.step(STEP, duelInput(game));
-    expect(boss.parts.core.hp).toBe(0);
+    const receiver = game.receiver!;
+    const machines = game.disabled;
+    const health = game.map.objectives.reduce((sum, lot) => sum + lot.hp, 0);
+    runWave(game, pilot);
+    expect(receiver.breakOrder).toEqual([2, 1, 3]);
+    expect(game.disabled).toBe(machines + 1);
+    expect(game.map.objectives.reduce((sum, lot) => sum + lot.hp, 0)).toBe(health - 5);
     expect(game.phase).toBe('eviction');
     expect(game.evicted).toBe(true);
-    expect(game.completed).toBe(10);
+    expect(game.completed).toBe(19);
     expect(game.disabled).toBeGreaterThan(0);
     tick(game, 4.5);
     expect(game.phase).toBe('summary');

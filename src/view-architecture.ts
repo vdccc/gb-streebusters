@@ -1,7 +1,7 @@
 import type { Building, District, Point } from './model';
 import { blue, gold, ink, noise, paper, rust, Sculpt, shade, water } from './view-craft';
 
-export const palettes = {
+const original = {
   croatia: {
     backdrop: 0x164872,
     abyss: 0x173452,
@@ -58,6 +58,33 @@ export const palettes = {
     reflection: 0x9acdee,
     sign: 0xff8776,
     vehicle: 0xeb493e,
+  },
+};
+
+export const palettes = {
+  ...original,
+  lockworks: {
+    ...original.croatia,
+    backdrop: 0x164653,
+    road: 0x465f60,
+    roofs: [0xb76038, 0xce7839, 0x32716d],
+    sign: 0xffc247,
+  },
+  exchange: {
+    ...original.europe,
+    backdrop: 0x352d4f,
+    stone: 0xb9a999,
+    road: 0x514e59,
+    roofs: [0x9b4838, 0xb36a37, 0x465275],
+    sign: 0xffdb66,
+  },
+  spillway: {
+    ...original.canada,
+    backdrop: 0x11375b,
+    road: 0x3d576e,
+    green: 0x68a59b,
+    roofs: [0x297487, 0x2d5872, 0xd95139],
+    sign: 0x6dffe6,
   },
 };
 
@@ -275,7 +302,19 @@ export function house(paint: Sculpt, lot: Building, district: District, civic = 
     : district === 'europe'
       ? 0.92 + (style % 2) * 0.17
       : 0.56 + (style % 2) * 0.22;
-  if (district === 'canada') {
+  if (district === 'lockworks') {
+    for (const side of [-1, 1]) {
+      const u = x + side * w * 0.25;
+      paint.part('ridge', u, wallH, z, w * 0.51, 0.46, d, roof);
+      paint.box(u, wallH + 0.46, z, 0.09, 0.08, d, palette.trim);
+    }
+  } else if (district === 'exchange') {
+    flatRoof(paint, lot, wallH, roof);
+    for (const offset of [-0.74, 0, 0.74]) {
+      paint.box(x, wallH + 0.22, z + offset, w * 0.75, 0.3, 0.46, palette.trim);
+      paint.box(x, wallH + 0.38, z + offset, w * 0.69, 0.04, 0.33, palette.glass);
+    }
+  } else if (district === 'canada' || district === 'spillway') {
     flatRoof(paint, lot, wallH, roof);
   } else {
     pitchedRoof(paint, lot, wallH, rise, roof);

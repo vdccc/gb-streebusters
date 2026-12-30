@@ -195,11 +195,11 @@
   min-height: 44px;
 }
 @media (max-width: 375px), (max-width: 690px) and (min-aspect-ratio: 4/3) {
-  .hud[data-dashboard='compact'] .dashboard:has(#repair-mech:not([hidden])) #open-bench {
+  .hud[data-dashboard='compact'] #open-bench {
     padding-inline: 6px;
     font-size: 0.79rem;
   }
-  .hud[data-dashboard='compact'] .dashboard:has(#repair-mech:not([hidden])) #open-bench svg {
+  .hud[data-dashboard='compact'] #open-bench svg {
     display: none;
   }
 }
@@ -421,6 +421,9 @@
   .touch-play .hud[data-dashboard='compact'] {
     --dash-width: min(445px, 47vw);
     --dash-bottom: 0px;
+  }
+  .touch-play .hud[data-dashboard='compact']:lang(ru) {
+    --dash-width: min(445px, 47vw, max(224px, 100vw - 328px));
   }
 }
 

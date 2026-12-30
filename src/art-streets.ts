@@ -15,6 +15,7 @@ import {
 } from './art-plate';
 import type { District, EnemyKind } from './model';
 import { threatPattern } from './threats';
+import type { MachineId } from './expansion/ids';
 
 // The civic bays share their two-storey, five-window frontage. Roof pitch, shutters,
 // pediments and snow caps mirror the district geometry rather than a generic house.
@@ -33,6 +34,17 @@ function frontage(district: District, east: boolean) {
     roof =
       line(vent, 'secondary', 2, 'inset') +
       line('M31 30V23L37 21H69L74 23H104L111 25V30Z', 'reading', 2, 'line');
+  }
+  if (district === 'exchange') {
+    roof = line('M32 30V19L54 11V22L78 11V22L103 11V30ZM40 26H47M65 26H72M88 26H95', trim, 2, 'panel');
+  }
+  if (district === 'spillway') {
+    roof =
+      line('M31 30L71 9L111 30H98L71 17L44 30Z', trim, 2, 'inset') +
+      line('M87 17V10H95V21M55 29H87', 'reading', 2);
+  }
+  if (district === 'lockworks') {
+    roof += line('M53 29V17H90V29M58 25H85M71 17V9M62 9H80', 'water', 2);
   }
   const walls = line('M36 30H106V65H36ZM30 66H112M61 65V51H79V65', 'secondary', 2, 'inset');
   const windows = 'M43 40V46M57 40V46M71 40V46M85 40V46M99 40V46M43 52V58M57 52V58M85 52V58M99 52V58';
@@ -91,6 +103,36 @@ function property(mark: string, draw: () => string) {
 }
 
 export const propertyArt = {
+  'objective:lockworks:0': property('M3 27V11L16 5L29 11V27ZM9 27V15H23V27M10 19H22M10 23H22', () =>
+    frontage('lockworks', false),
+  ),
+  'objective:lockworks:1': property('M3 27V11L16 5L29 11V27ZM7 27V16H15V27M18 27V16H26V27', () =>
+    frontage('lockworks', true),
+  ),
+  'objective:lockworks:2': property(
+    'M4 28V5H9V28M23 28V5H28V28M9 10L16 15L23 10M16 15V26M9 21L16 26L23 21',
+    () => frontage('lockworks', true) + trace('M47 58H94', 'water'),
+  ),
+  'objective:exchange:0': property('M4 26V9H28V26ZM9 9V26M23 9V26M10 10L22 25M22 10L10 25', () =>
+    frontage('exchange', false),
+  ),
+  'objective:exchange:1': property('M4 26V9H28V26ZM8 14H24V22H8ZM13 14V22M19 14V22', () =>
+    frontage('exchange', true),
+  ),
+  'objective:exchange:2': property(
+    'M4 26V6H28V26ZM8 11H24V21H8ZM8 11L16 17L24 11',
+    () => frontage('exchange', true) + trace('M35 55H61L73 44H100', 'ready'),
+  ),
+  'objective:spillway:0': property('M3 14L16 4L29 14M6 12V27H26V12M10 27V18H16V27M20 17H23', () =>
+    frontage('spillway', false),
+  ),
+  'objective:spillway:1': property('M3 14L16 4L29 14M6 12V27H26V12M17 27V18H23V27M10 17H13', () =>
+    frontage('spillway', true),
+  ),
+  'objective:spillway:2': property(
+    'M4 26V8H28V26ZM10 17A6 6 0 1 0 22 17A6 6 0 1 0 10 17M16 17L19 13',
+    () => frontage('spillway', true) + trace('M26 61H55V42H72', 'water'),
+  ),
   'objective:croatia:0': property(
     'M3 11L13 6H21L29 11ZM5 11V27H27V11M10 15V18M16 15V18M22 15V18M14 27V22H18V27',
     () => frontage('croatia', false),
@@ -130,6 +172,36 @@ export const propertyArt = {
 };
 
 const chassis: Record<EnemyKind, string> = {
+  A01: 'M3 25H23L29 21M4 20H23V12H12L5 5V20M12 16H19M24 13H29V8',
+  A02: 'M6 17V8H25V17M3 17H29V26H3ZM7 12H10M14 12H17M21 12H24M11 21H21',
+  A03: 'M7 25V4H25V25M12 4V15H20V4M10 15H22V19H10ZM4 26H28M16 19V23',
+  A04: 'M3 23V7H29V23H23V14H9V23ZM12 19H20V27H12ZM10 10H22',
+  A05: 'M4 23H25V28H4ZM5 13A9 9 0 1 0 23 13A9 9 0 1 0 5 13M11 13H17M23 13H29V20',
+  A06: 'M3 6H29V11H3ZM8 6V11M15 6V11M22 6V11M14 11V20H18V11M6 20H26V27H6Z',
+  A07: 'M4 27V6H10V27ZM10 8H29V14H10M16 8L13 14M24 8L21 14M3 27H17',
+  A08: 'M6 5H23V12H6ZM23 7H28V10H23M15 12V18L6 27M15 18L24 27M15 18V28',
+  A09: 'M3 18V26H19V22M10 13A9 9 0 1 0 28 13A9 9 0 1 0 10 13M13 7L25 19M19 9V17',
+  A10: 'M6 5H26L22 16H10ZM4 16H28V21H4ZM8 21V27L11 24M24 21V27L27 24M12 10H20',
+  A11: 'M4 13L27 5V23L4 16ZM10 11V18M16 9V20M22 7V22M7 21V27H21',
+  A12: 'M5 11H27L23 24H9ZM9 24V28M23 24V28M10 8L12 4M17 8L19 4M11 16H21',
+  A13: 'M6 4L4 10L25 27M26 4L28 10L7 27M13 18H19M12 26H20',
+  A14: 'M4 26H24V21H4ZM7 21L18 5L27 10L19 21M14 10L23 15M4 20V14H9',
+  A15: 'M4 5L10 22H26M12 17A8 8 0 1 0 28 17A8 8 0 1 0 12 17M20 12V22M15 17H25',
+  S01: 'M4 9H28V15H4ZM6 15V26H10V15M14 15V26H18V15M22 15V26H26V15M11 5H21',
+  S02: 'M9 15H23V26H9ZM12 20H20M9 17L4 5H10L12 10H6M23 17L28 5H22L20 10H26',
+  S03: 'M6 10H24V27H6ZM10 4H20M15 4V10M6 15H24M24 18H29V23M11 22H18',
+  S04: 'M25 25H6V5H25V10H12V20H25ZM17 10V15H23V10M15 15H25',
+  S05: 'M4 10H28M8 5V22M24 5V22M3 22H13V27H3ZM19 22H29V27H19ZM12 14H20V18H12Z',
+  S06: 'M5 14H27V26H5ZM5 17L11 24L16 17L21 24L27 17M5 4L20 13M27 4L12 13',
+  S07: 'M7 21V5H12V21M20 21V5H25V21M4 21H28V27H4ZM12 13H20',
+  S08: 'M3 13L8 5H24L29 13ZM12 5L10 13M20 5L22 13M7 13V26H25V13M12 19H20',
+  S09: 'M5 6V22M19 6V22M5 9H19V19H5M10 9V19M14 9V19M19 12H27V24L23 27L20 24',
+  S10: 'M3 5H29V11H3ZM6 11V27H12V11M20 11V27H26V11M12 8H20',
+  S11: 'M6 28V4L22 9L6 14M11 18H28V24H11ZM17 21H22',
+  S12: 'M5 10H12V26H5ZM20 10H27V26H20ZM8 10V5H24V10M5 15H12M20 15H27',
+  S13: 'M3 21H29V26H3ZM5 16H27V21H5ZM9 5H23V10H9ZM13 10V16H19V10',
+  S14: 'M5 5H12V17Q16 24 20 17V5H27V19Q16 36 5 19ZM5 12H12M20 12H27',
+  S15: 'M6 28V5L29 12V18L6 15M13 7V16M20 10V17M3 28H14',
   clerk: 'M8 7H24V15H8ZM12 11H20M10 15V25H22V15M13 20H19M11 25V29M21 25V29M12 7V3',
   courier: 'M4 23L8 16H23L28 23ZM9 24V27M23 24V27M13 16L10 4L3 7L11 10M13 20H21',
   sludge: 'M6 17V9L10 6H22L26 9V17ZM11 7V17M21 7V17M4 21H28V26H4ZM12 21H20',
@@ -301,7 +373,93 @@ function enemy(kind: EnemyKind, demo: () => string) {
   return plate(chassis[kind], demo);
 }
 
+// Threat paths and escape/counter strokes share the same 144 × 84 map.
+const diagrams: Record<MachineId, [string, string]> = {
+  A01: ['M41 43H110V68', 'M108 45L85 26L86 35M85 26L94 27'],
+  A02: ['M43 42H110M51 36H59M71 36H79M91 36H99', 'M82 21V62H91V21Z'],
+  A03: ['M50 35V53M68 35V53M86 35V53M104 35V53', 'M95 60V24L90 31M95 24L100 31'],
+  A04: ['M50 36V19H116V36M50 50V67H116V50', 'M61 43H99L93 39M99 43L93 47'],
+  A05: ['M44 43H57V51H69V59H81V67H93', 'M107 38L42 43M40 38L46 48M46 38L40 48'],
+  A06: ['M43 50L83 50M67 50A16 16 0 1 0 99 50A16 16 0 1 0 67 50', 'M78 52L111 16L102 18'],
+  A07: ['M54 43H101M88 17V70M88 21L110 40', 'M108 43H95L101 38M95 43L101 48'],
+  A08: ['M43 43L109 20M104 20H114M109 15V25', 'M109 60V41M100 41H118'],
+  A09: ['M45 42L77 13L110 43M57 12H99', 'M85 27V58H94V27Z'],
+  A10: ['M45 43L77 43M61 43A16 16 0 1 0 93 43A16 16 0 1 0 61 43', 'M107 43H76M71 38L81 48M81 38L71 48'],
+  A11: [
+    'M53 42A26 26 0 1 0 105 42A26 26 0 1 0 53 42M65 42A14 14 0 1 0 93 42A14 14 0 1 0 65 42',
+    'M109 42H79L85 37M79 42L85 47',
+  ],
+  A12: ['M44 42Q70 4 87 49M58 54Q76 30 100 54Q76 76 58 54Z', 'M107 39L65 56M107 39L94 55'],
+  A13: ['M44 42L87 20H108V30M44 42L87 64H108V54', 'M98 12L107 27M107 12L98 27'],
+  A14: ['M44 42Q75 -7 97 41M91 35H103V47H91Z', 'M109 37L74 65L77 57M74 65H83'],
+  A15: ['M43 42H108M65 42A11 11 0 1 0 87 42A11 11 0 1 0 65 42', 'M91 26V58H101V26Z'],
+  S01: ['M65 13V73M60 18H70M60 42H70M60 66H70', 'M104 43H57M59 37L70 48'],
+  S02: ['M44 42H56V16H103V40L98 34M103 40L108 34', 'M80 10V26M72 18H88'],
+  S03: ['M104 42H44L52 36M44 42L52 48', 'M87 42A17 17 0 1 0 121 42A17 17 0 1 0 87 42'],
+  S04: ['M45 43H101M78 13V33M68 23H88', 'M69 62L84 34M61 55L88 43'],
+  S05: ['M47 42H98M89 25V63H127V25', 'M107 9V33L102 27M107 33L112 27'],
+  S06: [
+    'M50 42A26 26 0 1 0 102 42A26 26 0 1 0 50 42M63 32L74 42L63 52M76 32L87 42L76 52',
+    'M99 45L128 17L120 18',
+  ],
+  S07: ['M51 29H99V53H51ZM75 29V53', 'M120 63L64 42M120 63L88 42'],
+  S08: ['M80 15V70M86 15V70M44 42H77M89 42H106', 'M112 41V9H66V26'],
+  S09: ['M44 42H107M54 33L44 42L54 51', 'M70 18V65H82V18Z'],
+  S10: ['M53 55V27H66V55M85 55V27H98V55M48 42H107', 'M105 64L91 28M86 23L98 33'],
+  S11: ['M44 42L85 14H108V28H85ZM84 14V40', 'M107 43L71 61L78 53'],
+  S12: ['M92 28L109 19L126 28V49L109 65L92 49Z', 'M46 24L69 41L62 47L91 42M54 64L106 47'],
+  S13: ['M48 43H101M68 21L75 31L82 21M68 63L75 53L82 63', 'M114 11L110 37M124 15L114 36'],
+  S14: [
+    'M46 42L85 17M46 42H85M46 42L85 67M80 12H90V22H80ZM80 37H90V47H80ZM80 62H90V72H80Z',
+    'M110 42H39',
+  ],
+  S15: ['M45 42H92M88 53Q111 71 131 53', 'M50 62H84M121 16L108 42'],
+};
+
+function encounter(kind: MachineId) {
+  return enemy(kind, () => {
+    const [tell, counter] = diagrams[kind];
+    const escort = kind[0] === 'S' && !['S03', 'S07', 'S08', 'S14'].includes(kind);
+    return (
+      machine(kind, 24, 42, 1.35) +
+      (escort ? machine('clerk', 113, 43, 0.88) : mech(118, 43)) +
+      trace(tell, 'hazard', 2.6, 0, 640) +
+      trace(counter, 'water', 3, 530, 580)
+    );
+  });
+}
+
 export const machineArt = {
+  'enemy:A01': encounter('A01'),
+  'enemy:A02': encounter('A02'),
+  'enemy:A03': encounter('A03'),
+  'enemy:A04': encounter('A04'),
+  'enemy:A05': encounter('A05'),
+  'enemy:A06': encounter('A06'),
+  'enemy:A07': encounter('A07'),
+  'enemy:A08': encounter('A08'),
+  'enemy:A09': encounter('A09'),
+  'enemy:A10': encounter('A10'),
+  'enemy:A11': encounter('A11'),
+  'enemy:A12': encounter('A12'),
+  'enemy:A13': encounter('A13'),
+  'enemy:A14': encounter('A14'),
+  'enemy:A15': encounter('A15'),
+  'enemy:S01': encounter('S01'),
+  'enemy:S02': encounter('S02'),
+  'enemy:S03': encounter('S03'),
+  'enemy:S04': encounter('S04'),
+  'enemy:S05': encounter('S05'),
+  'enemy:S06': encounter('S06'),
+  'enemy:S07': encounter('S07'),
+  'enemy:S08': encounter('S08'),
+  'enemy:S09': encounter('S09'),
+  'enemy:S10': encounter('S10'),
+  'enemy:S11': encounter('S11'),
+  'enemy:S12': encounter('S12'),
+  'enemy:S13': encounter('S13'),
+  'enemy:S14': encounter('S14'),
+  'enemy:S15': encounter('S15'),
   'enemy:clerk': enemy('clerk', () => strike('clerk')),
   'enemy:courier': enemy('courier', () => strike('courier')),
   'enemy:sludge': enemy('sludge', hauler),

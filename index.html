@@ -8,11 +8,16 @@
       name="description"
       content="A municipal street defense game. The city gave you a hose and a work order."
     />
-    <title>Streetbusters | Municipal Public Works</title>
+    <title data-ru="Streetbusters | Городские службы">Streetbusters | Municipal Public Works</title>
     <link rel="icon" href="/streetbusters.svg" type="image/svg+xml" />
   </head>
   <body>
-    <canvas id="street" tabindex="-1" aria-label="Streetbusters district"></canvas>
+    <canvas
+      id="street"
+      tabindex="-1"
+      aria-label="Streetbusters district"
+      data-ru-label="Район Streetbusters"
+    ></canvas>
 
     <svg class="art-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <defs>
@@ -83,25 +88,65 @@
               </g>
             </svg>
           </h1>
-          <span class="bay-score">High score <strong id="menu-best">0</strong></span>
-          <nav aria-label="Garage">
-            <button type="button" id="open-equipment">Equipment</button>
-            <button type="button" id="open-briefing" aria-haspopup="dialog" aria-controls="briefing">
+          <span class="bay-score"
+            ><span data-ru="Рекорд">High score</span> <strong id="menu-best">0</strong></span
+          >
+          <nav aria-label="Garage" data-ru-label="Гараж">
+            <button type="button" id="polygon" data-ru="Полигон">Test Polygon</button>
+            <button type="button" id="open-equipment" data-ru="Снаряжение">Equipment</button>
+            <button
+              type="button"
+              id="open-briefing"
+              aria-haspopup="dialog"
+              aria-controls="briefing"
+              data-ru="Управление"
+            >
               Field controls
             </button>
-            <button type="button" id="open-settings">Settings</button>
+            <button type="button" id="open-settings" data-ru="Настройки">Settings</button>
           </nav>
+          <label class="language-picker">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <ellipse cx="12" cy="12" rx="4" ry="10" />
+              <path d="M2 12h20" />
+            </svg>
+            <select id="language" aria-label="Language" data-ru-label="Язык">
+              <option value="en" lang="en">English</option>
+              <option value="ru" lang="ru">Русский</option>
+            </select>
+          </label>
         </header>
         <div id="garage-stage">
-          <select id="hammer-test" aria-label="Hammer test mode" hidden>
-            <option value="standard">Water Hammer</option>
-            <option value="gau">GAU · 30 mm</option>
-            <option value="railgun">Railgun</option>
+          <select
+            id="hammer-test"
+            aria-label="Hammer test mode"
+            data-ru-label="Режим испытания гидроудара"
+            hidden
+          >
+            <option value="standard" data-ru="Гидроудар">Water Hammer</option>
+            <option value="gau" data-ru="GAU · 30 мм">GAU · 30 mm</option>
+            <option value="railgun" data-ru="Рельсотрон">Railgun</option>
           </select>
-          <output id="test-readout" aria-label="Spray test"></output>
+          <output
+            id="test-readout"
+            aria-label="Spray test"
+            data-ru-label="Результаты испытания"
+          ></output>
         </div>
-        <section class="bay-console" aria-label="Fitting test">
-          <div id="fittings" role="group" aria-label="Test fittings"></div>
+        <section class="bay-console" aria-label="Fitting test" data-ru-label="Испытание насадок">
+          <div
+            id="fittings"
+            role="group"
+            aria-label="Test fittings"
+            data-ru-label="Испытать насадку"
+          ></div>
           <div class="bay-test">
             <div>
               <h2 id="test-name"></h2>
@@ -115,7 +160,8 @@
               id="start-run"
               aria-describedby="run-detail"
             >
-              <strong>Start game</strong><small id="run-detail">3 districts · ~20 min</small>
+              <strong data-ru="Начать игру">Start game</strong
+              ><small id="run-detail" data-ru="6 районов · 19 волн">6 districts · 19 waves</small>
             </button>
             <button
               type="button"
@@ -123,7 +169,8 @@
               id="start-short"
               aria-describedby="short-detail"
             >
-              <strong>Short shift</strong><small id="short-detail">3 districts · ~4 min</small>
+              <strong data-ru="Короткая смена">Short shift</strong
+              ><small id="short-detail" data-ru="19 волн по 11 с">19 waves · 11 s each</small>
             </button>
           </div>
         </section>
@@ -133,66 +180,78 @@
         <dl class="keyboard-guide">
           <div>
             <dt><kbd>WASD</kbd></dt>
-            <dd>Move (arrow keys also work)</dd>
+            <dd data-ru="Движение (можно стрелками)">Move (arrow keys also work)</dd>
           </div>
           <div>
-            <dt><kbd>Mouse</kbd></dt>
-            <dd>Aim</dd>
+            <dt><kbd data-ru="Мышь">Mouse</kbd></dt>
+            <dd data-ru="Прицеливание">Aim</dd>
           </div>
           <div data-art="action:use">
             <dt><kbd>E</kbd></dt>
-            <dd>Interact</dd>
+            <dd data-ru="Взаимодействовать">Interact</dd>
           </div>
           <div data-art="build:barrier">
             <dt><kbd>1–5</kbd></dt>
-            <dd>Select a Field Works tool in prep</dd>
+            <dd data-ru="Выбрать средство обороны во время подготовки">
+              Select a Field Works tool in prep
+            </dd>
           </div>
           <div data-art="action:salvage">
             <dt><kbd>F</kbd></dt>
-            <dd>Open queued upgrades. Esc saves the choice for later.</dd>
+            <dd data-ru="Открыть доступные улучшения. Нажми Esc, чтобы отложить выбор.">
+              Open queued upgrades. Esc saves the choice for later.
+            </dd>
           </div>
           <div>
             <dt><kbd>1–3</kbd></dt>
-            <dd>Pick a card when offered an upgrade</dd>
+            <dd data-ru="Выбрать карту улучшения">Pick a card when offered an upgrade</dd>
           </div>
           <div>
             <dt><kbd>Enter</kbd></dt>
-            <dd>End prep</dd>
+            <dd data-ru="Завершить подготовку">End prep</dd>
           </div>
           <div>
             <dt><kbd>Esc</kbd></dt>
-            <dd>Pause or resume the shift</dd>
+            <dd data-ru="Пауза или продолжение смены">Pause or resume the shift</dd>
           </div>
         </dl>
         <dl class="touch-guide">
           <div>
-            <dt><b>Left stick</b></dt>
-            <dd>Move</dd>
+            <dt><b data-ru="Левый стик">Left stick</b></dt>
+            <dd data-ru="Движение">Move</dd>
           </div>
           <div data-art="action:salvage">
-            <dt><b>Upgrades</b></dt>
-            <dd>Tap the yellow triangle to pick one. Later saves your choices.</dd>
+            <dt><b data-ru="Улучшения">Upgrades</b></dt>
+            <dd
+              data-ru="Нажми на жёлтый треугольник, чтобы выбрать улучшение. Нажми «Позже», чтобы отложить выбор."
+            >
+              Tap the yellow triangle to pick one. Later saves your choices.
+            </dd>
           </div>
           <div data-art="build:barrier">
-            <dt><b>Field Works</b></dt>
-            <dd>Choose a tool, then tap a tile twice in prep</dd>
+            <dt><b data-ru="Оборона">Field Works</b></dt>
+            <dd data-ru="Во время подготовки выбери сооружение и дважды коснись клетки">
+              Choose a tool, then tap a tile twice in prep
+            </dd>
           </div>
           <div data-art="action:use">
-            <dt><b>Use</b></dt>
-            <dd>Tap to interact or repair</dd>
+            <dt><b data-ru="Действие">Use</b></dt>
+            <dd data-ru="Нажми для взаимодействия или ремонта">Tap to interact or repair</dd>
           </div>
           <div data-art="transport:ship">
-            <dt><b>Map</b></dt>
-            <dd>Show the district and preview the first two landings in prep</dd>
+            <dt><b data-ru="Карта">Map</b></dt>
+            <dd data-ru="Обзор района. Во время подготовки видны места первых двух высадок">
+              Show the district and preview the first two landings in prep
+            </dd>
           </div>
           <div>
-            <dt><b>Pause</b></dt>
-            <dd>Open the pause menu</dd>
+            <dt><b data-ru="Пауза">Pause</b></dt>
+            <dd data-ru="Открыть меню паузы">Open the pause menu</dd>
           </div>
         </dl>
       </template>
 
-      <section id="hud" class="hud screen" aria-label="Shift status" hidden>
+      <section id="hud" class="hud screen" aria-label="Shift status" data-ru-label="Ход смены" hidden>
         <div id="mech-impact" aria-hidden="true"><strong></strong></div>
         <div id="scrap-chain" class="scrap-chain" hidden>
           <b id="scrap-chain-count"></b><span id="scrap-chain-label"></span><i aria-hidden="true"></i>
@@ -206,53 +265,92 @@
               <strong id="district-name"></strong>
             </div>
             <div class="shift-clock">
-              <div><span id="phase-name"></span><strong id="wave-number"></strong></div>
-              <time id="wave-clock" aria-label="Time remaining"></time>
+              <div>
+                <span id="phase-name"></span
+                ><strong><b id="wave-number"></b><span id="wave-limit"></span></strong>
+              </div>
+              <time id="wave-clock" aria-label="Time remaining" data-ru-label="Осталось времени"></time>
               <span id="landing-alert" class="sr-only" role="status" aria-atomic="true"></span>
             </div>
             <div id="prep-actions">
               <button type="button" id="skip-prep" class="skip-button">
-                End prep <svg aria-hidden="true"><use href="#arrow" /></svg>
+                <span data-ru="К бою">End prep</span> <svg aria-hidden="true"><use href="#arrow" /></svg>
               </button>
             </div>
             <div id="policy-notice" class="notice policy-notice" role="status" hidden>
-              <strong>Municipal bulletin</strong>
+              <strong data-ru="Вестник мэрии">Municipal bulletin</strong>
               <p id="policy-text"></p>
             </div>
           </div>
 
-          <section id="yokai-hud" aria-label="Yokai" hidden>
-            <p id="yokai-forecast">Taps destroyed. Pass near purple cans to refill 80 L.</p>
+          <section id="receiver-hud" aria-label="The Receiver" data-ru-label="Приёмник" hidden>
+            <p id="receiver-state" role="status" aria-atomic="true">
+              <strong id="receiver-action"></strong>
+              <span id="receiver-risk"></span>
+            </p>
+            <time
+              id="receiver-time"
+              aria-label="Time left in phase"
+              data-ru-label="До конца фазы"
+            ></time>
+            <div id="receiver-branches">
+              <label>1<progress id="receiver-1"></progress></label>
+              <label>2<progress id="receiver-2"></progress></label>
+              <label>3<progress id="receiver-3"></progress></label>
+            </div>
+          </section>
+
+          <section id="yokai-hud" aria-label="Yokai" data-ru-label="Ёкай" hidden>
+            <p
+              id="yokai-forecast"
+              data-ru="Краны разбиты. Проезжай рядом с фиолетовыми канистрами: +80 л."
+            >
+              Taps destroyed. Pass near purple cans to refill 80 L.
+            </p>
             <p id="yokai-state" role="status" aria-atomic="true">
               <span id="yokai-stage"></span>
               <strong id="yokai-action"></strong>
             </p>
             <div class="yokai-parts">
-              <label>L track<progress id="yokai-left" aria-label="Left track HP"></progress></label>
-              <label>Mask<progress id="yokai-mask"></progress></label>
+              <label
+                ><span data-ru="Л. гус.">L track</span
+                ><progress
+                  id="yokai-left"
+                  aria-label="Left track HP"
+                  data-ru-label="Прочность левой гусеницы"
+                ></progress
+              ></label>
+              <label><span data-ru="Маска">Mask</span><progress id="yokai-mask"></progress></label>
               <label>
-                <span id="yokai-target">Case</span>
+                <span id="yokai-target" data-ru="Корпус">Case</span>
                 <progress id="yokai-center"></progress>
               </label>
-              <label>Arm<progress id="yokai-arm"></progress></label>
-              <label>R track<progress id="yokai-right" aria-label="Right track HP"></progress></label>
+              <label><span data-ru="Рука">Arm</span><progress id="yokai-arm"></progress></label>
+              <label
+                ><span data-ru="Пр. гус.">R track</span
+                ><progress
+                  id="yokai-right"
+                  aria-label="Right track HP"
+                  data-ru-label="Прочность правой гусеницы"
+                ></progress
+              ></label>
             </div>
           </section>
 
           <section class="objectives" aria-labelledby="objective-title">
-            <h2 id="objective-title">Building condition</h2>
+            <h2 id="objective-title" data-ru="Состояние зданий">Building condition</h2>
             <div id="objective-list" class="objective-list"></div>
             <details id="repairs">
-              <summary>Building repairs</summary>
+              <summary data-ru="Ремонт зданий">Building repairs</summary>
               <div id="repair-items"></div>
-              <button type="button" id="repair-all">Repair all</button>
+              <button type="button" id="repair-all" data-ru="Починить всё">Repair all</button>
             </details>
           </section>
 
           <div class="mission-strip">
             <dl class="status-readouts">
               <div id="civic-budget" class="status-pocket status-civic">
-                <dt>Civic points</dt>
+                <dt data-ru="Городские очки">Civic points</dt>
                 <dd id="civic-points">36</dd>
               </div>
             </dl>
@@ -263,18 +361,22 @@
               class="pause-button"
               id="pause-game"
               aria-label="Pause shift"
+              data-ru-label="Приостановить смену"
+              data-ru-title="Пауза (Esc)"
               title="Pause (Esc)"
             >
               <svg aria-hidden="true"><use href="#pause-icon" /></svg><span>Esc</span>
             </button>
-            <button type="button" class="view-button" id="map-view" aria-pressed="false">Map</button>
+            <button type="button" class="view-button" id="map-view" aria-pressed="false" data-ru="Карта">
+              Map
+            </button>
           </div>
         </div>
 
         <div class="hud-bottom">
           <section id="build-tools" class="build-tools" aria-labelledby="build-title">
             <div class="build-heading" id="build-heading">
-              <h2 id="build-title">Field works</h2>
+              <h2 id="build-title" data-ru="Оборона">Field works</h2>
               <span id="build-effect"></span>
               <strong id="build-price"></strong>
               <p id="build-hint" role="status"></p>
@@ -284,6 +386,7 @@
               class="build-buttons"
               role="group"
               aria-label="Select a deployable"
+              data-ru-label="Выбрать сооружение"
             ></div>
           </section>
           <p id="interaction" class="interaction" hidden>
@@ -296,26 +399,34 @@
             </div>
           </div>
         </div>
-        <section id="dashboard" class="dashboard" aria-label="Mech instruments">
+        <section
+          id="dashboard"
+          class="dashboard"
+          aria-label="Mech instruments"
+          data-ru-label="Приборы меха"
+        >
           <button
             type="button"
             id="field-upgrades"
             aria-keyshortcuts="F"
             aria-haspopup="dialog"
             title="Choose an upgrade"
+            data-ru-title="Выбрать улучшение"
             hidden
           >
             <svg viewBox="0 0 56 48" aria-hidden="true" stroke-linejoin="round">
               <path d="M28 4 52 44H4Z" fill="#0c1928" stroke="#0c1928" stroke-width="7" />
               <path d="M28 4 52 44H4Z" fill="none" stroke="currentColor" stroke-width="3" />
             </svg>
-            <kbd>F</kbd><small>Tap</small><span></span>
+            <kbd>F</kbd><small data-ru="Нажми">Tap</small><span></span>
           </button>
           <span
             id="impeller-ready"
             role="img"
             aria-label="Salvaged Impeller recovered"
             title="Salvaged Impeller recovered"
+            data-ru-label="Найдена трофейная крыльчатка"
+            data-ru-title="Найдена трофейная крыльчатка"
             hidden
           ></span>
           <button type="button" id="open-bench" aria-haspopup="dialog" aria-controls="bench" hidden>
@@ -331,10 +442,10 @@
                 stroke-linejoin="round"
               />
             </svg>
-            Fitting Bench
+            <span data-ru="Мастерская">Fitting Bench</span>
           </button>
           <button type="button" id="repair-mech" disabled hidden>
-            <strong>Repair</strong>
+            <strong data-ru="Ремонт">Repair</strong>
             <small id="repair-mech-quote"></small>
           </button>
           <span id="pulse-status" class="sr-only"></span>
@@ -352,6 +463,7 @@
             class="sr-only"
             id="water-meter"
             aria-label="Water tank"
+            data-ru-label="Бак с водой"
             max="300"
             value="300"
           ></progress>
@@ -359,6 +471,7 @@
             class="sr-only"
             id="health-meter"
             aria-label="Health"
+            data-ru-label="Прочность"
             max="100"
             value="100"
           ></progress>
@@ -368,10 +481,12 @@
       <template id="mech-service">
         <div class="mech-service">
           <div class="mech-service-readout">
-            <strong>Mech repairs</strong>
+            <strong data-ru="Ремонт меха">Mech repairs</strong>
             <p data-mech-service-status role="status" tabindex="-1"></p>
           </div>
-          <button type="button" class="secondary" data-mech-repair disabled>Repair mech</button>
+          <button type="button" class="secondary" data-mech-repair data-ru="Починить меха" disabled>
+            Repair mech
+          </button>
         </div>
       </template>
       <div id="cover" class="cover" hidden>
@@ -385,8 +500,12 @@
           hidden
         >
           <header class="briefing-head">
-            <h2 id="briefing-title" tabindex="-1">Field controls</h2>
-            <p id="briefing-caption" class="sheet-caption">
+            <h2 id="briefing-title" tabindex="-1" data-ru="Управление">Field controls</h2>
+            <p
+              id="briefing-caption"
+              class="sheet-caption"
+              data-ru="Движение, насадки и полевое снаряжение."
+            >
               Movement, hose fittings and field equipment.
             </p>
           </header>
@@ -395,10 +514,11 @@
             class="briefing-body"
             role="region"
             aria-label="Shift reference"
+            data-ru-label="Справочник по смене"
             tabindex="0"
           >
             <section aria-labelledby="briefing-features">
-              <h3 id="briefing-features">Core moves</h3>
+              <h3 id="briefing-features" data-ru="Основные приёмы">Core moves</h3>
               <dl class="briefing-features">
                 <div>
                   <svg class="brief-demo" viewBox="0 0 120 54" aria-hidden="true">
@@ -421,11 +541,14 @@
                     <path d="M8 45h104" class="demo-guide" />
                   </svg>
                   <div>
-                    <dt>Nozzles</dt>
+                    <dt data-ru="Насадки">Nozzles</dt>
                     <dd>
-                      <span class="brief-key">LMB · Q</span
-                      ><span class="brief-touch">Street · Nozzle</span> Hold and drag to aim and spray.
-                      Swap between your two fittings.
+                      <span class="brief-key" data-ru="ЛКМ · Q">LMB · Q</span
+                      ><span class="brief-touch" data-ru="Улица · Насадка">Street · Nozzle</span>
+                      <span
+                        data-ru="Зажми и веди, чтобы направлять струю. Переключайся между двумя насадками."
+                        >Hold and drag to aim and spray. Swap between your two fittings.</span
+                      >
                     </dd>
                   </div>
                 </div>
@@ -441,29 +564,43 @@
                     <path d="m101 20 7 6-7 6" fill="none" stroke="#7894a0" stroke-width="2" />
                   </svg>
                   <div>
-                    <dt>Glide &amp; slide</dt>
+                    <dt data-ru="Скольжение и занос">Glide &amp; slide</dt>
                     <dd>
-                      <span class="brief-key">Shift</span><span class="brief-touch">Glide</span> Hold to
-                      glide and ram; release to coast. Steer back at speed for a 4 L Kickturn. One per
-                      glide until upgraded. Clean wet roads boost speed and save water.
+                      <span class="brief-key">Shift</span
+                      ><span class="brief-touch" data-ru="Скольжение">Glide</span>
+                      <span
+                        data-ru="Удерживай, чтобы скользить и таранить, отпусти, чтобы катиться по инерции. На скорости направь меха назад для разворота за 4 л. Без улучшений доступен один разворот за скольжение. На чистой мокрой дороге скорость выше, а расход воды меньше."
+                        >Hold to glide and ram; release to coast. Steer back at speed for a 4 L Kickturn.
+                        One per glide until upgraded. Clean wet roads boost speed and save water.</span
+                      >
                     </dd>
                   </div>
                 </div>
                 <div data-demo="action:dash">
                   <div>
-                    <dt>Chain Dash</dt>
+                    <dt data-ru="Серия рывков">Chain Dash</dt>
                     <dd>
-                      In combat, glide at 6.5 m/s or faster, then
-                      <span class="brief-key">double-tap a WASD or arrow key</span>
-                      <span class="brief-touch">tap Dash</span> to dash, even while coasting. Ram and
-                      destroy a light bot to dash once more in the same glide. Each dash costs 12 L.
+                      <span data-ru="В бою разгонись в скольжении до 6,5 м/с и"
+                        >In combat, glide at 6.5 m/s or faster, then</span
+                      >
+                      <span class="brief-key" data-ru="дважды нажми одну из клавиш WASD или стрелку"
+                        >double-tap a WASD or arrow key</span
+                      >
+                      <span class="brief-touch" data-ru="нажми «Рывок»">tap Dash</span>
+                      <span
+                        data-ru="для рывка. Работает и накатом. Уничтожь лёгкого бота тараном, чтобы совершить ещё один рывок за то же скольжение. Каждый рывок стоит 12 л."
+                        >to dash, even while coasting. Ram and destroy a light bot to dash once more in
+                        the same glide. Each dash costs 12 L.</span
+                      >
                     </dd>
                   </div>
                 </div>
                 <div data-demo="action:dodge">
                   <div>
-                    <dt>Perfect Dodge</dt>
-                    <dd>
+                    <dt data-ru="Идеальное уклонение">Perfect Dodge</dt>
+                    <dd
+                      data-ru="Сделай рывок за миг до пролёта снаряда. Первое уклонение в начальные 0,12 с сокращает перезарядку импульса на 0,5 с вместо 0,25 с. Прямые попадания по-прежнему наносят урон."
+                    >
                       Dash just before a bolt passes. The first near miss in the first 0.12 s cuts Pulse
                       recharge by 0.5 s instead of 0.25 s. Direct hits still hurt.
                     </dd>
@@ -477,11 +614,15 @@
                     <circle cx="60" cy="27" r="23" class="demo-ring demo-echo" />
                   </svg>
                   <div>
-                    <dt>Pulse</dt>
+                    <dt data-ru="Импульс">Pulse</dt>
                     <dd>
-                      <span class="brief-key">Space</span><span class="brief-touch">Pulse</span> Blast
-                      bots within 2.7 tiles. Prime the nearest visible sprinkler within 5.2. With
-                      Pressure Echo, kills within 1.8 send traveling rings.
+                      <span class="brief-key" data-ru="Пробел">Space</span
+                      ><span class="brief-touch" data-ru="Импульс">Pulse</span>
+                      <span
+                        data-ru="Ударь по ботам в радиусе 2,7 клетки и заряди ближайший видимый поливатель в радиусе 5,2 клетки. С «Эхом давления» гибель бота в радиусе 1,8 клетки порождает расходящуюся волну."
+                        >Blast bots within 2.7 tiles. Prime the nearest visible sprinkler within 5.2.
+                        With Pressure Echo, kills within 1.8 send traveling rings.</span
+                      >
                     </dd>
                   </div>
                 </div>
@@ -494,12 +635,16 @@
                     <path d="M89 25h10l4 4-4 4H89Z" class="demo-counter-bot" />
                   </svg>
                   <div>
-                    <dt>Counterjet</dt>
+                    <dt data-ru="Контрструя">Counterjet</dt>
                     <dd>
-                      <span class="brief-key">RMB</span><span class="brief-touch">Counterjet</span> Fire
-                      instantly to shove bots and deflect bolts. While gliding, aim back for speed or
-                      ahead to brake. Catch a bolt within 1.5 tiles in the first 0.08 s to shave 0.5 s
-                      off Pulse.
+                      <span class="brief-key" data-ru="ПКМ">RMB</span
+                      ><span class="brief-touch" data-ru="Контрструя">Counterjet</span>
+                      <span
+                        data-ru="Мгновенно оттолкни ботов и отрази снаряды. В скольжении целься назад для разгона или вперёд для торможения. Перехвати снаряд в радиусе 1,5 клетки за первые 0,08 с, чтобы сократить перезарядку импульса на 0,5 с."
+                        >Fire instantly to shove bots and deflect bolts. While gliding, aim back for
+                        speed or ahead to brake. Catch a bolt within 1.5 tiles in the first 0.08 s to
+                        shave 0.5 s off Pulse.</span
+                      >
                     </dd>
                   </div>
                 </div>
@@ -514,89 +659,122 @@
                     <path d="M68 23h29v18H68Z" class="demo-bottle-fill" fill="#64c8d6" />
                   </svg>
                   <div>
-                    <dt>Reserve bottle</dt>
+                    <dt data-ru="Запасная бутылка">Reserve bottle</dt>
                     <dd>
-                      <span class="brief-key">R</span><span class="brief-touch">+40 L</span> Add up to 40
-                      L. Buy bottles during prep; a full tank won’t spend one.
+                      <span class="brief-key">R</span
+                      ><span class="brief-touch" data-ru="+40 л">+40 L</span>
+                      <span
+                        data-ru="Пополняет бак на 40 л. Покупай бутылки во время подготовки. Если бак полон, бутылка не тратится."
+                        >Add up to 40 L. Buy bottles during prep; a full tank won’t spend one.</span
+                      >
                     </dd>
                   </div>
                 </div>
               </dl>
             </section>
             <section aria-labelledby="briefing-controls">
-              <h3 id="briefing-controls">Other controls</h3>
+              <h3 id="briefing-controls" data-ru="Другие действия">Other controls</h3>
               <div class="controls-content" data-field-controls="briefing"></div>
               <p class="briefing-tip">
-                <strong>Map:</strong> Check the approaches for incoming crews. From wave two, watch for
-                drone drops too.
+                <strong data-ru="Карта:">Map:</strong>
+                <span data-ru="Следи за подходами к району. Со второй волны жди ещё и десант с дронов."
+                  >Check the approaches for incoming crews. From wave two, watch for drone drops
+                  too.</span
+                >
               </p>
               <p class="briefing-tip">
-                <strong>In a fight:</strong> Dodge amber attack lanes. Your hose can push back a hauler’s
-                fire. Glide past bolts to recharge Pulse faster.
+                <strong data-ru="В бою:">In a fight:</strong>
+                <span
+                  data-ru="Уходи с оранжевых линий атаки. Струя воды оттесняет огонь тягача. Проскальзывай рядом со снарядами, чтобы быстрее зарядить импульс."
+                  >Dodge amber attack lanes. Your hose can push back a hauler’s fire. Glide past bolts to
+                  recharge Pulse faster.</span
+                >
               </p>
             </section>
             <section aria-labelledby="briefing-gear">
-              <h3 id="briefing-gear">Gear &amp; supplies</h3>
+              <h3 id="briefing-gear" data-ru="Снаряжение и припасы">Gear &amp; supplies</h3>
               <dl class="briefing-gear">
                 <div>
-                  <dt>Fitting Bench</dt>
-                  <dd>
+                  <dt data-ru="Мастерская">Fitting Bench</dt>
+                  <dd
+                    data-ru="Во время подготовки выбери две насадки: «Игла», «Трезубец», «Веер», «Двойной ротор», «Гидроудар» или «Проводник». «Экономия» подходит любой насадке, «Рикошет» — «Игле», а «Упор», GAU и «Рельсотрон» — «Гидроудару»."
+                  >
                     Choose two in prep: Needle, Trident, Street Fan, Twin Rotor, Water Hammer or Chain
                     Conductor. Try Flow Saver on any nozzle, Bank Shot on Needle or Backstop, GAU or
                     Railgun on Hammer.
                   </dd>
                 </div>
                 <div>
-                  <dt>Street Fan + Chain Conductor</dt>
+                  <dt data-ru="Веер + Проводник">Street Fan + Chain Conductor</dt>
                   <dd data-demo="nozzle:conductor">
-                    Soak a pack with Street Fan.
-                    <span class="brief-key">Press Q</span><span class="brief-touch">Tap the nozzle</span>
-                    to swap, then spray a wet bot under pressure. The arc jumps to the nearest visible
-                    wet ground bot within 3 tiles, up to three times. It recharges in 0.4 s.
+                    <span data-ru="Намочи группу ботов «Веером».">Soak a pack with Street Fan.</span>
+                    <span class="brief-key" data-ru="Нажми Q">Press Q</span
+                    ><span class="brief-touch" data-ru="Коснись насадки">Tap the nozzle</span>
+                    <span
+                      data-ru="для смены насадки и бей струёй под напором по мокрому боту. Разряд до трёх раз перескакивает на ближайшего видимого мокрого бота на земле в радиусе 3 клеток. Перезарядка — 0,4 с."
+                      >to swap, then spray a wet bot under pressure. The arc jumps to the nearest visible
+                      wet ground bot within 3 tiles, up to three times. It recharges in 0.4 s.</span
+                    >
                   </dd>
                 </div>
                 <div>
-                  <dt>Capacitor Bank</dt>
-                  <dd data-demo="field:capacitor">
+                  <dt data-ru="Блок конденсаторов">Capacitor Bank</dt>
+                  <dd
+                    data-demo="field:capacitor"
+                    data-ru="Появляется в полевом комплекте со второй волны. Каждый перехваченный контрструёй снаряд даёт один заряд. Максимум — три. Следующая цепь потратит один заряд и повысит урон до учёта брони с 9/6/3 до 12/9/6."
+                  >
                     This Field Kit pick can appear from wave 2. Each bolt you catch with Counterjet
                     stores one charge, up to three. Your next chain spends one to raise jump damage from
                     9/6/3 to 12/9/6 before armor.
                   </dd>
                 </div>
                 <div>
-                  <dt>Field Works</dt>
-                  <dd>
+                  <dt data-ru="Оборона">Field Works</dt>
+                  <dd
+                    data-ru="Трать городские очки на клумбы, баррикады, поливатели, краны и щитки. Уцелевшие сооружения останутся до переезда в другой район."
+                  >
                     Spend civic points on planters, barricades, sprinklers, field taps or Switchboxes.
                     Surviving defenses stay until you leave the district.
                   </dd>
                 </div>
                 <div>
-                  <dt>Switchbox · 14 CP</dt>
+                  <dt data-ru="Щиток · 14 ГО">Switchbox · 14 CP</dt>
                   <dd data-demo="build:cabinet">
-                    <span class="brief-key">Press 5</span><span class="brief-touch">Tap Switchbox</span>
-                    in prep. Pair it with a sprinkler for 32 CP total. Wet the box and a path up to 3
-                    steps long. Turns work, but dry gaps and diagonals break the circuit. It shocks up to
-                    3 ground bots for 8 damage each, then recharges for 2 s. You can cross safely.
+                    <span class="brief-key" data-ru="Нажми 5">Press 5</span
+                    ><span class="brief-touch" data-ru="Выбери щиток">Tap Switchbox</span>
+                    <span
+                      data-ru="во время подготовки. Вместе с поливателем он стоит 32 ГО. Намочи щиток и дорожку длиной до 3 клеток. Повороты допустимы, но сухие клетки и диагонали разрывают цепь. Ток бьёт до 3 наземных ботов на 8 урона каждого. Перезарядка — 2 с. Для тебя путь безопасен."
+                      >in prep. Pair it with a sprinkler for 32 CP total. Wet the box and a path up to 3
+                      steps long. Turns work, but dry gaps and diagonals break the circuit. It shocks up
+                      to 3 ground bots for 8 damage each, then recharges for 2 s. You can cross
+                      safely.</span
+                    >
                   </dd>
                 </div>
                 <div>
-                  <dt>Field Kit</dt>
-                  <dd>
+                  <dt data-ru="Полевой комплект">Field Kit</dt>
+                  <dd
+                    data-ru="Собирай лом и нажимай на жёлтый треугольник, когда будешь готов выбрать улучшение. Среди карт — «Оса-счётчик», «Сливной колокол», «Инъектор ржавчины», «Абразивная струя» и «Инерционный отвал». Повышай ранг снаряжения и сочетай карты для эволюции."
+                  >
                     Pick up scrap, then use the yellow upgrade cue when ready. Get Meter Wasp, Drain
                     Bell, Rust Injector, Abrasive Jet, Momentum Plow and more. Rank up or evolve matching
                     gear.
                   </dd>
                 </div>
                 <div>
-                  <dt>Water &amp; repairs</dt>
-                  <dd>
+                  <dt data-ru="Вода и ремонт">Water &amp; repairs</dt>
+                  <dd
+                    data-ru="Остановись у синего крана, чтобы наполнить бак. Во время подготовки покупай запасные бутылки и чини меха за городские очки."
+                  >
                     Rest at a blue tap to refill. Buy reserve bottles and repair the mech with civic
                     points in prep.
                   </dd>
                 </div>
                 <div>
-                  <dt>Scrap Streak</dt>
-                  <dd>
+                  <dt data-ru="Серия">Scrap Streak</dt>
+                  <dd
+                    data-ru="Уничтожай ботов одного за другим, чтобы получить дополнительные очки. До следующей волны собери оставшийся лом."
+                  >
                     Chain active takedowns for a score bonus. Collect leftover scrap before the next
                     wave.
                   </dd>
@@ -605,12 +783,20 @@
             </section>
           </div>
           <footer class="briefing-footer">
-            <span>Reopen controls any time in Pause.</span>
+            <span data-ru="Управление всегда можно посмотреть в меню паузы."
+              >Reopen controls any time in Pause.</span
+            >
             <div class="briefing-actions">
-              <button type="button" class="secondary" id="briefing-motion" aria-pressed="false">
+              <button
+                type="button"
+                class="secondary"
+                id="briefing-motion"
+                aria-pressed="false"
+                data-ru="Остановить показ"
+              >
                 Pause demos
               </button>
-              <button type="button" class="primary" id="close-briefing">Close</button>
+              <button type="button" class="primary" id="close-briefing" data-ru="Закрыть">Close</button>
             </div>
           </footer>
         </section>
@@ -624,13 +810,15 @@
           hidden
         >
           <div class="sheet-body">
-            <h2 id="settings-title" tabindex="-1">Settings</h2>
+            <h2 id="settings-title" tabindex="-1" data-ru="Настройки">Settings</h2>
             <p id="settings-caption" class="sheet-caption"></p>
+            <p id="legacy-best" class="sheet-caption" hidden></p>
             <div class="settings-layout">
               <div class="pause-guides">
                 <button
                   type="button"
                   id="pause-controls"
+                  data-ru="Управление"
                   aria-controls="briefing"
                   aria-haspopup="dialog"
                   hidden
@@ -641,11 +829,13 @@
               </div>
               <div class="settings-fields">
                 <label class="range-row" for="volume">
-                  Volume <output id="volume-value" for="volume"></output>
+                  <span data-ru="Громкость">Volume</span>
+                  <output id="volume-value" for="volume"></output>
                 </label>
                 <input id="volume" name="volume" type="range" min="0" max="1" step="0.01" />
                 <label class="range-row" for="sensitivity">
-                  Aim sensitivity <output id="sensitivity-value" for="sensitivity"></output>
+                  <span data-ru="Чувствительность прицела">Aim sensitivity</span>
+                  <output id="sensitivity-value" for="sensitivity"></output>
                 </label>
                 <input
                   id="sensitivity"
@@ -656,31 +846,43 @@
                   step="0.05"
                 />
                 <label class="range-row graphics-row" for="graphics-quality">
-                  Graphics quality
+                  <span data-ru="Качество графики">Graphics quality</span>
                   <select id="graphics-quality" name="graphics">
-                    <option value="auto">Auto</option>
-                    <option value="ultra">Ultra</option>
-                    <option value="balanced">Balanced</option>
-                    <option value="performance">Performance</option>
+                    <option value="auto" data-ru="Авто">Auto</option>
+                    <option value="ultra" data-ru="Ультра">Ultra</option>
+                    <option value="balanced" data-ru="Баланс">Balanced</option>
+                    <option value="performance" data-ru="Быстродействие">Performance</option>
                   </select>
                 </label>
                 <label class="motion-row">
                   <input id="reduce-effects" name="reduced" type="checkbox" />
-                  Reduce shake and flashes
+                  <span data-ru="Уменьшить тряску и вспышки">Reduce shake and flashes</span>
                 </label>
                 <label class="motion-row">
                   <input id="subtitles" name="subtitles" type="checkbox" checked />
-                  Show ambient dialogue subtitles
+                  <span data-ru="Показывать субтитры фоновых диалогов"
+                    >Show ambient dialogue subtitles</span
+                  >
                 </label>
               </div>
             </div>
           </div>
           <div class="sheet-actions">
-            <a class="text-button" href="https://github.com/vdccc/gb-streebusters">Source code</a>
-            <button type="button" id="settings-back" class="primary">Back to garage</button>
-            <button type="button" id="resume-game" class="primary" hidden>Resume shift</button>
-            <button type="button" id="pause-restart" class="secondary" hidden>Restart</button>
-            <button type="button" id="pause-menu" class="text-button" hidden>Main menu</button>
+            <a class="text-button" href="https://github.com/vdccc/gb-streebusters" data-ru="Исходный код"
+              >Source code</a
+            >
+            <button type="button" id="settings-back" class="primary" data-ru="В гараж">
+              Back to garage
+            </button>
+            <button type="button" id="resume-game" class="primary" data-ru="Продолжить" hidden>
+              Resume shift
+            </button>
+            <button type="button" id="pause-restart" class="secondary" data-ru="Заново" hidden>
+              Restart
+            </button>
+            <button type="button" id="pause-menu" class="text-button" data-ru="Главное меню" hidden>
+              Main menu
+            </button>
           </div>
         </section>
 
@@ -694,39 +896,73 @@
           hidden
         >
           <div class="sheet-body">
-            <h2 id="bench-title" tabindex="-1">Fitting Bench</h2>
+            <h2 id="bench-title" tabindex="-1" data-ru="Мастерская">Fitting Bench</h2>
             <p id="bench-caption" class="sheet-caption"></p>
             <fieldset id="nozzle-loadout">
-              <legend class="sr-only">Equipment</legend>
-              <label>Slot A<select id="nozzle-a" aria-label="Nozzle A"></select></label>
-              <label>Slot B<select id="nozzle-b" aria-label="Nozzle B"></select></label>
-              <label>Mutator A<select id="mutator-a" aria-label="Mutator A"></select></label>
-              <label>Mutator B<select id="mutator-b" aria-label="Mutator B"></select></label>
+              <legend class="sr-only" data-ru="Снаряжение">Equipment</legend>
+              <label
+                ><span data-ru="Ячейка A">Slot A</span
+                ><select id="nozzle-a" aria-label="Nozzle A" data-ru-label="Насадка A"></select
+              ></label>
+              <label
+                ><span data-ru="Ячейка B">Slot B</span
+                ><select id="nozzle-b" aria-label="Nozzle B" data-ru-label="Насадка B"></select
+              ></label>
+              <label
+                ><span data-ru="Модификатор A">Mutator A</span
+                ><select id="mutator-a" aria-label="Mutator A" data-ru-label="Модификатор A"></select
+              ></label>
+              <label
+                ><span data-ru="Модификатор B">Mutator B</span
+                ><select id="mutator-b" aria-label="Mutator B" data-ru-label="Модификатор B"></select
+              ></label>
               <p>
-                <b>Bank Shot</b> · Needle only. One wall bounce, −15% reach, +15% water.<br />
-                <b>Backstop</b> · Hammer only. +40% damage with a wall within 0.75 tile behind the
-                target. −15% reach.<br />
-                <b>Flow Saver</b> · −20% water use, −30% shove. Swap hoses with <kbd>Q</kbd> or tap.
+                <b data-ru="Рикошет">Bank Shot</b>
+                <span
+                  data-ru="· Только для «Иглы». Один отскок от стены, −15% дальности, +15% расхода воды."
+                  >· Needle only. One wall bounce, −15% reach, +15% water.</span
+                ><br />
+                <b data-ru="Упор">Backstop</b>
+                <span
+                  data-ru="· Только для «Гидроудара». +40% урона, если за целью в пределах 0,75 клетки есть стена. −15% дальности."
+                  >· Hammer only. +40% damage with a wall within 0.75 tile behind the target. −15%
+                  reach.</span
+                ><br />
+                <b data-ru="Экономия">Flow Saver</b>
+                <span data-ru="· −20% расхода воды, −30% силы отталкивания. Смена насадки:"
+                  >· −20% water use, −30% shove. Swap hoses with</span
+                >
+                <kbd>Q</kbd> <span data-ru="или касание.">or tap.</span>
               </p>
             </fieldset>
             <fieldset id="impeller-work" hidden>
-              <legend>Salvaged Impeller</legend>
-              <p id="impeller-status" role="status">One part, one permanent fitting.</p>
+              <legend data-ru="Трофейная крыльчатка">Salvaged Impeller</legend>
+              <p id="impeller-status" role="status"></p>
               <div class="impeller-options">
                 <button type="button" class="secondary" data-impeller="pump">
-                  <span><b>Booster Pump</b><small>Faucets reach full flow 40% sooner.</small></span>
+                  <span
+                    ><b data-ru="Усиленный насос">Booster Pump</b
+                    ><small data-ru="Краны выходят на полный напор на 40% быстрее."
+                      >Faucets reach full flow 40% sooner.</small
+                    ></span
+                  >
                 </button>
                 <button type="button" class="secondary" data-impeller="clutch">
                   <span
-                    ><b>Ram Clutch</b
-                    ><small>First heavy hit per glide costs half the speed.</small></span
+                    ><b data-ru="Таранная муфта">Ram Clutch</b
+                    ><small
+                      data-ru="При первом столкновении с тяжёлым ботом за скольжение теряешь вдвое меньше скорости."
+                      >First heavy hit per glide costs half the speed.</small
+                    ></span
                   >
                 </button>
               </div>
             </fieldset>
           </div>
           <div class="sheet-actions">
-            <button type="button" id="close-bench" class="primary">Back to prep</button>
+            <button type="button" id="close-bench" class="primary" data-ru="К подготовке">
+              Back to prep
+            </button>
           </div>
         </section>
 
@@ -740,13 +976,16 @@
         >
           <div class="sheet-body">
             <header class="support-header">
-              <h2 id="helper-title" tabindex="-1">Ask Coolcode</h2>
+              <h2 id="helper-title" tabindex="-1" data-ru="Спросить Coolcode">Ask Coolcode</h2>
               <div class="model-badge">
                 <svg aria-hidden="true"><use href="#anthropipe-mark" /></svg>
-                <strong>Hose-net 4.5</strong><span>Anthropipe field model</span>
+                <strong>Hose-net 4.5</strong
+                ><span data-ru="Полевая модель Anthropipe">Anthropipe field model</span>
               </div>
             </header>
-            <p class="sheet-caption">Municipal technical support. Answers are not legally binding.</p>
+            <p class="sheet-caption" data-ru="Городская техподдержка. Ответы не имеют юридической силы.">
+              Municipal technical support. Answers are not legally binding.
+            </p>
             <p id="clanker-grant" role="status" hidden></p>
             <div class="support-layout">
               <div
@@ -754,20 +993,27 @@
                 class="questions"
                 role="group"
                 aria-label="Questions for Coolcode"
+                data-ru-label="Вопросы к Coolcode"
               ></div>
               <div class="support-readout">
                 <div class="reply">
-                  <h3>Coolcode says</h3>
-                  <p id="answer" role="status">Choose a question to get field advice.</p>
+                  <h3 data-ru="Coolcode отвечает">Coolcode says</h3>
+                  <p id="answer" role="status" data-ru="Выбери вопрос, чтобы получить совет.">
+                    Choose a question to get field advice.
+                  </p>
                 </div>
-                <h3>Shift forecast</h3>
+                <h3 data-ru="Прогноз на смену">Shift forecast</h3>
                 <p id="clanker-forecast"></p>
               </div>
             </div>
-            <p class="model-disclaimer">No actual intelligence was connected to this tap.</p>
+            <p class="model-disclaimer" data-ru="Настоящий интеллект к этому крану не подключали.">
+              No actual intelligence was connected to this tap.
+            </p>
           </div>
           <div class="sheet-actions">
-            <button type="button" id="close-helper" class="primary">Back to the street</button>
+            <button type="button" id="close-helper" class="primary" data-ru="На улицу">
+              Back to the street
+            </button>
           </div>
         </section>
 
@@ -781,16 +1027,23 @@
           hidden
         >
           <div class="sheet-body">
-            <h2 id="upgrade-title" tabindex="-1">Choose an upgrade</h2>
+            <h2 id="upgrade-title" tabindex="-1" data-ru="Выбери улучшение">Choose an upgrade</h2>
             <p id="upgrade-caption" class="sheet-caption"></p>
-            <div id="upgrade-choices" role="group" aria-label="Choose one upgrade"></div>
+            <div
+              id="upgrade-choices"
+              role="group"
+              aria-label="Choose one upgrade"
+              data-ru-label="Выбери одно улучшение"
+            ></div>
           </div>
           <div id="upgrade-service" class="sheet-actions"></div>
         </section>
 
         <section id="stamp" class="stamp-screen" aria-labelledby="stamp-title" hidden>
-          <h2 id="stamp-title" class="stamp" tabindex="-1">REZONED</h2>
-          <p class="stamp-caption">Work order closed. Vacate the district.</p>
+          <h2 id="stamp-title" class="stamp" tabindex="-1" data-ru="ПОД СНОС">REZONED</h2>
+          <p class="stamp-caption" data-ru="Наряд закрыт. Освободи район.">
+            Work order closed. Vacate the district.
+          </p>
         </section>
 
         <section
@@ -801,8 +1054,10 @@
           aria-labelledby="evacuation-title"
           hidden
         >
-          <h2 id="evacuation-title" tabindex="-1">Emergency evacuation</h2>
-          <button type="button" id="evacuation-restart" class="primary">Restart shift</button>
+          <h2 id="evacuation-title" tabindex="-1" data-ru="Срочная эвакуация">Emergency evacuation</h2>
+          <button type="button" id="evacuation-restart" class="primary" data-ru="Начать смену заново">
+            Restart shift
+          </button>
         </section>
 
         <section
@@ -819,57 +1074,57 @@
             <p id="summary-caption" class="sheet-caption"></p>
             <dl class="score-register">
               <div>
-                <dt>Final score</dt>
+                <dt data-ru="Итоговый счёт">Final score</dt>
                 <dd id="score-total"></dd>
               </div>
               <div>
-                <dt>Best score</dt>
+                <dt data-ru="Рекорд">Best score</dt>
                 <dd id="summary-best"></dd>
               </div>
             </dl>
             <div class="score-columns">
               <div>
-                <h3>Score breakdown</h3>
+                <h3 data-ru="За что начислены очки">Score breakdown</h3>
                 <dl class="score-lines">
                   <div>
-                    <dt>Waves completed</dt>
+                    <dt data-ru="Пройденные волны">Waves completed</dt>
                     <dd id="score-waves"></dd>
                   </div>
                   <div>
-                    <dt>Street cleanliness</dt>
+                    <dt data-ru="Чистота улиц">Street cleanliness</dt>
                     <dd id="score-clean"></dd>
                   </div>
                   <div>
-                    <dt>Buildings protected</dt>
+                    <dt data-ru="Защита зданий">Buildings protected</dt>
                     <dd id="score-defense"></dd>
                   </div>
                   <div>
-                    <dt>Water efficiency</dt>
+                    <dt data-ru="Экономия воды">Water efficiency</dt>
                     <dd id="score-efficiency"></dd>
                   </div>
                   <div>
-                    <dt>Scrap streaks</dt>
+                    <dt data-ru="Серии">Scrap streaks</dt>
                     <dd id="score-chain"></dd>
                   </div>
                 </dl>
               </div>
               <div>
-                <h3>Shift record</h3>
+                <h3 data-ru="Итоги смены">Shift record</h3>
                 <dl class="score-lines">
                   <div>
-                    <dt>Waves cleared</dt>
+                    <dt data-ru="Волн пройдено">Waves cleared</dt>
                     <dd id="record-waves"></dd>
                   </div>
                   <div>
-                    <dt>Robots disabled</dt>
+                    <dt data-ru="Роботов выведено из строя">Robots disabled</dt>
                     <dd id="record-disabled"></dd>
                   </div>
                   <div>
-                    <dt>Longest streak</dt>
+                    <dt data-ru="Лучшая серия">Longest streak</dt>
                     <dd id="record-chain"></dd>
                   </div>
                   <div>
-                    <dt>Water used</dt>
+                    <dt data-ru="Потрачено воды">Water used</dt>
                     <dd id="record-liters"></dd>
                   </div>
                 </dl>
@@ -877,14 +1132,23 @@
             </div>
           </div>
           <div class="sheet-actions">
-            <button type="button" id="summary-restart" class="primary">Restart shift</button>
-            <button type="button" id="summary-menu" class="secondary">Main menu</button>
+            <button type="button" id="summary-restart" class="primary" data-ru="Начать смену заново">
+              Restart shift
+            </button>
+            <button type="button" id="summary-menu" class="secondary" data-ru="Главное меню">
+              Main menu
+            </button>
           </div>
         </section>
       </div>
     </main>
 
-    <noscript><p class="no-script">Streetbusters needs JavaScript to run.</p></noscript>
+    <noscript
+      ><p class="no-script">
+        Streetbusters needs JavaScript to run.
+        <span lang="ru">Для игры в Streetbusters нужен JavaScript.</span>
+      </p></noscript
+    >
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

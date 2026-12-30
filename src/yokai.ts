@@ -239,7 +239,12 @@ export class Yokai {
     this.pose();
   }
 
-  damage(target: YokaiPart, amount: number, exposure = 0) {
+  damage(
+    target: YokaiPart,
+    amount: number,
+    exposure = 0,
+    observe: Game['observe'] | null = this.game.observe,
+  ) {
     if (target.hp <= 0 || amount <= 0 || this.action === 'draw') return;
     if (!this.berserk && (target === this.parts.core || target === this.parts.mask)) return;
     target.flash = 0.1;
@@ -249,7 +254,9 @@ export class Yokai {
       this.rustHold = RUST_HOLD;
       if (this.rust >= 1 - 1e-8) amount = target.hp;
     }
+    const before = target.hp;
     target.hp = Math.max(0, target.hp - amount);
+    observe?.impact(this.game.player.nozzle, 'yokaiPart', target.id, before, target.hp, amount);
     if (target.hp > 0) return;
     this.game.signal('crash', target);
     this.game.signal('splash', target, 1.4);

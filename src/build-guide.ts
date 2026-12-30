@@ -1,6 +1,6 @@
 import { conductingCells } from './conduction';
-import { BUILD } from './content';
 import type { Game } from './game';
+import { t } from './i18n';
 import type { GameView, Point } from './model';
 import { cellAt, NO_CELL } from './world';
 
@@ -23,7 +23,7 @@ export interface BuildFeedback {
 }
 
 const idle: BuildFeedback = {
-  hint: 'Choose a tool',
+  hint: t('Choose a tool', 'Выбери объект'),
   state: 'choose',
   preview: null,
   suggestions: [],
@@ -37,7 +37,7 @@ export class BuildGuide {
   private focus: Point | null = null;
   private nearby: Point[] = [];
   private pending: Point[] = [];
-  private version = { game: null as Game | null, player: NO_CELL, tool: '', points: -1 };
+  private version = { game: null as Game | null, player: NO_CELL, tool: '', points: -1, revision: -1 };
   private readonly footprint: Footprint = {
     possible: new Int16Array(FOOTPRINT_LIMIT),
     count: 0,
@@ -91,8 +91,15 @@ export class BuildGuide {
     if (!game?.build || game.phase !== 'prep') return idle;
     const anchor = cellAt(game.player.x, game.player.z);
     const v = this.version;
-    if (v.game !== game || v.player !== anchor || v.tool !== game.build || v.points !== game.points) {
-      this.version = { game, player: anchor, tool: game.build, points: game.points };
+    const revision = game.layoutRevision;
+    if (
+      v.game !== game ||
+      v.player !== anchor ||
+      v.tool !== game.build ||
+      v.points !== game.points ||
+      v.revision !== revision
+    ) {
+      this.version = { game, player: anchor, tool: game.build, points: game.points, revision };
       this.nearby = [];
       this.pending = [];
 
@@ -112,7 +119,7 @@ export class BuildGuide {
       this.pending.sort((a, b) => distanceSq(a, x, z) - distanceSq(b, x, z));
     }
     const limit = this.explicit ? 8 : BUILD_MARK_LIMIT;
-    const affordable = game.points >= BUILD[game.build].cost;
+    const affordable = game.points >= game.rules.build[game.build].cost;
     if (affordable) {
       // A wall needs a full path check. Spread those checks across frames on phones.
       for (let i = 0; i < 3 && this.nearby.length < limit && this.pending.length; i++) {
@@ -123,17 +130,25 @@ export class BuildGuide {
     const target = this.focus ?? this.nearby[0];
     const preview = target ? game.placementAt(target) : null;
     const suggestions = this.nearby;
-    if (!affordable) return { hint: 'Not enough CP', state: 'costly', preview, suggestions };
+    if (!affordable) {
+      return { hint: t('Not enough CP', 'Мало ГО'), state: 'costly', preview, suggestions };
+    }
     if (this.focus && !preview?.valid) {
-      return { hint: 'Tile blocked', state: 'invalid', preview, suggestions };
+      return { hint: t('Tile blocked', 'Здесь нельзя'), state: 'invalid', preview, suggestions };
     }
     const footprint =
       game.build === 'cabinet' && preview?.valid ? this.circuit(game, preview.at) : undefined;
     if (touch && this.focus) {
-      const hint = this.explicit ? 'Ready to place' : 'Tap again to place';
+      const hint = this.explicit
+        ? t('Ready to place', 'Можно ставить')
+        : t('Tap again to place', 'Нажми ещё раз');
       return { hint, state: 'confirm', preview, suggestions, footprint };
     }
-    const hint = touch ? 'Tap to preview' : this.focus ? 'Click to place' : 'Choose a tile';
+    const hint = touch
+      ? t('Tap to preview', 'Коснись клетки')
+      : this.focus
+        ? t('Click to place', 'Ставь кликом')
+        : t('Choose a tile', 'Выбери клетку');
     return { hint, state: 'ready', preview, suggestions, footprint };
   }
 }

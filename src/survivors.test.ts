@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { FieldKit, recipeStatus, SALVAGE_CAP } from './survivors';
+import { FieldKit, isGearCard, recipeStatus, SALVAGE_CAP, type FieldCard } from './survivors';
 import { Game, STEP } from './game';
 import { defenseInput, idle } from '../scripts/qa-drive';
 const p = { x: 0, z: 0 };
@@ -392,4 +392,123 @@ describe('field salvage and evolving gear', () => {
     expect(game.disabled).toBeGreaterThan(10);
     expect(game.completed).toBe(0);
   });
+});
+
+describe('extension gear', () => {
+  test('held salvage is inert until released, and receipt preserves the drop coordinates', () => {
+    const kit = new FieldKit(41);
+    const receipts: number[] = [];
+    kit.onPickup = (drop) => receipts.push(drop.origin!.x);
+    kit.drop({ x: 2, z: 0 }, 2);
+    const coin = kit.drops[0];
+    coin.held = true;
+    kit.drop(p, 16);
+    kit.pickup(1, p);
+    expect(receipts).toEqual([0]);
+    expect(coin.pulling).toBe(false);
+    coin.held = false;
+    kit.pickup(STEP, p);
+    expect(coin.x).toBeLessThan(2);
+    expect(receipts).toEqual([0]);
+    kit.pickup(1, p);
+    kit.pickup(1, p);
+    expect(receipts).toEqual([0, 2]);
+  });
+
+  test('an extra start for Yokai cannot unlock gear; a held hand crosses the gate intact', () => {
+    const kit = new FieldKit(41);
+    for (let wave = 1; wave <= 10; wave++) kit.startWave(wave);
+    kit.startWave(10);
+    kit.startWave(11);
+    draft(kit);
+    const held = kit.choices;
+    expect(held.some(isGearCard)).toBe(false);
+    kit.closeDraft();
+    kit.startWave(12);
+    kit.openDraft();
+    expect(kit.choices).toBe(held);
+    kit.reroll();
+    const next = kit.choices.filter(isGearCard);
+    expect(next).toHaveLength(1);
+    kit.closeDraft();
+    kit.startWave(13);
+    kit.openDraft();
+    kit.reroll();
+    expect(kit.choices.filter(isGearCard)).toHaveLength(1);
+    expect(kit.choices).not.toContain(next[0]);
+  });
+
+  test('rotation exposes every passive once and prioritizes acquired tools up to rank III', () => {
+    const kit = new FieldKit(41);
+    kit.startWave(11);
+    kit.startWave(12);
+    kit.xp = 5000;
+    kit.pickup(0, p);
+    let offers = 0;
+    const pending = new Map<FieldCard, number>();
+    while (offers < 22 && kit.pending) {
+      kit.openDraft();
+      const slots = kit.choices.filter(isGearCard);
+      expect(slots.length).toBeLessThanOrEqual(1);
+      const id = slots[0];
+      if (!id) {
+        kit.choose(kit.choices[0]);
+        continue;
+      }
+      if (offers % 2 && pending.size) expect(pending.has(id)).toBe(true);
+      if (pending.has(id)) pending.delete(id);
+      expect(kit.choose(id)).toBe(true);
+      if (kit.gear[id]! < kit.gearLimit(id)) pending.set(id, offers);
+      offers++;
+    }
+    expect(Object.keys(kit.gear)).toHaveLength(14);
+    for (const id of ['G11', 'G12', 'G13', 'G14'] as const) expect(kit.gear[id]).toBe(3);
+    kit.openDraft();
+    expect(kit.choices.some(isGearCard)).toBe(false);
+  });
+
+  for (const group of [
+    ['wing', 'G15', 'G16'],
+    ['G17', 'G18'],
+  ] as const) {
+    for (const selected of group) {
+      test(`${selected} is obtainable from wave one and permanently excludes its siblings`, () => {
+        const kit = new FieldKit(41);
+        kit.startWave(1);
+        kit.xp = 12000;
+        kit.pickup(0, p);
+        const cart = selected === 'G17' || selected === 'G18';
+        const base = cart ? 'G11' : 'rotor';
+        const parts: FieldCard[] = cart ? ['bearings', 'coil'] : ['magnet', 'gate', 'coil'];
+        for (let wave = 2; wave <= 12; wave++) kit.startWave(wave);
+        for (let i = 0; i < 50; i++) {
+          if (kit.cardRank(base) === 3 && parts.every((id) => kit.cardRank(id))) break;
+          kit.openDraft();
+          const pick =
+            kit.choices.find((id) => id === base || parts.includes(id)) ??
+            kit.choices.find((id) => id === 'patch' || id === 'flush' || id === 'voucher') ??
+            kit.choices.find((id) => id !== 'wing')!;
+          expect(kit.choose(pick)).toBe(true);
+        }
+        expect(kit.cardRank(base)).toBe(3);
+        for (const id of parts) expect(kit.cardRank(id)).toBeGreaterThan(0);
+        if (selected !== 'wing') expect(recipeStatus(kit, selected, 13)).toBe('locked');
+        kit.startWave(selected === 'wing' ? 13 : 14);
+        for (let i = 0; i < 6; i++) {
+          kit.openDraft();
+          if (kit.choose(selected)) break;
+          kit.choose(kit.choices.find((id) => !group.some((sibling) => sibling === id))!);
+        }
+        expect(kit.cardRank(selected)).toBe(1);
+        expect(kit.cardRank(base)).toBe(3);
+        expect(kit.waspDisabled).toBe(selected === 'G15' || selected === 'G16');
+        kit.startWave(15);
+        kit.openDraft();
+        for (const id of group) {
+          expect(recipeStatus(kit, id, 15)).toBe(id === selected ? 'owned' : 'excluded');
+          expect(kit.choices).not.toContain(id);
+        }
+      });
+    }
+  }
 });

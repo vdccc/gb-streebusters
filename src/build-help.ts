@@ -1,4 +1,5 @@
 import { BUILD } from './content';
+import { t } from './i18n';
 import type { BuildKind } from './model';
 import { itemArt } from './upgrade-art';
 
@@ -11,7 +12,7 @@ export function mountBuildHelp(toolbar: HTMLElement): void {
     // The button already announces the name, price and description.
     help.setAttribute('aria-hidden', 'true');
     const heading = document.createElement('strong');
-    heading.textContent = `${tool.name} · ${tool.cost} CP`;
+    heading.textContent = `${tool.name} · ${tool.cost} ${t('CP', 'ГО')}`;
     help.append(itemArt(`build:${kind}`, 'demo'), heading, tool.description);
     button.append(help);
   }

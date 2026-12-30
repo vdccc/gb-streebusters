@@ -6,7 +6,16 @@ import { ArcBatch } from './view-arcs';
 import { CounterjetFan } from './view-counterjet';
 import type { Enemy, GameEvent, GameView, Point } from './model';
 import { BURST_LANE, PARRY_LANE, THRUSTER_LANE, WaterStreamBank } from './view-water-jets';
-import { orbitRadius, ROTOR, rotorOffset } from './nozzles';
+import {
+  BASE_NOZZLES,
+  isBaseMutator,
+  isWater,
+  orbitRadius,
+  ROTOR,
+  rotorOffset,
+  type Spiral,
+} from './nozzles';
+import { CastEffects } from './view-water-casts';
 import { MistBank } from './view-water-mist';
 import { PavementFilm } from './view-water-film';
 import { WreckEffects } from './view-wreck';
@@ -306,6 +315,15 @@ class Ripples {
   }
 }
 
+function orbitScale(spiral: Spiral, distance: number) {
+  const { waist, scale } = spiral;
+  if (!waist) return scale;
+  const outside = Math.max(3 - distance, distance - 5);
+  return (
+    scale * T.MathUtils.lerp(waist.inner, waist.outer, T.MathUtils.smoothstep(outside, 0, waist.blend))
+  );
+}
+
 export class Waterworks {
   readonly group = new T.Group();
   private readonly droplets = new Droplets();
@@ -317,6 +335,7 @@ export class Waterworks {
   private readonly wreck = new WreckEffects();
   private detail = 1;
   private readonly jets = new WaterStreamBank();
+  private casts?: CastEffects;
   private readonly counterjet = new CounterjetFan();
   private readonly dodge = new T.Mesh(
     new T.ShapeGeometry(
@@ -443,12 +462,28 @@ export class Waterworks {
       this.sprayDebt = this.mistDebt = 0;
       return;
     }
-    const strength = player.water > 0 ? 1 : 0.44;
-    for (let i = 0; i < lanes.length && i < BURST_LANE; i++) {
+    const head = player.nozzle;
+    const trickle = isWater(head);
+    const strength = player.water > 0 && !trickle ? 1 : 0.44;
+    const count =
+      player.mutator === 'M04' ? Math.min(3, lanes.length) : Math.min(BURST_LANE, lanes.length);
+    let activeProng = 0;
+    if (player.mutator === 'M05' && game.effects) {
+      activeProng = 3;
+      for (const gap of game.effects) if (gap.source === 'M05') activeProng -= gap.id;
+      if (activeProng === 3) activeProng = 0;
+    }
+    for (let i = 0; i < count; i++) {
       const { from, at, reflected } = lanes[i];
-      if (reflected) this.origin.set(player.x, 0.095, player.z);
-      else nozzle(player, this.origin, i);
+      if (reflected || (player.mutator === 'M06' && i === 2)) this.origin.set(player.x, 0.095, player.z);
+      else nozzle(player, this.origin, activeProng || i);
       const length = Math.hypot(at.x - from.x, at.z - from.z);
+      const { width, flare } = BASE_NOZZLES.narrow;
+      const focus =
+        player.mutator === 'M02'
+          ? lanes[i].width /
+            (width * (1 + 0.2 * game.levels.width) + length * flare * (1 + 0.25 * game.levels.width))
+          : 1;
       // Pull the painted muzzle inside the clipped segment for point-blank impacts.
       const barrel = Math.min(1, length * 0.73);
       this.muzzle.set(
@@ -460,11 +495,11 @@ export class Waterworks {
         i,
         this.muzzle,
         at,
-        player.nozzle,
-        strength * (1 + game.levels.width * 0.13),
+        trickle ? 'narrow' : head,
+        strength * (1 + game.levels.width * 0.13) * focus,
         strength * 0.96,
         dt,
-        reduced,
+        reduced || player.mutator === 'M04' || player.mutator === 'M05',
         lanes[i].spiral,
         lanes[i].beatPhase,
         game.yokai && Math.hypot(at.x - game.yokai.x, at.z - game.yokai.z) < 2.45 ? 1.15 : undefined,
@@ -478,10 +513,11 @@ export class Waterworks {
       const plume = this.mistDebt >= 1;
       if (plume) this.mistDebt--;
       else this.sprayDebt--;
-      const lane = this.laneCursor++ % lanes.length;
+      const lane = this.laneCursor++ % count;
       const { at, width, from, spiral } = lanes[lane];
-      if (lanes[lane].reflected) this.origin.set(player.x, 0.095, player.z);
-      else nozzle(player, this.origin, lane);
+      if (lanes[lane].reflected || (player.mutator === 'M06' && lane === 2))
+        this.origin.set(player.x, 0.095, player.z);
+      else nozzle(player, this.origin, activeProng || lane);
       const dx = at.x - from.x,
         dz = at.z - from.z,
         len = Math.hypot(dx, dz);
@@ -496,12 +532,14 @@ export class Waterworks {
       let y = this.origin.y + (0.095 - this.origin.y) * t * t + 0.48 * t * (1 - t);
       if (spiral) {
         const d = spiral.length * t;
+        const scale = orbitScale(spiral, d);
         const offset =
-          (rotorOffset(d, spiral.phase) - t * rotorOffset(spiral.length, spiral.phase)) * spiral.scale;
+          rotorOffset(d, spiral.phase) * scale -
+          t * rotorOffset(spiral.length, spiral.phase) * orbitScale(spiral, spiral.length);
         x -= Math.sin(spiral.heading) * offset;
         z += Math.cos(spiral.heading) * offset;
         y +=
-          Math.min(1.25, orbitRadius(d) * spiral.scale * 0.58) *
+          Math.min(1.25, orbitRadius(d) * scale * 0.58) *
           (1 + Math.sin(d * ROTOR.pitch - spiral.phase)) *
           (1 - T.MathUtils.smoothstep(t, 0.88, 1));
       }
@@ -765,6 +803,12 @@ export class Waterworks {
     if (this.dodge.visible) this.dodge.position.set(game.player.x, 1.94, game.player.z);
     this.thrusterWake(game, dt, reduced, mistLimit);
     this.stream(game, dt, reduced, mistLimit);
+    if (
+      !this.casts &&
+      (game.effects?.length || (game.player.streamLanes.length > 3 && game.player.mutator === 'M04'))
+    )
+      this.casts = new CastEffects(this.group);
+    this.casts?.draw(game);
     const boss = game.yokai;
     if (boss && boss.parry > 0) {
       const { x, z, dx, dz, length } = boss.deflection;
@@ -782,7 +826,12 @@ export class Waterworks {
         reduced,
       );
     }
-    this.jets.draw(dt, reduced, game.player.boosted);
+    this.jets.draw(
+      dt,
+      reduced,
+      game.player.boosted,
+      !isBaseMutator(game.player.mutator) || isWater(game.player.nozzle),
+    );
     this.counterjet.draw(dt);
     this.mist.draw(dt);
     this.packets.show(game, reduced);
@@ -793,6 +842,9 @@ export class Waterworks {
 
   clear() {
     this.jets.clear();
+    this.casts?.clear();
+    this.round.visible = false;
+    this.bullets.count = 0;
     this.counterjet.mesh.visible = false;
     this.links.clear();
     this.forks.clear();

@@ -181,6 +181,9 @@ button[data-stamp] > span:not(.part-stamp, .upgrade-level) {
     content: 'Choose';
     font-size: 1rem;
   }
+  :lang(ru) .upgrade-level kbd::before {
+    content: 'Выбери';
+  }
   .upgrade-choice:is(:hover, :focus-visible) kbd {
     background: var(--reading);
   }

@@ -20,6 +20,7 @@ import {
   trace,
   type Ink,
 } from './art-plate';
+import { t } from './i18n';
 
 export function clanker(x: number, y: number) {
   return place(
@@ -127,7 +128,12 @@ function drivePlate(fast: string, braking: string) {
     line('M7 42H137', 'line', 1.5) +
     cue('accelerate', fast, 0, 1050) +
     move(-24, 0, braking, 0, 1050) +
-    cue('expand', note(23, 24, 'Glide') + note(23, 67, 'Brake', 'hazard'), 805, 340) +
+    cue(
+      'expand',
+      note(23, 24, t('Glide', 'Разгон')) + note(23, 67, t('Brake', 'Тормоз'), 'hazard'),
+      805,
+      340,
+    ) +
     trace('M122 13L129 20L122 27M130 13L137 20L130 27', 'ready', 3, 780, 360)
   );
 }
@@ -144,9 +150,9 @@ function guard() {
     hit(44, 31, 'ready', 140, 0.84) +
     move(-57, 0, bot(124, 34, 1.05), 180, 610) +
     trace('M90 34H108L102 28M108 34L102 40', 'ready', 2, 220, 550) +
-    note(27, 78, '80 ms', 'secondary') +
+    note(27, 78, t('80 ms', '80 мс'), 'secondary') +
     gauge(51, 68, 'ready', 20, 13) +
-    cue('impact', note(119, 78, '−0.5 s'), 410, 350)
+    cue('impact', note(119, 78, t('−0.5 s', '−0,5 с')), 410, 350)
   );
 }
 
@@ -181,8 +187,8 @@ function dash() {
     cue('retarget', bot(73, 58, 0.9), 0, 470) +
     hit(73, 58, 'hazard', 330, 1.35) +
     move(-52, 0, second, 0, 420) +
-    note(33, 41, '12 L', 'water') +
-    cue('expand', note(104, 67, '12 L'), 620, 330)
+    note(33, 41, t('12 L', '12 л'), 'water') +
+    cue('expand', note(104, 67, t('12 L', '12 л')), 620, 330)
   );
 }
 
@@ -194,7 +200,7 @@ function dodge() {
     move(109, 0, line('M11 47H23', 'damage', 5), 0, 930) +
     cue('impact', line('M92 29L99 22L106 29M92 20L99 13L106 20', 'ready', 3), 280, 400) +
     gauge(16, 66, 'ready', 9, 24) +
-    note(99, 75, '−0.5 s')
+    note(99, 75, t('−0.5 s', '−0,5 с'))
   );
 }
 
@@ -203,7 +209,7 @@ function kickturn() {
     trace('M13 63H99A21 21 0 0 0 99 21H43L50 14M43 21L50 28', 'water', 3, 0, 1050) +
     cue('kick', mech(29, 21, 0.86), 0, 1050) +
     hit(119, 42, 'ready', 445, 1.2) +
-    note(69, 46, '150 ms')
+    note(69, 46, t('150 ms', '150 мс'))
   );
 }
 
@@ -232,7 +238,7 @@ function graze() {
     move(-51, 0, mech(82, 44), 0, 740) +
     hit(66, 27, 'hazard', 290, 0.65) +
     gauge(16, 66, 'ready', 20, 13) +
-    note(99, 75, '−0.25 s')
+    note(99, 75, t('−0.25 s', '−0,25 с'))
   );
 }
 
@@ -254,7 +260,7 @@ function service(deployable: boolean) {
     place(33, 39, cue('pivot', wrench, 0, 660)) +
     trace('M51 46H69M60 37V55', 'ready', 3, 310) +
     gauge(77, 62, 'ready', 12, 20) +
-    note(36, 73, deployable ? '+65 HP' : '+25 HP')
+    note(36, 73, `+${deployable ? 65 : 25} ${t('HP', 'ед.')}`)
   );
 }
 
@@ -272,7 +278,7 @@ function reserve() {
     line('M12 30L19 22H37V29H45V62H12ZM23 22V15H35V22M17 37H40', 'reading', 2, 'inset') +
     line('M23 49H34M28 43V55', 'water', 3) +
     trace('M52 42H80L74 36M80 42L74 48') +
-    note(65, 66, '+40 L') +
+    note(65, 66, t('+40 L', '+40 л')) +
     tank(110, 44, 9, 17)
   );
 }
@@ -286,7 +292,7 @@ function impeller() {
     move(-32, 0, place(71, 40, cue('turn', vanes, 160, 650)), 160, 530) +
     trace('M91 40H103L98 35M103 40L98 45', 'ready', 2, 610, 300) +
     mech(122, 40) +
-    note(71, 75, 'Wave 7+', 'hazard')
+    note(71, 75, t('Wave 7+', 'Волна 7+'), 'hazard')
   );
 }
 
@@ -296,8 +302,8 @@ function pump() {
     line('M49 10V60H137M49 51L130 17', 'secondary') +
     trace('M49 51L98 17H130', 'ready', 3, 0, 1200) +
     trace('M98 23V60', 'water', 2, 720, 340) +
-    note(89, 76, '1.2 s') +
-    note(128, 76, '2 s', 'secondary')
+    note(89, 76, t('1.2 s', '1,2 с')) +
+    note(128, 76, t('2 s', '2 с'), 'secondary')
   );
 }
 
@@ -309,7 +315,7 @@ function clutch() {
     move(-16, 0, bot(116, 39, 1.54), 360, 610) +
     hit(95, 39, 'hazard', 360, 0.9) +
     trace('M10 61H45M10 68H54', 'water', 2) +
-    note(98, 75, '−1.5 m/s')
+    note(98, 75, t('−1.5 m/s', '−1,5 м/с'))
   );
 }
 
@@ -319,7 +325,7 @@ function salvage() {
     trace('M42 39H75L68 32M75 39L68 46', 'ready') +
     mech(106, 34, 1.15) +
     gauge(83, 58, 'ready', 16, 16) +
-    note(56, 66, 'XP')
+    note(56, 66, t('XP', 'Опыт'))
   );
 }
 
@@ -347,7 +353,7 @@ function cache() {
     pull('hazard') +
     line('M56 30L72 22L88 30V48L72 56L56 48ZM56 30L72 38L88 30M72 38V56', 'hazard', 2, 'inset') +
     move(0, -13, chip(72, 33, 'hazard', 0.9), 170, 620) +
-    cue('impact', note(72, 76, '+12 XP', 'hazard'), 510, 440)
+    cue('impact', note(72, 76, t('+12 XP', '+12 опыта'), 'hazard'), 510, 440)
   );
 }
 
@@ -357,7 +363,7 @@ function fragrance() {
     solid('M19 41H45V60L42 62H22L19 60Z', 'evolved') +
     trace('M47 12L60 8M47 12L63 15M47 12L58 21', 'evolved', 2) +
     trace('M58 44H82L76 38M82 44L76 50', 'ready') +
-    cue('impact', note(110, 48, '+9 CP', 'hazard'), 490, 530)
+    cue('impact', note(110, 48, t('+9 CP', '+9 ГО'), 'hazard'), 490, 530)
   );
 }
 
@@ -367,7 +373,7 @@ function grant() {
     trace('M53 43H77L71 37M77 43L71 49', 'ready') +
     cue(
       'impact',
-      line('M84 17H132V55H107L94 66V55H84Z', 'ready', 2, 'inset') + note(108, 40, '+5 CP'),
+      line('M84 17H132V55H107L94 66V55H84Z', 'ready', 2, 'inset') + note(108, 40, t('+5 CP', '+5 ГО')),
       380,
       590,
     )

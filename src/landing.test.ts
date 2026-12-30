@@ -455,3 +455,60 @@ test('the convoy director shifts a single clock without changing seats, directio
   const bosses = launchTrace('hits', false, false, 3, true);
   expect(bosses.map((row) => row.at)).toEqual([STEP, 5, 14, 22.5]);
 });
+
+test('new district convoys adapt only in normal play', () => {
+  for (const wave of [11, 14, 19]) {
+    expect(launchTrace('clear', false, false, wave)[2].at).toBe(13);
+    expect(launchTrace('clear', true, false, wave)[2].at).toBe(14);
+  }
+});
+
+test('calling early cannot steal teaching time; fixed clocks do not compress', () => {
+  for (const fixed of [true, false]) {
+    const game = new Game(false, 19);
+    game.wave = 11;
+    const fleet = new LandingFleet();
+    fleet.begin(game, 90, fixed);
+    fleet.schedule(game.map.berths[0], crate, 5, false, 192);
+    let launch = -1;
+    for (let tick = 0; tick < 330; tick++) {
+      fleet.callNext();
+      fleet.step(STEP, false, {
+        inbound: () => {
+          launch = tick;
+        },
+        ramp: () => {},
+        unload: () => true,
+        divert: () => false,
+      });
+    }
+    expect(launch).toBe(fixed ? 299 : 192);
+  }
+});
+
+test('a held leader and escorts leave the ramp free and return together once admitted', () => {
+  const fleet = new LandingFleet();
+  const escort: Cargo = { kind: 'clerk', escort: true };
+  const held: Cargo = { kind: 'inspector', escort: false };
+  const later: Cargo = { kind: 'dozer', escort: false };
+  fleet.schedule(berthFor('croatia', 'E'), [held, escort, escort, escort, later], 0);
+  const delivered: Cargo[] = [];
+  let admit = false;
+  const events: Events = {
+    inbound: () => {},
+    ramp: () => {},
+    admit: (seat) => seat !== held || admit,
+    unload: (seat) => {
+      delivered.push(seat);
+      return true;
+    },
+    divert: () => false,
+  };
+  sail(fleet, true, events);
+  expect(delivered).toEqual([later]);
+  expect(fleet.pendingCargo).toBe(true);
+  admit = true;
+  sail(fleet, true, events);
+  expect(delivered).toEqual([later, held, escort, escort, escort]);
+  expect(fleet.pendingCargo).toBe(false);
+});

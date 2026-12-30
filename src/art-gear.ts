@@ -14,9 +14,12 @@ import {
   note,
   place,
   solid,
+  sprinkler,
+  tap,
   tank,
   trace,
 } from './art-plate';
+import { t } from './i18n';
 import type { UpgradeId } from './model';
 import { COAST_REDUCTION } from './movement';
 import { MAX_RANK, type FieldCard } from './survivors';
@@ -40,7 +43,7 @@ function reach() {
     bot(128, 42, 0.94) +
     hit(117, 42) +
     line('M103 56V61H117V56', 'ready') +
-    note(105, 75, '+1.5 m')
+    note(105, 75, t('+1.5 m', '+1,5 м'))
   );
 }
 
@@ -66,7 +69,7 @@ function capacity() {
     ) +
     trace('M51 47H78L72 41M78 47L72 53', 'ready') +
     tank(106, 44, 6, 24) +
-    note(105, 78, '+75 L')
+    note(105, 78, t('+75 L', '+75 л'))
   );
 }
 
@@ -93,7 +96,7 @@ function injection() {
   return (
     sprayHead() +
     cue('expand', circle(70, 40, 31, 'evolved', 3), 340, 750) +
-    note(113, 18, '9 s', 'evolved')
+    note(113, 18, t('9 s', '9 с'), 'evolved')
   );
 }
 
@@ -103,7 +106,7 @@ function reinforced() {
     barrier(109, 39) +
     gauge(9, 60, 'ready', 13, 17) +
     gauge(87, 60, 'ready', 23, 7) +
-    note(72, 15, '+40 HP')
+    note(72, 15, t('+40 HP', '+40 ед.'))
   );
 }
 
@@ -113,7 +116,7 @@ function helper() {
     line('M61 25H126', 'secondary', 3) +
     line('M61 20V30M77 20V30M93 20V30M109 20V30M125 20V30', 'secondary') +
     trace('M61 45H109L103 39M109 45L103 51', 'ready', 3, 0, 850) +
-    note(94, 68, '−1 wave')
+    note(94, 68, t('−1 wave', '−1 волна'))
   );
 }
 
@@ -121,9 +124,9 @@ function permit() {
   return (
     line('M13 15H43L54 26V67H13ZM43 15V27H54', 'secondary', 2, 'inset') +
     trace('M21 43L30 52L46 34', 'ready') +
-    note(97, 30, '10 CP', 'secondary') +
+    note(97, 30, t('10 CP', '10 ГО'), 'secondary') +
     trace('M74 30L120 22', 'damage', 2.5, 170) +
-    cue('impact', note(97, 59, '4 CP'), 470, 450)
+    cue('impact', note(97, 59, t('4 CP', '4 ГО')), 470, 450)
   );
 }
 
@@ -138,14 +141,19 @@ function coins(voucher: boolean) {
     place(106, 54, coin) +
     place(106, 45, coin) +
     move(0, -18, place(106, 36, coin), 240, 680) +
-    note(105, 77, voucher ? '+12 CP' : '+2 CP')
+    note(105, 77, `+${voucher ? 12 : 2} ${t('CP', 'ГО')}`)
+  );
+}
+
+function waspBody() {
+  return (
+    line('M-8 0L-5-6H5L8 0L0 8Z', 'hazard', 2, 'inset') +
+    line('M-16-7H-4M4-7H16M-11-6V-1M11-6V-1', 'ready', 2.5)
   );
 }
 
 function wasp(fleet: boolean) {
-  const drone =
-    line('M-8 0L-5-6H5L8 0L0 8Z', 'hazard', 2, 'inset') +
-    line('M-16-7H-4M4-7H16M-11-6V-1M11-6V-1', 'ready', 2.5);
+  const drone = waspBody();
   const orbit = place(35, 44, cue('orbit', place(21, -19, drone), 0, 420));
   const first = fleet
     ? trace('M62 25L97 19', 'ready', 4, 320, 340)
@@ -218,7 +226,7 @@ function reel() {
     trace('M102 42H67L74 35M67 42L74 49', 'ready', 2, 250) +
     move(27, 0, chip(78, 42), 260, 730) +
     chip(126, 30, 'secondary') +
-    note(112, 67, '+1.4 m')
+    note(112, 67, t('+1.4 m', '+1,4 м'))
   );
 }
 
@@ -283,7 +291,7 @@ function echo() {
     cue('expand', circle(70, 42, 31, 'evolved'), 670, 440) +
     bot(103, 42, 0.83) +
     hit(103, 36, 'ready', 1050, 0.9) +
-    note(118, 73, '×0.65', 'evolved')
+    note(118, 73, t('×0.65', '×0,65'), 'evolved')
   );
 }
 
@@ -296,7 +304,7 @@ function rust() {
     cue('rise', oxide, 390, 630) +
     trace('M89 12H108M89 8V16M108 8V16', 'hazard', 2, 875, 280) +
     note(44, 71, '−36–48%', 'hazard') +
-    note(106, 71, 'IV: 0.5 s')
+    note(106, 71, t('IV: 0.5 s', 'IV: 0,5 с'))
   );
 }
 
@@ -308,7 +316,7 @@ function abrasion() {
     trace('M41 42H99', 'water', 3) +
     trace('M75 41L68 35M77 46L72 53M79 38L76 30', 'hazard', 2, 315, 220) +
     hit(97, 42, 'ready', 515, 1.05) +
-    note(58, 75, '+10% / rank')
+    note(58, 75, t('+10% / rank', '+10% / ранг'))
   );
 }
 
@@ -330,8 +338,8 @@ function kickturn() {
     trace('M9 15H97A13 13 0 0 1 97 41H46A13 13 0 0 0 46 67H98L92 61M98 67L92 73', 'water', 3, 0, 1150) +
     hit(110, 28, 'ready', 365, 0.86) +
     hit(33, 54, 'ready', 770, 0.86) +
-    cue('impact', note(67, 32, '4 L'), 310, 380) +
-    cue('impact', note(67, 58, '4 L'), 750, 380) +
+    cue('impact', note(67, 32, t('4 L', '4 л')), 310, 380) +
+    cue('impact', note(67, 58, t('4 L', '4 л')), 750, 380) +
     mech(117, 65, 0.88)
   );
 }
@@ -365,7 +373,7 @@ function capacitor() {
 function lastDrop() {
   return (
     mech(72, 42, 0.8) +
-    note(19, 43, '0 L', 'hazard') +
+    note(19, 43, t('0 L', '0 л'), 'hazard') +
     cue('expand', circle(72, 42, 34, 'water', 3), 150, 500) +
     trace('M72 26V6M72 58V78M56 42H36M88 42H108', 'water', 3, 150, 325) +
     move(23, 0, bot(102, 42, 0.7), 275, 420) +
@@ -382,7 +390,7 @@ function breakaway() {
     cue('expand', circle(72, 42, 35, 'water', 2), 395, 605) +
     move(36, 0, line('M91 28H101M92 54H102', 'damage', 4), 0, 710) +
     trace('M91 22L101 34M91 34L101 22M92 48L102 60M92 60L102 48', 'reading', 2, 760, 335) +
-    note(123, 75, '2.5 m')
+    note(123, 75, t('2.5 m', '2,5 м'))
   );
 }
 
@@ -397,7 +405,7 @@ function grinding() {
     bot(106, 61, 1.15) +
     hit(93, 61, 'hazard', 980, 1.14) +
     trace('M98 53L114 69M98 69L114 53', 'reading', 3, 1020, 285) +
-    note(56, 42, '1.2 s', 'hazard')
+    note(56, 42, t('1.2 s', '1,2 с'), 'hazard')
   );
 }
 
@@ -421,7 +429,7 @@ function patch() {
     trace('M55 38H82M68 25V51', 'ready', 4) +
     mech(113, 34, 1.12) +
     gauge(91, 58, 'ready', 18, 10) +
-    note(70, 77, '+25 HP')
+    note(70, 77, t('+25 HP', '+25 ед.'))
   );
 }
 
@@ -430,11 +438,234 @@ function flush() {
     tank(28, 43, 0, 13) +
     trace('M53 41H88L81 34M88 41L81 48', 'water') +
     tank(113, 43, 7, 13) +
-    note(70, 66, '+40 L')
+    note(70, 66, t('+40 L', '+40 л'))
+  );
+}
+
+function tow() {
+  return (
+    mech(25, 42) +
+    cue('expand', circle(25, 42, 29, 'water'), 0, 380) +
+    trace('M109 42H42', 'ready', 2, 170, 350) +
+    move(40, 0, bot(76, 42), 420, 530) +
+    trace('M120 65H81L87 59M81 65L87 71', 'ready', 3, 420, 530)
+  );
+}
+
+function crossThread() {
+  return (
+    note(18, 24, 'I') +
+    note(18, 66, 'II', 'evolved') +
+    bot(118, 42, 1.18) +
+    trace('M33 20L106 42', 'water', 3, 0, 440) +
+    trace('M33 62L106 42', 'evolved', 3, 470, 440) +
+    hit(104, 42, 'hazard', 910) +
+    cue('impact', note(118, 75, '−6', 'damage'), 910, 350)
+  );
+}
+
+function fourthStroke() {
+  return (
+    trace('M14 20V35M24 20V35M34 20V35M44 20V35', 'water', 4, 0, 390) +
+    cue('load', line('M10 43L18 57H42L50 43', 'ready', 3), 300, 200) +
+    bot(121, 33) +
+    trace('M104 33L49 48', 'damage', 3, 440, 380) +
+    hit(48, 48, 'ready', 820) +
+    cue('rise', note(78, 70, t('+6 L', '+6 л')), 820, 320)
+  );
+}
+
+function routeBook() {
+  return (
+    trace('M15 58L43 22L73 58H101L95 52M101 58L95 64', 'ready', 2, 0, 920) +
+    chip(15, 58) +
+    chip(43, 22) +
+    chip(73, 58) +
+    move(-36, 0, mech(121, 58, 0.82), 660, 420) +
+    note(107, 26, '+25%')
+  );
+}
+
+function curb() {
+  return (
+    line('M8 17H72V9H8Z', 'secondary', 2, 'inset') +
+    trace('M10 39H66Q92 39 92 14', 'line', 2) +
+    trace('M10 39H66Q109 39 109 64L103 58M109 64L115 58', 'water', 3, 0, 880) +
+    mech(54, 39, 0.82) +
+    note(62, 72, '×2')
+  );
+}
+
+function ballast() {
+  return (
+    trace('M8 21H129L123 15M8 64H129L123 58', 'water') +
+    trace('M8 42H44L38 36M44 42L38 48', 'water') +
+    mech(73, 42) +
+    cue('load', line('M54 31V53H60M92 31V53H86', 'hazard', 4), 370, 300) +
+    trace('M94 42H131', 'ready', 2, 710, 330)
+  );
+}
+
+function peg() {
+  return (
+    line('M18 61V21M11 21H25V30H11Z', 'hazard', 3, 'inset') +
+    trace('M27 27H122L116 21M122 27L116 33', 'water', 3, 0, 440) +
+    trace('M122 55H70L76 49M70 55L76 61', 'ready', 3, 450, 420) +
+    move(63, 0, mech(49, 55, 0.88), 450, 420) +
+    note(96, 75, t('−6 L', '−6 л'), 'water')
+  );
+}
+
+function falseCab() {
+  return (
+    move(0, 39, mech(28, 21, 0.85), 0, 380) +
+    cue('load', line('M13 71V54L20 47H36L43 54V71ZM21 58H35', 'evolved', 2, 'panel'), 260, 200) +
+    bot(122, 50, 1.18) +
+    trace('M104 50L48 60M104 50L51 43M104 50L55 74', 'damage', 2, 490, 560)
+  );
+}
+
+function shutter() {
+  return (
+    tap(24, 38) +
+    note(27, 72, t('60 L', '60 л'), 'water') +
+    cue('load', line('M61 13H70V70H61ZM61 27H70M61 41H70M61 55H70', 'ready', 2, 'inset'), 0, 480) +
+    bot(123, 41) +
+    trace('M109 41H72', 'damage', 3, 500, 370) +
+    hit(73, 41, 'ready', 870)
+  );
+}
+
+function crumple() {
+  return (
+    trace('M9 31H45M17 43H45', 'water') +
+    move(-33, 0, mech(56, 37), 0, 500) +
+    line('M77 20L84 37L77 54M88 20L95 37L88 54', 'hazard', 3) +
+    trace('M132 37H96', 'damage', 3, 110, 390) +
+    hit(95, 37, 'hazard', 500) +
+    cue('impact', note(58, 74, '50%', 'water'), 510, 390)
+  );
+}
+
+function deposit(rolling: boolean) {
+  const x = rolling ? 109 : 66;
+  const cart = place(
+    x,
+    44,
+    line('M-17-10H17V9H-17Z', 'reading', 2, 'panel') +
+      solid('M-13 5V-5H13V5Z', 'water') +
+      circle(-10, 14, 4, 'secondary') +
+      circle(10, 14, 4, 'secondary'),
+  );
+  return (
+    tap(20, 41, 0.9) +
+    trace('M36 40H50', 'water', 3, 0, 260) +
+    (rolling
+      ? trace('M54 26H108L102 20M108 26L102 32', 'evolved', 2, 280, 620)
+      : trace('M85 28H120V54H92L98 48M92 54L98 60', 'ready', 2, 350, 720)) +
+    move(66 - x, 0, cart, 260, 650) +
+    note(64, 78, rolling ? t('24 L', '24 л') : t('12–24 L', '12–24 л'), 'water')
+  );
+}
+
+function house() {
+  return line('M10 42L29 23L48 42M15 39V61H43V39M24 61V46H34V61', 'secondary', 2.5, 'inset');
+}
+
+function kite() {
+  return (
+    house() +
+    bot(123, 45) +
+    line('M104 45H51', 'line', 2) +
+    cue(
+      'rise',
+      line('M71 9L83 19L71 34L59 19ZM59 19H83M71 9V34Q79 43 66 56', 'hazard', 2, 'panel'),
+      0,
+      370,
+    ) +
+    trace('M108 40L83 27L86 35M83 27L92 25', 'ready', 2, 420, 600)
+  );
+}
+
+function press() {
+  return (
+    bot(23, 42, 1.24) +
+    hit(30, 40, 'hazard', 120) +
+    bot(123, 42) +
+    trace('M39 42H100', 'secondary', 2, 250, 450) +
+    move(-55, 0, line('M95 27L103 31V53L95 57Z', 'hazard', 2, 'inset'), 250, 450) +
+    hit(109, 42, 'damage', 700)
+  );
+}
+
+function claim() {
+  return (
+    circle(42, 42, 36, 'line') +
+    house() +
+    mech(62, 43, 0.65) +
+    hit(23, 43, 'damage', 100) +
+    trace('M42 6A36 36 0 1 1 41.9 6', 'ready', 2, 190, 860) +
+    cue('impact', line('M99 42H129M114 27V57', 'ready', 5), 1050, 300)
+  );
+}
+
+function watch() {
+  return (
+    house() +
+    chip(64, 56) +
+    move(0, 30, place(64, 25, waspBody()), 0, 420) +
+    bot(122, 43) +
+    trace('M72 28L109 42', 'evolved', 3, 460, 440) +
+    hit(110, 42, 'ready', 900)
+  );
+}
+
+function spotter() {
+  return (
+    mech(20, 56, 0.84) +
+    place(40, 19, waspBody()) +
+    bot(114, 52) +
+    trace('M51 21L101 44', 'evolved', 2, 0, 390) +
+    cue(
+      'load',
+      circle(114, 52, 19, 'evolved') + line('M114 27V39M114 65V77M89 52H100M128 52H139', 'evolved'),
+      380,
+      240,
+    ) +
+    trace('M34 56L100 52', 'water', 3, 630, 360) +
+    hit(100, 52, 'hazard', 990)
+  );
+}
+
+function fireMain() {
+  return (
+    tap(23, 49) +
+    sprinkler(105, 56) +
+    trace('M40 49H100', 'evolved', 3, 0, 590) +
+    note(66, 72, t('−24 L', '−24 л'), 'water') +
+    trace('M104 40Q86 3 70 29M106 40Q122 3 137 29M105 34V8', 'water', 3, 600, 480)
   );
 }
 
 export const gearEffects = {
+  G01: tow,
+  G02: crossThread,
+  G03: fourthStroke,
+  G04: routeBook,
+  G05: curb,
+  G06: ballast,
+  G07: peg,
+  G08: falseCab,
+  G09: shutter,
+  G10: crumple,
+  G11: () => deposit(false),
+  G12: kite,
+  G13: press,
+  G14: claim,
+  G15: watch,
+  G16: spotter,
+  G17: () => deposit(true),
+  G18: fireMain,
   width,
   reach,
   force: pressure,

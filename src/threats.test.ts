@@ -249,6 +249,90 @@ function crossfireLane(z = -0.5) {
   return { game, fight, rack, unit, fire, bot, sweep };
 }
 
+test('a bank spends the rest of the tick on its locked second leg', () => {
+  const { rack, unit } = crossfireLane();
+  const to = { x: 0.5, z: 3.5 };
+  rack.shoot(unit, unit, to, 12, 10, { x: 0.5, z: -0.5 });
+  const player = { ...to };
+  to.x = 5;
+  let damage = 0;
+  const hit = (amount: number) => (damage += amount);
+  rack.step(0.5, player, () => false, hit);
+  expect(rack.bolts[0].z).toBeCloseTo(0.5);
+  expect(damage).toBe(0);
+  rack.step(0.3, player, () => false, hit);
+  expect(damage).toBe(12);
+  expect(rack.bolts).toHaveLength(0);
+});
+
+test('freight entering the second leg clips interception to the remaining tick', () => {
+  const { rack, unit } = crossfireLane();
+  const to = { x: 0.5, z: 3.5 };
+  rack.shoot(unit, unit, to, 12, 8, { x: 0.5, z: -0.5 });
+  rack.covers = [
+    {
+      id: 1,
+      kind: 'car',
+      previous: { minX: 3.4, maxX: 3.6, minZ: 1.5, maxZ: 2 },
+      current: { minX: -0.6, maxX: -0.4, minZ: 1.5, maxZ: 2 },
+    },
+  ];
+  const travel: number[] = [];
+  rack.intercept = (bolt) => {
+    travel.push(bolt.travel!);
+    return false;
+  };
+  let hits = 0;
+  rack.step(
+    1,
+    to,
+    () => false,
+    () => hits++,
+  );
+  expect(travel[0]).toBeCloseTo(4);
+  expect(travel[1]).toBeCloseTo(2);
+  expect(hits).toBe(0);
+  expect(rack.bolts).toHaveLength(0);
+});
+
+test('a returned bank keeps the shooter but loses the turn and can still be intercepted', () => {
+  const { rack, unit, game } = crossfireLane();
+  const player = { x: unit.x + 1, z: unit.z };
+  rack.shoot(unit, unit, game.player, 12, 8, player);
+  rack.startCounterjet(-1, 0);
+  expect(rack.sweepCounterjet(STEP, player, game.blocked, game.events, true)).toBe(1);
+  expect(rack.bolts[0]).toMatchObject({ ownerId: unit.id, dx: -1, returned: true });
+  rack.intercept = (bolt) => bolt.returned === true && bolt.travel === 2;
+  let hits = 0;
+  rack.step(
+    0.25,
+    player,
+    () => false,
+    () => hits++,
+  );
+  expect(hits).toBe(0);
+  expect(rack.bolts).toHaveLength(0);
+});
+
+test('removing a shot twice cannot consume another shot or leave a pooled bank', () => {
+  const { rack, unit, game } = crossfireLane();
+  rack.shoot(unit, unit, game.player, 12, 8, { x: 0.5, z: 2 });
+  const first = rack.bolts[0];
+  rack.shoot(unit, unit, game.player, 3, 8);
+  rack.removeBolt(first);
+  rack.removeBolt(first);
+  rack.shoot(unit, unit, game.player, 5, 8);
+  let damage = 0;
+  rack.step(
+    1,
+    game.player,
+    () => false,
+    (hit) => (damage += hit),
+  );
+  expect(damage).toBe(8);
+  expect(rack.bolts).toHaveLength(0);
+});
+
 test.each([true, false])('hull entry beats nearest center, then lowest ID (reverse=%s)', (reverse) => {
   const { fire, bot, fight, sweep, game } = crossfireLane();
   const near = bot(-0.5, 'courier');

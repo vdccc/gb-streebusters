@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
-import { equip, readPair, tune } from './nozzle-pair';
-import { NOZZLE_ORDER } from './nozzles';
+import { MOD_IDS, WATER_IDS } from './expansion/ids';
+import { equip, readGaragePair, readPair, tune, type NozzlePair } from './nozzle-pair';
+import { BASE_NOZZLE_ORDER, compatible, MUTATORS, NOZZLE_ORDER } from './nozzles';
 
 test('a new or corrupted loadout starts with focus and crowd control, preserving old fittings', () => {
   for (const bad of [
@@ -12,19 +13,46 @@ test('a new or corrupted loadout starts with focus and crowd control, preserving
     { slots: ['new', 'wide'] },
     { slots: ['triple', 'triple'] },
   ]) {
-    expect(readPair(bad)).toEqual({
+    expect(readGaragePair(bad)).toEqual({
       slots: ['narrow', 'wide'],
       mutators: ['standard', 'standard'],
       active: 0,
     });
   }
-  expect(readPair(null, 'wide').slots).toEqual(['wide', 'narrow']);
-  expect(readPair(null, 'hammer').slots).toEqual(['hammer', 'wide']);
-  expect(readPair({ slots: ['triple', 'rotary'], active: 52 }).active).toBe(0);
+  expect(readGaragePair(null, 'wide').slots).toEqual(['wide', 'narrow']);
+  expect(readGaragePair(null, 'hammer').slots).toEqual(['hammer', 'wide']);
+  expect(readGaragePair({ slots: ['triple', 'rotary'], active: 52 }).active).toBe(0);
 });
 
-test('both slots can equip all six nozzles, exchange without duplicates and restore the active slot', () => {
-  expect(NOZZLE_ORDER).toEqual(['narrow', 'triple', 'wide', 'rotary', 'hammer', 'conductor']);
+test('garage pairs never import cast fittings or late modifiers', () => {
+  expect(BASE_NOZZLE_ORDER).toEqual(['narrow', 'triple', 'wide', 'rotary', 'hammer', 'conductor']);
+  for (const id of WATER_IDS) {
+    expect(readGaragePair({ slots: ['wide', id] }, 'hammer').slots).toEqual(['hammer', 'wide']);
+    expect(readGaragePair(null, id).slots).toEqual(['narrow', 'wide']);
+  }
+  const saved: NozzlePair = { slots: ['narrow', 'hammer'], mutators: ['M01', 'gau'], active: 1 };
+  expect(readGaragePair(saved)).toEqual({ ...saved, mutators: ['standard', 'gau'] });
+  expect(readPair(saved)).toEqual(saved);
+});
+
+test('every base accepts its own three signatures and the three shared mods; casts take only Standard', () => {
+  for (const [i, id] of BASE_NOZZLE_ORDER.entries()) {
+    const allowed = [...MOD_IDS.slice(i * 3, i * 3 + 3), ...MOD_IDS.slice(18)];
+    expect(MOD_IDS.filter((mod) => compatible(id, mod) === mod)).toEqual(allowed);
+    for (const mod of allowed) {
+      const pair = tune(equip(readPair(null), 0, id), 0, mod);
+      const exchanged = equip(pair, 1, id);
+      expect(exchanged.mutators).toEqual(['standard', mod]);
+      expect(readPair(exchanged)).toEqual(exchanged);
+    }
+  }
+  for (const id of WATER_IDS) {
+    for (const mod of Object.keys(MUTATORS)) expect(compatible(id, mod)).toBe('standard');
+  }
+});
+
+test('both slots can equip all 18 nozzles, exchange without duplicates and restore the active slot', () => {
+  expect(NOZZLE_ORDER).toEqual([...BASE_NOZZLE_ORDER, ...WATER_IDS]);
   const pair = readPair({ slots: ['wide', 'narrow'], active: 1 });
   for (const slot of [0, 1] as const) {
     for (const id of NOZZLE_ORDER) {

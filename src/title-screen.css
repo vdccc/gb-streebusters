@@ -54,6 +54,27 @@
 .bay-header nav button:hover {
   color: var(--ready);
 }
+.language-picker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--water);
+}
+.language-picker svg {
+  width: 18px;
+  height: 18px;
+}
+#language {
+  cursor: pointer;
+  min-height: 44px;
+  border: none;
+  background: var(--deep);
+  color: var(--reading);
+  font-weight: 650;
+}
+#language:hover {
+  color: var(--ready);
+}
 #dispatch :focus-visible {
   outline-color: var(--reading);
 }
@@ -73,6 +94,7 @@
   position: absolute;
   bottom: 8px;
   left: var(--gutter);
+  max-width: calc(100% - 2 * var(--gutter));
   padding: 6px 12px;
   color: var(--ready);
   background: var(--deep);
@@ -186,20 +208,32 @@
   #fittings {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  .bay-header {
+    gap: 8px;
+  }
+  .bay-header nav {
+    gap: 4px;
+  }
 }
-@media (max-width: 640px) and (min-height: 521px) {
+@media (max-width: 720px) and (min-height: 521px) {
   .bay-header {
     flex-wrap: wrap;
-    gap: 0;
+    gap: 0 12px;
     padding-block: 10px 0;
   }
   .bay-header nav {
+    order: 1;
     width: 100%;
     justify-content: space-between;
     gap: 2px;
   }
   .bay-header nav button {
     font-size: 0.875rem;
+  }
+}
+@media (max-width: 640px) and (min-height: 521px) {
+  #fittings button {
+    overflow-wrap: anywhere;
   }
   .bay-console {
     gap: 8px;
@@ -217,6 +251,18 @@
     justify-content: center;
     text-align: center;
     padding-inline: 2px;
+  }
+}
+@media (max-width: 640px) and (min-height: 521px) and (max-height: 610px) {
+  .bay-console {
+    max-height: calc(100dvh - 224px);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    padding-block: 8px;
+  }
+  .bay-test {
+    min-height: 0;
+    overflow: auto;
+    align-items: safe center;
   }
 }
 @media (max-height: 520px) {
@@ -248,6 +294,9 @@
   #fittings button span span {
     display: none;
   }
+  #fittings button > span::first-letter {
+    text-transform: uppercase;
+  }
   #fittings .item-demo {
     height: clamp(28px, 10vh, 52px);
   }
@@ -276,5 +325,74 @@
   }
   .dispatch-button small {
     font-size: 0.8125rem;
+  }
+}
+@media (max-height: 520px) and (max-width: 680px) {
+  #dispatch {
+    grid-template-columns: minmax(0, 1fr) 49vw;
+  }
+  #fittings button {
+    font-size: 0.75rem;
+  }
+  #test-name {
+    font-size: 1rem;
+  }
+  #test-effect {
+    font-size: 0.8125rem;
+  }
+  .bay-test {
+    line-height: 1.2;
+  }
+  .dispatch-button strong {
+    font-size: clamp(0.8125rem, 2.4vw, 1rem);
+  }
+  .dispatch-button small {
+    font-size: 0.75rem;
+  }
+}
+@media (max-width: 345px) {
+  .bay-header {
+    column-gap: 6px;
+  }
+  .wordmark {
+    width: 90px;
+  }
+  .dispatch-button strong {
+    font-size: 0.9375rem;
+  }
+  .dispatch-button small {
+    font-size: 0.8125rem;
+  }
+}
+@media (max-height: 520px) and (max-width: 720px), (max-width: 360px) {
+  .language-picker svg {
+    display: none;
+  }
+  .bay-header nav button {
+    font-size: 0.8125rem;
+    padding-inline: 2px;
+  }
+  .bay-score {
+    line-height: 1.1;
+    text-align: right;
+  }
+  #menu-best {
+    display: block;
+    margin-left: 0;
+  }
+}
+
+.in-polygon #hud > :not(.touch-rig) {
+  display: none;
+}
+
+.in-polygon #dispatch {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .bay-header nav {
+    flex-wrap: wrap;
+    row-gap: 2px;
   }
 }

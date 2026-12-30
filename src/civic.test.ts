@@ -281,7 +281,7 @@ test('forecasts the incoming wave and changes local advice when water is low', (
   const game = new Game(true);
   expect(game.forecast).toContain('Wave 1');
   game.player.water = 5;
-  expect(game.forecast).toContain('Refill at the west blue tap');
+  expect(game.forecast).toContain('Refill at a blue tap');
   game.skip();
   expect(game.forecast).toContain('Wave 2');
   expect(game.forecast).toContain('Dozers');

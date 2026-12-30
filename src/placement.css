@@ -71,9 +71,6 @@
   grid-area: cost;
   color: var(--secondary);
 }
-.tool-cost::after {
-  content: ' CP';
-}
 .build-button[aria-pressed='true'] {
   background: var(--ready);
   color: var(--deep);
@@ -161,7 +158,7 @@
 /* Leave the movement pad and the center of the street free on short screens. */
 @media (max-height: 520px), (orientation: portrait) and (max-height: 680px) {
   .build-tools {
-    --tool-width: 72px;
+    --tool-width: clamp(52px, 16vw, 72px);
     --tool-height: 44px;
     font-size: 0.75rem;
   }
@@ -177,6 +174,9 @@
   }
 }
 @media (max-height: 395px) {
+  .build-tools {
+    --tool-width: clamp(52px, 11vw, 72px);
+  }
   .build-buttons {
     grid-template-columns: repeat(3, var(--tool-width));
   }

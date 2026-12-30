@@ -11,7 +11,14 @@ const cutMaterial = new T.MeshLambertMaterial({ vertexColors: true, flatShading:
 /** A single section, swept from the central street down the fault and up the opposite bank. */
 function fault(district: District) {
   const { stone, road, rim, abyss } = palettes[district];
-  const rock = { croatia: 0xa2c3c4, europe: 0x564878, canada: 0x9acdee }[district];
+  const rock = {
+    croatia: 0xa2c3c4,
+    europe: 0x564878,
+    canada: 0x9acdee,
+    lockworks: 0x688f89,
+    exchange: 0x875b51,
+    spillway: 0x6495a8,
+  }[district];
   const seam = shade(rock, 0.44);
   return bands(
     [

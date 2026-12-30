@@ -1,6 +1,7 @@
 import { STEP, type Game } from './game';
+import { decimal, language, t } from './i18n';
 import type { Input } from './model';
-import { HAMMER_MODS, NOZZLES, NOZZLE_ORDER, rotorOffset, type NozzleId } from './nozzles';
+import { BASE_NOZZLE_ORDER, HAMMER_MODS, isWater, NOZZLES, rotorOffset, type NozzleId } from './nozzles';
 import { itemArt, replayArt } from './upgrade-art';
 import type { Streets } from './view';
 import { PLATES, PLATE_DISTANCE } from './view-garage';
@@ -34,7 +35,7 @@ export class Practice {
     Object.assign(game.player.aim, this.input.aim);
     this.mode.onchange = () =>
       this.strip.querySelector<HTMLButtonElement>('[data-fitting=hammer]')!.click();
-    for (const id of NOZZLE_ORDER) {
+    for (const id of BASE_NOZZLE_ORDER) {
       const button = document.createElement('button');
       const diagram = itemArt(`nozzle:${id}`, 'demo');
       button.dataset.fitting = id;
@@ -70,6 +71,7 @@ export class Practice {
   }
 
   select(id: NozzleId) {
+    if (isWater(id)) return;
     this.stop();
     this.mode.hidden = id !== 'hammer';
     if (this.mode.hidden) this.mode.value = 'standard';
@@ -80,8 +82,9 @@ export class Practice {
     this.game.player.nozzle = id;
     const { label, pressure, description } = NOZZLES[id];
     document.getElementById('test-name')!.textContent = label;
+    const effect = variant === 'standard' ? description : HAMMER_MODS[variant].description;
     document.getElementById('test-effect')!.textContent =
-      `Pressure ${Math.round(pressure * 100)}% · ${variant === 'standard' ? description : HAMMER_MODS[variant].description}`;
+      `${t('Pressure', 'Напор')} ${Math.round(pressure * 100)}% · ${effect}`;
     document.querySelector('.bay-test')!.scrollTop = 0;
     for (const button of this.strip.querySelectorAll('button')) {
       const active = button.dataset.fitting === id;
@@ -100,7 +103,10 @@ export class Practice {
     this.game.liters = this.reach = 0;
     this.game.events.length = 0;
     this.streets.clearPractice();
-    this.output.textContent = `Calibration lane · ${PLATES.length} targets at ${PLATE_DISTANCE} tiles`;
+    this.output.textContent =
+      language === 'ru'
+        ? `Тир · Мишени: ${PLATES.length} · ${PLATE_DISTANCE} кл.`
+        : `Calibration lane · ${PLATES.length} targets at ${PLATE_DISTANCE} tiles`;
     this.output.setAttribute('aria-busy', 'false');
     this.onReset();
   }
@@ -117,6 +123,7 @@ export class Practice {
     this.game.stepPractice(dt, this.input);
     this.remaining -= dt;
     const player = this.game.player;
+    if (isWater(player.nozzle)) return;
     // The garage turntable anchors the chassis, not the recoiling pressure arm.
     player.glideVelocity.x = player.glideVelocity.z = 0;
     const fitting = NOZZLES[player.nozzle];
@@ -151,7 +158,12 @@ export class Practice {
     this.release();
     const hits = this.streets.garageHits;
     const count = (hits & 1) + ((hits >> 1) & 1) + (hits >> 2);
-    this.output.textContent = `${count}/${PLATES.length} targets · ${this.reach.toFixed(1)} tiles · ${this.game.liters.toFixed(1)} L`;
+    const reach = decimal(this.reach, 1);
+    const liters = decimal(this.game.liters, 1);
+    this.output.textContent =
+      language === 'ru'
+        ? `Попадания: ${count}/${PLATES.length} · ${reach} кл. · ${liters} л`
+        : `${count}/${PLATES.length} targets · ${reach} tiles · ${liters} L`;
     this.output.setAttribute('aria-busy', 'false');
   }
 }

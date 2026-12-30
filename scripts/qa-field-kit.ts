@@ -151,6 +151,10 @@ function chainState(page: Page) {
     const targets = game.enemies.slice(0, 4);
     return {
       time: game.timer,
+      position: [game.player.x, game.player.z],
+      aim: game.player.aim,
+      lanes: game.player.streamLanes.map((lane) => lane.at),
+      hulls: targets.map(({ x, z }) => [x, z]),
       cooldown: game['fight']['arcCooldown'],
       water: game.player.water,
       charge: game.survivors.capacitorCharge,
@@ -227,7 +231,8 @@ async function checkChain(page: Page, url: string, touch: boolean, bank: boolean
       },
       { x, z },
     );
-  const guard = await project(0.5, 2.5);
+  // Keep the guard off the fourth hull even as the prep camera settles.
+  const guard = await project(0, 2.5);
   if (touch) {
     await page.touchscreen.tap(guard.x, guard.y);
     await tapButton(page, '#skip-prep');
@@ -247,9 +252,10 @@ async function checkChain(page: Page, url: string, touch: boolean, bank: boolean
   if (bank) await pips(page, 3, false);
   await capture('guard');
 
-  const aim = await project(3.5, -0.5);
   const cdp = await page.context().newCDPSession(page);
   async function spray() {
+    const [x, z] = (await chainState(page)).hulls[0];
+    const aim = await project(x, z);
     if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [aim] });
     else {
       await page.mouse.move(aim.x, aim.y);
@@ -276,7 +282,7 @@ async function checkChain(page: Page, url: string, touch: boolean, bank: boolean
   else await page.keyboard.press('q');
   const hit = await spray();
   assert.equal(await page.locator('#swap-nozzle').getAttribute('data-nozzle'), 'conductor');
-  assert(hit.water < soaked.water && hit.hp[0] < soaked.hp[0]);
+  assert(hit.water < soaked.water && hit.hp[0] < soaked.hp[0], JSON.stringify({ soaked, hit }));
   const damage = hit.hp.slice(1).map((hp, i) => soaked.hp[i + 1] - hp);
   assert.deepEqual(damage, bank ? [12, 9, 6] : [9, 6, 3]);
   assert.equal(hit.charge, bank ? 2 : 0);

@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 const WINDOW = 2.4;
 const MINIMUM = 3;
 
@@ -14,10 +16,10 @@ export class ScrapStreak {
 
   get badge() {
     if (this.count < MINIMUM) return null;
-    if (this.count >= 16) return 'OVERPRESSURE';
-    if (this.count >= 10) return 'SCRAP STORM';
-    if (this.count >= 6) return 'PILEUP';
-    return 'CHAIN REACTION';
+    if (this.count >= 16) return t('OVERPRESSURE', 'СВЕРХДАВЛЕНИЕ');
+    if (this.count >= 10) return t('SCRAP STORM', 'ШКВАЛ ЛОМА');
+    if (this.count >= 6) return t('PILEUP', 'ЗАВАЛ');
+    return t('CHAIN REACTION', 'ЦЕПНАЯ РЕАКЦИЯ');
   }
 
   step(dt: number) {

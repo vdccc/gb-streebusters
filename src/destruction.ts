@@ -36,10 +36,23 @@ export class StreetScenery {
 
   constructor(private readonly opened: () => void) {}
 
+  restore(props: readonly StreetProp[]) {
+    this.props.length = 0;
+    this.cells.clear();
+    for (const prop of props) {
+      const copy = { ...prop };
+      this.props.push(copy);
+      if (copy.hp > 0) this.cells.set(copy.cell, copy);
+    }
+    this.revision++;
+    this.opened();
+  }
+
   populate(map: DistrictMap, protect: readonly Point[]) {
     const place = (x: number, z: number, fixed?: Kind) => {
       const cell = cellAt(x, z);
       const tile = map.tiles[cell];
+      if (tile.reserved) return;
       if (tile.ground !== (outsideTown(tile) ? 'garden' : 'paving')) return;
       if (protect.some((p) => Math.hypot(p.x - x, p.z - z) < 1.7)) return;
       if (
