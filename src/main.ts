@@ -1,5 +1,6 @@
 import { mountPolygon, type PolygonController } from './polygon/controls';
 import { Bearings } from './bearings';
+import { musicCue } from './opus-music';
 import { Desk, type PausePanel, type Settings } from './desk';
 import { Dashboard } from './dashboard';
 import { Game, STEP } from './game';
@@ -16,7 +17,7 @@ import { mountCatalogue } from './catalogue';
 import { Streets } from './view';
 import { graphicsMode } from './graphics';
 import { mountNozzles } from './nozzle-controls';
-import { readGaragePair } from './nozzle-pair';
+import { casualPair, readPair } from './nozzle-pair';
 import { FieldKitHUD } from './survivors-ui';
 import { TankRack } from './tank-rack';
 import './style.css';
@@ -26,11 +27,17 @@ import './placement.css';
 import './hose-loadout.css';
 import './dash-instruments.css';
 import './dashboard.css';
+import './mobile.css';
 import { TouchRig, touchLayout } from './touch';
+import { applyStickScale, STICK_SCALE } from './stick-size';
+import { MobileHud } from './mobile-ui';
+import { FullscreenControl } from './fullscreen';
+import { PULSE_LITERS } from './fight';
 
 const DEFAULT_SETTINGS: Settings = {
   volume: 0.6,
   sensitivity: 1,
+  stickScale: STICK_SCALE.default,
   reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
   subtitles: true,
   graphics: 'auto',
@@ -68,6 +75,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   const settings = { ...DEFAULT_SETTINGS, ...load<Partial<Settings>>('settings', {}) };
   settings.graphics = graphicsMode(settings.graphics);
   streets.setGraphics(settings.graphics);
+  settings.stickScale = applyStickScale(document.documentElement, settings.stickScale);
   function score(key: string) {
     const n = load<unknown>(key, 0);
     return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : 0;
@@ -79,6 +87,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     legacy.hidden = false;
   }
   let polygon: PolygonController | undefined;
+  let mobileHud: MobileHud | null = null;
   let mouseCapture: number | undefined;
   let game: Game | null = null;
   let paused: PausePanel | null = null;
@@ -87,6 +96,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   let pointer: Point | null = null;
   let mouseOnStreet = false;
   let aimAt: Point | null = null;
+  let pendingPress: Point | null = null;
   let elapsed = 0;
   let previous = performance.now();
   const keys = new Set<string>();
@@ -107,10 +117,8 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
 
   const isTouch = touchLayout();
   const buildGuide = new BuildGuide();
-  let touchAim: { id: number; x: number; y: number; aimX: number; aimY: number; place: boolean } | null =
-    null;
+  let touchPress: Point | null = null;
   let overview = false;
-  let touchGlide = false;
   const mapView = document.querySelector<HTMLButtonElement>('#map-view')!;
   const bearings = new Bearings(streets);
   const drafting = () => Boolean(game?.survivors.choices.length);
@@ -128,17 +136,23 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     focusStreet();
   }
   const dashboard = new Dashboard(firePulse);
-  let pair = readGaragePair(load('nozzlePair', null), load('nozzle', null));
+  const savedPair = readPair(load('nozzlePair', null), load('nozzle', null));
+  let pair = casualPair(savedPair);
+  if (pair !== savedPair) save('nozzlePair', pair);
   const practice = new Practice(
     preview,
     streets,
-    () => sound.unlock(),
+    (id) => {
+      sound.unlock();
+      const slot = pair.slots.indexOf(id);
+      return slot < 0 ? 'standard' : pair.mutators[slot];
+    },
     () => {
       elapsed = 0;
       previous = performance.now();
     },
   );
-  practice.select(pair.slots[pair.active]);
+  practice.select(pair.slots[pair.active], pair.mutators[pair.active]);
   const catalogue = mountCatalogue(
     document.querySelector<HTMLButtonElement>('#open-equipment')!,
     document.getElementById('pause-equipment')!,
@@ -149,12 +163,11 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     pair,
     (next) => {
       if (polygon) return;
-      if (!game || game.wave <= 10) {
-        pair = structuredClone(next);
-        save('nozzlePair', pair);
-      }
+      pair = structuredClone(next);
+      save('nozzlePair', pair);
       dashboard.nozzlePair(next);
-      game?.equip(next);
+      if (game) game.equip(next);
+      else practice.select(pair.slots[pair.active], pair.mutators[pair.active]);
       if (!paused) focusStreet();
     },
     inField,
@@ -201,21 +214,14 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   }
 
   function atBench() {
-    return paused === 'bench' && game?.phase === 'prep';
-  }
-
-  function clearTouchAim() {
-    if (!touchAim) return;
-    const { id } = touchAim;
-    touchAim = null;
-    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
-    input.spray = false;
+    return paused === 'bench' && (!game || game.phase === 'prep');
   }
 
   function setOverview(next: boolean) {
     overview = next;
     buildGuide.reset();
-    clearTouchAim();
+    pendingPress = null;
+    touchPress = null;
     aimAt = null;
     mapView.setAttribute('aria-pressed', String(next));
     focusStreet();
@@ -239,18 +245,6 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     return !paused && !helper && !drafting() && (game?.phase === 'prep' || game?.phase === 'combat');
   }
 
-  const thrusterControl = {
-    label: t('Glide', 'Скольжение'),
-    press: () => {
-      if (!inField()) return;
-      sound.unlock();
-      touchGlide = true;
-    },
-    release: () => {
-      touchGlide = false;
-    },
-  };
-
   function pressBurst() {
     if (game?.phase !== 'combat' || paused || helper || drafting()) return;
     sound.unlock();
@@ -259,73 +253,98 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     input.burst = true;
   }
 
-  const dashControl = {
-    label: t('Dash', 'Рывок'),
-    press: () => {
-      if (game?.phase !== 'combat' || !inField()) return;
-      sound.unlock();
-      input.dash = true;
-    },
-    release: (cancelled: boolean) => {
-      if (cancelled) input.dash = false;
-    },
-  };
-
-  const rig = new TouchRig(document.getElementById('hud')!, {
-    burst: {
-      label: t('Counterjet', 'Контрструя'),
-      press: pressBurst,
-    },
-    pulse: {
-      label: t('Pulse', 'Импульс'),
-      press: () => {
-        if (game?.phase === 'combat') input.pulse = true;
+  const rig = new TouchRig(
+    document.getElementById('hud')!,
+    {
+      burst: {
+        label: t('Counterjet', 'Контрструя'),
+        press: pressBurst,
+      },
+      pulse: {
+        label: t('Pulse', 'Импульс'),
+        press: () => {
+          if (game?.phase === 'combat') input.pulse = true;
+        },
+      },
+      use: {
+        label: t('Use', 'Действие'),
+        press: () => {
+          sound.unlock();
+          useField();
+        },
+      },
+      tank: {
+        label: t('Tank', 'Бак'),
+        press: () => {
+          if (!game || !inField()) return;
+          sound.unlock();
+          game.useEmergencyTank();
+          focusStreet();
+        },
       },
     },
-    glide: thrusterControl,
-    dash: dashControl,
-    use: {
-      label: t('Use', 'Действие'),
-      press: () => {
+    {
+      prep: () => game?.phase === 'prep',
+      combat: () => game?.phase === 'combat',
+      press: (x, y) => {
+        if (!game || paused || helper || drafting() || polygon?.session.paused) return;
+        if (game.phase !== 'combat') return;
+        const aimed = streets.aim(x, y);
+        if (!aimed) return;
         sound.unlock();
-        useField();
+        touchPress = aimed;
+        aimAt = aimed;
       },
+      cancelPress: () => {
+        touchPress = null;
+      },
+      place: (x, y) => {
+        if (!game || paused || helper || drafting() || polygon?.session.paused) return;
+        if (game.phase !== 'prep') return;
+        const tile = streets.aim(x, y);
+        if (!tile) return;
+        sound.unlock();
+        buildGuide.tap(game, tile);
+      },
+      // Both gestures mirror the quick-action buttons: Counterjet fires an instant
+      // burst, Dash asks the game to dash along the current slide vector.
+      counterjet: pressBurst,
+      dash: (direction) => {
+        if (game?.phase !== 'combat' || !inField()) return;
+        if (Math.hypot(direction.x, direction.z) < 0.01) return;
+        sound.unlock();
+        dashDirection = [direction.x, direction.z];
+        input.dash = true;
+      },
+      gliding: () => Boolean(game?.player.gliding),
     },
-  });
+  );
   const pulseText = rig.buttons.get('pulse')!.querySelector('span')!;
   const burstMeter = new BurstMeter(document.getElementById('hud')!, rig.buttons.get('burst')!);
-  const glideButton = rig.buttons.get('glide')!;
-  glideButton.setAttribute('aria-label', t('Hold to glide', 'Удерживай для скольжения'));
-  const dashButton = rig.buttons.get('dash')!;
-  dashButton.setAttribute('aria-describedby', 'dash-status');
 
-  function syncGlide(button: HTMLButtonElement, player: Game['player'], available = true) {
-    if (button.disabled === available) button.disabled = !available;
-    const state = player.thrusting
-      ? 'thrust'
-      : player.gliding
-        ? 'coast'
-        : player.water <= 0
-          ? 'dry'
-          : 'ready';
-    if (button.dataset.glide !== state) button.dataset.glide = state;
+  function pulseButtonState(view: Game) {
+    const pulse = view.rules?.ability.pulse;
+    if (pulse?.enabled === false) return 'disabled';
+    if (view.player.pulseCooldown > 0) return 'cooldown';
+    return view.player.water < (pulse?.cost ?? PULSE_LITERS) ? 'dry' : 'ready';
   }
 
   function clearInput(reason: 'all' | 'phase' | 'draft' = 'all') {
     keys.clear();
     lastTap = '';
     dashDirection = undefined;
-    clearTouchAim();
+    touchPress = null;
     if (mouseCapture !== undefined && canvas.hasPointerCapture(mouseCapture))
       canvas.releasePointerCapture(mouseCapture);
     mouseCapture = undefined;
     if (reason !== 'phase') rig.reset();
+    pendingPress = null;
     input.spray = false;
     input.burst = false;
     input.pulse = false;
     input.glide = false;
     input.dash = false;
-    touchGlide = false;
+    mobileHud?.closeDrawer();
     elapsed = 0;
     const active = game;
     if (active && !polygon) {
@@ -349,7 +368,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     clearInput();
     setOverview(false);
     game = new Game(short, undefined, false, route, start, { variationSeed });
-    nozzles.set('campaign', structuredClone(pair), game);
+    nozzles.set(structuredClone(pair), game);
     dashboard.nozzlePair(pair);
     game.equip(pair);
     aimAt = null;
@@ -364,17 +383,23 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
 
   function pause(panel: PausePanel = 'settings') {
     if (polygon) return polygon.pause();
+    if (!game && panel === 'bench') {
+      practice.stop();
+      nozzles.set(pair);
+      paused = panel;
+      return;
+    }
     if (!game || !LIVE[game.phase] || paused || helper || drafting()) return;
     if (panel === 'bench' && game.phase !== 'prep') return;
     clearInput();
-    if (panel === 'bench') nozzles.set('campaign', nozzles.current(), game);
+    if (panel === 'bench') nozzles.set(nozzles.current(), game);
     paused = panel;
   }
 
   function resume() {
     paused = null;
     sound.unlock();
-    focusStreet();
+    if (game) focusStreet();
   }
 
   function skip() {
@@ -413,9 +438,9 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
       menu: () => {
         clearInput();
         game = null;
-        nozzles.set('garage', structuredClone(pair));
+        nozzles.set(structuredClone(pair));
         dashboard.nozzlePair(pair);
-        practice.select(pair.slots[pair.active]);
+        practice.select(pair.slots[pair.active], pair.mutators[pair.active]);
         setOverview(false);
         helper = false;
         paused = null;
@@ -437,8 +462,16 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
       settings: (patch) => {
         Object.assign(settings, patch);
         if (patch.graphics) streets.setGraphics(patch.graphics);
+        if (patch.stickScale !== undefined)
+          settings.stickScale = applyStickScale(document.documentElement, patch.stickScale);
         save('settings', settings);
       },
+      nextTrack: () => {
+        sound.unlock();
+        return sound.nextTrack();
+      },
+      hasNextTrack: () => sound.hasNextTrack(),
+      hasMusic: () => sound.hasMusic(),
       closeHelper,
     },
     settings,
@@ -451,6 +484,8 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     else game.useEmergencyTank();
     focusStreet();
   });
+  mobileHud = new MobileHud();
+  new FullscreenControl();
 
   const labButton = document.querySelector<HTMLButtonElement>('#polygon')!;
   labButton.addEventListener('click', () => {
@@ -472,15 +507,15 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
         game = null;
         pointer = aimAt = null;
         document.body.classList.remove('in-polygon');
-        nozzles.set('garage', structuredClone(pair));
+        nozzles.set(structuredClone(pair));
         dashboard.nozzlePair(pair);
-        practice.select(pair.slots[pair.active]);
+        practice.select(pair.slots[pair.active], pair.mutators[pair.active]);
         streets.selectActor(undefined);
         labButton.focus();
       },
     });
     game = polygon.session.game;
-    nozzles.set('polygon', polygon.session.pair, game);
+    nozzles.set(polygon.session.pair, game);
     Object.assign(input.aim, game.player.aim);
     previous = performance.now();
     focusStreet();
@@ -509,6 +544,29 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     aimAt = streets.aim(pointer.x, pointer.z);
   }
 
+  // Consume a press only on a simulation tick. A release between frames still
+  // produces one sample aimed where the press landed, not at the last eased aim.
+  function sampleHose() {
+    const combat = inField() && game?.phase === 'combat';
+    const stickSpray = combat && (rig.directAim !== null || rig.aiming);
+    input.spray = !!pendingPress || mouseCapture !== undefined || touchPress !== null || stickSpray;
+    if (pendingPress) {
+      Object.assign(input.aim, pendingPress);
+      pendingPress = null;
+    }
+    if (touchPress) {
+      Object.assign(input.aim, touchPress);
+      touchPress = null;
+    }
+  }
+
+  function pressMouse(event: PointerEvent) {
+    if (!aimAt) return;
+    mouseCapture = event.pointerId;
+    pendingPress = aimAt;
+    canvas.setPointerCapture(event.pointerId);
+  }
+
   window.addEventListener('pointermove', aimPointer);
   window.addEventListener('resize', () => {
     if (pointer) aimAt = streets.aim(pointer.x, pointer.z);
@@ -516,80 +574,48 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   canvas.addEventListener('pointerdown', (event) => {
     if (!game || paused || helper || drafting()) return;
     if (polygon?.session.paused) return;
-    if (event.pointerType === 'touch') {
-      if (touchAim || (game?.phase !== 'prep' && game?.phase !== 'combat')) return;
-      event.preventDefault();
-      sound.unlock();
-      const place = game?.phase === 'prep';
-      touchAim = {
-        id: event.pointerId,
-        x: event.clientX,
-        y: event.clientY,
-        aimX: event.clientX,
-        aimY: event.clientY,
-        place,
-      };
-      aimAt = streets.aim(event.clientX, event.clientY);
-      canvas.setPointerCapture(event.pointerId);
-      input.spray = !place;
-      return;
-    }
+    if (event.pointerType === 'touch') return;
     aimPointer(event);
     focusStreet();
     sound.unlock();
     if (game?.phase === 'prep' && event.button === 0 && aimAt) buildGuide.attempt(game, aimAt);
     if (game?.phase !== 'combat') return;
-    if (event.button === 0) {
-      input.spray = true;
-      mouseCapture = event.pointerId;
-      canvas.setPointerCapture(event.pointerId);
-    }
+    if (event.button === 0) pressMouse(event);
     if (event.button === 2) pressBurst();
   });
   canvas.addEventListener('pointermove', (event) => {
     // Chorded mouse buttons report pointermove, not pointerdown/up.
-    if (event.pointerType === 'mouse') {
+    if (event.pointerType === 'mouse' && inField() && !polygon?.session.paused) {
       if (event.button === 2 && event.buttons & 2) {
         aimPointer(event);
         pressBurst();
       }
-      if (event.button === 0 && game?.phase === 'combat' && !paused && !helper && !drafting())
-        input.spray = !!(event.buttons & 1);
+      if (event.button === 0 && game?.phase === 'combat') {
+        if (event.buttons & 1) {
+          aimPointer(event);
+          pressMouse(event);
+        } else if (mouseCapture === event.pointerId) mouseCapture = undefined;
+      }
     }
-    if (touchAim?.id !== event.pointerId) return;
-    touchAim.aimX = event.clientX;
-    touchAim.aimY = event.clientY;
-    aimAt = streets.aim(event.clientX, event.clientY);
-  });
-  canvas.addEventListener('pointerup', (event) => {
-    if (touchAim?.id !== event.pointerId) return;
-    if (
-      touchAim.place &&
-      game?.phase === 'prep' &&
-      !paused &&
-      !helper &&
-      Math.hypot(touchAim.x - event.clientX, touchAim.y - event.clientY) < 14
-    ) {
-      const tile = streets.aim(event.clientX, event.clientY);
-      if (tile) buildGuide.tap(game, tile);
-    }
-    clearTouchAim();
   });
   for (const type of ['pointercancel', 'lostpointercapture'] as const) {
     canvas.addEventListener(type, (event) => {
-      if (touchAim?.id === event.pointerId) clearTouchAim();
-      else if (event.pointerType !== 'touch') {
-        input.spray = false;
-      }
+      if (mouseCapture !== event.pointerId) return;
+      mouseCapture = undefined;
+      pendingPress = null;
     });
   }
   window.addEventListener('pointerup', (event) => {
-    if (event.pointerType === 'touch') return;
-    if (event.button === 0) input.spray = false;
+    if (mouseCapture === event.pointerId) mouseCapture = undefined;
   });
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
   window.addEventListener('keydown', (event) => {
+    if (!game && paused === 'bench' && event.key === 'Escape') {
+      event.preventDefault();
+      resume();
+      return;
+    }
     if (!game || drafting() || event.defaultPrevented) return;
     if (polygon && event.target instanceof Element && event.target.closest('#polygon-ui')) return;
     if (polygon && !event.repeat) {
@@ -704,15 +730,25 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
 
     if (touchPlaying && game) {
       const combat = game.phase === 'combat';
-      for (const action of ['burst', 'pulse', 'dash']) {
-        const button = rig.buttons.get(action)!;
-        if (button.hidden !== !combat) button.hidden = !combat;
-      }
+      const burstButton = rig.buttons.get('burst')!;
+      if (burstButton.hidden !== !combat) burstButton.hidden = !combat;
+      const pulseButton = rig.buttons.get('pulse')!;
+      if (pulseButton.hidden !== !combat) pulseButton.hidden = !combat;
       const cooldown = Math.ceil(game.player.pulseCooldown);
       const pulse = t('Pulse', 'Импульс');
       const pulseLabel = cooldown ? `${pulse} ${cooldown}${t('s', ' с')}` : pulse;
       if (pulseText.textContent !== pulseLabel) pulseText.textContent = pulseLabel;
-      syncGlide(glideButton, game.player, game.phase === 'prep' || combat);
+      const pulseState = pulseButtonState(game);
+      if (pulseButton.dataset.pulse !== pulseState) pulseButton.dataset.pulse = pulseState;
+      const tankButton = rig.buttons.get('tank')!;
+      const showTank = game.emergencyTanks > 0;
+      if (tankButton.hidden !== !showTank) tankButton.hidden = !showTank;
+      const useButton = rig.buttons.get('use')!;
+      const useReady = String(!!game.interaction);
+      if (useButton.dataset.ready !== useReady) useButton.dataset.ready = useReady;
+      rig.setActionCount(
+        (burstButton.hidden ? 0 : 1) + (pulseButton.hidden ? 0 : 1) + 1 + (tankButton.hidden ? 0 : 1),
+      );
     }
     if (game && (polygon || (!paused && !helper && !drafting()))) {
       const dx =
@@ -723,9 +759,20 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
         +Boolean(keys.has('KeyW') || keys.has('ArrowUp'));
       const moveX = dx || rig.vector.x;
       const moveZ = dz || rig.vector.z;
-      input.glide = inField() && (touchGlide || keys.has('ShiftLeft') || keys.has('ShiftRight'));
-      if (touchAim) aimAt = streets.aim(touchAim.aimX, touchAim.aimY);
-      else if (pointer) aimAt = streets.aim(pointer.x, pointer.z);
+      input.glide =
+        inField() &&
+        ((rig.sliding && game?.phase === 'combat') || keys.has('ShiftLeft') || keys.has('ShiftRight'));
+      const aimPower = Math.hypot(rig.aimVector.x, rig.aimVector.z);
+      const directAim = rig.directAim;
+      if (directAim) {
+        aimAt = streets.aim(directAim.x, directAim.y);
+      } else if (aimPower > 0) {
+        const reach = 7.5 / aimPower;
+        aimAt = {
+          x: game.player.x + rig.aimVector.x * reach,
+          z: game.player.z + rig.aimVector.z * reach,
+        };
+      } else if (pointer) aimAt = streets.aim(pointer.x, pointer.z);
       if (aimAt) {
         const snap = game?.phase === 'prep' ? 1 : 1 - Math.exp(-dt * 38 * settings.sensitivity);
         input.aim.x += (aimAt.x - input.aim.x) * snap;
@@ -733,6 +780,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
       }
       if (polygon) {
         polygon.frame(dt, () => {
+          sampleHose();
           const sample = {
             ...input,
             aim: { ...input.aim },
@@ -750,6 +798,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
         // A quick second tap can be released before the next simulation tick.
         input.x = dashDirection?.[0] ?? moveX;
         input.z = dashDirection?.[1] ?? moveZ;
+        sampleHose();
         game.step(STEP, input);
         dashDirection = undefined;
         input.burst = false;
@@ -757,7 +806,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
         input.dash = false;
         elapsed -= STEP;
         if (phase !== game.phase) {
-          if (game.phase === 'prep') nozzles.set('campaign', nozzles.current(), game);
+          if (game.phase === 'prep') nozzles.set(nozzles.current(), game);
           clearInput('phase');
           buildGuide.reset();
         }
@@ -794,16 +843,19 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     bearings.draw(polygon ? null : game, overview);
     if (game) {
       const audible = !paused && !helper && !drafting() && !polygon?.session.paused && !document.hidden;
+      const menuMix = paused === 'settings' || game.phase === 'upgrade' || drafting();
       sound.render(
         game.events,
         audible && game.player.spraying,
         game.player.water,
         settings.volume,
-        audible && game.phase === 'combat' ? 'game' : 'calm',
+        musicCue(game.phase),
         game.enemies.length,
         audible && game.player.thrusting,
         audible && playing && game.player.mutator === 'railgun' ? game.player.hammerCharge : 0,
         game,
+        menuMix,
+        audible,
       );
       game.events.length = 0;
     } else {

@@ -129,7 +129,7 @@ function tray() {
   const { game, ctx, x, z } = street();
   const gear = entries.G03.behavior.create();
   game.player.water = 40;
-  const bolt = { x: x + 2, z, dx: -1, dz: 0 };
+  const bolt = { x: x + 2, z, dx: -1, dz: 0, mass: 0.1, speed: 9 };
   gear.ability!(ctx, 'pulse');
   game.combatTick = 150;
   gear.ability!(ctx, 'counterjet');
@@ -141,6 +141,13 @@ function tray() {
   gear.ability!(ctx, 'counterjet');
   return { game, ctx, gear, bolt };
 }
+
+test('a fast bolt crosses a tray between ticks, but not through a clipped segment', () => {
+  const { ctx, gear, bolt } = tray();
+  const fast = { ...bolt, x: bolt.x + 2, speed: 480 };
+  expect(gear.intercept!(ctx, { ...fast, travel: 0.5 })).toBe(false);
+  expect(gear.intercept!(ctx, { ...fast, travel: 8 })).toBe(true);
+});
 
 test('G03 leaves a stationary tray: first hostile bolt only, including the last active tick', () => {
   const { game, ctx, gear, bolt } = tray();

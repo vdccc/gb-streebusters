@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { UNITS } from './content';
 import { Fight } from './fight';
+import { JET_SPEED } from './flight';
 import { Game, STEP } from './game';
 import type { EnemyKind } from './model';
 import { cellAt, NO_CELL } from './world';
@@ -52,11 +53,11 @@ test.each(['clerk', 'courier', 'sludge'] as const)(
     let contact = 0;
     for (let i = 0; i < 120 && bot.hp > 0; i++) {
       fight.step(STEP, { ...idle, spray: true });
-      if (bot.hp < bot.capacity) contact += STEP;
+      if (bot.hp < bot.capacity) contact++;
     }
     expect(bot.hp).toBeLessThanOrEqual(0);
-    expect(contact).toBeGreaterThanOrEqual(0.45);
-    expect(contact).toBeLessThanOrEqual(0.6);
+    expect(contact * STEP).toBeGreaterThanOrEqual(0.45);
+    expect(contact * STEP).toBeLessThanOrEqual(0.6);
   },
 );
 
@@ -275,6 +276,19 @@ test('Pulse stays inside the close ring, tapering damage and especially shove to
   expect(game.player.pulseCooldown).toBe(5);
 });
 
+function bowl(game: Game, launcher: Fight['enemies'][number], fixed = false) {
+  const arrival = Math.ceil((launcher.x - game.player.x) / (JET_SPEED * STEP));
+  game.step(0, { ...idle, burst: true });
+  // Preserve the exact entry gap or tie when testing the collision solver in isolation.
+  for (let tick = 1; tick < arrival; tick++) {
+    if (fixed) game.stepPractice(STEP, idle);
+    else game.step(STEP, idle);
+  }
+  expect(launcher.hp).toBe(launcher.capacity);
+  expect(launcher.vx).toBe(0);
+  game.step(STEP, idle);
+}
+
 test.each([false, true])(
   'Counterjet bowls two dry contacts on separate ticks (reverse: %s)',
   (reverse) => {
@@ -288,7 +302,7 @@ test.each([false, true])(
     if (reverse) game.enemies.reverse();
     const losses = () => line.map((bot) => bot.capacity - bot.hp);
 
-    game.step(STEP, { ...idle, burst: true });
+    bowl(game, first);
     expect(losses()).toEqual([8, 8, 0, 0]);
     expect(first.vx).toBeCloseTo(0);
     const speed = (45 * (1 - (4.35 / 5) ** 3)) / UNITS.courier.mass;
@@ -311,7 +325,7 @@ test.each(['dozer', 'inspector'] as const)('a %s absorbs a collision without dam
   const first = add('clerk', 4.85);
   const stop = add(kind, 4.85 + UNITS.clerk.radius + UNITS[kind].radius + 0.05, 0.5, 2);
   game.enemies.push(stop, first);
-  game.step(STEP, { ...idle, burst: true });
+  bowl(game, first, true);
   expect(first.hp).toBe(first.capacity - 12);
   expect(first.vx).toBeCloseTo(0);
   expect(stop.hp).toBe(stop.capacity);
@@ -343,7 +357,7 @@ test('the first ground hull wins a sweep, breaking identical entries by ID', () 
   const first = add('clerk', 5.7, 0.5, 3);
   const tied = add('clerk', 5.7, 0.5, 4);
   game.enemies.push(drone, farther, tied, first, launcher);
-  game.step(STEP, { ...idle, burst: true });
+  bowl(game, launcher, true);
 
   expect(first.hp).toBe(first.capacity - 8);
   for (const bot of [drone, farther, tied]) expect(bot.hp).toBe(bot.capacity);
@@ -355,7 +369,7 @@ test('an expired launch keeps sliding but no longer damages a late contact', () 
   const late = add('clerk', 7.69, 0.5, 2);
   first.stun = late.stun = 1;
   game.enemies.push(first, late);
-  game.step(STEP, { ...idle, burst: true });
+  bowl(game, first);
   for (let i = 1; i < 20; i++) game.step(STEP, idle);
 
   expect(late.x - first.x).toBeLessThan(2 * UNITS.clerk.radius);

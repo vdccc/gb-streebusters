@@ -1,8 +1,10 @@
-import { cellAt, hullEntry } from '../grid';
+import { impulse, projectileMass } from '../flight';
+import { cellAt } from '../grid';
 import { t } from '../i18n';
 import type { Enemy, Point } from '../model';
 import { knob, type Family, type Frame, type Mechanic } from './behavior';
 import type { CombatContext, Footprint } from './contracts';
+import { sweepWater } from './water-flight';
 
 type CartId = 'G11' | 'G17' | 'G18';
 type Tool = 'G11' | 'G12' | 'G13' | 'G14';
@@ -212,33 +214,55 @@ function kite(): Mechanic {
   };
 }
 
-function plate(ctx: CombatContext, unit: Enemy, rank: number) {
+const PLATE_SPEED = 20;
+const PLATE_MASS = projectileMass(4, PLATE_SPEED);
+
+interface Plate {
+  body: Footprint;
+  origin: Point;
+  ux: number;
+  uz: number;
+  remaining: number;
+  damage: number;
+}
+
+function plate(ctx: CombatContext, unit: Enemy, rank: number): Plate {
   const rules = ctx.rules.mechanic.G13;
-  const ux = Math.sin(unit.facing),
-    uz = Math.cos(unit.facing);
-  const end = { x: unit.x + ux * rules.reach, z: unit.z + uz * rules.reach };
-  const wall = ctx.clip(unit, end);
-  let length = wall;
-  let target: Enemy | undefined;
-  for (const bot of ctx.units) {
-    if (bot === unit || bot.hp <= 0) continue;
-    const radius = ctx.rules.enemy[bot.kind].radius;
-    const hit = hullEntry(bot.x - unit.x, bot.z - unit.z, ux, uz, radius, length);
-    if (hit > length || (hit === wall && wall < rules.reach - 1e-8)) continue;
-    if (hit === length && target && target.id < bot.id) continue;
-    target = bot;
-    length = hit;
-  }
-  end.x = unit.x + ux * length;
-  end.z = unit.z + uz * length;
-  mark(ctx, 'G13', unit, end, 12, 0.18, target?.id);
+  const duration = Math.ceil((60 * rules.reach) / PLATE_SPEED);
+  const body = mark(ctx, 'G13', unit, unit, duration + 1, 0.18);
+  body.shape = 'disk';
   ctx.signal('clack', unit);
-  if (!target) return;
-  const force = 1 + 0.12 * ctx.game.survivors.rank.gate;
-  ctx.hit(target, ranked(rank, rules) * force, 'G13', 0, unit, false);
+  return {
+    body,
+    origin: { x: unit.x, z: unit.z },
+    ux: Math.sin(unit.facing),
+    uz: Math.cos(unit.facing),
+    remaining: rules.reach,
+    damage: ranked(rank, rules) * (1 + 0.12 * ctx.game.survivors.rank.gate),
+  };
+}
+
+function advancePlate(ctx: CombatContext, shot: Plate) {
+  const { body, ux, uz } = shot;
+  const step = PLATE_SPEED / 60;
+  const span = Math.min(step, shot.remaining);
+  const hit = sweepWater(ctx, body, ux, uz, span, body.radius, span / step);
+  body.end.x = body.x;
+  body.end.z = body.z;
+  body.x = hit.end.x;
+  body.z = hit.end.z;
+  shot.remaining -= hit.distance;
+  if (!hit.target && !hit.blocked && shot.remaining > 1e-8) return true;
+  body.remaining = 0;
+  if (hit.target) {
+    const push = impulse(PLATE_MASS, PLATE_SPEED, 1);
+    ctx.hit(hit.target, shot.damage, 'G13', push, shot.origin);
+  }
+  return false;
 }
 
 function press(): Mechanic {
+  const plates: Plate[] = [];
   let ready = 0,
     rank = 1;
   return {
@@ -252,9 +276,16 @@ function press(): Mechanic {
       const rules = ctx.rules.mechanic.G13;
       if (ctx.rules.enemy[unit.kind].mass < 2 || distance(unit, ctx.player) > rules.range) return;
       ready = readyAt(ctx, rules.recharge);
-      plate(ctx, unit, rank);
+      plates.push(plate(ctx, unit, rank));
+    },
+    settle(ctx) {
+      let keep = 0;
+      for (const shot of plates) if (advancePlate(ctx, shot)) plates[keep++] = shot;
+      plates.length = keep;
     },
     endWave() {
+      for (const shot of plates) shot.body.remaining = 0;
+      plates.length = 0;
       ready = 0;
     },
   };

@@ -4,12 +4,18 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#060e19" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Streetbusters" />
     <meta
       name="description"
       content="A municipal street defense game. The city gave you a hose and a work order."
     />
     <title data-ru="Streetbusters | Городские службы">Streetbusters | Municipal Public Works</title>
     <link rel="icon" href="/streetbusters.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
   </head>
   <body>
     <canvas
@@ -35,6 +41,26 @@
         </symbol>
         <symbol id="pause-icon" viewBox="0 0 24 24">
           <path fill="none" stroke="currentColor" stroke-width="2.5" d="M8 5v14m8-14v14" />
+        </symbol>
+        <symbol id="fullscreen-icon" viewBox="0 0 24 24">
+          <path
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"
+          />
+        </symbol>
+        <symbol id="fullscreen-exit-icon" viewBox="0 0 24 24">
+          <path
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M9 4v5H4m11 0V4h5m0 11h-5v5M4 15h5v5"
+          />
         </symbol>
         <symbol id="anthropipe-mark" viewBox="0 0 32 32">
           <path
@@ -92,6 +118,15 @@
             ><span data-ru="Рекорд">High score</span> <strong id="menu-best">0</strong></span
           >
           <nav aria-label="Garage" data-ru-label="Гараж">
+            <button
+              type="button"
+              id="garage-bench"
+              aria-haspopup="dialog"
+              aria-controls="bench"
+              data-ru="Мастерская"
+            >
+              Fitting Bench
+            </button>
             <button type="button" id="polygon" data-ru="Полигон">Test Polygon</button>
             <button type="button" id="open-equipment" data-ru="Снаряжение">Equipment</button>
             <button
@@ -125,15 +160,10 @@
         </header>
         <div id="garage-stage">
           <select
-            id="hammer-test"
-            aria-label="Hammer test mode"
-            data-ru-label="Режим испытания гидроудара"
-            hidden
-          >
-            <option value="standard" data-ru="Гидроудар">Water Hammer</option>
-            <option value="gau" data-ru="GAU · 30 мм">GAU · 30 mm</option>
-            <option value="railgun" data-ru="Рельсотрон">Railgun</option>
-          </select>
+            id="test-mutator"
+            aria-label="Test modifier"
+            data-ru-label="Испытать модификатор"
+          ></select>
           <output
             id="test-readout"
             aria-label="Spray test"
@@ -217,8 +247,14 @@
         </dl>
         <dl class="touch-guide">
           <div>
-            <dt><b data-ru="Левый стик">Left stick</b></dt>
-            <dd data-ru="Движение">Move</dd>
+            <dt><b data-ru="Стики">Sticks</b></dt>
+            <dd
+              data-ru="Слева: короткий жест — шаг (движение), дальше за внешнее кольцо — скольжение, разворот в скольжении — Контрструя, два быстрых касания в скольжении — рывок по направлению скольжения. Справа: веди — прицел и струя. Стик появляется под пальцем."
+            >
+              Left half: small drag moves (walks), push past the outer ring to slide, reverse while
+              sliding for Counterjet, double-tap while sliding to Dash in the slide direction. Right
+              half: drag to aim and spray. The stick appears under your finger.
+            </dd>
           </div>
           <div data-art="action:salvage">
             <dt><b data-ru="Улучшения">Upgrades</b></dt>
@@ -238,15 +274,11 @@
             <dt><b data-ru="Действие">Use</b></dt>
             <dd data-ru="Нажми для взаимодействия или ремонта">Tap to interact or repair</dd>
           </div>
-          <div data-art="transport:ship">
-            <dt><b data-ru="Карта">Map</b></dt>
-            <dd data-ru="Обзор района. Во время подготовки видны места первых двух высадок">
-              Show the district and preview the first two landings in prep
-            </dd>
-          </div>
           <div>
             <dt><b data-ru="Пауза">Pause</b></dt>
-            <dd data-ru="Открыть меню паузы">Open the pause menu</dd>
+            <dd data-ru="Открыть меню паузы на верхнем правом краю">
+              Open the pause menu at the top-right corner
+            </dd>
           </div>
         </dl>
       </template>
@@ -269,6 +301,9 @@
                 <span id="phase-name"></span
                 ><strong><b id="wave-number"></b><span id="wave-limit"></span></strong>
               </div>
+              <strong class="mobile-wave" aria-hidden="true"
+                ><span id="mobile-wave-number"></span><span id="mobile-wave-limit"></span
+              ></strong>
               <time id="wave-clock" aria-label="Time remaining" data-ru-label="Осталось времени"></time>
               <span id="landing-alert" class="sr-only" role="status" aria-atomic="true"></span>
             </div>
@@ -356,6 +391,16 @@
             </dl>
           </div>
           <div class="hud-right">
+            <button
+              type="button"
+              class="view-button fullscreen-button"
+              data-fullscreen-toggle
+              aria-pressed="false"
+              aria-label="Fullscreen"
+              data-ru-label="Полноэкранный режим"
+            >
+              <svg aria-hidden="true"><use href="#fullscreen-icon" /></svg>
+            </button>
             <button
               type="button"
               class="pause-button"
@@ -567,7 +612,9 @@
                     <dt data-ru="Скольжение и занос">Glide &amp; slide</dt>
                     <dd>
                       <span class="brief-key">Shift</span
-                      ><span class="brief-touch" data-ru="Скольжение">Glide</span>
+                      ><span class="brief-touch" data-ru="Резче веди стик — скольжение"
+                        >Hard drag to slide</span
+                      >
                       <span
                         data-ru="Удерживай, чтобы скользить и таранить, отпусти, чтобы катиться по инерции. На скорости направь меха назад для разворота за 4 л. Без улучшений доступен один разворот за скольжение. На чистой мокрой дороге скорость выше, а расход воды меньше."
                         >Hold to glide and ram; release to coast. Steer back at speed for a 4 L Kickturn.
@@ -586,11 +633,15 @@
                       <span class="brief-key" data-ru="дважды нажми одну из клавиш WASD или стрелку"
                         >double-tap a WASD or arrow key</span
                       >
-                      <span class="brief-touch" data-ru="нажми «Рывок»">tap Dash</span>
                       <span
-                        data-ru="для рывка. Работает и накатом. Уничтожь лёгкого бота тараном, чтобы совершить ещё один рывок за то же скольжение. Каждый рывок стоит 12 л."
-                        >to dash, even while coasting. Ram and destroy a light bot to dash once more in
-                        the same glide. Each dash costs 12 L.</span
+                        class="brief-touch"
+                        data-ru="дважды коснись в скольжении — рывок по направлению скольжения"
+                        >double-tap while sliding to dash that way</span
+                      >
+                      <span
+                        data-ru=". Работает и накатом. Уничтожь лёгкого бота тараном, чтобы совершить ещё один рывок за то же скольжение. Каждый рывок стоит 12 л."
+                        >, even while coasting. Ram and destroy a light bot to dash once more in the same
+                        glide. Each dash costs 12 L.</span
                       >
                     </dd>
                   </div>
@@ -675,7 +726,7 @@
             <section aria-labelledby="briefing-controls">
               <h3 id="briefing-controls" data-ru="Другие действия">Other controls</h3>
               <div class="controls-content" data-field-controls="briefing"></div>
-              <p class="briefing-tip">
+              <p class="briefing-tip tip-map">
                 <strong data-ru="Карта:">Map:</strong>
                 <span data-ru="Следи за подходами к району. Со второй волны жди ещё и десант с дронов."
                   >Check the approaches for incoming crews. From wave two, watch for drone drops
@@ -697,23 +748,29 @@
                 <div>
                   <dt data-ru="Мастерская">Fitting Bench</dt>
                   <dd
-                    data-ru="Во время подготовки выбери две насадки: «Игла», «Трезубец», «Веер», «Двойной ротор», «Гидроудар» или «Проводник». «Экономия» подходит любой насадке, «Рикошет» — «Игле», а «Упор», GAU и «Рельсотрон» — «Гидроудару»."
+                    data-ru="Во время подготовки выбери две насадки: «Игла», «Трезубец», «Веер», «Двойной ротор», «Гидроудар» или «Проводник». «Экономия» подходит всем шести, «Рикошет» — «Игле», а «Упор», GAU и «Рельсотрон» — «Гидроудару». Для двойного ротора выбери «Ротор ×4» или «Ротор ×8»."
                   >
                     Choose two in prep: Needle, Trident, Street Fan, Twin Rotor, Water Hammer or Chain
-                    Conductor. Try Flow Saver on any nozzle, Bank Shot on Needle or Backstop, GAU or
-                    Railgun on Hammer.
+                    Conductor. Try Flow Saver on any of these six, Bank Shot on Needle or Backstop, GAU
+                    or Railgun on Hammer. Twin Rotor takes Quad Rotor or Octo Rotor for four or eight
+                    jets.
                   </dd>
                 </div>
                 <div>
                   <dt data-ru="Веер + Проводник">Street Fan + Chain Conductor</dt>
                   <dd data-demo="nozzle:conductor">
-                    <span data-ru="Намочи группу ботов «Веером».">Soak a pack with Street Fan.</span>
+                    <span
+                      data-ru="Проведи «Веером» по толпе. Брызги летят на 8 клеток и мочат до трёх других ботов без урона."
+                      >Sweep a pack with Street Fan. Droplets fly up to 8 tiles and soak up to three
+                      other bots without damaging them.</span
+                    >
                     <span class="brief-key" data-ru="Нажми Q">Press Q</span
                     ><span class="brief-touch" data-ru="Коснись насадки">Tap the nozzle</span>
                     <span
-                      data-ru="для смены насадки и бей струёй под напором по мокрому боту. Разряд до трёх раз перескакивает на ближайшего видимого мокрого бота на земле в радиусе 3 клеток. Перезарядка — 0,4 с."
-                      >to swap, then spray a wet bot under pressure. The arc jumps to the nearest visible
-                      wet ground bot within 3 tiles, up to three times. It recharges in 0.4 s.</span
+                      data-ru="и попади «Проводником» в мокрого бота. Разряд скачет между мокрыми ботами на 8 клеток. В плотной группе урон — по 12 каждому, на дальних скачках — 9, 6 и 3. Перезарядка — 0,4 с."
+                      >to swap, then hit a wet bot with Chain Conductor. The shock jumps up to 8 tiles
+                      between wet bots. It deals 12 damage each in a tight pack, or 9, 6 and 3 on distant
+                      jumps. Recharge: 0.4 s.</span
                     >
                   </dd>
                 </div>
@@ -721,11 +778,11 @@
                   <dt data-ru="Блок конденсаторов">Capacitor Bank</dt>
                   <dd
                     data-demo="field:capacitor"
-                    data-ru="Появляется в полевом комплекте со второй волны. Каждый перехваченный контрструёй снаряд даёт один заряд. Максимум — три. Следующая цепь потратит один заряд и повысит урон до учёта брони с 9/6/3 до 12/9/6."
+                    data-ru="С третьего уровня полевого комплекта. Контрструя копит до трёх зарядов за перехват снарядов. «Проводник» тратит один заряд: +3 урона каждой цели до вычета брони. В плотной группе урон растёт с 12 до 15."
                   >
-                    This Field Kit pick can appear from wave 2. Each bolt you catch with Counterjet
-                    stores one charge, up to three. Your next chain spends one to raise jump damage from
-                    9/6/3 to 12/9/6 before armor.
+                    This Field Kit pick can appear from KIT 3. Each bolt you catch with Counterjet stores
+                    one charge, up to three. Spend one per discharge for +3 damage to each target before
+                    armor, raising the shock from 12 to 15 in a tight pack.
                   </dd>
                 </div>
                 <div>
@@ -817,6 +874,16 @@
               <div class="pause-guides">
                 <button
                   type="button"
+                  class="fullscreen-button"
+                  data-fullscreen-toggle
+                  aria-pressed="false"
+                  aria-label="Fullscreen"
+                  data-ru-label="Полноэкранный режим"
+                >
+                  <svg aria-hidden="true"><use href="#fullscreen-icon" /></svg>
+                </button>
+                <button
+                  type="button"
                   id="pause-controls"
                   data-ru="Управление"
                   aria-controls="briefing"
@@ -843,6 +910,18 @@
                   type="range"
                   min="0.5"
                   max="1.5"
+                  step="0.05"
+                />
+                <label class="range-row" for="stick-size">
+                  <span data-ru="Размер стиков">Joystick size</span>
+                  <output id="stick-size-value" for="stick-size"></output>
+                </label>
+                <input
+                  id="stick-size"
+                  name="stick-scale"
+                  type="range"
+                  min="0.75"
+                  max="1.75"
                   step="0.05"
                 />
                 <label class="range-row graphics-row" for="graphics-quality">
@@ -873,6 +952,17 @@
             >
             <button type="button" id="settings-back" class="primary" data-ru="В гараж">
               Back to garage
+            </button>
+            <button
+              type="button"
+              id="music-next"
+              class="secondary"
+              aria-label="Next track"
+              data-ru="Следующий трек"
+              data-ru-label="Следующий трек"
+              hidden
+            >
+              Next track
             </button>
             <button type="button" id="resume-game" class="primary" data-ru="Продолжить" hidden>
               Resume shift

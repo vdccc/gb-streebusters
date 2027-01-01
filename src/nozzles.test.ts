@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
 import { UNITS } from './content';
+import { JET_RANGE } from './counterjet';
+import { HOSE_SPEED, JET_SPEED } from './flight';
 import { Game, STEP } from './game';
 import type { Input } from './model';
-import { BASE_NOZZLE_ORDER, NOZZLES, rotorOffset, type NozzleId } from './nozzles';
+import { BASE_NOZZLE_ORDER, HAMMER_MODS, NOZZLES, rotorOffset, type NozzleId } from './nozzles';
 import { cellAt, distance } from './world';
 
 const spray: Input = {
@@ -14,6 +16,9 @@ const spray: Input = {
   burst: false,
   refill: false,
 };
+const released = { ...spray, spray: false };
+const hoseTicks = (distance: number) => Math.ceil(distance / (HOSE_SPEED * STEP));
+
 function yard(nozzle: NozzleId) {
   const g = new Game();
   for (const tile of g.map.tiles) tile.solid = false;
@@ -82,13 +87,20 @@ test('the first living bot shields the line regardless of spawn order; water res
     ticks(g, 21);
     expect(front.hp).toBeLessThan(100);
     expect(rear.hp).toBe(100);
+    expect(rear.soak).toBeGreaterThan(0);
     expect(rear.wet).toBe(0);
+    expect(rear.directHit).toBeUndefined();
     expect(rear.vx).toBe(0);
     expect(g.player.streamEnd).toEqual({ x: front.x - UNITS.clerk.radius, z: front.z });
-    expect(g.events.filter((e) => e.kind === 'spray').at(-1)?.at).toEqual(g.player.streamEnd);
+    const sprays = g.events.filter((e) => e.kind === 'spray');
+    expect(sprays.map((e) => e.at)).toContainEqual(g.player.streamEnd);
+    expect(sprays.every((e) => e.at.x <= g.player.streamEnd.x)).toBe(true);
     expect(g.map.tiles[cellAt(4.5, 0.5)].wet).toBe(0);
     front.hp = 0;
     ticks(g, 1);
+    expect(rear.hp).toBe(100);
+    expect(g.map.tiles[cellAt(4.5, 0.5)].wet).toBe(0);
+    ticks(g, hoseTicks(rear.x - g.player.x - UNITS.clerk.radius) - 1);
     expect(rear.hp).toBeLessThan(100);
     expect(g.player.streamEnd.x).toBeCloseTo(rear.x - UNITS.clerk.radius);
     expect(g.map.tiles[cellAt(4.5, 0.5)].wet).toBeGreaterThan(0);
@@ -108,26 +120,22 @@ test('a larger hull with a farther center can be the first contact on the edge o
   expect(small.hp).toBe(100);
 });
 
-test('overlapping jets never stack damage and only Twin Rotor can reach a second hull', () => {
+test('all overlapping jets stop at the lead hull even on the lethal tick', () => {
   for (const nozzle of BASE_NOZZLE_ORDER) {
     const g = yard(nozzle);
-    ticks(g, 8);
+    // Let the warm-up packets pass before inserting the rear hull.
+    if (nozzle !== 'conductor') {
+      ticks(g, 8);
+      ticks(g, hoseTicks(7.6 * NOZZLES[nozzle].reach), released);
+    }
     const front = target(g, 1, 0.5);
     const rear = target(g, 2, 0.5);
     ticks(g, 1);
-    const damage = nozzle === 'rotary' ? 0.87 : NOZZLES[nozzle].damage;
-    expect(front.hp).toBeCloseTo(100 - 33 * STEP * damage, 8);
-    const rearHP = rear.hp;
+    const power = nozzle === 'rotary' ? 1.02 : NOZZLES[nozzle].damage;
+    expect(front.hp).toBeCloseTo(100 - 33 * STEP * power, 8);
     front.hp = 0.01;
     ticks(g, 1);
     expect(front.hp).toBeLessThanOrEqual(0);
-    if (nozzle === 'rotary') {
-      expect(rearHP).toBeLessThan(100);
-      expect(rear.hp).toBeLessThan(rearHP);
-      expect(g.player.streamLanes[0].at.x).toBeLessThan(front.x);
-      expect(g.player.streamLanes[1].at.x).toBeGreaterThan(front.x);
-      continue;
-    }
     expect(rear.hp).toBe(100);
     for (const lane of g.player.streamLanes) expect(lane.at.x).toBeLessThanOrEqual(front.x);
   }
@@ -207,7 +215,7 @@ test('innate nozzle pressure ranks direct knockback at the muzzle', () => {
     ticks(game, 1);
     return unit.vx;
   };
-  const ranked = (['hammer', 'narrow', 'triple', 'rotary', 'wide'] as const).map(shove);
+  const ranked = (['hammer', 'rotary', 'narrow', 'triple', 'wide'] as const).map(shove);
   for (let i = 1; i < ranked.length; i++) expect(ranked[i]).toBeLessThan(ranked[i - 1]);
   expect(shove('conductor')).toBeGreaterThan(0);
 });
@@ -231,7 +239,7 @@ test('Twin Rotor reaches both flanks, but neither strand washes through a wall',
   for (const lane of blocked.player.streamLanes) expect(lane.at.x).toBeCloseTo(3);
 });
 
-test('Twin Rotor damage and shove halve at twice the throat width', () => {
+test('Twin Rotor retains pressure as the orbit widens but still rewards close aim', () => {
   function contact(distance: number) {
     const game = yard('rotary');
     const unit = target(game, 0.5 + distance, 0.5);
@@ -242,14 +250,14 @@ test('Twin Rotor damage and shove halve at twice the throat width', () => {
   const near = contact(0.5);
   // Solve 0.18x + 0.04x² = 0.32, measured from the end of the throat.
   const double = contact(0.5 + (Math.sqrt(0.18 ** 2 + 4 * 0.04 * 0.32) - 0.18) / 0.08);
-  expect(double.damage).toBeCloseTo(near.damage / 2, 8);
-  expect(double.push).toBeCloseTo(near.push / 2, 8);
+  expect(double.damage).toBeCloseTo(near.damage * 0.9, 8);
+  expect(double.push).toBeCloseTo(near.push * 0.9, 8);
   const far = contact(6);
   expect(far.damage).toBeLessThan(double.damage);
   expect(far.push).toBeLessThan(double.push);
 });
 
-test('Twin Rotor splits tied hulls between jets in one tick without hitting a third', () => {
+test('coincident hulls share one deterministic blocker, not one victim per strand', () => {
   for (const reverse of [false, true]) {
     const g = yard('rotary');
     g.survivors.rank.rust = 1;
@@ -259,15 +267,62 @@ test('Twin Rotor splits tied hulls between jets in one tick without hitting a th
     if (reverse) g.enemies.reverse();
     ticks(g, 1);
     expect(first.hp).toBeLessThan(100);
-    expect(tied.hp).toBeCloseTo(first.hp, 8);
+    expect(tied.hp).toBe(100);
     expect(first.corrosion).toBeCloseTo(STEP, 8);
-    expect(tied.corrosion).toBeCloseTo(STEP, 8);
+    expect(tied.corrosion ?? 0).toBe(0);
     expect(rear.hp).toBe(100);
     for (const lane of g.player.streamLanes) expect(lane.spiral?.length).toBeCloseTo(0.25, 8);
     first.hp = 0;
     ticks(g, 10);
-    expect(rear.hp).toBeLessThan(100);
+    expect(tied.hp).toBeLessThan(100);
+    expect(rear.hp).toBe(100);
   }
+});
+
+test.each(['standard', 'quad', 'octo'] as const)('Rotor resolves converging %s strands once', (mod) => {
+  const count = mod === 'quad' ? 4 : mod === 'octo' ? 8 : 2;
+  for (const force of [0, 2]) {
+    const g = yard('rotary');
+    g.player.mutator = mod;
+    g.levels.force = force;
+    g.survivors.rank.rust = 1;
+    ticks(g, 8);
+    ticks(g, hoseTicks(7.6 * NOZZLES.rotary.reach), released);
+    const unit = target(g, 2, 0.5);
+    ticks(g, 60);
+    expect(g.player.streamLanes).toHaveLength(count);
+    ticks(g, hoseTicks(1.5) - 1, released);
+    expect(unit.corrosion).toBeCloseTo(1, 8);
+    const dps = (100 - unit.hp) / (1 + force * 0.19);
+    if (count === 2) {
+      expect(dps).toBeGreaterThan(29);
+      expect(dps).toBeLessThan(36.3);
+    } else expect(dps).toBeCloseTo(36.3, 8);
+  }
+});
+
+test('all four strands lose no pressure at range when they meet on a broad hull', () => {
+  const game = yard('rotary');
+  game.player.mutator = 'quad';
+  game.levels.width = 3;
+  ticks(game, 12);
+  ticks(game, hoseTicks(7.6 * NOZZLES.rotary.reach), released);
+  const unit = target(game, 3, 0.5);
+  ticks(game, hoseTicks(2.5 - UNITS.clerk.radius) - 1);
+  expect(unit.hp).toBe(100);
+  ticks(game, 1);
+  expect(100 - unit.hp).toBeCloseTo(36.3 * STEP, 8);
+});
+
+test.each(['quad', 'octo'] as const)('%s strands clip independently on either flank', (mod) => {
+  const g = yard('rotary');
+  g.player.mutator = mod;
+  for (const tile of g.map.tiles) if (tile.x === 4.5 && tile.z > 0) tile.solid = true;
+  const behind = target(g, 5.5, 2);
+  const clear = target(g, 4.5, -0.5);
+  ticks(g, 50);
+  expect(behind.hp).toBe(100);
+  expect(clear.hp).toBeLessThan(100);
 });
 
 test('both rotor strands stop at a breaking prop and wash the shared throat only once', () => {
@@ -297,7 +352,10 @@ test('rotor practice crosses all three plates and restarts from the same phase w
     const before = g.liters;
     for (let tick = 0; tick * STEP < 1.44; tick++) {
       g.stepPractice(Math.min(STEP, 1.44 - tick * STEP), input);
-      if (!tick) expect(g.player.streamLanes[0].spiral?.phase).toBeCloseTo(7.5 * STEP);
+      if (!tick) {
+        const fresh = g.flights.find((f) => f.lane === 0 && f.travel <= HOSE_SPEED * STEP);
+        expect(fresh?.phase).toBeCloseTo(7.5 * STEP);
+      }
       for (const { spiral, width } of g.player.streamLanes) {
         if (!spiral || spiral.length < 4) continue;
         const x = -rotorOffset(4, spiral.phase) * spiral.scale;
@@ -439,7 +497,7 @@ test('sustained per-target pressure trades damage for coverage and accounts for 
     ticks(g, 144);
     return (unit.capacity - unit.hp) / (144 * STEP);
   };
-  const damage = (['narrow', 'triple', 'rotary', 'hammer', 'wide'] as const).map(sustained);
+  const damage = (['narrow', 'rotary', 'triple', 'hammer', 'wide'] as const).map(sustained);
   expect(damage[0]).toBeCloseTo(36.3);
   for (let i = 1; i < damage.length; i++) expect(damage[i]).toBeLessThan(damage[i - 1]);
   expect(damage.at(-1)).toBeCloseTo(21.12);
@@ -453,29 +511,52 @@ test.each(['standard', 'saver'] as const)('Conductor meters one continuous jet (
   ticks(game, 12);
   expect(game.player.streamLanes).toHaveLength(1);
   expect(game.player.streamEnd.x).toBeCloseTo(0.5 + 7.6 * 0.9, 8);
+  const travel = hoseTicks(7.6 * NOZZLES.conductor.reach);
+  ticks(game, travel, released);
   const center = target(game, 4.5, 0.5);
   game.survivors.rank.abrasion = 4;
   game.survivors.rank.rust = 1;
-  ticks(game, 48);
-  expect(game.liters).toBeCloseTo(9 * 1.15 * (modifier === 'saver' ? 0.8 : 1), 8);
-  expect(center.hp).toBeCloseTo(100 - 48 * STEP * 33 * 0.7, 8);
-  expect(center.corrosion).toBeCloseTo(48 * STEP, 8);
-  expect([left.hp, right.hp]).toEqual([100, 100]);
-  expect(game.events.some((e) => e.kind === 'arc')).toBe(false);
+  const held = 90;
+  ticks(game, held);
+  // The starter soaks under sustained contact. Its drops soak both later jumps.
+  expect(game.events.filter((e) => e.kind === 'arc')).toHaveLength(5);
+  ticks(game, travel - 1, released);
+  expect(game.liters).toBeCloseTo(9 * 1.15 * (modifier === 'saver' ? 0.8 : 1) * ((12 + held) / 60), 8);
+  expect(center.hp).toBeCloseTo(100 - held * STEP * 33 * 0.7 - 3 * 12, 8);
+  expect(center.corrosion).toBeCloseTo(held * STEP, 8);
+  expect([left.hp, right.hp]).toEqual([88, 88]);
+  expect(game.events.filter((e) => e.kind === 'arc')).toHaveLength(5);
 });
 
-test.each([false, true])('Street Fan into three Conductor hops (charged=%s)', (charged) => {
+test.each([false, true])('Street Fan primes a wet starter and three jumps (charged=%s)', (charged) => {
   const game = yard('wide');
   game.skip();
   const kit = game.survivors;
   if (charged) {
     kit.capacitor = true;
     for (const x of [1.5, 2.5, 3.5]) {
-      game.threats.push({ x, z: 0.5, dx: -1, dz: 0, speed: 9, damage: 10, remaining: 8, pass: 'new' });
+      game.threats.push({
+        x,
+        z: 0.5,
+        dx: -1,
+        dz: 0,
+        speed: 9,
+        mass: 0.1,
+        damage: 10,
+        remaining: 8,
+        pass: 'new',
+      });
     }
     game.step(STEP, { ...spray, burst: true });
+    expect(game.threats).toHaveLength(3);
+    for (let caught = 1; caught <= 3; caught++) {
+      game.step(STEP, released);
+      expect(kit.capacitorCharge).toBe(caught);
+    }
     expect(game.threats).toHaveLength(0);
     expect(game.liters).toBe(19);
+    const travel = Math.ceil(JET_RANGE / (JET_SPEED * STEP));
+    for (let tick = 4; tick < travel; tick++) game.step(STEP, released);
     expect(kit.capacitorCharge).toBe(3);
   }
   const pack = [0.5, 1.4, 2.3, -0.5].map((z) => {
@@ -483,23 +564,24 @@ test.each([false, true])('Street Fan into three Conductor hops (charged=%s)', (c
     unit.stun = 2;
     return unit;
   });
-  for (let i = 0; i < 8; i++) game.step(STEP, spray);
+  for (let i = 0; i < 65; i++) game.step(STEP, spray);
   for (const unit of pack) expect(unit.wet).toBeGreaterThan(0);
+  const fanTravel = hoseTicks(7.6 * NOZZLES.wide.reach);
+  for (let tick = 1; tick < fanTravel; tick++) game.step(STEP, released);
   const before = pack.map((unit) => unit.hp);
   game.stopHose();
   game.player.nozzle = 'conductor';
   for (let i = 0; i < 8; i++) game.step(STEP, spray);
   expect(pack[0].hp).toBeLessThan(before[0]);
   const losses = pack.map((unit, i) => before[i] - unit.hp);
-  expect(losses.slice(1)).toEqual(charged ? [12, 9, 6] : [9, 6, 3]);
+  const damage = charged ? 15 : 12;
+  expect(losses.slice(1)).toEqual([damage, damage, damage]);
+  expect(losses[0]).toBeGreaterThan(damage);
   expect(kit.capacitorCharge).toBe(charged ? 2 : 0);
   expect(game.events.filter((e) => e.kind === 'crackle')).toHaveLength(1);
   const arcs = game.events.filter((e) => e.kind === 'arc');
-  expect(arcs).toHaveLength(3);
-  for (const [i, edge] of arcs.entries()) {
-    expect(distance(edge.from!, pack[i])).toBeLessThan(0.1);
-    expect(distance(edge.at, pack[i + 1])).toBeLessThan(0.1);
-  }
+  expect(arcs).toHaveLength(pack.length);
+  for (const unit of pack) expect(arcs.filter((edge) => distance(edge.at, unit) < 0.1)).toHaveLength(1);
 });
 
 test('Bank Shot reflects off either wall face, clips the second leg to one hull and pushes away from the wall', () => {
@@ -534,13 +616,14 @@ test('Bank Shot cannot bounce off a bot, pierce a lethal hit or take a second bo
   ticks(g, 24, input);
   expect(g.player.streamLanes).toHaveLength(2);
   expect(g.player.streamEnd.x).toBeCloseTo(2);
+  ticks(g, hoseTicks(7.6 * NOZZLES.narrow.reach), released);
   const unit = target(g, 1.5, 1);
   unit.hp = 0.01;
   ticks(g, 1, input);
   expect(unit.hp).toBeLessThanOrEqual(0);
   expect(g.player.streamLanes).toHaveLength(1);
   expect(g.player.streamEnd.x).toBeLessThan(1.5);
-  ticks(g, 1, input);
+  ticks(g, hoseTicks(Math.hypot(2.5, 1.25)), input);
   expect(g.player.streamLanes).toHaveLength(2);
   g.player.mutator = 'standard';
   ticks(g, 1, input);
@@ -605,7 +688,10 @@ function hammerShot(scene: PinScene, backstop: boolean) {
   if (scene.shield) {
     const rear = game.enemies[1];
     expect(rear.hp).toBe(100);
+    expect(rear.soak).toBeGreaterThan(0);
     expect(rear.wet).toBe(0);
+    expect(rear.directHit).toBeUndefined();
+    expect([rear.vx, rear.vz]).toEqual([0, 0]);
     expect(rear.corrosion ?? 0).toBe(0);
   }
   expect(game.map.tiles[cellAt(x + dx, z + dz)].wet).toBe(0);
@@ -654,16 +740,18 @@ test('Backstop shortens Hammer reach without changing its valve or affecting Nee
     const normal = yard(nozzle);
     const modified = yard(nozzle);
     modified.player.mutator = 'backstop';
+    let reach = 0;
+    let modifiedReach = 0;
     for (let n = 0; n < 65; n++) {
       ticks(normal, 1);
       ticks(modified, 1);
       expect(modified.player.spraying).toBe(normal.player.spraying);
       expect(modified.liters).toBe(normal.liters);
+      for (const flight of normal.flights) reach = Math.max(reach, flight.travel);
+      for (const flight of modified.flights) modifiedReach = Math.max(modifiedReach, flight.travel);
     }
-    const reach = distance(normal.player, normal.player.streamEnd);
-    expect(distance(modified.player, modified.player.streamEnd)).toBeCloseTo(
-      reach * (nozzle === 'hammer' ? 0.85 : 1),
-    );
+    expect(reach).toBeCloseTo(7.6 * NOZZLES[nozzle].reach);
+    expect(modifiedReach).toBeCloseTo(reach * (nozzle === 'hammer' ? 0.85 : 1));
   }
 });
 
@@ -741,6 +829,9 @@ test('Railgun kills spray forward once per wreck, not through walls or from frag
   const covered = target(g, 7.5, 2.5);
   g.map.tiles[cellAt(6.5, 2.5)].solid = true;
   ticks(g, 60);
+  expect(flank.hp).toBe(100);
+  expect(fragmentKill.hp).toBe(10);
+  ticks(g, hoseTicks(HAMMER_MODS.railgun.shrapnel.range), released);
   expect(flank.hp).toBe(76);
   expect(fragmentKill.hp).toBeLessThanOrEqual(0);
   for (const unit of [rear, wide, distant, covered]) expect(unit.hp).toBe(100);
@@ -754,6 +845,8 @@ test('each pierced Railgun kill emits its own cone', () => {
   target(g, 3.5, 0.5).hp = 80;
   const flank = target(g, 7.5, 1.5);
   ticks(g, 60);
+  expect(flank.hp).toBe(100);
+  ticks(g, hoseTicks(HAMMER_MODS.railgun.shrapnel.range), released);
   expect(flank.hp).toBe(52);
 });
 

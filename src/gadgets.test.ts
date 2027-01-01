@@ -19,16 +19,15 @@ test('new cockpit slots stay empty for construction, civic bonuses, offers and o
 });
 
 test('acquired ranks update in place and evolutions replace their base gadget', () => {
-  const game = new Game(true, 24);
-  // Leave the Wasp as the only uncapped side tool, then spend the last
-  // two queued picks after the evolution gate opens.
+  const game = new Game(true, 2);
+  // Add the Bell recipe parts only after checking the three Wasp ranks.
   const kit = game.survivors;
   kit.startWave();
   Object.assign(kit.rank, {
-    ring: 3,
-    gate: 3,
+    ring: 2,
+    gate: 0,
     coil: 3,
-    magnet: 3,
+    magnet: 0,
     bearings: 3,
     kickturn: 1,
     bumper: 1,
@@ -49,8 +48,7 @@ test('acquired ranks update in place and evolutions replace their base gadget', 
       evolved: false,
     });
   }
-  kit.startWave();
-  kit.startWave();
+  Object.assign(kit.rank, { ring: 3, gate: 3, magnet: 3 });
   game.levels.tank = 3;
   for (const card of ['wing', 'surge'] as const) {
     expect(game.openFieldDraft()).toBe(true);

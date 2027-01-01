@@ -506,6 +506,9 @@
 .briefing-tip {
   margin-top: 7px;
 }
+.touch-play .briefing-tip.tip-map {
+  display: none;
+}
 .brief-key,
 .brief-touch {
   font-size: 0.8125rem;

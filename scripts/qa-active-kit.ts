@@ -35,6 +35,12 @@ async function checkFittings(page: Page, touch: boolean) {
     assert.equal(await bank.isEnabled(), id === 'narrow');
     assert.equal(await backstop.isEnabled(), id === 'hammer');
     await checkDemo(a, `nozzle:${id}`);
+    if (id === 'rotary') {
+      for (const variant of ['quad', 'octo']) {
+        await modA.selectOption(variant);
+        await checkDemo(a, `mutator:${variant}`);
+      }
+    }
     if (id === 'hammer') {
       for (const variant of ['gau', 'railgun']) {
         await modA.selectOption(variant);
@@ -59,7 +65,7 @@ async function checkFittings(page: Page, touch: boolean) {
   await modB.selectOption('saver');
   await checkDemo(a, 'mutator:bank');
   await checkDemo(b, 'mutator:saver');
-  assert.equal(illustrations.size, 12, 'Each nozzle and mutator has a different illustration');
+  assert.equal(illustrations.size, 14, 'Each nozzle and mutator has a different illustration');
   assert.match(await a.locator('output').innerText(), /Reach 105%.*Flow 101%/);
 
   const fan = a.getByRole('button', { name: 'Street Fan' });
@@ -96,11 +102,19 @@ async function checkBackstop(page: Page, touch: boolean, press: (selector: strin
   await press('#close-bench');
   assert.match((await switcher.getAttribute('aria-label'))!, /Switch to Water Hammer · Backstop/);
   if (touch) {
-    assert(await switcher.locator('small [data-art="mutator:backstop"]').isVisible());
+    assert.equal(await switcher.locator('.swap-symbol').count(), 2);
+    assert.equal(await switcher.locator('.swap-symbol.is-active').count(), 1);
+    assert.equal(
+      await switcher.locator('.swap-symbol:not(.is-active)').getAttribute('data-nozzle'),
+      'hammer',
+      'standby pill symbol previews the incoming nozzle',
+    );
     await switcher.tap();
   } else await page.keyboard.press('q');
   const active = page.locator('#swap-nozzle[data-nozzle=hammer][data-mutator=backstop]');
   await active.waitFor();
+  if (touch)
+    assert.equal(await switcher.locator('.swap-symbol.is-active').getAttribute('data-nozzle'), 'hammer');
   assert.equal(await page.locator('#nozzle-jet').getAttribute('d'), pinned);
   assert.equal(await switcher.locator('small [data-art="mutator:backstop"]').count(), 0);
   await page.reload();
@@ -168,10 +182,15 @@ try {
         await press('#start-run');
         await page.locator('#hud[data-phase=prep]').waitFor();
         const bench = await page.locator('#open-bench').boundingBox();
-        const pulse = await page.locator('#dash-pulse-readout').boundingBox();
-        assert(bench && pulse);
-        assert(Math.abs(bench.x + bench.width / 2 - page.viewportSize()!.width / 2) < 2);
-        assert(bench.y + bench.height < pulse.y, 'Bench should sit above Pulse');
+        if (touch) {
+          assert(bench && bench.width >= 44 && bench.height >= 44, 'Bench reachable in prep dock');
+          assert(await page.locator('#mobile-prep-dock').isVisible());
+        } else {
+          const pulse = await page.locator('#dash-pulse-readout').boundingBox();
+          assert(bench && pulse);
+          assert(Math.abs(bench.x + bench.width / 2 - page.viewportSize()!.width / 2) < 2);
+          assert(bench.y + bench.height < pulse.y, 'Bench should sit above Pulse');
+        }
         assert.equal(await page.locator('#prep-actions #open-bench').count(), 0);
 
         await press('#pause-game');

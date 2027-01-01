@@ -93,6 +93,8 @@ interface Lane<T> {
   target: T;
   scale: number;
   lane: number;
+  mask: number;
+  contacts: number;
 }
 
 /** Reuse the short hit list across casts; resolve only after all lanes have clipped. */
@@ -110,19 +112,21 @@ export class StrongestLanes<T extends { id: ActorId; poolId?: ActorId }> {
     while (this.active.length) this.spare.push(this.active.pop()!);
   }
 
-  has(target: T, poolId = target.poolId ?? target.id) {
-    return this.indices.has(poolId);
-  }
-
   add(target: T, scale = 1, lane = 0, poolId = target.poolId ?? target.id) {
     const index = this.indices.get(poolId);
     let winner: Lane<T>;
     if (index === undefined) {
-      winner = this.spare.pop() ?? { target, scale, lane };
+      winner = this.spare.pop() ?? { target, scale, lane, mask: 0, contacts: 0 };
+      winner.mask = 1 << lane;
+      winner.contacts = 1;
       this.indices.set(poolId, this.active.length);
       this.active.push(winner);
     } else {
       winner = this.active[index];
+      if (!(winner.mask & (1 << lane))) {
+        winner.mask |= 1 << lane;
+        winner.contacts++;
+      }
       if (winner.scale > scale || (winner.scale === scale && winner.lane <= lane)) return;
     }
     winner.target = target;

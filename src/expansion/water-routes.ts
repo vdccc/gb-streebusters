@@ -1,15 +1,16 @@
-import { cellAt } from '../grid';
+import { impulse } from '../flight';
+import { cellAt, hullEntry } from '../grid';
 import { t } from '../i18n';
 import type { Enemy, Point } from '../model';
 import { isSlipstream } from '../movement';
 import { knob, type Family, type Frame, type Mechanic } from './behavior';
 import { clipSegment } from './contacts';
-import type { CombatContext, Device, Footprint } from './contracts';
-import type { Coupling } from './receiver';
+import type { CombatContext, Footprint } from './contracts';
+import { sweepWater, type WaterTarget as Hull } from './water-flight';
 
 type Route = 'W10' | 'W11' | 'W12';
 type Settings = CombatContext['rules']['mechanic'];
-type Hull = Enemy | Coupling | Device;
+const MASS = { W10: 0.01, W11: 0.016, W12: 0.04 } as const;
 
 function launch(cost: number, interval: number, reach: number, damage: number) {
   return {
@@ -26,11 +27,11 @@ export const entries = {
   W10: {
     label: t('Slipway', 'Слип'),
     description: t(
-      'Paint a wet path to the first hit. Glide along it to save water.',
-      'Смочи дорогу до первого попадания. Скользи по следу, чтобы сэкономить воду.',
+      'Fire quick shots along a 12-tile lane. Glide over the wet trail to save water.',
+      'Бей частыми выстрелами на 12 клеток. Скользи по мокрому следу, чтобы экономить воду.',
     ),
     tuning: {
-      ...launch(2, 60, 12, 6),
+      ...launch(2, 20, 12, 9),
       film: knob(t('Film duration', 'Время действия плёнки'), 'ticks', 120, 1),
       radius: knob(t('Film half-width', 'Полуширина следа'), 'tiles', 0.5, 0.1, 2, 0.1),
     },
@@ -39,11 +40,12 @@ export const entries = {
   W11: {
     label: t('Drawstring', 'Стяжка'),
     description: t(
-      'Tag two different bots. The hose cuts the first bot to cross it. Cover or distance snaps it.',
-      'Пометь двух разных ботов. Шланг ударит первого, кто его пересечёт. Преграды и натяжение рвут шланг.',
+      'Every tag hits. Tag two nearby bots to stretch a hose that cuts the first to cross it.',
+      'Каждая метка наносит урон. Пометь двух ботов рядом: шланг между ними ударит первого, кто его пересечёт.',
     ),
     tuning: {
-      ...launch(4, 18, 4, 18),
+      ...launch(4, 24, 8, 12),
+      cut: knob(t('Hose cut', 'Урон шланга'), 'HP', 18, 0, 300, 0.1),
       window: knob(t('Tag window', 'Срок метки'), 'ticks', 60, 1),
       duration: knob(t('Hose duration', 'Срок действия шланга'), 'ticks', 48, 1),
       separation: knob(t('Breaking distance', 'Длина до разрыва'), 'tiles', 6, 0.1, 30, 0.1),
@@ -53,11 +55,11 @@ export const entries = {
   W12: {
     label: t('Rebate Reel', 'Возвратная катушка'),
     description: t(
-      'Damage a bot or open coupling, then catch the water pouch flying back. Cover spills it.',
-      'Повреди бота или открытую муфту и подбери отлетевший назад пакет воды. О преграду пакет разобьётся.',
+      'Heavy shots knock a water pouch back from bots and open couplings. Catch it before it spills.',
+      'Мощный выстрел выбивает из бота или открытой муфты пакет воды. Успей подобрать его.',
     ),
     tuning: {
-      ...launch(10, 48, 5, 18),
+      ...launch(10, 48, 8, 30),
       refund: knob(t('Pouch capacity', 'Объём пакета'), 'L', 4, 0, 100, 0.1),
       back: knob(t('Return distance', 'Дальность отскока'), 'tiles', 2, 0, 10, 0.1),
       lifetime: knob(t('Collection window', 'Срок сбора'), 'ticks', 60, 1),
@@ -74,67 +76,31 @@ interface Round<I extends Route> extends Point {
   dz: number;
   remaining: number;
   paid: number;
+  mass: number;
   rules: Settings[I];
-}
-
-function entry(shot: Round<Route>, target: Hull, radius: number) {
-  const x = target.x - shot.x,
-    z = target.z - shot.z;
-  const along = x * shot.dx + z * shot.dz;
-  const square = radius * radius - (x * shot.dz - z * shot.dx) ** 2;
-  if (square < 0) return Infinity;
-  const offset = Math.sqrt(square);
-  return along + offset < 0 ? Infinity : Math.max(0, along - offset);
 }
 
 function advance(ctx: CombatContext, shot: Round<Route>) {
   const { width, speed } = shot.rules;
   const step = Math.min(shot.remaining, speed / 60);
-  const to = { x: shot.x + shot.dx * (step + 1e-8), z: shot.z + shot.dz * (step + 1e-8) };
-  const stop = ctx.clip(shot, to, width, (step * 60) / speed);
-  let nearest = stop;
-  let target: Hull | undefined;
-  for (const unit of ctx.units) {
-    if (unit.hp <= 0) continue;
-    const at = entry(shot, unit, ctx.rules.enemy[unit.kind].radius + width);
-    if (at > step || at >= stop || at > nearest || (at === nearest && target && target.id < unit.id))
-      continue;
-    nearest = at;
-    target = unit;
-  }
-  for (const device of ctx.devices) {
-    if (device.hp <= 0 || device.remaining <= 0) continue;
-    const at = entry(shot, device, device.radius + width);
-    if (at > step || at >= stop || at > nearest || (at === nearest && target && target.id < device.id))
-      continue;
-    nearest = at;
-    target = device;
-  }
-  const face = ctx.game.receiver?.active;
-  if (face) {
-    const at = entry(shot, face, face.radius + width);
-    if (at <= step && at < nearest) {
-      nearest = at;
-      target = face;
-    }
-  }
-  const traveled = Math.min(step, nearest);
-  shot.x += shot.dx * traveled;
-  shot.z += shot.dz * traveled;
-  shot.remaining = nearest <= step ? 0 : shot.remaining - traveled;
+  const motion = (step * 60) / speed;
+  const { target, blocked, distance } = sweepWater(ctx, shot, shot.dx, shot.dz, step, width, motion);
+  shot.x += shot.dx * distance;
+  shot.z += shot.dz * distance;
+  shot.remaining = blocked || target ? 0 : shot.remaining - distance;
   return target;
 }
 
 function launcher<I extends Route>(
   source: I,
-  land: (ctx: CombatContext, shot: Round<I>, target: Hull) => void,
+  land?: (ctx: CombatContext, shot: Round<I>, target: Hull, dealt: number) => void,
   trail?: (ctx: CombatContext, shot: Round<I>, from: Point) => void,
 ) {
   const shots: Round<I>[] = [];
   let next = 0,
     serial = 0;
-  function fire(ctx: CombatContext, frame: Frame, locked = false) {
-    if (!locked && frame.selected && frame.held && ctx.tick >= next) {
+  function fire(ctx: CombatContext, frame: Frame) {
+    if (frame.selected && frame.held && ctx.tick >= next) {
       const rules = ctx.rules.mechanic[source];
       const paid = rules.cost * (1 - 0.12 * ctx.game.levels.recycle);
       if (ctx.spend(paid, source)) {
@@ -150,6 +116,7 @@ function launcher<I extends Route>(
           dz: frame.aim.z,
           remaining: rules.reach,
           paid,
+          mass: MASS[source],
           rules,
         });
         ctx.signal('spray', ctx.player);
@@ -171,7 +138,13 @@ function launcher<I extends Route>(
           remaining: 1,
           duration: 1,
         });
-      if (target) land(ctx, shot, target);
+      if (target) {
+        const before = target.hp;
+        const force = 1 + 0.19 * ctx.game.levels.force;
+        const push = impulse(shot.mass, shot.rules.speed, 1);
+        ctx.hit(target, shot.rules.damage * force, source, push * force, shot.origin, true);
+        land?.(ctx, shot, target, before - target.hp);
+      }
       if (shot.remaining > 1e-8) shots[keep++] = shot;
     }
     shots.length = keep;
@@ -191,26 +164,22 @@ function separation(x: number, z: number, dx: number, dz: number) {
 
 function slipway(): Mechanic {
   const road: (Footprint & { lastTick: number })[] = [];
-  const spray = launcher(
-    'W10',
-    (ctx, shot, target) => ctx.hit(target, shot.rules.damage, 'W10', 0, shot.origin, true),
-    (ctx, shot, from) => {
-      const { film, radius } = shot.rules;
-      const mark: Footprint & { lastTick: number } = {
-        ...from,
-        id: shot.id,
-        source: 'W10',
-        shape: 'line',
-        end: { x: shot.x, z: shot.z },
-        radius,
-        remaining: film,
-        duration: film,
-        lastTick: ctx.tick + film,
-      };
-      road.push(mark);
-      ctx.effect(mark);
-    },
-  );
+  const spray = launcher('W10', undefined, (ctx, shot, from) => {
+    const { film, radius } = shot.rules;
+    const mark: Footprint & { lastTick: number } = {
+      ...from,
+      id: shot.id,
+      source: 'W10',
+      shape: 'line',
+      end: { x: shot.x, z: shot.z },
+      radius,
+      remaining: film,
+      duration: film,
+      lastTick: ctx.tick + film,
+    };
+    road.push(mark);
+    ctx.effect(mark);
+  });
   let enabled = false;
   return {
     fire: spray.fire,
@@ -330,7 +299,7 @@ function drawstring(): Mechanic {
     }
   }
   const spray = launcher('W11', (ctx, shot, target) => {
-    if (wire || !('kind' in target) || target === tag) return;
+    if (wire || target.hp <= 0 || !('kind' in target) || target === tag) return;
     if (!tag) {
       tag = target;
       deadline = ctx.tick + shot.rules.window;
@@ -345,7 +314,7 @@ function drawstring(): Mechanic {
     fire(ctx, frame) {
       if (tag && (tag.hp <= 0 || ctx.tick > deadline)) tag = undefined;
       if (wire && broken(ctx, wire)) release();
-      spray.fire(ctx, frame, !!wire);
+      spray.fire(ctx, frame);
     },
     settle(ctx) {
       if (tag && tag.hp > 0)
@@ -366,7 +335,8 @@ function drawstring(): Mechanic {
       const { a, b, shot } = wire;
       const victim = firstCrossing(ctx, wire, previous);
       if (victim) {
-        ctx.hit(victim, shot.rules.damage, 'W11', 0, a);
+        const cut = shot.rules.cut * (1 + 0.19 * ctx.game.levels.force);
+        ctx.hit(victim, cut, 'W11', 0, a);
         ctx.signal('splash', victim);
         return release();
       }
@@ -392,41 +362,96 @@ function drawstring(): Mechanic {
   };
 }
 
+interface Pouch extends Point {
+  shot: Round<'W12'>;
+  target: Hull;
+  liters: number;
+  mass: number;
+  left: number;
+  until: number;
+}
+
+function returnPouch(ctx: CombatContext, pouch: Pouch) {
+  const { shot, left } = pouch;
+  const { speed, pickup, lifetime } = shot.rules;
+  const dx = -shot.dx;
+  const dz = -shot.dz;
+  const step = Math.min(left, speed / 60);
+  const hit = sweepWater(ctx, pouch, dx, dz, step, 0.1, (step * 60) / speed, pouch.target);
+  const catchAt = hullEntry(ctx.player.x - pouch.x, ctx.player.z - pouch.z, dx, dz, pickup, step);
+  const caught = catchAt < hit.distance && ctx.visible(pouch, ctx.player);
+  const travel = caught ? catchAt : hit.distance;
+  ctx.effect({
+    id: shot.id,
+    source: 'W12',
+    shape: 'line',
+    x: pouch.x,
+    z: pouch.z,
+    end: { x: pouch.x + dx * travel, z: pouch.z + dz * travel },
+    radius: 0.1,
+    remaining: 8,
+    duration: 8,
+  });
+  if (!caught && hit.blocked) return false;
+  if (!caught && hit.target && 'kind' in hit.target) {
+    // A returning pickup can bump a bot, but isn't another damaging or soaking hit.
+    const unit = ctx.game.enemies.find((bot) => bot === hit.target);
+    if (unit) {
+      const kick = impulse(pouch.mass, speed, ctx.rules.enemy[unit.kind].mass);
+      unit.vx += dx * kick;
+      unit.vz += dz * kick;
+    }
+  }
+  pouch.x += dx * travel;
+  pouch.z += dz * travel;
+  pouch.left = caught || hit.target ? 0 : left - travel;
+  if (pouch.left <= 1e-8) {
+    pouch.left = 0;
+    pouch.until = ctx.tick + lifetime;
+  }
+  return true;
+}
+
 function rebateReel(): Mechanic {
-  const pouches: (Point & { id: number; until: number; liters: number; radius: number })[] = [];
-  const spray = launcher('W12', (ctx, shot, target) => {
-    const before = target.hp;
-    ctx.hit(target, shot.rules.damage, 'W12', 0, shot.origin, true);
-    if (target.hp >= before || 'owner' in target) return;
+  const pouches: Pouch[] = [];
+  const spray = launcher('W12', (ctx, shot, target, dealt) => {
+    if (dealt <= 0 || 'owner' in target) return;
     if (
       'kind' in target &&
       (target.kind === 'permit' || target.kind === 'fund' || target.kind === 'market')
     )
       return;
-    const { back, refund, lifetime, pickup } = shot.rules;
+    const { back, refund, lifetime } = shot.rules;
     const liters = Math.min(shot.paid, refund);
     if (!liters) return;
-    const at = { x: shot.x - shot.dx * back, z: shot.z - shot.dz * back };
-    if (ctx.clip(shot, at) < back - 1e-8 || ctx.game.shotBlocked(cellAt(at.x, at.z))) return;
-    pouches.push({ ...at, id: shot.id, until: ctx.tick + lifetime, liters, radius: pickup });
-    ctx.effect({
-      id: shot.id,
-      source: 'W12',
-      shape: 'line',
+    const distance = Math.min(back, Math.hypot(shot.x - shot.origin.x, shot.z - shot.origin.z));
+    pouches.push({
+      shot,
+      target,
+      liters,
+      mass: (shot.mass * liters) / shot.paid,
       x: shot.x,
       z: shot.z,
-      end: at,
-      radius: 0.1,
-      remaining: 1,
-      duration: 1,
+      left: distance,
+      until: ctx.tick + lifetime,
     });
-    ctx.signal('spring', at);
+    ctx.signal('spring', shot);
   });
   return {
-    fire: spray.fire,
+    fire(ctx, frame) {
+      let keep = 0;
+      for (const p of pouches) if (!p.left || returnPouch(ctx, p)) pouches[keep++] = p;
+      pouches.length = keep;
+      spray.fire(ctx, frame);
+    },
     settle(ctx) {
       let keep = 0;
       for (const p of pouches) {
+        if (p.left) {
+          pouches[keep++] = p;
+          continue;
+        }
+        const { pickup } = p.shot.rules;
         if (
           ctx.tick >= p.until ||
           ctx.game.shotBlocked(cellAt(p.x, p.z)) ||
@@ -434,20 +459,20 @@ function rebateReel(): Mechanic {
         )
           continue;
         if (
-          Math.hypot(ctx.player.x - p.x, ctx.player.z - p.z) <= p.radius &&
+          Math.hypot(ctx.player.x - p.x, ctx.player.z - p.z) <= pickup + 1e-8 &&
           ctx.visible(ctx.player, p)
         ) {
           if (ctx.refund(p.liters, 'W12') > 0) ctx.signal('refill', p);
           continue;
         }
         ctx.effect({
-          id: p.id,
+          id: p.shot.id,
           source: 'W12',
           shape: 'disk',
           x: p.x,
           z: p.z,
-          end: p,
-          radius: p.radius,
+          end: { x: p.x, z: p.z },
+          radius: pickup,
           remaining: 1,
           duration: 1,
         });

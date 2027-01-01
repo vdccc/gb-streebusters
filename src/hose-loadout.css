@@ -58,6 +58,9 @@
 .touch-play .field-loadout kbd {
   display: none;
 }
+.swap-symbols {
+  display: none;
+}
 
 .bench-sheet .sheet-body {
   container-type: inline-size;

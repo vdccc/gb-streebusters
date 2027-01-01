@@ -105,6 +105,37 @@ export class CastEffects {
     }
   }
 
+  private foamStrip(m: Footprint) {
+    const dx = m.end.x - m.x;
+    const dz = m.end.z - m.z;
+    const n = Math.min(20, Math.ceil(Math.hypot(dx, dz) / 0.27));
+    const life = m.remaining / m.duration;
+    this.bar(m, m.end, 0.13, 0.38, 0.2, water);
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      const radius = i % 2 ? 0.21 : 0.16;
+      const color = Math.abs(t - 0.5) < life / 2 ? foam : mint;
+      this.put(this.beads, color, m.x + dx * t, 0.25, m.z + dz * t, radius, radius, radius);
+    }
+  }
+
+  private ridge(m: Footprint) {
+    const dx = m.end.x - m.x;
+    const dz = m.end.z - m.z;
+    const yaw = Math.atan2(dx, dz);
+    this.bar(m, m.end, 0.19, 0.34, 0.32, blue);
+    this.bar(m, m.end, 0.37, 0.24, 0.05, water, m.remaining / m.duration);
+    for (let i = 1; i <= 3; i++) {
+      const x = m.x + (dx * i) / 4;
+      const z = m.z + (dz * i) / 4;
+      for (let side = -1; side <= 1; side += 2) {
+        const px = x + Math.cos(yaw) * side * 0.095;
+        const pz = z - Math.sin(yaw) * side * 0.095;
+        this.put(this.rails, gold, px, 0.42, pz, 0.09, 0.06, 0.29, yaw - side * 0.8);
+      }
+    }
+  }
+
   private path(m: Footprint) {
     const { source, id, end, radius } = m;
     const life = m.remaining / m.duration;
@@ -113,24 +144,31 @@ export class CastEffects {
       case 'M05':
         return this.gap(m);
       case 'W01':
-      case 'W02': {
-        const ridge = source === 'W02';
-        this.bar(m, end, 0.14, 0.16, ridge ? 0.25 : 0.12, ridge ? blue : water);
-        this.bar(m, end, ridge ? 0.29 : 0.23, 0.095, 0.06, foam, life);
-        for (const tip of [m, end])
-          this.put(this.beads, ridge ? gold : foam, tip.x, 0.18, tip.z, 0.12, 0.17, 0.12);
-        return;
-      }
-      case 'W08': {
-        if (id === 2) {
-          this.put(this.rails, blue, m.x, 0.37, m.z, 0.22, 0.71, 0.22);
-          this.put(this.rails, gold, m.x, 0.68, m.z, 0.45, 0.12, 0.45);
-          this.ring(m, 0.37, foam);
-          this.bar(m, end, 0.67, 0.15, 0.13, water);
+        return this.foamStrip(m);
+      case 'W02':
+        return this.ridge(m);
+      case 'W04':
+        if (m.duration === 1) {
+          this.bar(m, end, 0.4, 0.035, 0.035, mint);
         } else {
-          this.bar(m, end, 0.16, 0.085, 0.085, id < 0 ? blocked : mint);
-          if (id < 0) this.ring(end, 0.32, blocked, 0.26);
+          this.bar(m, end, 0.47, 2 * radius, 0.18, water);
+          this.bar(m, end, 0.58, radius, 0.06, foam);
+          this.ring(end, 0.4, foam, 0.55);
+          this.put(this.beads, water, end.x, 0.52, end.z, 0.24, 0.24, 0.24);
         }
+        return;
+      case 'W07':
+        this.bar(m, end, 0.22, 2 * radius, 0.22, blue);
+        this.bar(m, end, 0.36, 0.16, 0.08, mint);
+        return;
+      case 'W08': {
+        if (id === 2) return this.bar(m, end, 0.67, 0.15, 0.13, water);
+        this.bar(m, end, 0.16, 0.085, 0.085, id < 0 ? blocked : mint);
+        if (id < 0) return this.ring(end, 0.32, blocked, 0.26);
+        if (!id) return this.ring(end, 0.3, gold, 0.38);
+        this.put(this.rails, blue, end.x, 0.37, end.z, 0.22, 0.71, 0.22);
+        this.put(this.rails, gold, end.x, 0.68, end.z, 0.45, 0.12, 0.45);
+        this.ring(end, 0.37, foam);
         return;
       }
       case 'W09':
@@ -139,10 +177,13 @@ export class CastEffects {
           this.bar(m, end, 0.8, 0.13, 0.06, foam);
           return;
         }
-        break;
+        this.bar(m, end, 0.45, radius * 2, id === 2 ? 0.8 : 0.46, water);
+        this.ring(end, radius + 0.08, foam, 0.68);
+        return;
       case 'W10':
         this.bar(m, end, 0.074, 2 * radius, 0.02, blue);
         this.bar(m, end, 0.092, 2 * radius * life, 0.016, water);
+        this.bar(m, end, 0.11, 0.07, 0.015, foam, 0.58);
         return;
       case 'W11':
         if (m.target !== undefined) {
@@ -151,6 +192,17 @@ export class CastEffects {
           this.bar(m, end, 0.44, 0.075, 0.075, mint);
           return;
         }
+        this.bar(m, end, 0.5, 0.08, 0.08, mint);
+        this.ring(end, radius, gold, 0.5);
+        return;
+      case 'W12':
+        if (m.duration > 1) {
+          this.bar(m, end, 0.25, 0.05, 0.05, gold, life);
+        } else {
+          this.bar(m, end, 0.48, 0.16, 0.16, water);
+          this.put(this.beads, foam, end.x, 0.48, end.z, radius, radius, radius);
+        }
+        return;
     }
     const linked = source[0] === 'M';
     const width = linked ? 0.105 : Math.max(0.09, radius * 1.35);
@@ -185,12 +237,33 @@ export class CastEffects {
     }
     if (source === 'W11' || (source === 'W06' && m.shape === 'ring')) return this.ring(m, r, gold);
     if (source === 'W06' && m.duration > 1) return this.ring(m, r, foam, 0.24);
-    const drum = source === 'W03';
+    switch (source) {
+      case 'W01':
+        this.put(this.beads, foam, x, 0.45, z, r, r, r);
+        this.ring(m, r + 0.07, water, 0.47);
+        return;
+      case 'W02':
+        this.put(this.rails, blue, x, 0.26, z, 2 * r, 0.34, 2 * r);
+        this.put(this.rails, gold, x, 0.48, z, r, 0.1, r, Math.PI / 4);
+        return;
+      case 'W03':
+        this.put(this.beads, blue, x, 0.53, z, r, 0.48, r);
+        this.ring(m, r, water, 0.28);
+        this.ring(m, r, foam, 0.8);
+        this.ring(m, r * 0.56, mint, 0.97);
+        return;
+      case 'W04':
+        this.put(this.rails, gold, x, 0.63, z, r * 2, 0.32, r * 2, Math.PI / 4);
+        this.ring(m, m.duration === 1 ? r * 1.6 : 0.67, foam, 0.62);
+        return;
+    }
     const y = m.target === undefined ? 0.43 : 1.26;
-    this.put(this.beads, water, x, y, z, r, drum ? 0.19 : r, r);
-    if (m.shape === 'ring' || m.target !== undefined)
-      this.ring(m, r + 0.05, m.target === undefined ? foam : gold, y + 0.025);
-    if (source === 'W05') {
+    if (source !== 'W05' || m.shape === 'disk') this.put(this.beads, water, x, y, z, r, r, r);
+    if (m.shape === 'ring' || m.target !== undefined) {
+      const rim = source === 'W05' ? r + 0.15 : r + 0.05;
+      this.ring(m, rim, m.target === undefined ? foam : gold, y + 0.025);
+    }
+    if (source === 'W05' && m.shape === 'ring') {
       const yaw = Math.atan2(m.end.x - x, m.end.z - z);
       this.put(this.rails, mint, x, y + r, z, 0.08, 0.05, r * 2, yaw);
       this.put(this.beads, foam, x + r * Math.sin(yaw), y + r, z + r * Math.cos(yaw), 0.09, 0.09, 0.09);
@@ -200,14 +273,7 @@ export class CastEffects {
   draw(game: GameView) {
     this.clear();
     if (game.phase !== 'combat') return;
-    const { player, effects } = game;
-    if (player.mutator === 'M04') {
-      for (let i = 3; i < player.streamLanes.length; i++) {
-        const { from, at } = player.streamLanes[i];
-        this.bar(from, at, 0.115, 0.18, 0.13, water);
-        this.bar(from, at, 0.19, 0.075, 0.025, foam);
-      }
-    }
+    const { effects } = game;
     if (effects)
       for (const m of effects) {
         if (m.remaining <= 0 || (m.source[0] !== 'W' && m.source[0] !== 'M')) continue;

@@ -144,6 +144,9 @@ test('Seed Drill retreats and the armed puck bursts only once', () => {
   until(0);
   const puck = game.combat.devices[0];
   expect(puck.z).toBeGreaterThan(actor.z);
+  expect(puck.z).toBeLessThan(1.5);
+  until(11);
+  expect(puck.z).toBeCloseTo(1.5);
   player.z = puck.z;
   until(53);
   expect(actor.z).toBeLessThan(0.5);
@@ -154,6 +157,19 @@ test('Seed Drill retreats and the armed puck bursts only once', () => {
   until(80);
   expect(player.hp).toBe(100 - game.rules.enemy.A10.hit);
   expect(puck.remaining).toBe(0);
+});
+
+test('late cover stops a thrown Seed Drill puck before it arms', () => {
+  const { game, player, until } = encounter('A10');
+  until(2);
+  game.map.tiles[cellAt(0.5, 1.5)].solid = true;
+  const puck = game.combat.devices[0];
+  until(11);
+  expect(puck.remaining).toBe(0);
+  expect(puck.z).toBeLessThan(1);
+  player.z = 1.5;
+  until(54);
+  expect(player.hp).toBe(100);
 });
 
 test('Shooting the puck before arming prevents contact damage', () => {

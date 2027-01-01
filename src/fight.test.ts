@@ -3,6 +3,7 @@ import { IMPACTS } from './content';
 import { Fight } from './fight';
 import { Game, STEP } from './game';
 import type { BuildKind, EnemyKind, Input, Point } from './model';
+import { WET_SECONDS } from './soak';
 import { cellAt, distance, NO_CELL } from './world';
 
 const idle: Input = {
@@ -115,14 +116,33 @@ test('a drone crosses solid ground without a trail and drops sludge at its origi
 
   const health = game.player.hp;
   Object.assign(game.player, { x: -2.5, z: -6.5 });
-  tick(fight, IMPACTS.drone!.windup - STEP);
-  expect(unit.impact).toEqual(mark);
+  advanceUntil(fight, () => fight.defenseFlights.siege.length > 0);
+  const [packet] = fight.defenseFlights.siege;
+  expect(packet.impact).toEqual(mark);
+  expect(unit.impact).toBeUndefined();
+  fight.enemies.length = 0;
+  tick(fight, STEP);
+  expect(packet.progress).toBeGreaterThan(0);
+  expect(distance(packet, mark)).toBeLessThan(distance(packet.from, mark));
   expect(markedTile.dirt).toBe(0);
 
-  tick(fight, 2 * STEP);
+  advanceUntil(fight, () => !fight.defenseFlights.siege.length);
   expect(game.player.hp).toBe(health);
   expect(markedTile.dirt).toBeGreaterThan(0.7);
   expect(game.events.find((event) => event.kind === 'sludge')?.at).toEqual(mark);
+});
+
+test('a siege drop enters the target building but cannot pass intervening cover', () => {
+  for (const blocked of [true, false]) {
+    const { game, fight } = encounter('drone', { x: -7.5, z: -6.5 });
+    const west = game.map.objectives[0];
+    Object.assign(game.player, farShore);
+    advanceUntil(fight, () => fight.defenseFlights.siege.length > 0);
+    expect(west.hp).toBe(west.capacity);
+    if (blocked) game.map.tiles[cellAt(-7.5, -5.5)].solid = true;
+    advanceUntil(fight, () => !fight.defenseFlights.siege.length);
+    expect(west.hp < west.capacity).toBe(!blocked);
+  }
 });
 
 test('a developer bypasses a healthy square and converts a damaged property permanently', () => {
@@ -221,12 +241,20 @@ test('replication waits until the player has room and cannot replenish forever',
   expect(offspring.size).toBe(3);
 });
 
+function counterjetHit(fight: Fight, unit: Fight['enemies'][number]) {
+  const hp = unit.hp;
+  tick(fight, STEP, { ...idle, burst: true });
+  expect(unit.hp).toBe(hp);
+  advanceUntil(fight, () => unit.hp < hp, 0.15);
+  return hp - unit.hp;
+}
+
 test('Counterjet alone will not stop a fresh filing, but follow-up damage interrupts it', () => {
   const { game, fight, unit } = encounter('permit');
   Object.assign(game.player, { x: 0.5, z: 5.5, aim: squareFront });
   advanceUntil(fight, () => unit.impact !== undefined);
 
-  tick(fight, STEP, { ...idle, burst: true });
+  counterjetHit(fight, unit);
   expect(unit.impact).toBeDefined();
   tick(fight, STEP, { ...idle, pulse: true });
   expect(unit.impact).toBeUndefined();
@@ -255,20 +283,16 @@ test('the Housing Market exposes a vulnerable core while recovering from its sta
   const { game, fight, unit } = encounter('market');
   Object.assign(game.player, { x: 0.5, z: 6.5, aim: squareFront });
   advanceUntil(fight, () => unit.impact !== undefined);
-  const startingHp = unit.hp;
-  const contact = { x: unit.x, z: unit.z };
-  tick(fight, STEP, { ...idle, burst: true });
-  const armoredHit = startingHp - unit.hp;
-  expect(armoredHit).toBeGreaterThan(0);
+  // Match range through both flights, without approach drift or residual knockback.
+  const contact = { x: 0.5, z: 4, vx: 0, vz: 0, travelX: 0, travelZ: 0 };
+  Object.assign(unit, contact);
+  const armoredHit = counterjetHit(fight, unit);
 
   advanceUntil(fight, () => unit.open === true);
-  const beforeCounter = unit.hp;
   game.player.burstCooldown = 0;
-  // Compare the same range: Counterjet now falls off, and the armored shot pushed it.
   expect(unit.open).toBeTrue();
   Object.assign(unit, contact);
-  tick(fight, STEP, { ...idle, burst: true });
-  expect(beforeCounter - unit.hp).toBeCloseTo(armoredHit / 0.45);
+  expect(counterjetHit(fight, unit)).toBeCloseTo(armoredHit / 0.45);
 });
 
 test('Prompt Injection adds a timed sprinkler pulse instead of just improving steady cleaning', () => {
@@ -305,6 +329,25 @@ test('clustered sprinklers split supply pressure and their damage does not stack
   expect(solo).toBeGreaterThan(4);
   expect(solo).toBeLessThan(7);
   expect(damage(true)).toBeCloseTo(solo * 0.75);
+});
+
+test('a primed front washes outward and keeps moving after its head is gone', () => {
+  const { game, fight, unit } = encounter('clerk', { x: 4.5, z: 3.5 });
+  unit.stun = 1;
+  const tile = game.map.tiles[cellAt(unit.x, unit.z)];
+  tile.dirt = 1;
+  place(game, 'sprinkler', { x: 2.5, z: 3.5 });
+  const [head] = game.deployables;
+  head.primed = true;
+  tick(fight, 0.2);
+  expect(head.primed).toBe(false);
+  game.damageBuild(head, head.hp);
+  tick(fight, 9 * STEP);
+  expect(unit.hp).toBe(unit.capacity);
+  expect(tile.wet).toBe(0);
+  tick(fight, STEP);
+  expect(unit.capacity - unit.hp).toBeCloseTo(6.3);
+  expect(tile.dirt).toBeLessThan(0.6);
 });
 
 test('sprinklers spray over low planters without making them passable or clearing other cover', () => {
@@ -392,10 +435,12 @@ test.each(['barrier', 'broken', 'claimed', 'fourth hop', 'airborne'] as const)(
   },
 );
 
-test('fresh sprinkler water closes the circuit on the same tick without splitting pressure', () => {
+test('the Switchbox waits for fresh sprinkler water to reach its circuit', () => {
   const { game, fight, unit } = boxLane();
   place(game, 'sprinkler', { x: 3.5, z: 0.5 });
   expect(game.points).toBe(4);
+  tick(fight, 0.2);
+  expect(unit.hp).toBe(40);
   tick(fight, 0.2);
   expect(unit.hp).toBeCloseTo(40 - 6.5 * 0.2 - 8);
   expect(game.events.filter((e) => e.kind === 'crackle')).toHaveLength(1);
@@ -465,41 +510,44 @@ test.each([false, true])(
     game.step(STEP, conduct);
     expect(game.disabled).toBe(1);
     expect(game.enemies).not.toContain(primary);
-    expect(first.hp).toBe(91);
-    expect(second.hp).toBeCloseTo(100 - 6 * 0.45);
+    expect(first.hp).toBe(88);
+    expect(second.hp).toBeCloseTo(100 - 12 * 0.45);
     expect([third.hp, tied.hp, extra.hp]).toEqual([97, 100, 100]);
     for (const unit of [first, second, third]) {
       expect(unit.directHit).toBeUndefined();
       expect(unit.corrosion).toBeUndefined();
       expect([unit.vx, unit.vz]).toEqual([0, 0]);
-      expect(unit.wet).toBeCloseTo(0.5 - STEP * 2.5);
+      expect(unit.wet).toBeCloseTo(0.5 - STEP / WET_SECONDS);
     }
     expect(game.events.some((e) => e.kind === 'echo')).toBe(false);
   },
 );
 
-test('a dry primary needs a second paid contact; dead, dry, airborne and screened hulls cannot relay', () => {
+test('a wet primary relays only to wet hulls while drops toward dry neighbors are airborne', () => {
   const { game, primary, hull } = chainLane();
   primary.wet = 0;
+  primary.soak = 0.98;
   const dry = hull(1.3, -0.5);
   dry.wet = 0;
   const drone = hull(1.3, 1.5, 'drone');
   const hidden = hull(3.3, 0.5);
   game.map.tiles[cellAt(2.3, 0.5)].solid = true;
   const open = hull(1.3, 3.4);
-  const outside = hull(1.3, 6.401);
+  const outside = hull(1.3, 11.401);
   game.step(STEP, conduct);
   expect(primary.wet).toBeGreaterThan(0);
   expect(open.hp).toBe(100);
   const dead = hull(1.3, -0.25);
   dead.hp = 0;
   game.step(STEP, conduct);
-  expect(open.hp).toBe(91);
-  expect([dry.hp, drone.hp, hidden.hp, outside.hp]).toEqual([100, 100, 100, 100]);
-  expect(game.events.filter((e) => e.kind === 'arc')).toHaveLength(1);
+  expect(open.hp).toBe(88);
+  expect(dry.hp).toBe(100);
+  expect(dry.wet).toBe(0);
+  expect([drone.hp, hidden.hp, outside.hp]).toEqual([100, 100, 100]);
+  expect(game.events.filter((e) => e.kind === 'arc')).toHaveLength(2);
 });
 
-test('a trickle, screened primary, miss and lone hit preserve the charge and leave the chain ready', () => {
+test('a trickle, screened primary and miss preserve charge until a paid hit on a wet hull', () => {
   const { game, primary, hull, kit } = chainLane();
   kit.capacitor = true;
   kit.capacitorCharge = 1;
@@ -521,48 +569,55 @@ test('a trickle, screened primary, miss and lone hit preserve the charge and lea
   game.step(STEP, { ...conduct, aim: { x: -5, z: 0.5 } });
   game.stopHose();
 
+  expect(kit.capacitorCharge).toBe(1);
+  expect(game.events.some((e) => e.kind === 'arc')).toBe(false);
   other.wet = 0;
   const before = primary.hp;
   for (let i = 0; i < 4; i++) game.step(STEP, conduct);
   expect(primary.hp).toBeLessThan(before);
-  expect(kit.capacitorCharge).toBe(1);
-  expect(game.events.some((e) => e.kind === 'arc')).toBe(false);
-  other.wet = 1;
-  game.step(STEP, conduct);
-  expect(other.hp).toBe(88);
+  expect(game.events.filter((e) => e.kind === 'arc')).toHaveLength(1);
+  expect(other.hp).toBe(100);
   expect(kit.capacitorCharge).toBe(0);
 });
 
-test('draft, release and swaps cannot shorten the 24-step recharge', () => {
-  const { game, hull, kit } = chainLane();
-  kit.capacitor = true;
-  kit.capacitorCharge = 3;
-  kit.xp = kit.goal;
-  const other = hull(1.3, 2);
-  other.wet = 0.8;
-  game.step(STEP, conduct);
-  expect(other.hp).toBe(88);
-  expect(game.openFieldDraft()).toBe(true);
-  const time = game.timer;
-  for (let i = 0; i < 30; i++) game.step(STEP, conduct);
-  expect(game.timer).toBe(time);
-  expect(kit.capacitorCharge).toBe(2);
-  expect(game.closeFieldDraft()).toBe(true);
+test.each([false, true])(
+  'draft, release and swaps cannot shorten the 24-step recharge (rewet=%s)',
+  (rewet) => {
+    const { game, hull, kit } = chainLane();
+    kit.capacitor = true;
+    kit.capacitorCharge = 3;
+    kit.xp = kit.goal;
+    const other = hull(1.3, 2);
+    other.wet = 0.8;
+    game.step(STEP, conduct);
+    expect(other.hp).toBe(85);
+    expect(game.openFieldDraft()).toBe(true);
+    const time = game.timer;
+    for (let i = 0; i < 30; i++) game.step(STEP, conduct);
+    expect(game.timer).toBe(time);
+    expect(kit.capacitorCharge).toBe(2);
+    expect(game.closeFieldDraft()).toBe(true);
 
-  game.player.nozzle = 'wide';
-  game.step(STEP, idle);
-  game.stopHose();
-  game.player.nozzle = 'conductor';
-  const fresh = hull(1.3, -0.5);
-  for (let i = 2; i <= 23; i++) game.step(STEP, conduct);
-  expect(fresh.hp).toBe(100);
-  expect(other.hp).toBe(88);
-  expect(kit.capacitorCharge).toBe(2);
-  game.step(STEP, conduct);
-  expect(fresh.hp).toBe(88);
-  expect(other.hp).toBe(88);
-  expect(kit.capacitorCharge).toBe(1);
-});
+    game.player.nozzle = 'wide';
+    game.step(STEP, idle);
+    game.stopHose();
+    game.player.nozzle = 'conductor';
+    const fresh = hull(1.3, -0.5);
+    for (let i = 2; i <= 23; i++) game.step(STEP, conduct);
+    expect(fresh.hp).toBe(100);
+    expect(other.hp).toBe(85);
+    expect(kit.capacitorCharge).toBe(2);
+    // The initial jump must not refresh an already wet target. Only a new application
+    // of water makes the distant hull eligible again at the end of recharge.
+    expect(other.wet).toBeLessThan(0.8);
+    expect(other.wet).toBeGreaterThan(0);
+    other.wet = rewet ? 0.8 : 0;
+    game.step(STEP, conduct);
+    expect(fresh.hp).toBe(85);
+    expect(other.hp).toBe(rewet ? 70 : 85);
+    expect(kit.capacitorCharge).toBe(1);
+  },
+);
 
 test('a new wave clears arc recovery but retains Bank charge; a restart clears both', () => {
   const { game, hull, kit } = chainLane();
@@ -570,10 +625,11 @@ test('a new wave clears arc recovery but retains Bank charge; a restart clears b
   kit.capacitorCharge = 2;
   const previous = hull(1.3, 2);
   game.step(STEP, conduct);
-  expect(previous.hp).toBe(88);
+  expect(previous.hp).toBe(85);
 
   game.timer = STEP;
   game.step(STEP, idle);
+  expect(game.splashes).toHaveLength(0);
   expect(game.buyUpgrade(game.choices[0])).toBe(true);
   game.skip();
   expect(kit.capacitorCharge).toBe(1);
@@ -585,7 +641,7 @@ test('a new wave clears arc recovery but retains Bank charge; a restart clears b
   hull(1.3, 0.5);
   const next = hull(1.3, 2);
   game.step(STEP, conduct);
-  expect(next.hp).toBe(88);
+  expect(next.hp).toBe(85);
   expect(kit.capacitorCharge).toBe(0);
 });
 
@@ -768,7 +824,7 @@ test('a paid Counterjet shoves the Roller but its bolt guard cannot parry the dr
   const { fight, unit, game } = rollerLane();
   advanceUntil(fight, () => distance(unit, game.player) <= 1.1);
   game.player.aim = { x: unit.x, z: unit.z };
-  tick(fight, STEP, { ...idle, burst: true });
+  counterjetHit(fight, unit);
   expect(unit.vx).toBeLessThan(0);
   expect(game.player.burstCooldown).toBeGreaterThan(0);
   tick(fight, 0.15);

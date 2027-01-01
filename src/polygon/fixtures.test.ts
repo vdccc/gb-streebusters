@@ -93,7 +93,7 @@ test('F3/F5 one Loom activation spans both outer lanes before steering left', ()
     const line = s.game.effects.find((e) => e.source === 'W01' && e.shape === 'line')!;
     expect([line.x, line.end.x].sort((a, b) => a - b)).toEqual([-1.5, 2.5]);
     expect(line.z).toBeCloseTo(-4.5);
-    expect(s.game.player.water).toBeCloseTo(290);
+    expect(s.game.player.water).toBeCloseTo(s.spec.player.water - s.game.rules.mechanic.W01.cost);
     run(s, 100);
     expect(s.game.player.x).toBeCloseTo(-3.5, 0);
     expect(s.game.enemies.some((e) => e.z > -4.5)).toBeTrue();
@@ -184,6 +184,29 @@ test('F7 every selectable checkpoint starts paused at the requested live phase',
     if (variant === 'yokai-counter') expect(s.game.yokai?.countering).toBeTrue();
     if (variant === 'market-open') expect(s.game.enemies[0].open).toBeTrue();
     if (variant === 'permit' || variant === 'fund') expect(s.game.enemies[0].windup).toBeGreaterThan(0);
+  }
+});
+
+test('F4 freight and F8 rail drills still move cover, while the control lane stays open', () => {
+  for (const [id, variant] of [
+    ['F4', 'car'],
+    ['F8', 'rail'],
+    ['F8', 'rail-off'],
+  ] as const) {
+    const s = new TrialSession(fixture(id, { variant }));
+    run(s, (s.spec.hazard?.warningTick ?? 0) + 90);
+    const car = s.game.covers.find((cover) => cover.kind === 'car');
+    if (variant === 'rail-off') expect(car).toBeUndefined();
+    else expect(car!.current.minX).toBeGreaterThan(car!.previous.minX);
+  }
+});
+
+test('F8 pad drill tracks and locks, while its control lane has no valves', () => {
+  for (const variant of ['pad', 'pad-off']) {
+    const s = new TrialSession(fixture('F8', { variant }));
+    run(s, s.spec.hazard!.warningTick + 75);
+    if (variant === 'pad-off') expect(s.game.valves).toBeUndefined();
+    else expect(s.game.machinery?.phase).toBe('locked');
   }
 });
 

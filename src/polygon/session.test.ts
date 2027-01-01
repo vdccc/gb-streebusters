@@ -78,6 +78,15 @@ function street(overrides: Partial<TrialSpec> = {}): TrialSpec {
   };
 }
 
+test('Polygon can swap to each fitting excluded from the garage', () => {
+  for (const id of ['W07', 'W09', 'W10', 'W11', 'W12'] as const) {
+    const pair = readPair({ slots: ['narrow', id] });
+    const session = new TrialSession(street({ pair }));
+    session.action({ kind: 'swap', slot: 1 });
+    expect(session.game.player.nozzle).toBe(id);
+  }
+});
+
 test('paused time has no debt; quarter speed and single steps share one hard cutoff', () => {
   const session = new TrialSession(street({ horizon: 3 }));
   expect(session.play(10, () => idle)).toBe(0);

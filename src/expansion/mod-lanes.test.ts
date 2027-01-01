@@ -75,15 +75,17 @@ test('Stitch spends through six silent ticks, pierces only once and keeps abrasi
   expect(front.corrosion).toBeGreaterThan(0);
   expect(rear.corrosion ?? 0).toBe(0);
 
-  const water = game.player.water,
-    first = front.hp,
-    second = rear.hp;
+  const water = game.player.water;
   fire(game, 6);
   expect(water - game.player.water).toBeCloseTo(6 * 7.92 * STEP, 8);
-  expect(front.hp).toBe(first);
-  expect(rear.hp).toBe(second);
+  for (let i = 0; i < 10; i++) game.step(STEP, { ...input, spray: false });
+  const first = front.hp,
+    second = rear.hp;
+  expect(100 - first).toBeCloseTo(12 * needle * 1.2, 8);
+  expect(100 - second).toBeCloseTo(12 * needle * 0.75, 8);
   game.survivors.rank.abrasion = 1;
   fire(game, 1);
+  for (let i = 0; i < 10; i++) game.step(STEP, { ...input, spray: false });
   expect(first - front.hp).toBeGreaterThan(needle * 1.2);
   expect(second - rear.hp).toBeCloseTo(needle * 0.75, 8);
   expect(third.hp).toBe(100);
@@ -147,7 +149,7 @@ test('Pilot Hole doubles prop damage, not bot damage, and a breaking prop still 
   fire(game, 1);
   expect(prop.hp).toBeLessThanOrEqual(0);
   expect(rear.hp).toBe(100);
-  fire(game, 1);
+  for (let i = 0; i < 8 && rear.hp === 100; i++) fire(game, 1);
   expect(100 - rear.hp).toBeCloseTo(needle * 0.85, 8);
 });
 
@@ -205,6 +207,8 @@ test('Tailpipe cannot shove through a rear wall or reach as far as a forward lan
   const far = plate(game, -6, 0, 'passive');
   fire(game, 15);
   expect(far.x).toBe(-5.5);
+  // Let shots already beyond the future barricade leave the street.
+  for (let i = 0; i < 10; i++) game.step(STEP, { ...input, spray: false });
   const near = plate(game, -3, 0, 'passive');
   game.map.tiles[cellAt(-1.5, 0.5)].solid = true;
   fire(game, 5);

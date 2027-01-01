@@ -9,6 +9,7 @@ export class CounterjetFan {
     3,
   ).setUsage(T.DynamicDrawUsage);
   private readonly fade = { value: 0 };
+  private readonly front = { value: JET_RANGE };
   readonly mesh = new T.Mesh(
     new T.BufferGeometry().setAttribute('position', this.positions),
     new T.ShaderMaterial({
@@ -16,7 +17,7 @@ export class CounterjetFan {
       depthWrite: false,
       side: T.DoubleSide,
       forceSinglePass: true,
-      uniforms: { fade: this.fade },
+      uniforms: { fade: this.fade, front: this.front },
       vertexShader: `
         varying vec2 offset;
         void main() {
@@ -25,12 +26,13 @@ export class CounterjetFan {
         }`,
       fragmentShader: `
         varying vec2 offset;
-        uniform float fade;
+        uniform float fade, front;
         void main() {
           float d = length(offset);
+          if (d>front) discard;
           float core = 1. - smoothstep(${JET_CORE.toFixed(1)} - .33, ${JET_CORE.toFixed(1)}, d);
           float crest = 1. - smoothstep(.02, .16, abs(d - ${JET_CORE.toFixed(1)} + .1));
-          float edge = smoothstep(${JET_RANGE.toFixed(1)} - .25, ${JET_RANGE.toFixed(1)}, d);
+          float edge = smoothstep(front-.25,front,d);
           vec3 blue = mix(vec3(.015,.39,.66), vec3(.55,.96,1.), crest + edge);
           gl_FragColor = vec4(blue, fade * (.16 + .28*core + .46*crest + .54*edge));
           #include <tonemapping_fragment>
@@ -45,7 +47,8 @@ export class CounterjetFan {
     this.mesh.renderOrder = 5;
   }
 
-  show(from: Point, fan: readonly Point[], reduced: boolean) {
+  show(from: Point, fan: readonly Point[], reduced: boolean, travel = JET_RANGE) {
+    this.front.value = travel;
     this.mesh.position.set(from.x, 0.1, from.z);
     this.fade.value = reduced ? 0.58 : 1;
     this.mesh.visible = true;

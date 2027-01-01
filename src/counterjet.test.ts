@@ -1,12 +1,19 @@
 import { expect, test } from 'bun:test';
 import { UNITS } from './content';
+import { JET_RANGE } from './counterjet';
 import { BURST_LITERS, Fight } from './fight';
+import { JET_SPEED } from './flight';
 import { Game, STEP } from './game';
 import { cellAt, distance } from './world';
 import { CounterjetFan } from './view-counterjet';
 
 const idle = { x: 0, z: 0, aim: { x: -3.5, z: -0.5 }, spray: false, burst: false, pulse: false };
 const trigger = { ...idle, burst: true };
+
+// Keep targets fixed: movement, drag and separation would change the sampled impulses.
+function advanceJet(fight: Fight, first = 0, end = Math.ceil(JET_RANGE / (JET_SPEED * STEP))) {
+  for (let tick = first; tick < end; tick++) fight.practiceHose(STEP, idle);
+}
 
 function setup() {
   const game = new Game(true, 23, false);
@@ -21,7 +28,7 @@ function setup() {
     hurt: 0,
   });
   function bolt(x: number, z = player.z, dx = 1, dz = 0) {
-    const body = { x, z, dx, dz, speed: 9, damage: 10, remaining: 8, pass: 'new' as const };
+    const body = { x, z, dx, dz, speed: 9, mass: 0.1, damage: 10, remaining: 8, pass: 'new' as const };
     fight.threats.bolts.push(body);
     return body;
   }
@@ -60,10 +67,12 @@ test.each([false, true])('Bank stores catches even with Pulse ready (return=%s)'
   bolt(-0.2);
   bolt(-2);
   fight.step(STEP, trigger);
+  expect(kit.capacitorCharge).toBe(1);
+  for (let tick = 2; tick <= 4; tick++) fight.step(STEP, idle);
   expect(kit.capacitorCharge).toBe(2);
   expect(player.pulseCooldown).toBe(0);
   expect(fight.threats.bolts.filter((b) => b.returned)).toHaveLength(returnJet ? 2 : 0);
-  for (let i = 0; i < 5; i++) fight.step(STEP, idle);
+  for (let tick = 5; tick <= 6; tick++) fight.step(STEP, idle);
   expect(kit.capacitorCharge).toBe(2);
 
   bolt(-1.5);
@@ -72,6 +81,7 @@ test.each([false, true])('Bank stores catches even with Pulse ready (return=%s)'
   for (let i = 0; i < 75; i++) fight.step(STEP, idle);
   bolt(-0.3);
   fight.step(STEP, trigger);
+  fight.step(STEP, idle);
   expect(game.liters).toBe(2 * BURST_LITERS);
   expect(player.hp).toBe(79);
   expect(kit.capacitorCharge).toBe(3);
@@ -81,6 +91,8 @@ test('a paid miss, an uninstalled Bank and a dry guard each store nothing', () =
   const { game, fight, bolt, player } = setup();
   bolt(-0.3);
   fight.step(STEP, trigger);
+  expect(fight.threats.bolts).toHaveLength(1);
+  fight.step(STEP, idle);
   expect(fight.threats.bolts).toHaveLength(0);
   expect(game.survivors.capacitorCharge).toBe(0);
   game.survivors.capacitor = true;
@@ -123,6 +135,8 @@ test('only a fresh paid cast can earn another perfect and never more than the re
   player.pulseCooldown = 0.6;
   bolt(-0.3);
   fight.step(STEP, trigger);
+  expect(player.pulseCooldown).toBe(0.6);
+  fight.step(STEP, idle);
   expect(player.pulseCooldown).toBeCloseTo(0.1);
   fight.step(0.25, idle);
   bolt(-0.02);
@@ -132,6 +146,8 @@ test('only a fresh paid cast can earn another perfect and never more than the re
   fight.step(1, idle);
   bolt(-0.3);
   fight.step(STEP, trigger);
+  expect(player.pulseCooldown).toBeCloseTo(0.1);
+  fight.step(STEP, idle);
   expect(player.pulseCooldown).toBe(0);
   expect(game.events.filter((e) => e.kind === 'perfect')).toHaveLength(2);
 });
@@ -153,9 +169,14 @@ test('one shared budget of three across ticks, nearest incoming bolts first', ()
   const { fight, bolt } = setup();
   bolt(-2);
   fight.step(STEP, trigger);
+  expect(fight.threats.bolts).toHaveLength(1);
   const far = bolt(-2.6);
   bolt(-1);
   bolt(-0.02);
+  fight.step(STEP, idle);
+  expect(fight.threats.bolts).toHaveLength(3);
+  fight.step(STEP, idle);
+  expect(fight.threats.bolts).toHaveLength(2);
   fight.step(STEP, idle);
   expect(fight.threats.bolts).toEqual([far]);
   fight.step(STEP, idle);
@@ -171,8 +192,8 @@ test('side, departing, distant and screened bolts survive; fan stops at cover', 
   const distant = bolt(-5);
   fight.step(STEP, trigger);
   expect(fight.threats.bolts).toEqual([screened, departing, side, distant]);
-  const center = game.events.find((e) => e.kind === 'counterjet' && Math.abs(e.at.z + 0.5) < 1e-6);
-  expect(center!.at.x).toBeCloseTo(-1); // Exact near edge of the blocking tile.
+  const fan = game.events.find((e) => e.kind === 'counterjet')!.fan!;
+  expect(fan[Math.floor(fan.length / 2)].x).toBeCloseTo(-1);
 });
 
 test('guard expires after 0.2s or on wave clear; dry and idle input never deflect', () => {
@@ -219,7 +240,21 @@ test('right-click keeps the boosted shove at one and three tiles but only damage
   fight.enemies.push(...bots);
   fight.step(0, trigger);
   const [near, far, ...misses] = bots;
+  const nearTick = Math.ceil(1 / (JET_SPEED * STEP));
+  const farTick = Math.ceil(3 / (JET_SPEED * STEP));
+
+  advanceJet(fight, 0, nearTick - 1);
+  expect(near).toMatchObject({ hp: 92, vx: 0, wet: 0 });
+  advanceJet(fight, nearTick - 1, nearTick);
   expect(92 - near.hp).toBeCloseTo(17.6);
+  expect(-near.vx * UNITS.dozer.mass).toBeCloseTo(29.76 * 1.5, 8);
+
+  advanceJet(fight, nearTick, farTick - 1);
+  expect(far.vx).toBe(0);
+  advanceJet(fight, farTick - 1, farTick);
+  expect(-far.vx * UNITS.dozer.mass).toBeCloseTo(23.52 * 1.5, 8);
+
+  advanceJet(fight, farTick);
   expect(far.hp).toBe(92);
   expect(far.wet).toBe(0);
   expect(far.directHit).toBeUndefined();
@@ -239,6 +274,7 @@ test('right-click never soaks or shoves a host behind solid cover', () => {
   const bot = { ...live.enemies[0], x: -2.5, z: player.z, hp: 92, vx: 0, vz: 0 };
   fight.enemies.push(bot);
   fight.step(0, trigger);
+  advanceJet(fight);
   expect(bot.hp).toBe(92);
   expect(bot.vx).toBe(0);
 });
@@ -247,7 +283,7 @@ test('the wider fan catches both flanks without widening the 43.2° projectile g
   const live = new Game(true, 67, false);
   live.skip();
   for (let n = 0; n < 300 && !live.enemies.length; n++) live.step(STEP, idle);
-  const { player, fight, bolt } = setup();
+  const { player, fight, bolt, game } = setup();
   const targets = [-43.3, -43.1, 43.1, 43.3].map((degrees, id) => {
     const angle = (degrees * Math.PI) / 180;
     const dx = Math.cos(angle);
@@ -259,6 +295,12 @@ test('the wider fan catches both flanks without widening the 43.2° projectile g
     return { bot, shot: bolt(x, z, dx, dz), inside: Math.abs(degrees) < 43.2 };
   });
   fight.step(0, trigger);
+  expect(fight.threats.bolts).toHaveLength(targets.length);
+  const arrival = Math.ceil(2 / (JET_SPEED * STEP));
+  for (let tick = 0; tick < arrival; tick++) {
+    fight.threats.sweepCounterjet(STEP, player, game.shotBlocked, game.events);
+    fight.practiceHose(STEP, idle);
+  }
   for (const { bot, shot, inside } of targets) {
     expect(92 - bot.hp).toBeCloseTo(13.2);
     expect(fight.threats.bolts.includes(shot)).toBe(!inside);
@@ -291,6 +333,7 @@ test('Counterjet has a flat mouth, a tapering core, and a shove-only outer zone'
   const outer = [add(2.75, 2.75), add(4.9, 0)];
   const misses = [add(-0.01, 0.8), add(0, 1.01), add(0.4, 1.4), add(4, 3.1)];
   fight.step(0, trigger);
+  advanceJet(fight);
   for (const bot of flanks) {
     expect(bot.hp).toBeLessThan(92);
     expect(bot.wet).toBe(1);
@@ -309,8 +352,11 @@ test('Counterjet has a flat mouth, a tapering core, and a shove-only outer zone'
   expect(fan[0].x).toBeCloseTo(player.x);
   expect(fan.at(-1)!.x).toBeCloseTo(player.x);
   expect(distance(fan[0], fan.at(-1)!)).toBeCloseTo(2);
-  expect(distance(player, event.at)).toBeCloseTo(5);
-  expect(distance(player, game.events.find((e) => e.kind === 'burst')!.at)).toBeCloseTo(3);
+  expect(distance(player, event.at)).toBe(0);
+  expect(distance(player, fan[Math.floor(fan.length / 2)])).toBeCloseTo(5);
+  const burst = game.events.find((e) => e.kind === 'burst')!;
+  expect(distance(player, burst.at)).toBe(0);
+  expect(burst.strength).toBe(3);
   const sheet = new CounterjetFan();
   sheet.show(player, fan, false);
   const pos = sheet.mesh.geometry.getAttribute('position');
@@ -330,7 +376,8 @@ test('a wall across the mouth clips both the shoulder and outer pressure fan', (
   const event = game.events.find((e) => e.kind === 'counterjet')!;
   expect(event.fan!.every((point) => point.z <= 0.00001)).toBe(true);
   expect(event.fan!.some((point) => point.z < player.z - 3)).toBe(true);
-  expect(distance(player, event.at)).toBeCloseTo(5);
+  const fan = event.fan!;
+  expect(distance(player, fan[Math.floor(fan.length / 2)])).toBeCloseTo(5);
 });
 
 test('the same paid press brakes, accelerates or redirects only a moving glide', () => {

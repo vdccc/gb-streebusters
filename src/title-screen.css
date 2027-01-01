@@ -81,10 +81,13 @@
 #garage-stage {
   position: relative;
 }
-#hammer-test {
+#test-mutator {
   position: absolute;
   top: 8px;
-  left: var(--gutter);
+  right: var(--gutter);
+  max-width: calc(100% - 2 * var(--gutter));
+  min-height: 44px;
+  border: 1px solid var(--line);
   background: var(--deep);
   color: var(--ready);
   padding: 8px;
@@ -109,13 +112,52 @@
   background: var(--panel);
   border-top: 1px solid var(--line);
 }
-#fittings {
+.bay-rack {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  gap: 4px;
+  container-type: inline-size;
+}
+.bay-rack > button {
+  display: grid;
+  place-items: center;
+  background: var(--inset);
+  color: var(--water);
+  outline-offset: -4px;
+}
+.bay-rack > button:hover {
+  color: var(--ready);
+  background: #193449;
+}
+.bay-rack > button::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+.bay-rack > button:first-child::before {
+  transform: rotate(-135deg);
+}
+#fittings {
+  --slots: 6;
+  --gap: 6px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% + var(--gap)) / var(--slots) - var(--gap));
+  overflow: auto hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) var(--inset);
+  overscroll-behavior-x: contain;
+  gap: var(--gap);
   min-width: 0;
 }
 #fittings button {
+  scroll-snap-align: start;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
   position: relative;
   min-width: 0;
   display: grid;
@@ -150,6 +192,11 @@
 }
 .bay-test {
   justify-content: space-between;
+  overflow: auto;
+  align-items: safe center;
+  max-height: max(100px, 17dvh);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) var(--panel);
 }
 #test-name {
   font-size: 1.25rem;
@@ -206,7 +253,7 @@
 }
 @media (max-width: 640px) and (min-height: 521px), (max-height: 520px) {
   #fittings {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    --gap: 4px;
   }
   .bay-header {
     gap: 8px;
@@ -215,7 +262,7 @@
     gap: 4px;
   }
 }
-@media (max-width: 720px) and (min-height: 521px) {
+@media (max-width: 900px) and (min-height: 521px) {
   .bay-header {
     flex-wrap: wrap;
     gap: 0 12px;
@@ -232,9 +279,6 @@
   }
 }
 @media (max-width: 640px) and (min-height: 521px) {
-  #fittings button {
-    overflow-wrap: anywhere;
-  }
   .bay-console {
     gap: 8px;
   }
@@ -253,9 +297,9 @@
     padding-inline: 2px;
   }
 }
-@media (max-width: 640px) and (min-height: 521px) and (max-height: 610px) {
+@media (max-width: 900px) and (min-height: 521px) and (max-height: 680px) {
   .bay-console {
-    max-height: calc(100dvh - 224px);
+    max-height: calc(100dvh - 260px);
     grid-template-rows: auto minmax(0, 1fr) auto;
     padding-block: 8px;
   }
@@ -283,19 +327,17 @@
     gap: 6px;
     border: 0;
   }
-  #fittings {
+  .bay-header nav {
     gap: 4px;
+  }
+  .bay-header nav button {
+    padding: 2px;
+    font-size: 0.8125rem;
   }
   #fittings button {
     padding: 0 1px 3px;
     font-size: 0.8125rem;
     min-height: 44px;
-  }
-  #fittings button span span {
-    display: none;
-  }
-  #fittings button > span::first-letter {
-    text-transform: uppercase;
   }
   #fittings .item-demo {
     height: clamp(28px, 10vh, 52px);
@@ -319,6 +361,7 @@
     gap: 6px;
   }
   #dispatch .dispatch-button {
+    min-width: 0;
     justify-content: center;
     text-align: center;
     padding: 4px;
@@ -390,9 +433,52 @@
   display: none;
 }
 
-@media (max-width: 700px) {
+@container (width < 760px) {
+  #fittings {
+    --slots: 4;
+  }
+}
+@container (width < 548px) {
+  #fittings {
+    --slots: 3;
+  }
+}
+@container (width < 404px) {
+  #fittings {
+    --slots: 2;
+  }
+}
+@container (width < 270px) {
+  #fittings {
+    --slots: 1;
+  }
+}
+
+@media (max-width: 810px) and (max-height: 520px) {
+  .bay-header nav {
+    flex: 1;
+    justify-content: space-between;
+  }
+  .bay-header .wordmark {
+    width: 80px;
+  }
+  .bay-score {
+    font-size: 0.75rem;
+  }
+}
+@media (max-width: 550px), (max-width: 700px) and (max-height: 520px) {
   .bay-header nav {
     flex-wrap: wrap;
-    row-gap: 2px;
+    justify-content: center;
+    row-gap: 0;
+  }
+  .bay-header nav button {
+    padding: 2px 5px;
+  }
+}
+@media (max-width: 700px) and (max-height: 520px) {
+  #test-readout {
+    font-size: 0.8125rem;
+    padding-inline: 6px;
   }
 }

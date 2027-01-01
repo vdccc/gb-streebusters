@@ -8,10 +8,6 @@ import type { ExtraDistrict } from '../progression';
 export type Rect = readonly [number, number, number, number];
 export type Region = Rect | { center: Point; radius: number; width: number };
 type Lot = Point & { name: string };
-export type Hazard =
-  | { kind: 'current'; bounds: Rect; direction: 1 | -1 }
-  | { kind: 'freight'; bounds: Rect }
-  | { kind: 'header'; bounds: Rect };
 
 export interface DistrictLayout<D extends ExtraDistrict = ExtraDistrict> {
   district: D;
@@ -22,7 +18,6 @@ export interface DistrictLayout<D extends ExtraDistrict = ExtraDistrict> {
   helper: Point;
   streets: readonly Region[];
   reservations: readonly Region[];
-  hazards: readonly Hazard[];
 }
 
 export type DistrictTile = Tile & { reserved?: true; shotTransparent?: true };
@@ -32,7 +27,6 @@ export type BuiltDistrict<D extends ExtraDistrict = ExtraDistrict> = Omit<
 > & {
   district: D;
   tiles: DistrictTile[];
-  hazards: readonly Hazard[];
 };
 
 function contains(region: Region, x: number, z: number) {
@@ -64,11 +58,7 @@ function terrain(layout: DistrictLayout, index: number): DistrictTile {
     tile.shotTransparent = true;
     tile.ground = 'rail';
   }
-  if (
-    layout.reservations.some((area) => contains(area, x, z)) ||
-    layout.hazards.some(({ bounds }) => contains(bounds, x, z))
-  )
-    tile.reserved = true;
+  if (wall || layout.reservations.some((area) => contains(area, x, z))) tile.reserved = true;
   return tile;
 }
 
@@ -93,7 +83,7 @@ export function buildDistrict<D extends ExtraDistrict>(
   layout: DistrictLayout<D>,
   surrounding: Surrounding = 'island',
 ): BuiltDistrict<D> {
-  const { district, hazards } = layout;
+  const { district } = layout;
   const objectives = layout.properties.map((lot, style): Objective => {
     const capacity = style === 2 ? 170 : 150;
     return { ...lot, style, w: 3, d: 3, capacity, hp: capacity };
@@ -124,7 +114,6 @@ export function buildDistrict<D extends ExtraDistrict>(
   const map: BuiltDistrict<D> = {
     district,
     surrounding,
-    hazards,
     tiles,
     objectives,
     berths,

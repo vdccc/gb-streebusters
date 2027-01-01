@@ -1,6 +1,7 @@
 import { UNITS } from './content';
 import { JET_HALF_ANGLE, JET_RANGE } from './counterjet';
 import { clipDistance, type Cover } from './expansion/contacts';
+import { impulse, JET_SPEED, projectileMass } from './flight';
 import type { Enemy, EnemyKind, FlameJet, GameEvent, Point, ThreatBolt, ThreatFan } from './model';
 import type { HoseLane } from './nozzles';
 import { cellAt } from './world';
@@ -25,6 +26,7 @@ const HAULER = {
   windup: 0.65,
   damage: 6,
   speed: 22,
+  mass: projectileMass(0.9, 22),
   // The next tank can aim during this jet. Its 0.65 s windup outlasts the flame.
   recharge: 0.25,
   turnRate: 1.04,
@@ -39,6 +41,7 @@ const DOZER = {
   windup: 0.43,
   damage: 11,
   speed: 10.8,
+  mass: projectileMass(1.7, 10.8),
   recharge: 1.28,
   turnRate: 0.87,
 };
@@ -52,6 +55,7 @@ const REPLICATOR = {
   windup: 0.525,
   damage: 13,
   speed: 8.9,
+  mass: projectileMass(2.1, 8.9),
   recharge: 0.7,
   turnRate: 0.73,
 };
@@ -74,13 +78,14 @@ type Body = ThreatBolt & {
   pass: 'new' | 'approaching' | 'past';
 };
 type Blocked = (cell: number) => boolean;
+type Impact = (damage: number, dx: number, dz: number, momentum: number) => void;
 const HIT_RADIUS = 0.45;
 const GRAZE_RADIUS = HIT_RADIUS + 0.32;
 const GUARD_COS = Math.cos(JET_HALF_ANGLE);
 const GUARD_SECONDS = 0.2;
 const PERFECT_SECONDS = 0.08;
 
-// Cap terrain probes to small slices, including long headless-test ticks.
+// Cross grid boundaries in order. Even a very short chord through a solid corner blocks a shot.
 export function openDistance(
   blocked: Blocked,
   x: number,
@@ -89,11 +94,26 @@ export function openDistance(
   dz: number,
   limit: number,
 ) {
-  if (blocked(cellAt(x, z))) return 0;
-  const count = Math.ceil(limit * 7);
-  for (let n = 1; n <= count; n++) {
-    const d = (limit * n) / count;
-    if (blocked(cellAt(x + dx * d, z + dz * d))) return (limit * (n - 1)) / count;
+  let col = Math.floor(x);
+  let row = Math.floor(z);
+  if (blocked(cellAt(col, row))) return 0;
+  const sx = Math.sign(dx);
+  const sz = Math.sign(dz);
+  const stepX = 1 / Math.abs(dx);
+  const stepZ = 1 / Math.abs(dz);
+  let nextX = dx ? (col + Number(dx > 0) - x) / dx : Infinity;
+  let nextZ = dz ? (row + Number(dz > 0) - z) / dz : Infinity;
+  while (Math.min(nextX, nextZ) <= limit) {
+    const at = Math.min(nextX, nextZ);
+    if (at === nextX) {
+      col += sx;
+      nextX += stepX;
+    }
+    if (at === nextZ) {
+      row += sz;
+      nextZ += stepZ;
+    }
+    if (blocked(cellAt(col, row))) return Math.max(0, at - 1e-10);
   }
   return limit;
 }
@@ -104,7 +124,7 @@ function screened(covers: readonly Cover[] | undefined, x: number, z: number, dx
 
 type Crossfire = {
   enemies: readonly Enemy[];
-  hit: (target: Enemy, damage: number) => void;
+  hit: (target: Enemy, damage: number, dx: number, dz: number, momentum: number) => void;
 };
 
 function entry(bolt: Body, at: Point, radius: number) {
@@ -217,7 +237,18 @@ export class ThreatRack {
     owner?: number,
     profile?: typeof MASK_FLAME,
   ) {
-    this.flameJet = { x: source.x, z: source.z, dx, dz, length: 0, age: 0, height, ...profile };
+    this.flameJet = {
+      x: source.x,
+      z: source.z,
+      dx,
+      dz,
+      length: 0,
+      age: 0,
+      height,
+      ...profile,
+      speed: HAULER.speed * (profile?.scale ?? 1),
+      mass: HAULER.mass,
+    };
     this.flameSource = source;
     this.flameOwner = owner;
     this.flameHit = false;
@@ -233,7 +264,7 @@ export class ThreatRack {
     dt: number,
     player: Point,
     blocked: Blocked,
-    hit: (damage: number) => void,
+    hit: Impact,
     lanes: readonly HoseLane[],
   ) {
     const jet = this.flameJet;
@@ -246,11 +277,8 @@ export class ThreatRack {
     jet.age += dt;
     jet.x = source.x;
     jet.z = source.z;
-    const scale = jet.scale ?? 1;
-    const tip = Math.min(
-      HAULER.travel * scale,
-      Math.max(jet.length, HAULER_NOZZLE) + dt * HAULER.speed * scale,
-    );
+    const range = HAULER.travel * (jet.scale ?? 1);
+    const tip = Math.min(range, Math.max(jet.length, HAULER_NOZZLE) + dt * jet.speed);
     const terrain = openDistance(blocked, jet.x, jet.z, jet.dx, jet.dz, tip);
     const open = this.covers?.length
       ? Math.min(terrain, clipDistance(jet.x, jet.z, jet.dx, jet.dz, terrain, this.covers))
@@ -285,7 +313,7 @@ export class ThreatRack {
       ) === cross
     ) {
       this.flameHit = true;
-      hit(HAULER.damage);
+      hit(HAULER.damage, jet.dx, jet.dz, impulse(jet.mass, jet.speed, 1));
     }
   }
 
@@ -298,6 +326,8 @@ export class ThreatRack {
   private guardBudget = 0;
   private guardX = 0;
   private guardZ = 0;
+  private readonly guardOrigin = { x: 0, z: 0 };
+  private guardReach = 0;
 
   ready(lanes: number) {
     return this.owner === null && this.recharge <= 0 && this.bolts.length + lanes <= MAX_THREAT_BOLTS;
@@ -365,16 +395,16 @@ export class ThreatRack {
       return;
     }
     for (const ray of fan.rays) {
-      const range = this.covers?.length ? pattern.travel : ray.length;
-      if (range < 0.18 || this.bolts.length >= MAX_THREAT_BOLTS) continue;
+      if (ray.length <= 0 || this.bolts.length >= MAX_THREAT_BOLTS) continue;
       this.launch(
         owner,
         fan.from,
         ray.dx,
         ray.dz,
-        range,
+        pattern.travel,
         pattern.damage,
         pattern.speed,
+        pattern.mass,
         pattern.crossfire,
       );
     }
@@ -388,6 +418,7 @@ export class ThreatRack {
     range: number,
     damage: number,
     speed: number,
+    mass: number,
     crossfire: boolean,
   ) {
     const body = this.pool.pop() ?? {
@@ -396,6 +427,7 @@ export class ThreatRack {
       dx: 0,
       dz: 0,
       speed: 0,
+      mass: 0,
       damage: 0,
       remaining: 0,
       pass: 'new',
@@ -412,6 +444,7 @@ export class ThreatRack {
     body.dz = dz;
     body.remaining = range;
     body.speed = speed;
+    body.mass = mass;
     body.damage = damage;
     this.bolts.push(body);
     return body;
@@ -424,7 +457,18 @@ export class ThreatRack {
       z = end.z - from.z;
     const distance = Math.hypot(x, z);
     if (!distance) return;
-    const bolt = this.launch(actor.id, from, x / distance, z / distance, distance, damage, speed, false);
+    const mass = actor.kind === 'A02' ? projectileMass(0.75, 14) : projectileMass(2, 16);
+    const bolt = this.launch(
+      actor.id,
+      from,
+      x / distance,
+      z / distance,
+      distance,
+      damage,
+      speed,
+      mass,
+      false,
+    );
     if (!bank) return;
 
     // Both legs are fixed at launch, even when `to` is a moving actor.
@@ -464,6 +508,7 @@ export class ThreatRack {
   // The broader pressure wave doesn't widen the projectile parry.
   startCounterjet(ux: number, uz: number) {
     this.guardTime = GUARD_SECONDS;
+    this.guardReach = 0;
     this.perfectUsed = this.perfectThisStep = false;
     this.guardBudget = 3;
     this.guardX = ux;
@@ -473,6 +518,12 @@ export class ThreatRack {
   sweepCounterjet(dt: number, player: Point, blocked: Blocked, events: GameEvent[], returnJet = false) {
     this.perfectThisStep = false;
     if (this.guardTime <= 1e-8 || !this.guardBudget) return 0;
+    const origin = this.guardOrigin;
+    if (!this.guardReach) {
+      origin.x = player.x;
+      origin.z = player.z;
+    }
+    this.guardReach = Math.min(JET_RANGE, this.guardReach + dt * JET_SPEED);
     // Intercept at the start of this tick, before the bolts advance.
     const early = this.guardTime > GUARD_SECONDS - PERFECT_SECONDS + 1e-8;
     const before = this.guardBudget;
@@ -480,17 +531,17 @@ export class ThreatRack {
     // Spend the single cast budget nearest first, regardless of pool ordering.
     while (this.guardBudget > 0) {
       let nearest = -1;
-      let distance = JET_RANGE;
+      let distance = this.guardReach;
       for (let i = 0; i < this.bolts.length; i++) {
         const bolt = this.bolts[i];
         if (bolt.returned) continue;
-        const dx = bolt.x - player.x;
-        const dz = bolt.z - player.z;
+        const dx = bolt.x - origin.x;
+        const dz = bolt.z - origin.z;
         if (dx * bolt.dx + dz * bolt.dz >= 0) continue;
         const d = Math.hypot(dx, dz);
         if (d > distance || dx * this.guardX + dz * this.guardZ < d * GUARD_COS) continue;
-        if (openDistance(blocked, player.x, player.z, dx / d, dz / d, d) < d) continue;
-        if (screened(this.covers, player.x, player.z, dx, dz)) continue;
+        if (openDistance(blocked, origin.x, origin.z, dx, dz, 1) < 1) continue;
+        if (screened(this.covers, origin.x, origin.z, dx, dz)) continue;
         distance = d;
         nearest = i;
       }
@@ -549,7 +600,7 @@ export class ThreatRack {
     dt: number,
     player: Point,
     blocked: Blocked,
-    hit: (damage: number) => void,
+    hit: Impact,
     graze?: () => void,
     lanes: readonly HoseLane[] = [],
     returnHit?: (bolt: ThreatBolt, moved: number, damage: number) => boolean,
@@ -609,7 +660,7 @@ export class ThreatRack {
     moved: number,
     player: Point,
     blocked: Blocked,
-    hit: (damage: number) => void,
+    hit: Impact,
     graze?: () => void,
   ) {
     const px = player.x - bolt.x;
@@ -623,17 +674,17 @@ export class ThreatRack {
     const separation = dx * dx + dz * dz;
     const struck =
       separation <= HIT_RADIUS * HIT_RADIUS &&
-      !blocked(cellAt(hitX + dx * 0.5, hitZ + dz * 0.5)) &&
+      openDistance(blocked, hitX, hitZ, dx, dz, 1) === 1 &&
       !screened(this.covers, hitX, hitZ, dx, dz);
     if (bolt.crossfire && this.crossfire) {
       const limit = struck ? entry(bolt, player, HIT_RADIUS) : Infinity;
       const victim = firstHull(bolt, this.crossfire.enemies, moved, limit, blocked, this.covers);
       if (victim) {
-        this.crossfire.hit(victim, bolt.damage);
+        this.crossfire.hit(victim, bolt.damage, bolt.dx, bolt.dz, impulse(bolt.mass, bolt.speed, 1));
         return true;
       }
     }
-    if (struck) hit(bolt.damage);
+    if (struck) hit(bolt.damage, bolt.dx, bolt.dz, impulse(bolt.mass, bolt.speed, 1));
     // Wait until the closest pass: an approaching bolt can still score a direct hit.
     // A fast glide can carry the player behind the bolt between consecutive steps.
     else if (bolt.pass !== 'past' && moved > 0) {

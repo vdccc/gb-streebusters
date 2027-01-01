@@ -1,3 +1,4 @@
+import { impulse, kickMech, projectileMass } from '../flight';
 import { cellAt } from '../grid';
 import { t } from '../i18n';
 import type { Enemy, Objective, Point } from '../model';
@@ -138,6 +139,12 @@ function lock(
   };
 }
 
+function shock(ctx: CombatContext, at: Point, momentum: number) {
+  const gap = distance(at, ctx.player);
+  if (!gap) return;
+  kickMech(ctx.player, (ctx.player.x - at.x) / gap, (ctx.player.z - at.z) / gap, momentum);
+}
+
 const bellows: Start = (ctx, actor, damage) => {
   const k = ctx.rules.mechanic.A11;
   if (distance(actor, ctx.player) > k.travel + k.radius || !ctx.visible(actor, ctx.player)) return;
@@ -175,8 +182,10 @@ const bellows: Start = (ctx, actor, damage) => {
       if (ctx.tick < ring.strike) return false;
       ctx.signal('burst', center);
       const gap = distance(ctx.player, center);
-      if (gap <= k.radius && gap >= k.radius - k.width && ctx.visible(center, ctx.player))
+      if (gap <= k.radius && gap >= k.radius - k.width && ctx.visible(center, ctx.player)) {
         ctx.hurt(damage, 'A11');
+        shock(ctx, center, impulse(projectileMass(4, 10), k.speed, 1));
+      }
       return true;
     },
   };
@@ -283,10 +292,14 @@ function blast(
   damage: number,
   radius: number,
   index: number,
+  momentum: number,
   blocked = false,
 ) {
   ctx.signal('burst', at);
-  if (distance(at, ctx.player) <= radius && ctx.visible(at, ctx.player)) ctx.hurt(damage, source);
+  if (distance(at, ctx.player) <= radius && ctx.visible(at, ctx.player)) {
+    ctx.hurt(damage, source);
+    shock(ctx, at, momentum);
+  }
   if (!blocked && edgeDistance(at, ctx.game.map.objectives[index]) <= radius)
     ctx.game.damageObjective(index, damage);
 }
@@ -314,11 +327,14 @@ const mortar: Start = (ctx, actor, damage) => {
   if (index < 0) return;
   const target = landing(ctx, actor, ctx.game.map.objectives[index]);
   if (!target) return;
-  const lob = lock(ctx, actor, 'A14', target, target, k.radius, k.flight + k.fuse, 1, index);
+  const speed = (7 * 60) / k.flight;
+  const flight = Math.max(1, Math.ceil((distance(actor, target) * 60) / speed));
+  const momentum = impulse(projectileMass(3, (7 * 60) / 36), speed, 1);
+  const lob = lock(ctx, actor, 'A14', target, target, k.radius, flight + k.fuse, 1, index);
   if (!lob) return;
   const land = lob.strike - k.fuse;
-  const route = lob.mark('line', actor, 0.16, k.flight, target);
-  lob.mark('disk', target, k.radius, k.flight);
+  const route = lob.mark('line', actor, 0.16, flight, target);
+  lob.mark('disk', target, k.radius, flight);
   let parcel: Device | undefined;
   let danger: Footprint | undefined;
   const origin = { x: actor.x, z: actor.z };
@@ -328,12 +344,18 @@ const mortar: Start = (ctx, actor, damage) => {
     step() {
       if (ctx.tick < land) {
         lob.phase('lob', land);
-        const fraction = 1 - (land - ctx.tick) / k.flight;
+        const fraction = 1 - (land - ctx.tick) / flight;
         route.x = origin.x + (target.x - origin.x) * fraction;
         route.z = origin.z + (target.z - origin.z) * fraction;
         return false;
       }
       if (!parcel) {
+        // The arc clears intervening walls, but a newly occupied landing site is solid.
+        if (
+          ctx.game.blocked(cellAt(target.x, target.z)) ||
+          clipSegment(target, target, 0.32, ctx.covers, false)
+        )
+          return true;
         parcel = lob.device(target, 0.32, k.hp, k.fuse);
         parcel.pushable = true;
         danger = lob.mark('disk', parcel, k.radius, k.fuse);
@@ -345,7 +367,7 @@ const mortar: Start = (ctx, actor, damage) => {
         danger.z = parcel.z;
       }
       if (ctx.tick < lob.strike) return false;
-      blast(ctx, parcel, 'A14', damage, k.radius, index);
+      blast(ctx, parcel, 'A14', damage, k.radius, index, momentum);
       return true;
     },
   };
@@ -383,6 +405,7 @@ const dolly: Start = (ctx, actor, damage) => {
   if (!lane) return;
   const route = lane.mark('line', origin, 0.3, k.warn + k.duration, lot);
   const velocity = along(origin, lot, k.speed / 60);
+  const momentum = impulse(projectileMass(5, 6), k.speed, 1);
   const dx = velocity.x - origin.x,
     dz = velocity.z - origin.z;
   const until = lane.strike + k.duration;
@@ -411,13 +434,13 @@ const dolly: Start = (ctx, actor, damage) => {
         if (item) ctx.game.damageBuild(item, damage);
         const tile = cell === undefined ? undefined : ctx.game.map.tiles[cell];
         const building = tile && edgeDistance(tile, lot) === 0;
-        blast(ctx, at, 'A15', damage, k.radius, index, !building);
+        blast(ctx, at, 'A15', damage, k.radius, index, momentum, !building);
         return true;
       }
       route.x = wheel.x = next.x;
       route.z = wheel.z = next.z;
       if (ctx.tick < until) return false;
-      blast(ctx, wheel, 'A15', damage, k.radius, index);
+      blast(ctx, wheel, 'A15', damage, k.radius, index, momentum);
       return true;
     },
   };
@@ -478,7 +501,7 @@ export const entries = {
       'Посылка перелетает через укрытие. Оттолкни её струёй от здания до взрыва.',
     ),
     tuning: {
-      flight: knob(t('Flight time', 'Время полёта'), 'ticks', 36, 1),
+      flight: knob(t('Flight over 7 tiles', 'Полёт на 7 клеток'), 'ticks', 36, 1),
       fuse: knob(t('Fuse', 'Запал'), 'ticks', 90, 1),
       range: range(10),
       radius,

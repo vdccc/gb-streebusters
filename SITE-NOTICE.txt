@@ -6,4 +6,4 @@ Licensed under the GNU General Public License, version 3. See LICENSE.
 
 Modified on 2026-12-03: dispatch and HUD layout, interface copy,
 expanded district objectives and controls, and browser UI checks.
-Build the game with Bun using `bun install --frozen-lockfile` and `bun run build`.
+Build the game with Bun using `bun install --frozen-lockfile` and `bun run build` (debug), or `bun run release` for the published build.

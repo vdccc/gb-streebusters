@@ -114,10 +114,11 @@ function washdown(): Mechanic {
       shot.damage *= ctx.rules.mechanic.M20.damage;
       if (!reserve || firingTick === ctx.tick) return;
       firingTick = ctx.tick;
+      shot.washWidth = width;
       reserve--;
     },
-    wash(ctx, from, ux, uz, distance) {
-      if (firingTick === ctx.tick && distance > 0) wetStrip(ctx, from, ux, uz, distance, width);
+    wash(ctx, from, ux, uz, distance, paidWidth) {
+      if (distance > 0) wetStrip(ctx, from, ux, uz, distance, paidWidth);
     },
     endWave() {
       drawn = reserve = 0;
@@ -131,17 +132,15 @@ function slipstream(): Mechanic {
   let lastTick = 0;
   let until = -1;
   let speed = 1;
-  let firingTick = -1;
   let walking = false;
   return {
     pattern(ctx, frame, shot) {
       if (!frame.selected) return;
-      firingTick = ctx.tick;
       shot.push *= ctx.rules.mechanic.M21.push;
     },
     impact(ctx, hit) {
-      if (firingTick !== ctx.tick || hit.paidSlot !== ctx.slot || !hit.direct || hit.secondary) return;
-      if (ctx.tick <= until || hit.source !== ctx.player.nozzle) return;
+      if (hit.modifier !== 'M21' || hit.paidSlot === undefined || !hit.direct || hit.secondary) return;
+      if (ctx.tick <= until) return;
       const rules = ctx.rules.mechanic.M21;
       if (lastId !== undefined && lastId !== hit.target.id && ctx.tick - lastTick < rules.window) {
         lastId = undefined;
@@ -171,7 +170,7 @@ function slipstream(): Mechanic {
     },
     endWave() {
       lastId = undefined;
-      until = firingTick = -1;
+      until = -1;
       walking = false;
     },
   };

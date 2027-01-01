@@ -66,7 +66,7 @@ test('wet wheels lose sprint and have to earn another run-up', () => {
   expect(drive(60)).toBeGreaterThan(cruise);
   bot.wet = 0.2;
   expect(drive(1)).toBeLessThan(cruise);
-  expect(drive(12)).toBeCloseTo(cruise);
+  expect(drive(30)).toBeCloseTo(cruise);
   bot.directHit = 0.95;
   expect(drive(20)).toBeCloseTo(cruise);
 });

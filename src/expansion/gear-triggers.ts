@@ -1,3 +1,4 @@
+import { hullEntry } from '../grid';
 import { t } from '../i18n';
 import type { Enemy } from '../model';
 import { knob, type Family, type Mechanic } from './behavior';
@@ -135,10 +136,11 @@ function fourthStroke(): Mechanic {
       if (bolt.returned) return false;
       for (const tray of trays) {
         if (ctx.tick >= tray.until || !tray.remaining) continue;
-        if (Math.hypot(bolt.x - tray.x, bolt.z - tray.z) > tray.radius) continue;
+        const entry = hullEntry(tray.x - bolt.x, tray.z - bolt.z, bolt.dx, bolt.dz, tray.radius);
+        if (entry > (bolt.travel ?? 0)) continue;
         tray.remaining = 0;
         ctx.refund(tray.liters, 'G03');
-        ctx.signal('splash', bolt);
+        ctx.signal('splash', { x: bolt.x + bolt.dx * entry, z: bolt.z + bolt.dz * entry });
         return true;
       }
       return false;

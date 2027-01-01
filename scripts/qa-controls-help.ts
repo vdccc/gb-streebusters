@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium, type Locator, type Page } from 'playwright-core';
 import { preview } from 'vite';
+import { assertModalFits } from './qa-modal';
 
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 }, logLevel: 'silent' });
 const shots = process.env.QA_CONTROLS_SCREENSHOTS;
@@ -30,6 +31,7 @@ async function openGuide(page: Page, touch: boolean, paused: boolean) {
   } else await opener.press('Enter');
   const panel = page.getByRole('dialog', { name: 'Field controls' });
   await panel.waitFor();
+  await assertModalFits(page, '#briefing', 'controls guide');
   assert.equal(await panel.getAttribute('aria-modal'), 'true');
   await focused(panel.locator('#briefing-title'));
   assert.equal(await panel.locator('#briefing-body').evaluate((node) => node.scrollTop), 0);
@@ -41,8 +43,13 @@ async function openGuide(page: Page, touch: boolean, paused: boolean) {
   const alternate = panel.locator(touch ? '.keyboard-guide' : '.touch-guide');
   assert(await primary.isVisible());
   assert(await alternate.isHidden());
-  assert.equal(await primary.locator('dd').count(), touch ? 6 : 8);
-  assert.match(await primary.innerText(), /Move/);
+  assert.equal(await primary.locator('dd').count(), touch ? 5 : 8);
+  assert.match(await primary.innerText(), /move/i);
+  if (touch)
+    assert.match(
+      await primary.innerText(),
+      /push past the outer ring to slide.*double-tap while sliding to Dash in the slide direction/is,
+    );
   for (const key of ['action:use', 'action:salvage', 'build:barrier']) {
     assert(await primary.locator(`svg[data-art="${key}"]`).isVisible(), key);
   }
@@ -59,7 +66,10 @@ async function openGuide(page: Page, touch: boolean, paused: boolean) {
   const dash = moves.locator('[data-demo="action:dash"]');
   const control = dash.locator(touch ? '.brief-touch' : '.brief-key');
   assert(await control.isVisible());
-  assert.equal(await control.textContent(), touch ? 'tap Dash' : 'double-tap a WASD or arrow key');
+  assert.equal(
+    await control.textContent(),
+    touch ? 'double-tap while sliding to dash that way' : 'double-tap a WASD or arrow key',
+  );
   assert.match(await dash.innerText(), /glide at 6\.5 m\/s.*12 L/is);
   assert.match(await moves.locator('[data-demo="action:dodge"]').innerText(), /0\.12 s.*0\.5 s/is);
   assert.equal(await moves.locator(touch ? '.brief-key:visible' : '.brief-touch:visible').count(), 0);
@@ -141,6 +151,7 @@ async function pauseGuide(page: Page, touch: boolean, escape: boolean) {
   const paused = page.getByRole('dialog', { name: 'Shift paused' });
   await activate(page.locator('#pause-game'), touch);
   await paused.waitFor();
+  await assertModalFits(page, '#settings', 'pause menu');
   const clock = page.locator('#wave-clock');
   const time = await clock.textContent();
   const panel = await openGuide(page, touch, true);

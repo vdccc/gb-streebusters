@@ -159,7 +159,7 @@ test('each ray stops at terrain, including walls added after the warning', () =>
   const fire = new ThreatRack();
   const pattern = threatPattern('dozer', 2)!;
   const warning = fire.arm(1, from, at, pattern, blocked)!;
-  expect(warning.rays[1].length).toBeLessThan(2.5);
+  expect(warning.rays[1].length).toBeCloseTo(2.5);
   expect(fire.ready(3)).toBe(false);
   fire.clear();
   barrier = false;
@@ -187,7 +187,7 @@ test('knockback still updates wall clipping in the final committed window', () =
   fire.track(fan, shoved, { ...player, z: 2 }, pattern, 0.16, STEP, blocked);
   expect(fan.heading).toBe(0);
   expect(fan.from).toEqual(shoved);
-  expect(fan.rays[1].length).toBeLessThan(2.5);
+  expect(fan.rays[1].length).toBeCloseTo(2.5);
   fire.fire(1, fan, pattern);
   let hits = 0;
   fire.step(3, player, blocked, () => hits++);
@@ -295,11 +295,28 @@ test('freight entering the second leg clips interception to the remaining tick',
   expect(rack.bolts).toHaveLength(0);
 });
 
+test('faster rounds of the same mass impart more momentum without changing damage', () => {
+  const { rack, unit, game } = crossfireLane();
+  const impact: number[] = [];
+  for (const speed of [8, 16]) {
+    rack.shoot(unit, unit, game.player, 12, speed);
+    rack.step(1, game.player, game.blocked, (damage, dx, dz, push) => {
+      expect(damage).toBe(12);
+      expect(dx).toBeCloseTo(1);
+      expect(dz).toBeCloseTo(0);
+      impact.push(push);
+    });
+  }
+  expect(impact[0]).toBeGreaterThan(0);
+  expect(impact[1]).toBeCloseTo(impact[0] * 2);
+});
+
 test('a returned bank keeps the shooter but loses the turn and can still be intercepted', () => {
   const { rack, unit, game } = crossfireLane();
   const player = { x: unit.x + 1, z: unit.z };
   rack.shoot(unit, unit, game.player, 12, 8, player);
   rack.startCounterjet(-1, 0);
+  expect(rack.sweepCounterjet(STEP, player, game.blocked, game.events, true)).toBe(0);
   expect(rack.sweepCounterjet(STEP, player, game.blocked, game.events, true)).toBe(1);
   expect(rack.bolts[0]).toMatchObject({ ownerId: unit.id, dx: -1, returned: true });
   rack.intercept = (bolt) => bolt.returned === true && bolt.travel === 2;
@@ -427,6 +444,8 @@ test('a late wall or guard absorbs the bolt before an escort', () => {
   fire();
   game.player.x = -1;
   rack.startCounterjet(-1, 0);
+  expect(rack.sweepCounterjet(3 * STEP, game.player, game.blocked, game.events)).toBe(0);
+  game.player.x += 3;
   expect(rack.sweepCounterjet(STEP, game.player, game.blocked, game.events)).toBe(1);
   expect(rack.bolts).toHaveLength(0);
   expect(escort.hp).toBe(20);
@@ -443,6 +462,7 @@ test('a pooled volley reports all three interceptions but only one perfect step'
     expect(rack.bolts).toHaveLength(3);
     rack.startCounterjet(-1, 0);
     expect(rack.perfectThisStep).toBe(false);
+    expect(sweep()).toBe(0);
     expect(sweep()).toBe(3);
     expect(rack.perfectThisStep).toBe(true);
     expect(rack.bolts).toHaveLength(0);
@@ -558,7 +578,7 @@ test('a wall introduced after the charge blocks the real jet, not just its drawi
     (d) => (damage += d),
   );
   expect(damage).toBe(0);
-  expect(rack.flameJet?.length).toBeLessThan(2.5);
+  expect(rack.flameJet?.length).toBeCloseTo(2.5);
   rack.step(
     HAULER_JET_SECONDS,
     at,
@@ -650,11 +670,14 @@ test('the real hose holds back the flame and the jet advances again when the hos
   game.player.aim = { x: unit.x, z: unit.z };
   fight.step(STEP, idle);
   advance(fight, 0.4);
-  for (let i = 0; i < 35; i++) fight.step(STEP, { ...idle, spray: true });
+  // Release before the in-flight tail kills the hauler and cuts its flame.
+  for (let i = 0; i < 30; i++) fight.step(STEP, { ...idle, spray: true });
   const blockedLength = fight.threats.flameJet!.length;
   expect(game.player.hp).toBe(100);
   expect(fight.threats.flameJet?.clash).toBeDefined();
   expect(blockedLength).toBeLessThan(3);
+  advance(fight, 0.11);
+  expect(fight.threats.flameJet?.clash).toBeDefined();
   advance(fight, 0.11);
   expect(fight.threats.flameJet!.length).toBeGreaterThan(blockedLength + 1);
   expect(fight.threats.flameJet?.clash).toBeUndefined();
@@ -698,14 +721,14 @@ function flameCrossing(z: number, x = 6.15) {
 }
 
 test('flame meets a rotor bend, not the empty line between the source and the tip', () => {
-  // At step 16 the tips are nearly centered, but both jets bow out at 4.75 tiles.
+  // The flame crosses the outer curve after six tiles of travel, away from the straight centerline.
   for (const z of [1.97, 0.5]) {
     const { fight, rack, fire, spray } = flameCrossing(z);
-    for (let i = 0; i < 15; i++) fight.step(STEP, spray);
+    for (let i = 0; i < 24; i++) fight.step(STEP, spray);
     fire();
     fight.step(STEP, spray);
     expect(rack.flameJet!.clash !== undefined).toBe(z === 1.97);
-    fight.step(STEP, idle);
+    advance(fight, 0.2);
     expect(rack.flameJet!.clash).toBeUndefined();
   }
 });
@@ -714,7 +737,7 @@ test('flame needs a paid open lane after Pulse and Counterjet have taken priorit
   for (const mode of ['pulse', 'burst', 'dry', 'hammer', 'paid']) {
     const { fight, rack, p, fire, spray } = flameCrossing(0.5, 2.2);
     p.nozzle = mode === 'hammer' ? 'hammer' : 'narrow';
-    for (let i = 0; i < 12; i++) fight.step(STEP, spray);
+    if (mode === 'hammer') for (let i = 0; i < 12; i++) fight.step(STEP, spray);
     if (mode === 'pulse') p.water = 8;
     if (mode === 'dry') p.water = 0;
     if (mode === 'paid') p.water = 0.01;

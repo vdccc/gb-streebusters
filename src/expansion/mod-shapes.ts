@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import type { Enemy } from '../model';
+import type { Enemy, Point } from '../model';
 import { orbitRadius, ROTOR } from './rotor';
 import { knob, type Family, type Mechanic } from './behavior';
 import type { CombatContext } from './contracts';
@@ -14,7 +14,14 @@ export interface FanLane {
 type MovingHull = Enemy & { vx: number; vz: number };
 
 export interface Shapes {
-  shove?(ctx: CombatContext, unit: MovingHull, heading: number, lane: number, push: number): void;
+  shove?(
+    ctx: CombatContext,
+    unit: MovingHull,
+    heading: number,
+    lane: number,
+    push: number,
+    origin?: Point,
+  ): void;
   fan?(lane: number): FanLane;
   radius?(distance: number): number;
   waist?: { inner: number; outer: number; blend: number };
@@ -28,6 +35,7 @@ function dustpanShove(
   heading: number,
   lane: number,
   push: number,
+  origin: Point = ctx.player,
 ) {
   const { mass } = ctx.rules.enemy[unit.kind];
   const { forward, inward } = ctx.rules.mechanic.M07;
@@ -38,7 +46,7 @@ function dustpanShove(
   unit.vz += z * forward * impulse;
   if (!lane || unit.roller || mass >= 3) return;
 
-  const side = (unit.z - ctx.player.z) * x - (unit.x - ctx.player.x) * z;
+  const side = (unit.z - origin.z) * x - (unit.x - origin.x) * z;
   const towards = -Math.sign(side);
   const speed = (unit.vz * x - unit.vx * z) * towards;
   // Fight damps impulses by 1 - 6*dt, so the remaining slide is velocity / 6.
@@ -76,9 +84,8 @@ function squeegee(): Mechanic {
   };
 }
 
-function waistRing(): Mechanic {
-  const waist = { inner: 1, outer: 1, blend: 1 };
-  const shape: Shapes = {
+function waistShape(waist: NonNullable<Shapes['waist']>): Shapes {
+  return {
     waist,
     radius(distance) {
       const outside = Math.max(0, 3 - distance, distance - 5);
@@ -87,9 +94,14 @@ function waistRing(): Mechanic {
       return orbitRadius(distance) * (waist.inner + (waist.outer - waist.inner) * smooth);
     },
   };
+}
+
+function waistRing(): Mechanic {
+  let shape: Shapes | undefined;
   return {
     pattern(ctx, _frame, shot) {
-      Object.assign(waist, ctx.rules.mechanic.M10);
+      const tune = ctx.rules.mechanic.M10;
+      if (shape?.waist !== tune) shape = waistShape(tune);
       shot.shapes = shape;
     },
   };

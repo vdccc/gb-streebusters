@@ -1,3 +1,4 @@
+import { impulse, kickMech, projectileMass } from '../flight';
 import { cellAt } from '../grid';
 import { t } from '../i18n';
 import { canal, rimDistance } from '../island';
@@ -307,36 +308,59 @@ const seed: Start = (ctx, actor, hit) => {
   const stop = along(actor, ctx.player, Math.min(throwDistance, gap));
   if (ctx.game.blocked(cellAt(stop.x, stop.z)) || !ctx.visible(actor, stop)) return;
   for (const tap of ctx.game.map.taps) if (tap.active && distance(stop, tap) < radius + 2) return;
-  if (!reserve(ctx, actor, 'A10', delay, [{ from: stop, to: stop, radius }], duration)) return;
+  const flight = Math.ceil(distance(actor, stop) * 12);
+  const arm = Math.max(flight, delay);
+  if (!reserve(ctx, actor, 'A10', arm, [{ from: stop, to: stop, radius }], duration)) return;
   const { speed, radius: hull } = ctx.rules.enemy.A10;
   const retreat = along(actor, ctx.player, -speed / 60);
   const dx = retreat.x - actor.x,
     dz = retreat.z - actor.z;
-  const puck = device(ctx, actor, 'A10', stop, 0.32, health, delay + duration);
-  let circle = mark(ctx, actor, 'A10', 2, stop, stop, radius, delay);
-  mark(ctx, actor, 'A10', 3, actor, stop, 0.12, 12);
+  const puck = device(ctx, actor, 'A10', actor, 0.32, health, arm + duration);
+  let circle = mark(ctx, actor, 'A10', 2, stop, stop, radius, arm);
+  const trail = mark(ctx, actor, 'A10', 3, actor, stop, 0.12, flight);
+  const next = position(actor);
+  const ux = (stop.x - actor.x) / flight;
+  const uz = (stop.z - actor.z) / flight;
   return (ctx, actor, age) => {
     const status = ctx.status(actor);
     actor.facing = Math.atan2(dx, dz);
-    if (puck.hp <= 0 || age >= delay + duration) {
+    if (puck.hp <= 0 || age >= arm + duration) {
+      trail.remaining = 0;
       circle.remaining = 0;
       ctx.release(actor.id);
       return true;
     }
-    if (age < delay) {
+    if (age < flight) {
+      next.x = puck.x + ux;
+      next.z = puck.z + uz;
+      if (
+        ctx.game.blocked(cellAt(next.x, next.z)) ||
+        ctx.clip(puck, next, puck.radius, true) < distance(puck, next)
+      ) {
+        trail.remaining = circle.remaining = puck.remaining = 0;
+        ctx.release(actor.id);
+        return true;
+      }
+      trail.x = puck.x = next.x;
+      trail.z = puck.z = next.z;
+    }
+    if (age < arm) {
       status.phase = 'retreat';
-      status.remaining = delay - age;
+      status.remaining = arm - age;
       ctx.move(actor, dx, dz, hull);
       return false;
     }
-    if (age === delay) {
+    if (age === arm) {
       ctx.signal('latch', puck);
       circle = mark(ctx, actor, 'A10', 4, stop, stop, radius, duration);
     }
     status.phase = 'armed';
-    status.remaining = delay + duration - age;
+    status.remaining = arm + duration - age;
     if (distance(puck, ctx.player) > radius || !ctx.visible(puck, ctx.player)) return false;
     ctx.hurt(hit, 'A10');
+    const gap = distance(puck, ctx.player);
+    const kick = impulse(projectileMass(1.5, 5), Math.hypot(ux, uz) * 60, 1);
+    if (gap) kickMech(ctx.player, (ctx.player.x - puck.x) / gap, (ctx.player.z - puck.z) / gap, kick);
     ctx.signal('burst', puck);
     circle.remaining = 0;
     puck.remaining = 0;

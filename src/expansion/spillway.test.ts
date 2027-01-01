@@ -19,7 +19,20 @@ function fixture(at: Point) {
       pump.step(game);
     }
   }
-  return { game, pump, run };
+  function seat(kind: 'clerk' | 'drone' | 'dozer', x: number, z: number) {
+    return game.spawnFixture({
+      id: `${kind}-${x}`,
+      kind,
+      variant: 'normal',
+      controller: 'passive',
+      position: { x, z },
+      facing: 0,
+      tick: 0,
+      count: 1,
+      spacing: 0,
+    });
+  }
+  return { game, pump, run, seat };
 }
 
 for (const pad of VALVES) {
@@ -86,30 +99,25 @@ test('a different valve cannot pay for a miss; raw pressure pushes once without 
 });
 
 test('held return displaces grounded bots once, including late entrants, without stun', () => {
-  const { pump, game, run } = fixture(VALVES[2]);
-  function seat(kind: 'clerk' | 'drone', x: number, z: number) {
-    return game.spawnFixture({
-      id: `${kind}-${x}`,
-      kind,
-      variant: 'normal',
-      controller: 'passive',
-      position: { x, z },
-      facing: 0,
-      tick: 0,
-      count: 1,
-      spacing: 0,
-    });
-  }
+  const { pump, game, run, seat } = fixture(VALVES[2]);
   const bot = seat('clerk', 8, 0.5);
-  const drone = seat('drone', 9, 0.5);
+  const heavy = seat('dozer', 9.5, -0.5);
+  const drone = seat('drone', 9, 1.5);
   const late = seat('clerk', 11.5, 2);
   const outside = seat('clerk', 12.5, 0.5);
   const stun = bot.stun;
   run(133);
   expect(pump.valves.pads[2].spent).toBe(true);
+  expect(pump.returnFront).toBe(0);
+  run(1);
+  expect(pump.returnFront).toBeGreaterThan(0);
+  expect(bot.x).toBe(8);
+  run(1);
+  expect(bot.x).toBeCloseTo(10);
+  expect(heavy.x).toBeCloseTo(10);
   expect(late.x).toBe(11.5);
   late.z = 1.5;
-  run(11);
+  run(9);
   expect(bot.x).toBeCloseTo(10);
   expect(bot.stun).toBe(stun);
   expect(late.x).toBeCloseTo(13.5);
@@ -143,7 +151,31 @@ test('new pressure strength applies to the next cycle, not an announced discharg
   run(72);
   game.rules = applyEdits(game.rules, [{ kind: 'number', key: 'hazard.spillway.mechPush', value: 2 }]);
   run(61);
+  expect(game.player.x).toBe(8.5);
+  run(2);
   expect(game.player.x).toBeCloseTo(9.5);
-  run(480);
+  run(481);
   expect(game.player.x).toBeCloseTo(11.5);
+});
+
+test('scheduled danger follows the front before and during discharge', () => {
+  const { pump, run, game } = fixture({ x: 8.5, z: 0.5 });
+  run(132);
+  const locked = pump.forecast(game, 0);
+  expect(locked.unsafe!(8.5, 0.5, 0, 1)).toBe(false);
+  expect(locked.unsafe!(8.5, 0.5, 0, 3)).toBe(true);
+  run(2);
+  const live = pump.forecast(game, 0);
+  expect(live.unsafe!(8.5, 0.5, 0, 0)).toBe(false);
+  expect(live.unsafe!(8.5, 0.5, 0, 1)).toBe(true);
+  run(1);
+  expect(pump.forecast(game, 0).unsafe!(8.5, 0.5, 0, 0)).toBe(false);
+});
+
+test('a light hull cannot be pushed farther than the configured return displacement', () => {
+  const { game, run, seat } = fixture(VALVES[2]);
+  game.rules = applyEdits(game.rules, [{ kind: 'number', key: 'enemy.clerk.mass', value: 0.01 }]);
+  const bot = seat('clerk', 8, 0.5);
+  run(144);
+  expect(bot.x).toBeCloseTo(8 + game.rules.hazard.spillway.botPush);
 });

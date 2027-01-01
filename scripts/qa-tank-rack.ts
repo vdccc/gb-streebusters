@@ -54,6 +54,16 @@ try {
           const control = page.locator(selector).first();
           await (touch ? control.tap() : control.click());
         };
+        const openStatus = async () => {
+          if (!touch) return;
+          const tab = page.locator('#mobile-status-tab');
+          if ((await tab.getAttribute('aria-expanded')) !== 'true') await tab.tap();
+        };
+        const closeStatus = async () => {
+          if (!touch) return;
+          const close = page.locator('#mobile-status-sheet .mobile-sheet-close');
+          if (await close.isVisible()) await close.tap();
+        };
         const reserve = async (count: number, limit: number) => {
           const label = `${count}/${limit}`;
           await page.waitForFunction(
@@ -87,6 +97,7 @@ try {
         await page.locator('#hud[data-phase="prep"]').waitFor();
         await reserve(0, 5);
         await budget(36);
+        await openStatus();
         const buyAll = page.locator('#buy-all-tanks');
         const single = await page.locator('#buy-tank').boundingBox();
         const bulk = await buyAll.boundingBox();
@@ -112,17 +123,19 @@ try {
         await budget(12);
 
         for (let limit = 6; limit <= 8; limit++) {
+          await closeStatus();
           await press('#skip-prep');
           const card = page.getByRole('button', { name: /Reserve Rack/i });
           await card.waitFor();
           await (touch ? card.tap() : card.click());
           await page.locator('#hud[data-phase=prep]').waitFor();
           await reserve(1, limit);
-          await page.locator('#gadget-1[data-kind=reserve]').waitFor();
+          await page.locator('#gadget-1[data-kind=reserve]').waitFor({ state: 'attached' });
           assert.equal(await page.locator('#dash-gadget-rank-1').textContent(), String(limit - 5));
         }
         await page.evaluate(() => (document.documentElement.dataset.qaReserveBudget = '120'));
         await budget(120);
+        await openStatus();
         assert.equal(await buyAll.locator('b').textContent(), '84 CP');
         await press('#buy-all-tanks');
         await reserve(8, 8);
@@ -156,12 +169,14 @@ try {
         assert.equal(await page.locator('#water-value').textContent(), '140');
         await budget(36);
 
+        await closeStatus();
         await press('#pause-game');
         await press('#pause-restart');
         await page.locator('#hud[data-phase=prep]').waitFor();
         await reserve(0, 5);
         assert(await use.isDisabled());
         assert.equal(await meter.evaluate((el: HTMLProgressElement) => el.value), 300);
+        await openStatus();
         await press('#buy-all-tanks');
         await reserve(3, 5);
         await budget(0);

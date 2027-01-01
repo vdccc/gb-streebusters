@@ -285,7 +285,7 @@ test('early access, predictable rank-ups, no free ranks or conflicts with the re
   }
 });
 
-test('banked past KIT 10 on Luka: late gates wait for a fresh hand, even on odd levels', () => {
+test('banked past KIT 10 on Luka: rank offers follow each queued level across districts', () => {
   const game = new Game(false, 91);
   const kit = game.survivors;
   kit.xp = 1000;
@@ -303,11 +303,11 @@ test('banked past KIT 10 on Luka: late gates wait for a fresh hand, even on odd 
       expect(game.openFieldDraft()).toBe(true);
       expect(kit.choices).toEqual(first);
     }
-    const offered = [2, 9, 11].includes(level);
+    const offered = [2, 6, 8].includes(level);
     expect(kit.choices.includes('echo')).toBe(offered);
     if (level % 2) expect(kit.choices.some((c) => ['patch', 'voucher', 'flush'].includes(c))).toBe(true);
     expect(game.chooseFieldCard(offered ? 'echo' : kit.choices[0])).toBe(true);
-    expect(kit.rank.echo).toBe(level < 9 ? 1 : level < 11 ? 2 : 3);
+    expect(kit.rank.echo).toBe(level < 6 ? 1 : level < 8 ? 2 : 3);
   }
 });
 

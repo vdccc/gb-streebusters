@@ -32,9 +32,13 @@ test('dry towpath and protected west cross connect both banks to the service tap
     for (let x = -10.5; x <= 10.5; x++) {
       expect(at(x, 9.5)).toMatchObject({ solid: false, ground: 'road' });
       for (const z of [-3.5, -2.5, 3.5, 4.5]) {
-        expect(at(x, z)).toMatchObject({ reserved: true, solid: false });
+        expect(at(x, z)).toMatchObject({ ground: 'road', solid: false });
       }
     }
+    for (const z of [-4.5, -3.5, -2.5, -1.5, 2.5, 3.5, 4.5, 5.5]) {
+      expect(at(4.5, z).reserved).toBeUndefined();
+    }
+    expect(at(8.5, 3.5).reserved).toBe(true);
     expect(at(0.5, 0.5).solid).toBe(true);
     expect(map.taps[0]).toMatchObject({ x: -12.5, z: -8.5, active: true });
   }

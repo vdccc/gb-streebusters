@@ -20,12 +20,10 @@ const prime = 0x62ffce;
 const steel = 0x467283;
 const ring = groundRing(0.92, 1);
 const north = { x: 0, z: -1 };
-const returnPaths = VALVES.map((pad) => {
-  const dx = HEADER.x - pad.x;
-  const dz = HEADER.z - pad.z;
-  const distance = Math.hypot(dx, dz);
-  return { distance, inward: { x: dx / distance, z: dz / distance } };
-});
+const returnPaths = VALVES.map((pad) => ({
+  x: Math.sign(HEADER.x - pad.x),
+  z: Math.sign(HEADER.z - pad.z),
+}));
 const both = [-1, 1];
 
 function stamp(p: Sculpt, x: number, y: number, z: number, id: number) {
@@ -97,6 +95,7 @@ export class ReceiverView {
 
   constructor() {
     this.body.name = 'pump-header';
+    this.ground.name = 'valve-pads';
     this.flood.mesh.name = 'pressure-strip';
     this.marks.mesh.name = 'pressure-marks';
     this.group.add(
@@ -218,28 +217,30 @@ export class ReceiverView {
     this.strip(
       HEADER,
       ray.heading,
-      ray.length,
+      phase === 'discharge' ? street.front : ray.length,
       halfWidth,
       phase === 'track',
       phase === 'discharge',
       gold,
     );
-    if (!returned || !continuation) return;
+    const length = street.returnFront;
+    if (!returned || !continuation || !length) return;
     const pad = VALVES[returned - 1];
-    this.strip(pad, continuation.heading, continuation.length, halfWidth, false, true, prime);
-    this.arrows(pad, continuation.heading, continuation.length);
+    this.strip(pad, continuation.heading, length, halfWidth, false, true, prime);
+    this.arrows(pad, continuation.heading, length);
   }
 
   private duel(game: GameView, boss: Receiver) {
     const { phase, heading, length, routed, relief, remaining } = boss;
     if (phase === 'track' || phase === 'lock' || phase === 'discharge') {
-      this.strip(HEADER, heading, length, 1, phase === 'track', phase === 'discharge', danger);
+      const firing = phase === 'discharge';
+      this.strip(HEADER, heading, firing ? boss.front : length, 1, phase === 'track', firing, danger);
     }
     if (phase === 'return' && routed) {
       const pad = VALVES[routed - 1];
-      const { inward, distance } = returnPaths[routed - 1];
-      this.strip(pad, inward, distance, 0.5, false, true, prime);
-      this.arrows(pad, inward, distance);
+      const inward = returnPaths[routed - 1];
+      this.strip(pad, inward, boss.front, 0.5, false, true, prime);
+      this.arrows(pad, inward, boss.front);
     }
 
     if (relief && (phase === 'warn' || phase === 'blast')) {
@@ -257,8 +258,10 @@ export class ReceiverView {
 
   draw(game: GameView, reduced: boolean) {
     const { machinery, receiver } = game;
-    const street = machinery && 'valves' in machinery ? machinery : undefined;
+    const street =
+      game.hazardActive !== false && machinery && 'valves' in machinery ? machinery : undefined;
     const valves = receiver?.valves ?? street?.valves;
+    this.ground.visible = !!valves;
     this.lines = this.circles = this.fills = 0;
     this.faces(receiver);
     if (valves) {
@@ -267,7 +270,7 @@ export class ReceiverView {
       if (receiver) this.duel(game, receiver);
       else if (street) this.ordinary(game, street);
     }
-    if (!receiver?.done) {
+    if (valves && !receiver?.done) {
       const angle = reduced ? 0 : (receiver?.ageTicks ?? 0) * 0.05;
       this.marks.at(this.lines++, HEADER.x, 1.63, HEADER.z, 0.8, 0.11, receiver ? danger : water, angle);
     }

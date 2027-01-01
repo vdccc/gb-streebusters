@@ -203,6 +203,8 @@ test.each([false, true])(
       z: p.z + (returned ? -0.7 : -1),
       dx: 0,
       dz: returned ? -1 : 1,
+      mass: 0.1,
+      speed: 18,
       travel: 0.3,
       returned,
     };
@@ -229,7 +231,7 @@ test.each([false, true])(
 test('Storm Shutter does not face through a wall or persist beyond 120 ticks', () => {
   const { gear, ctx, game, p, step, shooter } = street('G09');
   shooter();
-  const bolt = { x: p.x, z: p.z - 1, dx: 0, dz: 1, travel: 0.3 };
+  const bolt = { x: p.x, z: p.z - 1, dx: 0, dz: 1, mass: 0.1, speed: 18, travel: 0.3 };
   const wall = game.map.tiles[cellAt(0.5, -5.5)];
   wall.solid = true;
   gear.draw!(ctx, 60);

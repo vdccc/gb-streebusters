@@ -126,6 +126,8 @@ test('perfect guard and Near Miss share one second per Pulse in either order', (
     const rack = fight.threats;
     shoot(rack, 1, player.z, player);
     fight.step(STEP, { ...idle, burst: true });
+    expect(player.pulseCooldown).toBe(guardFirst ? 5 : 4.25);
+    fight.step(STEP, idle);
     expect(player.pulseCooldown).toBe(guardFirst ? 4.5 : 4);
     rack.clear();
     for (let i = 0; i < 4; i++) graze();

@@ -388,8 +388,8 @@ export const entries = {
   S02: {
     label: t('Yard Marshal', 'Диспетчер'),
     description: t(
-      'Orders one Clerk around the freight car. Hose the Marshal before dispatch or push the Clerk off the turn.',
-      'Отправляет клерка в обход вагона. Облейте диспетчера до сигнала или столкните клерка с маршрута.',
+      'Sends a Clerk around the fence. Hose the Marshal before dispatch or push the Clerk off the turn.',
+      'Отправляет клерка в обход ограды. Облей диспетчера до сигнала или столкни клерка с маршрута.',
     ),
     tuning: {
       warning: tell(72),

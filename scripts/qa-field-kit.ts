@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { chromium, type Page } from 'playwright-core';
+import { chromium, type Browser, type Page } from 'playwright-core';
 import { createServer } from 'vite';
 import type { Game } from '../src/game';
 import type { Streets } from '../src/view';
+import { assertModalFits } from './qa-modal';
 
 // Inject only a reproducible drop, then exercise the production pickup, modal, reroll and resume path.
 const server = await createServer({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'silent' });
@@ -24,6 +25,7 @@ async function injectSalvage(page: Page) {
       window.addEventListener('qa:abrasion-capstone',()=>{capstone=true;});
       window.addEventListener('qa:extra-salvage',(event)=>{extra=event.detail;});
       FieldTestGame.prototype.step=function(dt,input){
+        window.qaGame=this;
         if(!injected && this.phase==='combat'){
           for(let i=0;i<5;i++)this.wreck(this.player,2);
           injected=true;
@@ -99,6 +101,69 @@ type ChainWindow = typeof window & {
   chainGame: Game;
   chainView: Streets;
 };
+
+type FitWindow = typeof window & { qaGame: Game };
+
+async function checkMobileModals(browser: Browser, url: string) {
+  const page = await browser.newPage({
+    viewport: { width: 784, height: 356 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  page.setDefaultTimeout(9000);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  try {
+    await injectSalvage(page);
+    await page.goto(new URL('?short=1', url).href);
+    await page.locator('#hud[data-phase="prep"]').waitFor();
+    for (const viewport of [
+      { width: 784, height: 356 },
+      { width: 320, height: 600 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.waitForTimeout(80);
+      const label = `${viewport.width}x${viewport.height}`;
+      await page.evaluate(() => {
+        const game = (window as FitWindow).qaGame;
+        const kit = game.survivors as unknown as { level: number; unspent: number };
+        kit.level = 2;
+        kit.unspent = 1;
+      });
+      await page.locator('#field-upgrades').waitFor({ state: 'visible' });
+      await page.locator('#field-upgrades').tap();
+      await page.locator('.kit-draft[open]').waitFor();
+      await assertModalFits(page, '.kit-draft', `field kit draft ${label}`);
+      const before = await page.locator('.kit-options > button').allTextContents();
+      await page.locator('.kit-reroll').tap();
+      assert.notDeepEqual(await page.locator('.kit-options > button').allTextContents(), before);
+      await page.locator('#field-later').tap();
+      await page.locator('.kit-draft').waitFor({ state: 'hidden' });
+      await page.locator('#pause-game').tap();
+      await page.getByRole('heading', { name: 'Shift paused' }).waitFor();
+      await assertModalFits(page, '#settings', `pause menu ${label}`);
+      await page.locator('#pause-equipment summary').tap();
+      await assertModalFits(page, '#settings', `pause equipment ${label}`);
+      await page.locator('#resume-game').tap();
+      await page.locator('#settings').waitFor({ state: 'hidden' });
+      await page.evaluate(() => {
+        const game = (window as FitWindow).qaGame;
+        game.phase = 'upgrade';
+        game.choices = ['width', 'reach', 'force'];
+      });
+      await page.locator('#upgrade').waitFor({ state: 'visible' });
+      await assertModalFits(page, '#upgrade', `upgrade draft ${label}`);
+      await page.locator('#upgrade-choices > button').first().click();
+      await page.locator('#upgrade').waitFor({ state: 'hidden' });
+    }
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS mobile: field kit, pause, equipment and upgrade modals centered inside 784x356 and 320x600',
+    );
+  } finally {
+    await page.close();
+  }
+}
 
 async function chainFixture(page: Page, bank: boolean) {
   await page.route('**/src/main.ts', async (route) => {
@@ -190,6 +255,12 @@ async function checkChainFreeze(page: Page, touch: boolean) {
     else await page.keyboard.press(key);
     await page.clock.fastForward(50);
     assert(await page.locator(close).isVisible());
+    if (touch)
+      await assertModalFits(
+        page,
+        open === '#field-upgrades' ? '.kit-draft' : '#settings',
+        open === '#field-upgrades' ? 'field kit draft' : 'pause menu',
+      );
     const frozen = await chainState(page);
     assert(frozen.cooldown > 0);
     await page.clock.fastForward(1000);
@@ -284,9 +355,9 @@ async function checkChain(page: Page, url: string, touch: boolean, bank: boolean
   assert.equal(await page.locator('#swap-nozzle').getAttribute('data-nozzle'), 'conductor');
   assert(hit.water < soaked.water && hit.hp[0] < soaked.hp[0], JSON.stringify({ soaked, hit }));
   const damage = hit.hp.slice(1).map((hp, i) => soaked.hp[i + 1] - hp);
-  assert.deepEqual(damage, bank ? [12, 9, 6] : [9, 6, 3]);
+  assert.deepEqual(damage, bank ? [15, 15, 15] : [12, 12, 12]);
   assert.equal(hit.charge, bank ? 2 : 0);
-  assert.equal(hit.links, 3);
+  assert.equal(hit.links, 4);
   await capture('chain');
   if (bank) {
     await pips(page, 2, true);
@@ -393,6 +464,7 @@ try {
     await checkInventory(page);
     console.log('PASS browser: Abrasive Jet IV, complete owned equipment, recipe gates and exclusions.');
     await page.close();
+    await checkMobileModals(browser, url);
     for (const [touch, bank] of [
       [false, false],
       [false, true],

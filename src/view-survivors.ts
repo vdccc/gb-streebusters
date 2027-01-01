@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { SALVAGE_CAP, type FieldKit } from './survivors';
+import { MAX_WASP_SHOTS, SALVAGE_CAP, type FieldKit } from './survivors';
 import type { Point } from './model';
 import type { Footprint } from './expansion/contracts';
 
@@ -91,7 +91,7 @@ class ToolMarks {
       return;
     }
     const color = source === 'G15' || source === 'G18' ? FORK : READY;
-    const y = source === 'G13' ? 0.48 : 0.14;
+    const y = 0.14;
     this.put(this.parts, color, mx, y, mz, length, 0.045, 0.06, yaw);
     const progress = reduced ? 1 : 1 - f.remaining / f.duration;
     if (source === 'G12') {
@@ -101,8 +101,6 @@ class ToolMarks {
     } else if (source === 'G15') {
       this.station = f;
       this.put(this.parts, FORK, x, 0.68, z, 0.045, 1.25, 0.045);
-    } else if (source === 'G13') {
-      this.put(this.parts, BRASS, end.x, y, end.z, 0.12, 0.38, 0.55, yaw);
     } else {
       this.put(this.parts, WATER, x + progress * dx, y + 0.035, z + progress * dz, 0.2, 0.1, 0.19, yaw);
       for (let side = -1; side <= 1; side += 2)
@@ -122,6 +120,12 @@ class ToolMarks {
 
   private area(f: Footprint, player: Point) {
     const { source, radius: r } = f;
+    if (source === 'G13') {
+      const yaw = Math.atan2(f.x - f.end.x, f.z - f.end.z);
+      this.put(this.parts, BRASS, f.x, 0.48, f.z, r * 2, r * 2, r * 2, yaw);
+      this.put(this.parts, WATER, f.x, 0.48, f.z, r * 2.2, r, r, yaw);
+      return;
+    }
     const { x, z } = source === 'G16' ? f.end : source === 'G05' || source === 'G06' ? player : f;
     const color = source === 'G16' || source === 'G17' ? FORK : READY;
     const y = source === 'G16' || source === 'G02' ? 1.04 : 0.105;
@@ -209,11 +213,10 @@ export class FieldKitView {
       side: T.DoubleSide,
     }),
   );
-  private lines = new Float32Array(3 * 6);
-  private geometry = new T.BufferGeometry();
-  private line = new T.LineSegments(
-    this.geometry,
-    new T.LineBasicMaterial({ color: 0x8cf9ff, transparent: true, opacity: 0.9 }),
+  private readonly darts = new T.InstancedMesh(
+    new T.OctahedronGeometry(1),
+    new T.MeshBasicMaterial({ color: 0x8cf9ff }),
+    MAX_WASP_SHOTS,
   );
   private transform = new T.Object3D();
   constructor() {
@@ -232,12 +235,9 @@ export class FieldKitView {
     wing.position.y = 0.12;
     this.rotor.add(wing);
     this.bell.rotation.x = -Math.PI / 2;
-    this.geometry.setAttribute(
-      'position',
-      new T.BufferAttribute(this.lines, 3).setUsage(T.DynamicDrawUsage),
-    );
-    this.line.frustumCulled = false;
-    this.group.add(this.chips, this.rotor, this.bell, this.line);
+    this.darts.frustumCulled = false;
+    this.darts.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    this.group.add(this.chips, this.rotor, this.bell, this.darts);
   }
   draw(kit: FieldKit | undefined, player: Point, reduced: boolean, effects?: readonly Footprint[]) {
     this.group.visible = Boolean(kit);
@@ -278,16 +278,16 @@ export class FieldKitView {
       this.bell.scale.setScalar(kit.ringRadius * (reduced ? 0.87 : 1 - kit.ringFlash / 0.42));
       this.bell.material.opacity = 0.3 + kit.ringFlash;
     }
-    const n = Math.min(3, kit.beams.length);
-    this.line.visible = n > 0;
-    if (n) {
-      for (let i = 0; i < n; i++) {
-        const b = kit.beams[i];
-        this.lines.set([kit.drone.x, 1.3, kit.drone.z, b.x, 0.55, b.z], i * 6);
-      }
-      this.geometry.attributes.position.needsUpdate = true;
-      this.geometry.setDrawRange(0, n * 2);
+    this.darts.count = kit.wasps.length;
+    for (let i = 0; i < kit.wasps.length; i++) {
+      const shot = kit.wasps[i];
+      o.position.set(shot.x, 0.88, shot.z);
+      o.rotation.set(0, Math.atan2(shot.ux, shot.uz), 0);
+      o.scale.set(0.095, 0.095, 0.26);
+      o.updateMatrix();
+      this.darts.setMatrixAt(i, o.matrix);
     }
+    if (this.darts.count) this.darts.instanceMatrix.needsUpdate = true;
   }
 }
 

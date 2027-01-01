@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test';
+import { UNITS } from '../content';
+import { HOSE_SPEED } from '../flight';
+import { STEP } from '../game';
 import { DEFAULT_RULES, type RuleEdit } from '../rules';
+import { distance } from '../world';
 import { edit, restoreDefaults, ruleDiff, undo, useCurrent } from './edits';
 import { fixture } from './fixtures';
 import { exportCSV, exportJSON, importJSON } from './io';
@@ -16,7 +20,7 @@ function line() {
   return new TrialSession(fixture('F2'));
 }
 
-test('live edits change the next real impact, not adjacent trials; undo is a taped inverse', () => {
+test('live edits affect only newly launched packets; undo is a taped inverse', () => {
   const a = line(),
     b = line();
   fire(a, 20);
@@ -24,19 +28,31 @@ test('live edits change the next real impact, not adjacent trials; undo is a tap
   const hp = a.game.enemies[0].hp;
   edit(a, [damage]);
   expect(a.combatTick).toBe(20);
+  const front = a.game.enemies[0];
+  const gap = distance(a.game.player, front) - UNITS[front.kind].radius;
+  const arrival = Math.ceil(gap / (HOSE_SPEED * STEP));
+  fire(a, arrival - 1);
+  fire(b, arrival - 1);
+  expect(front.hp).toBe(b.game.enemies[0].hp);
+  expect(front.hp).toBeLessThan(hp);
+  const beforeEditArrives = front.hp;
   fire(a, 1);
   fire(b, 1);
-  const normal = hp - b.game.enemies[0].hp;
+  const normal = beforeEditArrives - b.game.enemies[0].hp;
   expect(normal).toBeGreaterThan(0);
-  expect(hp - a.game.enemies[0].hp).toBeCloseTo(
+  expect(beforeEditArrives - front.hp).toBeCloseTo(
     (normal * damage.value) / DEFAULT_RULES.nozzle.narrow.damage,
     7,
   );
-  const before = a.game.enemies[0].hp;
+  const edited = beforeEditArrives - front.hp;
   expect(undo(a)).toBe(true);
+  fire(a, arrival - 1);
+  expect(beforeEditArrives - front.hp).toBeCloseTo(edited * arrival, 7);
+  const beforeUndoArrives = front.hp;
   fire(a, 1);
-  expect(before - a.game.enemies[0].hp).toBeCloseTo(normal, 7);
-  expect(a.ledger.events.filter((e) => e.kind === 'edit').map((e) => e.tick)).toEqual([20, 21]);
+  expect(beforeUndoArrives - front.hp).toBeCloseTo(normal, 7);
+  const editTicks = a.ledger.events.filter((e) => e.kind === 'edit').map((e) => e.tick);
+  expect(editTicks).toEqual([20, 20 + arrival]);
   const restored = restore(pin(a));
   expect(restored.game.enemies[0].hp).toBe(a.game.enemies[0].hp);
 });

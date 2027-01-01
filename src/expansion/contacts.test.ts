@@ -95,7 +95,7 @@ test('Counterjet cannot reach across cover, and a reversed bolt stops at a newly
   rack.startCounterjet(0, -1);
   const screen = { minX: -1, maxX: 1, minZ: 2, maxZ: 2.1 };
   rack.covers = [{ id: 1, kind: 'screen', previous: screen, current: screen }];
-  expect(rack.sweepCounterjet(1 / 60, to, open, [], true)).toBe(0);
+  expect(rack.sweepCounterjet(3 / 60, to, open, [], true)).toBe(0);
   rack.covers = [];
   expect(rack.sweepCounterjet(1 / 60, to, open, [], true)).toBe(1);
   rack.covers = [car(0)];

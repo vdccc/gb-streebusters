@@ -7,6 +7,7 @@ import type { Enemy, GameView, Point } from './model';
 import type { Status } from './expansion/contracts';
 import { MachineWarnings } from './view-threats';
 import { EVACUATION } from './game';
+import { wetTint } from './soak';
 import { Ejection, showEjection } from './view-ejection';
 import { cabHeading, RescueMech } from './view-mech';
 import { oxideNoise } from './view-oxide';
@@ -84,8 +85,8 @@ function corrodingFleet() {
   material.onBeforeCompile = (shader) => {
     shader.vertexShader =
       `
-      attribute vec2 hullRust;
-      varying vec2 vHullRust;
+      attribute vec3 hullRust;
+      varying vec3 vHullRust;
       varying vec3 vRustPoint;
     ` +
       shader.vertexShader.replace(
@@ -94,7 +95,7 @@ function corrodingFleet() {
       );
     shader.fragmentShader =
       `
-      varying vec2 vHullRust;
+      varying vec3 vHullRust;
       varying vec3 vRustPoint;
       ${oxideNoise}
     ` +
@@ -102,6 +103,12 @@ function corrodingFleet() {
         '#include <color_fragment>',
         `
       #include <color_fragment>
+      // Recolor by luminance: multiplying a red or copper hull by blue would turn it black.
+      if(vHullRust.z > .0) {
+        float tone = dot(diffuseColor.rgb, vec3(.299, .587, .114));
+        vec3 blue = vec3(.006, .085, .27) + tone * vec3(.05, .64, 1.15);
+        diffuseColor.rgb = mix(diffuseColor.rgb, blue, .87 * clamp(vHullRust.z, 0., 1.));
+      }
       if(vHullRust.x > .0) {
         vec2 p = vRustPoint.xz + vRustPoint.y * vec2(.58,.73) + vHullRust.y;
         float field = oxideClusters(p * .9);
@@ -131,7 +138,7 @@ function corrodingFleet() {
     body.material = material;
     bodies[kind] = body;
     group.add(body);
-    const rust = new T.InstancedBufferAttribute(new Float32Array(capacity * 2), 2);
+    const rust = new T.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
     body.geometry.setAttribute('hullRust', rust.setUsage(T.DynamicDrawUsage));
   }
   function prepare(enemies: readonly Enemy[], group: T.Group) {
@@ -784,13 +791,15 @@ export class Actors {
     this.brush.updateMatrix();
     body.setMatrixAt(n, this.brush.matrix);
     if (enemy.roller && enemy.hp > 0) this.drum.setMatrixAt(this.drum.count++, this.brush.matrix);
-    this.shade.setHex(ENAMELS[livery & 7]).lerp(this.damp, enemy.wet * 0.46);
+    const wet = wetTint(enemy.wet, enemy.soak);
+    this.shade.setHex(ENAMELS[livery & 7]);
     body.geometry
       .getAttribute('hullRust')
-      .setXY(n, rustStrength(enemy.corrosion), (enemy.id % 127) * 1.17);
+      .setXYZ(n, rustStrength(enemy.corrosion), (enemy.id % 127) * 1.17, wet);
     if (spent) this.shade.multiplyScalar(0.72);
     if (enemy.stun) this.shade.lerp(this.stunned, 0.74);
     body.setColorAt(n, this.shade);
+    if (wet > 0) this.shade.lerp(this.damp, 0.8 * wet);
     this.tools.put(enemy, y, heading, reduced, this.shade);
     if (enemy.kind === 'clerk' || enemy.kind === 'courier' || enemy.kind === 'inspector') {
       const mount = (livery >> 9) & 3;
@@ -841,22 +850,18 @@ export class Actors {
         combat &&
         enemy.hp > 0 &&
         ramFinisherTarget(game.survivors?.grinding, mass, enemy.kind, enemy.corrosion);
-      if (enemy.hp === enemy.capacity && mass < 7 && !ready) continue;
+      const wet = enemy.wet > 0;
+      if (!wet && enemy.hp === enemy.capacity && mass < 7 && !ready) continue;
       const y = (METERS[enemy.kind] ?? 1.7) * mini;
       if (ready) this.bars.markFinisher(enemy.x, y, enemy.z, radius);
+      const dryColor = ready ? 0xffdf55 : rustStrength(enemy.corrosion) > 0 ? 0xed6521 : 0xff8595;
       this.bars.put(
         enemy.x,
         y,
         enemy.z,
         radius * 2.4,
         enemy.hp / enemy.capacity,
-        ready
-          ? 0xffdf55
-          : rustStrength(enemy.corrosion) > 0
-            ? 0xed6521
-            : enemy.wet > 0.45
-              ? water
-              : 0xff8595,
+        wet ? water : dryColor,
       );
     }
     this.danger.show();

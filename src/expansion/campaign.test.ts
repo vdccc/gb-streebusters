@@ -2,21 +2,48 @@ import { expect, test } from 'bun:test';
 import { Game, STEP } from '../game';
 import { fixture } from '../polygon/fixtures';
 import { idle } from '../../scripts/qa-drive';
-import { makeMap, surroundingFor } from '../world';
+import { districtFor, makeMap, surroundingFor } from '../world';
 import { UNITS } from '../content';
 
-function defense(wave: 10 | 11 | 19, short: boolean) {
+function defense(wave: 10 | 11 | 14 | 17 | 19, short: boolean) {
   const game = new Game(short, 41, false, 2);
-  const district = wave === 10 ? 'canada' : wave === 11 ? 'lockworks' : 'spillway';
+  const district = districtFor(wave);
   const terrain = makeMap(district, surroundingFor(district, 2));
   const spec = fixture('campaign', { short, route: 2 });
-  game.configureTrial({ ...spec, wave, terrain, player: { ...spec.player, position: terrain.start } });
+  game.configureTrial({
+    ...spec,
+    wave,
+    terrain,
+    hazard: { enabled: true, warningTick: 0 },
+    player: { ...spec.player, position: terrain.start },
+  });
   game.skip();
   game.timer = STEP;
   return game;
 }
 
 for (const short of [false, true]) {
+  for (const [wave, x, z] of [
+    [11, 4, -3],
+    [14, 0.5, 4.5],
+    [17, -8.5, 0.5],
+  ] as const) {
+    test(`wave ${wave} keeps the street still through former machinery windows, short=${short}`, () => {
+      const game = defense(wave, short);
+      game.timer = 10;
+      Object.assign(game.player, { x, z });
+      for (let tick = 0; tick < 180; tick++) game.step(STEP, idle);
+      expect(game.phase).toBe('combat');
+      expect(game.combatTick).toBe(180);
+      expect(game.player.x).toBe(x);
+      expect(game.player.z).toBe(z);
+      expect(game.covers.some((cover) => cover.kind === 'car')).toBe(false);
+      expect(game.scheduledMotion()).toEqual([]);
+      expect(game.valves).toBeUndefined();
+      expect(game.hazardActive).toBe(false);
+    });
+  }
+
   test(`Yokai hands off the depleted mech and earned kit exactly once, short=${short}`, () => {
     const game = defense(10, short);
     game.step(STEP, idle);
@@ -45,6 +72,7 @@ for (const short of [false, true]) {
     expect(game.map.taps.every((t) => t.active)).toBe(true);
     expect(game.yokai).toBeUndefined();
     expect(game.dispatch?.wave).toBe(11);
+    expect(game.machinery).toBeUndefined();
     game.step(STEP, idle);
     expect(game.points - cp).toBe(30);
   });
@@ -59,6 +87,8 @@ for (const short of [false, true]) {
     expect(game.phase).toBe('prep');
     expect(game.map).toBe(map);
     expect(game.receiver).toBeDefined();
+    expect(game.machinery).toBeUndefined();
+    expect(game.valves).toBe(game.receiver!.valves);
     expect(game.player.hp).toBe(48);
     expect(game.player.water).toBe(51);
     expect(map.objectives[0].hp).toBe(21);

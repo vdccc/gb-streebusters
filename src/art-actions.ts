@@ -1,4 +1,4 @@
-import { nozzle } from './art-nozzles';
+import { nozzle, soakedBot, splashArc } from './art-nozzles';
 import {
   barrier,
   bot,
@@ -114,10 +114,12 @@ function switchbox() {
 function spray() {
   return (
     mech(25, 42, 1.25) +
-    trace('M46 45L104 45', 'water', 6) +
-    trace('M46 44H104', 'reading', 1.6) +
-    bot(114, 44) +
-    hit(104, 45) +
+    trace('M46 45H76', 'water', 6, 0, 320) +
+    trace('M46 44H76', 'reading', 1.6, 0, 320) +
+    soakedBot(82, 44, 320) +
+    hit(76, 45, 'ready', 320, 0.7) +
+    splashArc(82, 44, 45, 330) +
+    soakedBot(127, 44, 620) +
     cue('expand', line('M54 62H93M74 68H108', 'water', 3), 370, 650)
   );
 }

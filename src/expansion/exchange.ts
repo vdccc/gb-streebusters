@@ -24,7 +24,6 @@ export const EXCHANGE: DistrictLayout<'exchange'> = {
   start: { x: -3.5, z: 6.5 },
   helper: { x: 3.5, z: 6.5 },
   solids: [{ bounds: siding, shotTransparent: true }],
-  hazards: [{ kind: 'freight', bounds: siding }],
   streets: [...bypasses, [-13.5, -5.5, 13.5, -3.5], [-13.5, 3.5, 13.5, 5.5]],
   reservations: [
     ...bypasses,

@@ -104,7 +104,7 @@ test('Blotter affects only two wet escorts, never pavement or their second soaki
   expect([light.wet, next.wet, last.wet, tile.wet]).toEqual([0, 0, 2, 2]);
   ctx.wet(light, 3);
   through(180);
-  expect(light.wet).toBe(3);
+  expect(light.wet).toBe(1);
 });
 
 for (const release of ['spray', 'wreck', 'timeout', 'wave end'])

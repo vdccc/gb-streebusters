@@ -119,7 +119,7 @@ test('a relay finishing a marked Pulse survivor inside 1.8 tiles cannot start an
   game.step(STEP, { ...idle, pulse: true });
   expect(bot.directHit).toBeGreaterThan(0);
   expect(bot.hp).toBeGreaterThan(0);
-  for (let n = 1; n < 12; n++) game.step(STEP, idle);
+  for (let n = 1; n < 20; n++) game.step(STEP, idle);
   expect(game.disabled).toBe(1);
   expect(game.events.some((e) => e.kind === 'echo')).toBe(false);
 });
@@ -128,7 +128,10 @@ test.each([false, true])('relay overlap counts the strongest hit only (reversed=
   const game = reverse ? relayField(-4.5, -3.5) : relayField(-3.5, -4.5);
   game['fight']['spawn']('clerk', { x: -4, z: -0.5 });
   const bot = game.enemies[0];
+  bot.stun = 1;
   game.step(0.2, { ...idle, pulse: true });
+  expect(bot.hp).toBe(bot.capacity);
+  game.step(0.1, idle);
   expect(bot.capacity - bot.hp).toBeCloseTo((6.5 * 0.2 + 5) * 0.75);
   expect(headPulses(game).map((e) => e.at.x)).toEqual([-3.5]);
 });

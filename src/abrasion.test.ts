@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
-import { ABRASION_WAVES } from './abrasion';
+import { ABRASION_LEVELS } from './abrasion';
 import { Fight } from './fight';
+import { JET_SPEED } from './flight';
 import { equippedGadgets } from './gadgets';
 import { Game, STEP } from './game';
 import type { Input, Player } from './model';
@@ -22,14 +23,20 @@ function sample(
   const before = unit.hp;
   game.survivors.rank.abrasion = rank;
   unit.open = open;
-  if (burst) fight.step(0, { ...input, spray: false, burst: true });
-  else
+  if (burst) {
+    const released = { ...input, spray: false };
+    fight.step(0, { ...released, burst: true });
+    expect(unit.hp).toBe(before);
+    for (let i = 0; i < Math.ceil(2 / (JET_SPEED * STEP)); i++) fight.practiceHose(STEP, released);
+    expect(unit.hp).toBeLessThan(before);
+  } else {
     for (let i = 0; i < 30; i++) {
       // Same geometry and armor each tick so only the fitting changes damage.
       unit.open = open;
       game.survivors.rank.abrasion = rank;
       fight.practiceHose(STEP, input);
     }
+  }
   return { damage: before - unit.hp, used: game.liters };
 }
 
@@ -50,36 +57,37 @@ test('other nozzles, zero-water trickle and Counterjet are not upgraded', () => 
   expect(sample(4, 'narrow', 300, false, true)).toEqual(sample(0, 'narrow', 300, false, true));
 });
 
-test('each rank is draftable only from its wave gate, and IV is the cap', () => {
+test('each rank is draftable from its KIT minimum, and IV is the cap', () => {
   const game = new Game(true);
   const kit = game.survivors;
-  // Pass through the real draft roll/choose logic; reserve a single synthetic pick on demand.
+  kit.startWave();
+  Object.assign(kit.rank, {
+    ring: 3,
+    rotor: 3,
+    gate: 3,
+    magnet: 3,
+    coil: 3,
+    bearings: 3,
+    bumper: 3,
+    kickturn: 1,
+    echo: 3,
+    rust: 4,
+  });
+  kit.wing = kit.surge = kit.rider = kit.grinding = true;
+  kit.breakaway = kit.returnJet = kit.lastDrop = kit.capacitor = true;
   const roll = () => {
-    kit['unspent'] = 1;
-    kit.level++;
+    kit.xp = kit.goal;
+    kit.pickup(0, game.player);
     expect(kit.openDraft()).toBe(true);
     return kit.choices.includes('abrasion');
   };
-  let wave = 1;
-  for (const gate of ABRASION_WAVES) {
-    while (wave < gate - 1) {
-      kit.startWave();
-      wave++;
-    }
-    for (let i = 0; i < 8; i++) {
-      expect(roll()).toBe(false);
-      kit.choose(kit.choices[0]);
-    }
-    kit.startWave();
-    wave++;
-    for (let i = 0; i < 32; i++) {
-      if (roll()) {
-        expect(kit.choose('abrasion')).toBe(true);
-        break;
-      }
-      kit.choose(kit.choices[0]);
-    }
-    expect(kit.rank.abrasion).toBe(ABRASION_WAVES.indexOf(gate) + 1);
+  for (const [rank, minimum] of ABRASION_LEVELS.entries()) {
+    expect(kit.level).toBe(minimum - 2);
+    expect(roll()).toBe(false);
+    kit.choose(kit.choices[0]);
+    expect(roll()).toBe(true);
+    expect(kit.rank.abrasion).toBe(rank);
+    expect(kit.choose('abrasion')).toBe(true);
   }
   expect(equippedGadgets(game).find((card) => card.id === 'abrasion')?.rank).toBe(4);
   for (let i = 0; i < 10; i++) {

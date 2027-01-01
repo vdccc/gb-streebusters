@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "bun --bun tsc --noEmit && bun --bun vite build",
+    "build": "bun --bun tsc --noEmit && bun --bun vite build --mode development --minify false --sourcemap",
+    "release": "bun --bun tsc --noEmit && bun --bun vite build",
     "preview": "bun --bun vite preview --host 127.0.0.1",
     "check": "bun --bun tsc --noEmit",
     "format": "bun --bun prettier --write .",

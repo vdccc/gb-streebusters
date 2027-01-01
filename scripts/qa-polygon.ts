@@ -169,6 +169,12 @@ async function freezeDraft(page: Page) {
 
 async function freezeShots(page: Page) {
   await page.locator('#polygon-fixture').selectOption('F2');
+  const fitting = page.locator('#polygon-nozzle-0');
+  for (const id of ['W07', 'W09', 'W10', 'W11', 'W12']) {
+    await fitting.selectOption(id);
+    assert.equal(await fitting.inputValue(), id);
+    assert.equal(await page.locator('#polygon-mod-0').inputValue(), 'standard');
+  }
   await page.locator('#polygon-speed').click();
   for (const nozzle of ['W04', 'hammer']) {
     await page.locator('#polygon-nozzle-0').selectOption(nozzle);
@@ -240,13 +246,13 @@ async function touch(page: Page) {
   await page.locator('#polygon-nozzle-0').selectOption('W04');
   await page.locator('#polygon-setup').tap();
   await page.locator('#polygon-record').tap();
-  const pad = await page.locator('.touch-pad').boundingBox();
-  assert(pad);
-  const move = { id: 1, x: pad.x + pad.width / 2, y: pad.y + pad.height / 2 };
+  await page.locator('#hud .touch-rig').waitFor();
+  const move = { id: 1, x: 60, y: 780 };
   const fire = { id: 2, x: 235, y: 354 };
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [move, fire] });
   move.x += 32;
+  fire.x += 24;
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [move, fire] });
   await reach(page, (await tick(page)) + 12);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });

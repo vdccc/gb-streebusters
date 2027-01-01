@@ -90,7 +90,7 @@ test('Storm Grate wetting reaches past the damaging lanes; overlapping contacts 
   expect(fan(3).reach / fan(1).reach).toBeCloseTo(1.4);
   const overlap = hull(2.5, 1.35);
   const outer = hull(7, 0.5 - 6.5 * Math.tan(0.48));
-  for (let i = 0; i < 20; i++) game.step(STEP, input);
+  for (let i = 0; i < 55; i++) game.step(STEP, input);
   expect(outer.wet).toBeGreaterThan(0);
   expect(outer.hp).toBe(100);
   expect(overlap.wet).toBe(0);
@@ -107,22 +107,22 @@ test('Squeegee cleans one spot at twice normal speed, then the center advances a
   dirt.dirt = 0.09;
   game.step(STEP, input);
   expect(dirt.dirt).toBeCloseTo(0.09 - 2 * 1.45 * STEP);
-  expect(game.player.streamEnd.x).toBeLessThan(4);
+  const scrub = game.flights.find((p) => p.lane === 0 && p.from.x < 3 && p.x >= 3 - 1e-8);
+  expect(scrub?.x).toBeCloseTo(3);
   game.step(STEP, input);
   expect(dirt.dirt).toBe(0);
-  game.step(STEP, input);
+  for (let i = 0; i < 8; i++) game.step(STEP, input);
   expect(game.player.streamEnd.x).toBeGreaterThan(4);
   expect(game.player.streamLanes).toHaveLength(3);
 });
 
 test('Waist Ring trades pressure near and far for midrange pressure without exceeding muzzle power', () => {
   const radius = yard('M10').shoot().shapes!.radius!;
-  const width = NOZZLES.rotary.width;
   for (const depth of [0, 2, 2.75, 3, 4, 5, 5.25, 6]) {
     const middle = depth >= 3 && depth <= 5;
     const scale = middle ? 0.5 : depth === 2.75 || depth === 5.25 ? 0.95 : 1.4;
     expect(radius(depth)).toBeCloseTo(orbitRadius(depth) * scale);
-    const pressure = width / (width + radius(depth));
+    const pressure = rotorPressure(depth, radius(depth));
     expect(pressure).toBeLessThanOrEqual(1);
     if (depth > 0) expect(pressure > rotorPressure(depth)).toBe(middle || scale < 1);
   }
@@ -161,8 +161,8 @@ test('Flywheel keeps phase across release and dash, counts only glide ticks and 
   expect(shoot().rotorPhase).toBeCloseTo(3 * ROTOR.speed * STEP);
 
   for (let i = 0; i < 5; i++) game.step(STEP, input);
-  const phase = game.player.streamLanes[0].spiral!.phase;
+  const phase = game.flights.at(-1)!.phase!;
   game.step(STEP, { ...input, spray: false });
   game.step(STEP, input);
-  expect(game.player.streamLanes[0].spiral!.phase).toBeCloseTo(phase + ROTOR.speed * STEP);
+  expect(game.flights.at(-1)!.phase).toBeCloseTo(phase + ROTOR.speed * STEP);
 });

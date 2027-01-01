@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test';
 import { Game, STEP } from '../game';
 import { cellAt } from '../grid';
+import { readPair } from '../nozzle-pair';
+import { scriptedInput } from '../polygon/controllers';
+import { fixture } from '../polygon/fixtures';
+import { TrialSession } from '../polygon/session';
 import type { Frame } from './behavior';
 import { entries } from './water-charges';
 
@@ -52,18 +56,24 @@ function lane(id: keyof typeof entries) {
   return { game, frame, ticks, bot, effect };
 }
 
-test.each(['release', 'swap', 'range'])('Crosscut: one hit on either side at %s', (mode) => {
+test.each(['release', 'swap', 'range', 'flanked'])('Crosscut: one hit per side at %s', (mode) => {
   const { bot, ticks, game, frame } = lane('W04');
-  const depth = mode === 'range' ? 7 : 4;
+  const depth = mode === 'range' ? 10.5 : 4;
   const far = bot(depth, 2);
   const near = bot(depth, 1);
-  const opposite = bot(depth, -2);
+  const opposite = mode === 'flanked' ? bot(depth, -2) : undefined;
   ticks(1);
   frame.aim = { x: 0, z: -1 };
-  ticks(depth * 6 - 1);
-  if (mode !== 'range') ticks(1, mode === 'swap', mode !== 'swap');
-  expect([near.hp, far.hp, opposite.hp]).toEqual([82, 100, 82]);
-  expect(game.liters).toBe(11);
+  ticks(depth * 4 - 1);
+  if (mode === 'release' || mode === 'swap') {
+    expect(near.hp).toBe(100);
+    ticks(1, mode === 'swap', mode !== 'swap');
+  }
+  if (opposite) expect(opposite.hp).toBe(100);
+  ticks(10, false, false);
+  expect([near.hp, far.hp]).toEqual([73, 100]);
+  if (opposite) expect(opposite.hp).toBe(73);
+  expect(game.liters).toBe(8);
 });
 
 test('Crosscut spends the capsule on the first hull, never opening behind it', () => {
@@ -72,7 +82,7 @@ test('Crosscut spends the capsule on the first hull, never opening behind it', (
     side = bot(2.5, 1);
   ticks(18);
   ticks(1, false);
-  expect([lead.hp, side.hp]).toEqual([82, 100]);
+  expect([lead.hp, side.hp]).toEqual([73, 100]);
 });
 
 test('Crosscut clips each jet independently and a frontal wall prevents both', () => {
@@ -81,10 +91,23 @@ test('Crosscut clips each jet independently and a frontal wall prevents both', (
     const left = bot(4, -2),
       right = bot(4, 2);
     game.map.tiles[frontal ? cellAt(2.5, 0.5) : cellAt(4.5, 1.5)].solid = true;
-    ticks(24);
-    ticks(1, false);
-    expect([left.hp, right.hp]).toEqual([frontal ? 100 : 82, 100]);
+    ticks(16);
+    ticks(11, false);
+    expect([left.hp, right.hp]).toEqual([frontal ? 100 : 73, 100]);
   }
+});
+
+test('a late screen blocks only the Crosscut jet still traveling toward it', () => {
+  const { game, bot, ticks } = lane('W04');
+  ticks(16);
+  ticks(2, false);
+  const left = bot(4, -2);
+  const right = bot(4, 2);
+  const screen = { minX: 4, maxX: 5, minZ: 1.5, maxZ: 1.6 };
+  game.covers.push({ id: 1, kind: 'screen', previous: screen, current: screen });
+  ticks(10, false);
+  expect([left.hp, right.hp]).toEqual([73, 100]);
+  expect(left.vz).toBeLessThan(0);
 });
 
 test('Return Main grazes the front once and spends its return immediately at six, even after swap', () => {
@@ -93,25 +116,25 @@ test('Return Main grazes the front once and spends its return immediately at six
     front = bot(3),
     third = bot(7);
   ticks(1);
-  ticks(6, true, false);
-  expect([front.hp, rear.hp]).toEqual([94, 100]);
+  ticks(7, true, false);
+  expect([front.hp, rear.hp]).toEqual([90, 100]);
   ticks(1, true, false);
-  expect(rear.hp).toBe(82);
+  expect(rear.hp).toBe(72);
   ticks(30, true, false);
-  expect([front.hp, rear.hp, third.hp]).toEqual([94, 82, 100]);
-  expect(game.liters).toBe(12);
+  expect([front.hp, rear.hp, third.hp]).toEqual([90, 72, 100]);
+  expect(game.liters).toBe(10);
 });
 
 test('Return Main locks the open return at turnaround, not launch or impact', () => {
   const { bot, ticks, game } = lane('W05');
   const front = bot(3),
-    lateral = bot(4, 2);
-  ticks(10);
+    lateral = bot(5, 2);
+  ticks(14);
   game.player.z += 4;
   ticks(1);
   game.player.z -= 4;
   ticks(20);
-  expect([front.hp, lateral.hp]).toEqual([94, 82]);
+  expect([front.hp, lateral.hp]).toEqual([90, 72]);
 });
 
 test.each(['out', 'back', 'open'])('Return Main obstruction: %s', (leg) => {
@@ -119,10 +142,10 @@ test.each(['out', 'back', 'open'])('Return Main obstruction: %s', (leg) => {
   const front = bot(3);
   const wall = game.map.tiles[cellAt(5.5, 0.5)];
   wall.solid = leg === 'out';
-  ticks(11);
+  ticks(15);
   wall.solid = leg === 'back';
   ticks(20);
-  expect(front.hp).toBe(leg === 'open' ? 76 : 94);
+  expect(front.hp).toBe(leg === 'open' ? 62 : 90);
 });
 
 test('A moving car cuts a flying hoop even when it clears the lane by tick end', () => {
@@ -152,7 +175,7 @@ test('Cistern ruptures once when release and host death coincide, ignoring cover
   game.combat.hit(host, 100, 'W04');
   effect.wreck!(game.combat, host, 'W04');
   ticks(65, false);
-  expect([escort.hp, occluded.hp, distant.hp]).toEqual([94, 100, 100]);
+  expect([escort.hp, occluded.hp, distant.hp]).toEqual([76, 100, 100]);
   expect(game.events.filter((e) => e.kind === 'burst')).toHaveLength(1);
 });
 
@@ -160,28 +183,34 @@ test('Cistern follows the host for 60 ticks from contact, not launch, and a miss
   const { bot, ticks, game } = lane('W06');
   const host = bot(3),
     old = bot(3, 1),
-    next = bot(6, 1);
+    next = bot(11, 1);
   ticks(4);
-  host.x += 3;
+  host.x += 8;
   ticks(59);
-  expect(host.hp).toBe(100);
+  expect(host.hp).toBe(86);
   ticks(1);
-  expect([host.hp, old.hp, next.hp]).toEqual([94, 100, 94]);
+  expect([host.hp, old.hp, next.hp]).toEqual([62, 100, 100]);
+  ticks(2);
+  expect([host.hp, old.hp, next.hp]).toEqual([62, 100, 76]);
   ticks(16);
   ticks(1, false);
-  expect(game.liters).toBe(26);
-  expect(host.hp).toBe(94);
+  expect(game.liters).toBe(20);
+  expect(host.hp).toBe(62);
 });
 
-test('Cistern soaks three on swap; a real Conductor shot links to the soaked escorts only', () => {
+test('Cistern soaks three on swap; Conductor discharges on host and escorts, not the distant hull', () => {
   const { bot, ticks, game, frame } = lane('W06');
   const pack = [bot(3), bot(3, 1), bot(3, -1), bot(4.4)];
   ticks(6);
   ticks(1, true, false);
-  expect(pack.map((u) => u.hp)).toEqual([94, 94, 94, 100]);
+  expect(pack.map((u) => u.hp)).toEqual([62, 100, 100, 100]);
+  ticks(2, false, false);
+  expect(pack.map((u) => u.hp)).toEqual([62, 76, 76, 100]);
+  const escortHp = pack[1].hp + pack[2].hp;
   for (let i = 0; i < 8; i++) game.stepPractice(STEP, frame.input);
-  expect(game.events.filter((e) => e.kind === 'arc')).toHaveLength(2);
-  expect(pack[1].hp + pack[2].hp).toBeLessThan(188);
+  expect(game.events.filter((e) => e.kind === 'arc')).toHaveLength(3);
+  const remaining = pack[1].hp + pack[2].hp;
+  expect(remaining).toBeLessThan(escortHp);
   expect(pack[3].hp).toBe(100);
 });
 
@@ -206,3 +235,39 @@ test.each(['W04', 'W05', 'W06'] as const)(
     expect(game.liters).toBeCloseTo(2 * price);
   },
 );
+
+for (const id of ['W04', 'W05', 'W06'] as const) {
+  test(`${id} applies force once across all stages of a shot`, () => {
+    const { game, bot, ticks } = lane(id);
+    game.levels.force = 1;
+    const target = bot(4);
+    const { tuning } = entries[id];
+    ticks(tuning.interval.shipped);
+    let damage = tuning.damage.shipped;
+    if ('graze' in tuning) damage += tuning.graze.shipped;
+    if ('burst' in tuning) damage += tuning.burst.shipped;
+    expect(100 - target.hp).toBeCloseTo(damage * 1.19);
+  });
+
+  test(`${id} sustains paid hits on a lone Clerk through held Game.step input`, () => {
+    const session = new TrialSession({ ...fixture('F1'), pair: readPair(null, id) });
+    const { game } = session;
+    const target = game.enemies[0];
+    const hp = target.hp;
+    for (let i = 0; i < 1080; i++) session.advance(scriptedInput(session));
+    const damage = hp - target.hp;
+    expect(damage / 18).toBeGreaterThanOrEqual(24);
+    expect(damage / 18).toBeLessThanOrEqual(38);
+    expect(damage / game.liters).toBeGreaterThanOrEqual(3);
+    expect(damage / game.liters).toBeLessThanOrEqual(5);
+  });
+
+  test(`${id} breaks an exposed Receiver coupling in one opening`, () => {
+    const spec = fixture('F7', { variant: 'receiver-2-exposed' });
+    const session = new TrialSession({ ...spec, pair: readPair(null, id) });
+    const receiver = session.game.receiver!;
+    const held = scriptedInput(session);
+    for (let i = 0; i < 210; i++) session.advance(held);
+    expect(receiver.breakOrder).toEqual([2]);
+  });
+}

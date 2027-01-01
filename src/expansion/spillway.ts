@@ -3,7 +3,17 @@ import type { Game } from '../game';
 import { t } from '../i18n';
 import type { Point } from '../model';
 import type { DistrictLayout, Rect, Region } from './layout';
-import { HEADER, type PressureRay, VALVES, ValveBank, type ValveId } from './valves';
+import {
+  HEADER,
+  HEADER_TRANSFER,
+  PAD_DISTANCE,
+  pressureReach,
+  pressureTransfer,
+  type PressureRay,
+  VALVES,
+  ValveBank,
+  type ValveId,
+} from './valves';
 
 const housing: Rect = [-0.5, -0.5, 1.5, 1.5];
 const roads: readonly Region[] = [
@@ -38,7 +48,6 @@ export const SPILLWAY: DistrictLayout<'spillway'> = {
     // The outer lane skirts the Receiver's spent-pad strikes.
     { center: HEADER, radius: 9.5, width: 2.5 },
   ],
-  hazards: [{ kind: 'header', bounds: housing }],
 };
 
 function setting(name: string, shipped: number, unit: 'ticks' | 'tiles', max: number) {
@@ -69,11 +78,11 @@ export const SPILLWAY_RULES = {
 type Cycle = Game['rules']['hazard']['spillway'];
 type Phase = 'track' | 'locked' | 'discharge' | 'rest';
 
-function inside(point: Point, origin: Point, ray: PressureRay, width: number) {
+function inside(point: Point, origin: Point, heading: Point, length: number, width: number) {
   const x = point.x - origin.x;
   const z = point.z - origin.z;
-  const along = x * ray.heading.x + z * ray.heading.z;
-  return along >= 0 && along <= ray.length && Math.abs(x * ray.heading.z - z * ray.heading.x) <= width;
+  const along = x * heading.x + z * heading.z;
+  return along >= 0 && along <= length && Math.abs(x * heading.z - z * heading.x) <= width;
 }
 
 function shove(game: Game, point: Point, heading: Point, distance: number, radius: number) {
@@ -97,6 +106,20 @@ export class Spillway {
 
   get halfWidth() {
     return this.cycle?.halfWidth ?? SPILLWAY_RULES.halfWidth.shipped;
+  }
+
+  private get travel() {
+    return pressureReach(this.cycle!.discharge - this.remaining + 1);
+  }
+
+  get front() {
+    if (!this.ray || this.phase !== 'discharge') return 0;
+    return Math.min(this.ray.length, this.travel);
+  }
+
+  get returnFront() {
+    if (!this.continuation) return 0;
+    return Math.min(this.continuation.length, Math.max(0, this.travel - PAD_DISTANCE));
   }
 
   reset() {
@@ -129,27 +152,22 @@ export class Spillway {
 
   beforeMove(game: Game) {
     if (this.phase === 'track' && this.remaining === 1) {
-      this.ray = this.valves.lock(HEADER, game.player);
+      this.ray = this.valves.lock(HEADER, game.player, this.cycle);
     }
   }
 
   forecast(game: Game, delay: number): ScheduledMotion {
-    const cycle = this.cycle ?? game.rules.hazard.spillway;
-    const next = game.rules.hazard.spillway;
+    const cycle = this.phase === 'rest' ? game.rules.hazard.spillway : this.cycle!;
     const remaining = this.remaining || delay;
-    const strike =
-      this.phase === 'discharge'
-        ? 0
-        : this.phase === 'locked'
-          ? remaining
-          : this.phase === 'track'
-            ? remaining + cycle.locked
-            : remaining + next.track + next.locked;
-    const end =
-      this.phase === 'discharge' ? remaining : strike + (this.phase === 'rest' ? next : cycle).discharge;
+    const live = this.phase === 'discharge';
+    let strike = live ? 0 : remaining;
+    if (this.phase === 'rest') strike += cycle.track;
+    if (this.phase === 'rest' || this.phase === 'track') strike += cycle.locked;
+    const end = live ? remaining : strike + cycle.discharge;
     const ray = this.ray ?? this.valves.forecast(HEADER, game.player);
     const returned = !!this.returned || this.hitMech;
-    const width = this.phase === 'rest' ? next.halfWidth : cycle.halfWidth;
+    const width = cycle.halfWidth;
+    const elapsed = live ? cycle.discharge - remaining : 0;
     return {
       unsafe(x, z, radius, offset) {
         if (returned || offset < strike || offset >= end) return false;
@@ -158,7 +176,7 @@ export class Spillway {
         const along = dx * ray.heading.x + dz * ray.heading.z;
         return (
           along >= -radius &&
-          along <= ray.length + radius &&
+          along <= Math.min(ray.length, pressureReach(elapsed + offset - strike + 1)) + radius &&
           Math.abs(dx * ray.heading.z - dz * ray.heading.x) <= width + radius
         );
       },
@@ -170,7 +188,9 @@ export class Spillway {
     if (this.remaining > 1) this.remaining--;
     else this.advance(game);
 
-    if (this.phase === 'track') this.ray = this.valves.forecast(HEADER, game.player);
+    if (this.phase === 'track') {
+      this.ray = this.valves.forecast(HEADER, game.player, this.cycle);
+    }
     if (this.phase === 'discharge') this.resolve(game, this.cycle!);
   }
 
@@ -204,25 +224,29 @@ export class Spillway {
   private resolve(game: Game, cycle: Cycle) {
     if (!this.returned) {
       const ray = this.ray!;
-      if (!this.hitMech && inside(game.player, HEADER, ray, this.halfWidth)) {
+      if (!this.hitMech && inside(game.player, HEADER, ray.heading, this.front, this.halfWidth)) {
         this.hitMech = true;
-        shove(game, game.player, ray.heading, cycle.mechPush, 0.25);
+        shove(game, game.player, ray.heading, cycle.mechPush * HEADER_TRANSFER, 0.25);
       }
       return;
     }
 
+    const length = this.returnFront;
+    if (!length) return;
     const origin = VALVES[this.returned - 1];
     const jet = this.continuation!;
     for (const unit of game.enemies) {
       if (unit.hp <= 0 || unit.kind === 'drone' || unit.fixture?.controller === 'fixed') continue;
-      if (this.pushed.has(unit.id) || !inside(unit, origin, jet, this.halfWidth)) continue;
+      if (this.pushed.has(unit.id) || !inside(unit, origin, jet.heading, length, this.halfWidth))
+        continue;
       this.pushed.add(unit.id);
       const state = game.combat.statuses.get(unit.id);
       if (state?.floorShield && (state.shieldUntil ?? 0) > game.combatTick) {
         state.floorShield = false;
         continue;
       }
-      shove(game, unit, jet.heading, cycle.botPush, game.rules.enemy[unit.kind].radius);
+      const hull = unit.tuning ?? game.rules.enemy[unit.kind];
+      shove(game, unit, jet.heading, cycle.botPush * pressureTransfer(hull.mass), hull.radius);
     }
   }
 }

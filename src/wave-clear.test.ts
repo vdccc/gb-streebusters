@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { idle } from '../scripts/qa-drive';
 import { DROP_COUNT, DROP_WARNING } from './airdrop';
+import { JET_SPEED } from './flight';
 import { Game, STEP } from './game';
 import { cellAt } from './world';
 
@@ -86,7 +87,14 @@ test('a final body check settles both wrecks once, crediting only the existing m
   Object.assign(game.player, { x: 0.5, z: 0.5 });
   Object.assign(launcher, { kind: 'clerk', x: 4.85, z: 0.5, hp: 8, directHit: 0.5 });
   Object.assign(victim, { kind: 'clerk', x: 5.7, z: 0.5, hp: 8 });
+  launcher.stun = victim.stun = 1;
+  const arrival = Math.ceil((launcher.x - game.player.x) / (JET_SPEED * STEP));
   game.step(STEP, { ...idle, burst: true, aim: { x: 10, z: 0.5 } });
+  for (let tick = 1; tick < arrival; tick++) {
+    expect(game.phase).toBe('combat');
+    expect([launcher.hp, victim.hp]).toEqual([8, 8]);
+    game.step(STEP, idle);
+  }
 
   expect(game.phase).toBe('upgrade');
   expect(game.disabled).toBe(40);
@@ -238,5 +246,5 @@ test('Salvage Reel and cache attraction work in untimed prep without activating 
   expect(kit.xp).toBe(5);
   expect(kit.time).toBe(0);
   expect(kit.drone).toEqual({ x: 0, z: 0 });
-  expect(kit.beams).toHaveLength(0);
+  expect(kit.wasps).toHaveLength(0);
 });

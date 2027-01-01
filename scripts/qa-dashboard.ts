@@ -64,14 +64,19 @@ async function checkSwitchbox(page: Page, touch: boolean) {
     await control.locator('.build-help .item-demo').waitFor();
     await page.mouse.move(400, 200);
   }
-  if (touch) await control.tap();
-  else await page.keyboard.press('5');
-  await page.locator('#build-buttons [data-kind=cabinet][aria-pressed=true]').waitFor();
+  if (touch) {
+    await page.locator('#mobile-build-tab').tap();
+    await control.tap();
+  } else await page.keyboard.press('5');
+  await page
+    .locator('#build-buttons [data-kind=cabinet][aria-pressed=true]')
+    .waitFor({ state: 'attached' });
   await visibleText(page, '#build-price', '14 CP');
   const tools = await page.locator('#build-buttons').boundingBox();
-  for (const id of ['#build-price', '#build-hint']) {
+  const ids = touch ? ['#build-hint'] : ['#build-price', '#build-hint'];
+  for (const id of ids) {
     const box = await page.locator(id).boundingBox();
-    assert(box && tools && box.height > 0 && (touch || box.y + box.height <= tools.y));
+    assert(box && box.height > 0 && (touch || (tools && box.y + box.height <= tools.y)));
   }
 
   if (touch) {
@@ -122,6 +127,169 @@ async function cluster(page: Page, width: number, height: number, wide: boolean)
   const pulse = await page.locator('#dash-pulse-readout').boundingBox();
   assert(bench && pulse && bench.y >= 0 && bench.y + bench.height < pulse.y);
   assert(Math.abs(bench.x + bench.width / 2 - width / 2) < 2);
+}
+
+async function mobileCluster(page: Page) {
+  const viewport = page.viewportSize()!;
+  const vitals = await page.locator('.mobile-vitals').boundingBox();
+  assert(vitals && vitals.width >= 200 && vitals.y === 0, 'slim vitals bar at the top edge');
+  const bars = await page.locator('.mobile-vitals .mv-item').evaluateAll((items) =>
+    items.map((item) => {
+      const box = item.getBoundingClientRect();
+      const track = item.querySelector('.mv-track')!.getBoundingClientRect();
+      const fill = item.querySelector('i')!.getBoundingClientRect();
+      const readout = item.querySelector('.mv-readout')!.getBoundingClientRect();
+      return {
+        x: box.x,
+        y: box.y,
+        width: box.width,
+        height: box.height,
+        trackY: track.y,
+        trackHeight: track.height,
+        trackWidth: track.width,
+        fillY: fill.y,
+        fillWidth: fill.width,
+        readoutWidth: readout.width,
+        readoutHeight: readout.height,
+        readoutY: readout.y,
+        itemBackground: getComputedStyle(item).backgroundColor,
+        trackShadow: getComputedStyle(item.querySelector('.mv-track')!).boxShadow,
+      };
+    }),
+  );
+  assert.equal(bars.length, 2);
+  for (const bar of bars) {
+    assert(
+      bar.y === 0 && bar.trackY === 0 && bar.fillY === 0 && bar.trackHeight <= 5,
+      'fill touches the top edge',
+    );
+    assert(
+      bar.width > 100 && bar.height > 10 && bar.height <= 30 && bar.fillWidth > 0,
+      'slim top-edge bar',
+    );
+    assert(
+      bar.readoutY === 0 &&
+        bar.readoutWidth <= 48 &&
+        bar.readoutHeight <= 22 &&
+        bar.itemBackground === 'rgba(0, 0, 0, 0)',
+      'compact melted readout carries the number instead of a full-height panel',
+    );
+    assert(bar.trackShadow.includes('inset'), 'vitals carry a dark contrast rim');
+  }
+  assert(
+    Math.abs(bars[0].x + (bars[1].x + bars[1].width) - viewport.width) < 2,
+    'health and water bars sit symmetrically around the top center',
+  );
+  assert(
+    bars[1].x - (bars[0].x + bars[0].width) >= 4 && bars[1].x - (bars[0].x + bars[0].width) <= 16,
+    'centered vitals keep a compact center gap',
+  );
+  assert.equal(await page.locator('.mobile-wave').textContent(), '1/19');
+  assert.equal(
+    await page.locator('#mobile-status-sheet .shift-clock').count(),
+    1,
+    'wave and timer move into the Status sheet',
+  );
+  assert.equal(
+    await page.locator('#hud .hud-top .shift-clock').count(),
+    0,
+    'wave tab is hidden from the mobile HUD',
+  );
+  assert.equal(
+    await page.locator('#scrap-chain').evaluate((node) => {
+      const chain = node as HTMLElement;
+      const wasHidden = chain.hidden;
+      chain.hidden = false;
+      const display = getComputedStyle(chain).display;
+      chain.hidden = wasHidden;
+      return display;
+    }),
+    'none',
+    'killstreak badge is hidden on mobile',
+  );
+  assert.deepEqual(
+    await page.locator('#hud .bearing').evaluateAll((marks) =>
+      marks.map((mark) => {
+        const node = mark as HTMLElement;
+        const wasHidden = node.hidden;
+        node.hidden = false;
+        const display = getComputedStyle(node).display;
+        node.hidden = wasHidden;
+        return display;
+      }),
+    ),
+    Array.from({ length: await page.locator('#hud .bearing').count() }, () => 'none'),
+    'landing bearing marks are hidden on mobile',
+  );
+  const pause = await page.locator('#pause-game').boundingBox();
+  assert(
+    pause &&
+      pause.x + pause.width === viewport.width &&
+      pause.y === 0 &&
+      pause.width >= 44 &&
+      pause.height >= 44,
+    'pause melts into the top-right corner',
+  );
+  assert(bars[1].x + bars[1].width <= pause.x, 'centered vitals clear the pause corner');
+  const points = await page.locator('#civic-points').evaluate((node) => ({
+    text: node.textContent,
+    color: getComputedStyle(node).color,
+    box: node.getBoundingClientRect().toJSON(),
+  }));
+  assert.equal(points.text, '36');
+  assert.equal(points.color, 'rgb(255, 218, 132)', 'civic points are gold');
+  assert(points.box.right <= viewport.width && points.box.right > viewport.width - 60);
+  assert(await page.locator('#map-view').isHidden(), 'no Map button on mobile');
+  assert(await page.locator('.hud-right .fullscreen-button').isHidden(), 'no HUD fullscreen button');
+  const nozzle = await page.locator('#swap-nozzle').evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    return {
+      text: (node as HTMLElement).innerText.trim(),
+      bottom: box.bottom,
+      height: box.height,
+      width: box.width,
+      symbols: node.querySelectorAll('.swap-symbol').length,
+      active: node.querySelectorAll('.swap-symbol.is-active').length,
+    };
+  });
+  assert.equal(nozzle.text, '', 'nozzle pill has no text labels');
+  assert.equal(nozzle.symbols, 2);
+  assert.equal(nozzle.active, 1);
+  assert(nozzle.bottom === viewport.height && nozzle.height >= 44 && nozzle.width >= 44);
+  assert(await page.locator('#hud .touch-rig').isVisible(), 'floating touch rig');
+  assert.equal(await page.locator('#hud .touch-rest-move').textContent(), 'Move');
+  assert.equal(await page.locator('#hud .touch-rest-aim').textContent(), 'Aim + Spray');
+  assert(await page.locator('#hud .touch-rest-move').isVisible(), 'left move label');
+  assert(await page.locator('#hud .touch-rest-aim').isVisible(), 'right aim label');
+  const center = await page.evaluate(
+    () => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.id,
+  );
+  assert.equal(center, 'street', 'center of the playfield is uncovered');
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const bench = await page.locator('#open-bench').boundingBox();
+  assert(bench && bench.width >= 44 && bench.height >= 44, 'Bench button reachable in prep');
+  await page.locator('#mobile-build-tab').tap();
+  const tools = await page.locator('#build-buttons .build-button:visible').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      const target = document.elementFromPoint(x + width / 2, y + height / 2);
+      return { x, y, width, height, reachable: button.contains(target) };
+    }),
+  );
+  assert.equal(tools.length, 5);
+  assert.equal(new Set(tools.map((tool) => tool.x)).size, 5);
+  for (const tool of tools) {
+    assert(tool.reachable && tool.width >= 44 && tool.height >= 44);
+    assert(Math.abs(tool.width - tools[0].width) < 1, 'equal tool widths');
+  }
+  const close = await page.locator('#build-tools .mobile-sheet-close').boundingBox();
+  assert(close && close.width >= 44 && close.height >= 44, 'build sheet close target');
+  await page.locator('#build-tools .mobile-sheet-close').tap();
+  await page.locator('#build-buttons').waitFor({ state: 'hidden' });
+  await page.locator('#mobile-status-tab').tap();
+  await page.locator('#mobile-status-sheet .shift-clock').waitFor({ state: 'visible' });
+  await page.locator('#mobile-status-sheet .mobile-sheet-close').tap();
+  await page.locator('#mobile-status-sheet').waitFor({ state: 'hidden' });
 }
 
 async function checkConnections(page: Page, wide: boolean) {
@@ -673,8 +841,7 @@ try {
     await touch.goto(url);
     await touch.locator('#start-run').tap();
     await touch.locator('#hud[data-phase="prep"]').waitFor();
-    await cluster(touch, 390, 740, false);
-    await checkConnections(touch, false);
+    await mobileCluster(touch);
     await visibleText(touch, '#water-value', '300');
     assert.equal(await touch.locator('.tank-rack > span').textContent(), 'Reserve 0/5');
     await touch.locator('#open-bench').tap();
@@ -685,16 +852,15 @@ try {
     await touch.locator('#swap-nozzle[data-nozzle=wide]').waitFor();
     await screenshot(touch, 'touch-portrait');
     await touch.setViewportSize({ width: 740, height: 390 });
-    await cluster(touch, 740, 390, false);
-    await checkConnections(touch, false);
+    await mobileCluster(touch);
     await screenshot(touch, 'touch-landscape');
     await touch.setViewportSize({ width: 568, height: 320 });
-    await cluster(touch, 568, 320, false);
+    await mobileCluster(touch);
     await checkSwitchbox(touch, true);
     await screenshot(touch, 'touch-small-switchbox');
     await touch.setViewportSize({ width: 740, height: 390 });
     await touch.locator('#skip-prep').tap();
-    await touch.locator('#dash-fire-pulse').tap();
+    await touch.locator('.touch-action[data-action="pulse"]').tap();
     await visibleText(touch, '#water-value', '292');
     await touch.close();
     await checkLiveRack(browser, errors);

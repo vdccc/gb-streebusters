@@ -73,7 +73,7 @@ export const TANK_UPGRADE = TANK_CAPACITY / 4;
 
 export const UPGRADES = {
   width: {
-    name: t('Mist Conduct', 'Мокрое дело'),
+    name: t('Splash Zone', 'Мокрое дело'),
     description: t('Widen the hose stream by 25%.', 'Струя из шланга на 25% шире.'),
   },
   reach: {
@@ -223,16 +223,16 @@ export const POLICY: Partial<Record<number, string>> = {
     'Надвигается Рынок жилья. Удержи хотя бы один объект до конца волны.',
   ),
   11: t(
-    'Lockworks: new fittings at the bench. Cross the flashing channels before the current starts.',
-    'На Шлюзах доступны новые насадки. Пересеки мигающий канал до начала течения.',
+    'Lockworks: refill beside either warehouse. Keep an eye on the Lock House in the center.',
+    'Шлюзы: пополни бак у любого из двух складов. Следи за шлюзовой станцией в центре.',
   ),
   14: t(
-    'Exchange Yard: shots pass through the fence. The railcar blocks fire both ways.',
-    'Сортировочный парк: сквозь ограду можно стрелять. Вагон останавливает выстрелы с обеих сторон.',
+    'Exchange Yard: shoot through the fence. To cross the tracks, go around either end.',
+    'Сортировочный парк: стреляй сквозь ограду. Чтобы перейти пути, обойди ограду с любой стороны.',
   ),
   17: t(
-    'Spillway: stand on a numbered pad to charge it. Step aside when the line turns solid.',
-    'Водосброс: встань на площадку с номером. Когда линия станет сплошной, отойди в сторону.',
+    'Spillway: follow the ring road around the pump to reach the service houses.',
+    'Водосброс: к служебным домам ведёт кольцевая дорога вокруг насоса.',
   ),
   19: t(
     'The Receiver is next. Your properties carry their damage into the duel. Save points for repairs.',
@@ -245,12 +245,12 @@ export const CLANKER = [
     art: 'action:spray',
     question: t('How does this shit work?', 'Как эта хрень работает?'),
     answer: t(
-      'Hold LMB to spray. Press RMB to fire Counterjet and shove clankers. Space fires Pulse. Buy defenses during prep. I can write your work order, but I cannot get the hose wet for you.',
-      'Зажми ЛКМ, чтобы поливать. ПКМ — Контрструя, она отбрасывает железяк. Пробел — Импульс. Закупай оборону во время подготовки. Наряд на работы я тебе выпишу, а вот шланг мочи сам.',
+      'Hold LMB to spray. Hit a bot and the droplets soak its neighbors without damaging them. Press RMB to shove clankers with Counterjet. Space fires Pulse. Buy defenses during prep.',
+      'Зажми ЛКМ, чтобы поливать. Попади в бота, и брызги намочат его соседей без урона. ПКМ — Контрструя, она отбрасывает железяк. Пробел — Импульс. Закупай оборону во время подготовки.',
     ),
     touchAnswer: t(
-      'Hold a finger on the street to spray. Drag to aim. Tap Counterjet to shove clankers. Tap Pulse for a blast. Buy defenses during prep. I can write your work order, but I cannot get the hose wet for you.',
-      'Прижми палец к улице, чтобы поливать. Веди пальцем, чтобы целиться. Жми «Контрструя», чтобы отбросить железяк, или «Импульс», чтобы ударить волной. Закупай оборону во время подготовки. Наряд на работы я тебе выпишу, а вот шланг мочи сам.',
+      'Hold a finger on the street to spray. Drag to aim. Hit a bot and the droplets soak its neighbors without damaging them. Tap Counterjet to shove clankers. Tap Pulse for a blast. Buy defenses during prep.',
+      'Прижми палец к улице, чтобы поливать. Веди пальцем, чтобы целиться. Попади в бота, и брызги намочат его соседей без урона. Жми «Контрструя», чтобы отбросить железяк, или «Импульс», чтобы ударить волной. Закупай оборону во время подготовки.',
     ),
   },
   {

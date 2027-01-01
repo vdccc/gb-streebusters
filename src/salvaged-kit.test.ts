@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { FULL_RUST, GRIND_WINDOW } from './corrosion';
 import { Game, STEP } from './game';
+import { FieldKit, recipeStatus } from './survivors';
 import { cellAt } from './world';
 import type { EnemyKind, Input } from './model';
 
@@ -21,21 +22,30 @@ function lane(kind: EnemyKind = 'market') {
   return { game, fight, unit: fight.enemies[0] };
 }
 
-test('Grinding Paste is offered as its own evolution once both fittings are owned from wave 4', () => {
-  const game = new Game();
-  const kit = game.survivors;
-  kit.rank.rust = kit.rank.abrasion = 1;
-  for (let wave = 1; wave <= 4; wave++) {
-    kit['unspent'] = 1;
-    kit.level++;
-    expect(kit.openDraft()).toBe(true);
-    expect(kit.choices.includes('grinding')).toBe(wave === 4);
-    kit.choose(wave === 4 ? 'grinding' : kit.choices.find((c) => c !== 'grinding')!);
-    kit.startWave();
+test('Grinding Paste needs Rust I and Abrasion I and spends one scrap draft, not a wave', () => {
+  const kit = new FieldKit(9);
+  const point = { x: 0, z: 0 };
+  function collect() {
+    for (let i = kit.xp; i < kit.goal; i++) kit.drop(point, 2);
+    // Let wave one's scrap throttle expire between pickups.
+    kit.tick(5, point, [], () => {});
+    expect(kit.openDraft()).toBeTrue();
   }
-  expect(kit.grinding).toBe(true);
-  kit['unspent'] = 1;
-  kit.openDraft();
+
+  // This seed offers Abrasion at level 3, then Rust at level 4, all in wave one.
+  kit.startWave();
+  collect();
+  expect(kit.choose(kit.choices[0])).toBeTrue();
+  for (const part of ['abrasion', 'rust'] as const) {
+    collect();
+    expect(kit.choices).not.toContain('grinding');
+    expect(kit.choose(part)).toBeTrue();
+  }
+  expect(recipeStatus(kit, 'grinding')).toBe('eligible');
+  collect();
+  expect(kit.choose('grinding')).toBeTrue();
+  expect(kit.grinding).toBeTrue();
+  collect();
   expect(kit.choices).not.toContain('grinding');
 });
 

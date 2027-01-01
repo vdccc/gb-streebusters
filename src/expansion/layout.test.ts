@@ -19,7 +19,6 @@ const layout: DistrictLayout = {
   streets: [[-14.5, 3.5, 14.5, 5.5]],
   solids: [{ bounds: [-9.5, -0.5, 9.5, 0.5], shotTransparent: true }],
   reservations: [[-12.5, -14.5, -10.5, 14.5]],
-  hazards: [{ kind: 'freight', bounds: [-9.5, -0.5, 9.5, 0.5] }],
 };
 
 test('all three lots are solid, only the fence permits shots, both taps have clear aprons', () => {

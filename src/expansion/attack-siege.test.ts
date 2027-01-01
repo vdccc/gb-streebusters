@@ -63,6 +63,7 @@ test('Bellows locks before flight, bursts only on the rim, and never hits the pr
     expect(mech.hp).toBe(100);
     through(66);
     expect(mech.hp).toBe(hp);
+    if (hp < 100) expect(mech.glideVelocity.z).toBeGreaterThan(0);
     mech.hurt = 0;
     through(90);
     expect(mech.hp).toBe(hp);
@@ -138,6 +139,18 @@ test('each surviving jaw bites once at 120 ticks; killing the clamp cancels both
   expect(ctx.devices.every((d) => d.hp <= 0)).toBe(true);
 });
 
+test('Mail Mortar reaches a nearer landing sooner and checks the landing site again', () => {
+  for (const blocked of [true, false]) {
+    const { game, actor, through, ctx } = street('A14');
+    actor.z = 1;
+    through(17);
+    expect(ctx.devices).toHaveLength(0);
+    if (blocked) game.map.tiles[cellAt(0.5, 4.5)].solid = true;
+    through(18);
+    expect(ctx.devices).toHaveLength(blocked ? 0 : 1);
+  }
+});
+
 test('Mail Mortar clears a wall, but the fuse follows the pushed parcel, not the façade', () => {
   for (const divert of [false, true]) {
     const { through, game, ctx, lot, mech } = street('A14');
@@ -175,6 +188,7 @@ test('Dolly releases after one second; spray destroys the wheel without a blast'
     through(140);
     expect(lot.hp).toBe(spray ? 150 : 132);
     expect(mech.hp).toBe(spray ? 100 : 82);
+    if (!spray) expect(mech.glideVelocity.z).toBeLessThan(0);
   }
 });
 

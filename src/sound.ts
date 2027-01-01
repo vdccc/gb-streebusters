@@ -1,8 +1,27 @@
 import { dispatchLoops } from './music';
-import { noTracks, OpusMusic, type MusicCue, type MusicTracks } from './opus-music';
+import { noTracks, OpusMusic, type MusicCue, type MusicFader, type MusicTracks } from './opus-music';
+import {
+  CROSSFADE_SECONDS,
+  EQUAL_POWER_STEPS,
+  MENU_RAMP_SECONDS,
+  MIX_NORMAL,
+  MusicMixState,
+  MUSIC_TRACK_TRIM,
+  clampUnit,
+  equalPowerFade,
+  reverbImpulse,
+} from './music-mix';
 import type { GameEvent } from './model';
 import type { Game } from './game';
 import type { IntentLock } from './expansion/intents';
+
+function rampParam(param: AudioParam, value: number, now: number, seconds: number) {
+  const current = param.value;
+  param.cancelScheduledValues(now);
+  param.setValueAtTime(current, now);
+  if (seconds <= 0) param.setValueAtTime(value, now);
+  else param.linearRampToValueAtTime(value, now + seconds);
+}
 
 type Note = readonly [number, number, number, number, OscillatorType];
 
@@ -224,8 +243,16 @@ export class Sound {
   private thruster?: GainNode;
   private lastThrust = false;
   private coil?: { tone: OscillatorNode; level: GainNode };
-  private music?: GainNode;
+  private score?: GainNode;
+  private dry?: GainNode;
+  private wet?: GainNode;
+  private tone?: BiquadFilterNode;
+  private readonly deckGains = new Map<HTMLAudioElement, GainNode>();
+  private readonly mix = new MusicMixState();
   private opus?: OpusMusic;
+  private fallbackOpus?: OpusMusic;
+  private fallbackDecks: HTMLAudioElement[] = [];
+  private setupDone = false;
   private cue: MusicCue = 'calm';
   private battle?: GainNode;
   private lastBattle = 0;
@@ -252,10 +279,29 @@ export class Sound {
   }
 
   unlock() {
-    if (!this.context) this.setup();
+    if (!this.setupDone) {
+      this.setupDone = true;
+      this.setup();
+    }
     if (this.context?.state === 'suspended') void this.context.resume().catch(() => undefined);
     this.syncMusic();
     this.opus?.retry();
+    this.fallbackOpus?.retry();
+  }
+
+  nextTrack(): boolean {
+    const music = this.opus ?? this.fallbackOpus;
+    const advanced = music?.next() ?? false;
+    this.syncMusic();
+    return advanced;
+  }
+
+  hasNextTrack(): boolean {
+    return (this.opus ?? this.fallbackOpus)?.canSkip() ?? false;
+  }
+
+  hasMusic(): boolean {
+    return (this.opus ?? this.fallbackOpus)?.hasTracks() ?? false;
   }
 
   render(
@@ -268,22 +314,31 @@ export class Sound {
     thrusting = false,
     charge = 0,
     game?: Game,
+    menu = false,
+    fieldActive = true,
   ) {
     this.cue = cue;
     const ac = this.context;
-    if (!ac || !this.hose || !this.output || !this.hiss) return;
+    if (!ac || !this.hose || !this.output || !this.hiss) {
+      if (!ac && this.fallbackOpus) {
+        if (volume !== this.lastVolume) this.lastVolume = volume;
+        this.syncMusic();
+      }
+      return;
+    }
     const now = ac.currentTime;
     if (volume !== this.lastVolume) {
       this.lastVolume = volume;
       this.output.gain.setTargetAtTime(volume * 0.48, now, 0.025);
     }
+    this.setMenuMix(menu, now);
     this.syncMusic();
     const intensity = cue === 'game' ? Math.min(1, Math.max(0, (enemyCount - 5) / 22)) : 0;
     if (intensity !== this.lastBattle) {
       this.lastBattle = intensity;
       this.battle?.gain.setTargetAtTime(intensity, now, 0.4);
     }
-    const paused = cue !== 'game' && game?.phase === 'combat';
+    const paused = !fieldActive;
     const audible = volume > 0 && !document.hidden && !paused;
     const pressure = spraying && audible ? (water > 0.18 ? 1 : 0.4) : 0;
     if (pressure !== this.lastPressure) {
@@ -312,7 +367,7 @@ export class Sound {
     const heard = this.heard;
     heard.clear();
     for (const { kind, strength } of events) {
-      if (kind === 'arc' || kind === 'shrapnel') continue;
+      if (kind === 'arc' || kind === 'shrapnel' || kind === 'waterHit') continue;
       if ((kind === 'spray' || kind === 'splash') && strength !== undefined) continue;
       if (kind === 'defeat' && strength === 1) {
         this.note(ac, this.output, NOTES.airdrop);
@@ -431,36 +486,52 @@ export class Sound {
     source.stop(now + duration);
   }
 
+  private setMenuMix(menu: boolean, now: number) {
+    if (!this.mix.setMenu(menu, now)) return;
+    if (!this.dry || !this.wet || !this.tone) return;
+    const target = this.mix.target;
+    rampParam(this.dry.gain, target.dry, now, MENU_RAMP_SECONDS);
+    rampParam(this.wet.gain, target.wet, now, MENU_RAMP_SECONDS);
+    rampParam(this.tone.frequency, target.tone, now, MENU_RAMP_SECONDS);
+  }
+
   private syncMusic() {
-    if (!this.context) return;
     const visible = !document.hidden;
+    if (!this.context) {
+      if (!this.fallbackOpus) return;
+      this.fallbackOpus.select(this.cue, visible);
+      const level = clampUnit(this.lastVolume * 0.48 * MUSIC_TRACK_TRIM);
+      for (const audio of this.fallbackDecks) audio.volume = level;
+      return;
+    }
     const custom = this.opus?.select(this.cue, visible);
     this.playMusic(visible && !custom);
   }
 
   private playMusic(active: boolean) {
-    if (active === this.playingMusic || !this.music || !this.context) return;
+    if (active === this.playingMusic || !this.score || !this.context) return;
     this.playingMusic = active;
-    this.music.gain.setTargetAtTime(Number(active), this.context.currentTime, 0.06);
+    rampParam(this.score.gain, Number(active), this.context.currentTime, CROSSFADE_SECONDS);
   }
 
   private setup() {
-    if (typeof AudioContext === 'undefined') return;
+    try {
+      this.setupWebAudio();
+    } catch {
+      this.setupFallbackMusic();
+    }
+  }
+
+  private setupWebAudio() {
+    if (typeof AudioContext === 'undefined') {
+      this.setupFallbackMusic();
+      return;
+    }
     const ac = new AudioContext();
     const output = ac.createGain();
     output.gain.value = 0;
     output.connect(ac.destination);
-    if (
-      this.tracks &&
-      typeof Audio !== 'undefined' &&
-      (this.tracks.calm.length || this.tracks.game.length)
-    ) {
-      const media = new Audio();
-      const scoreGain = ac.createGain();
-      scoreGain.gain.value = 0.72;
-      ac.createMediaElementSource(media).connect(scoreGain).connect(output);
-      this.opus = new OpusMusic(media, this.tracks);
-    }
+
     const hiss = ac.createBiquadFilter();
     hiss.type = 'bandpass';
     hiss.Q.value = 0.83;
@@ -486,23 +557,65 @@ export class Sound {
     noise.start();
 
     if (this.tracks) {
-      const music = ac.createGain();
-      music.gain.value = 0;
+      const musicIn = ac.createGain();
+      const musicMaster = ac.createGain();
+      musicMaster.gain.value = 1;
+      const tone = ac.createBiquadFilter();
+      tone.type = 'lowpass';
+      tone.frequency.value = MIX_NORMAL.tone;
+      tone.Q.value = 0.7;
+      const dry = ac.createGain();
+      dry.gain.value = MIX_NORMAL.dry;
+      const wet = ac.createGain();
+      wet.gain.value = MIX_NORMAL.wet;
+      const convolver = ac.createConvolver();
+      const [left, right] = reverbImpulse(ac.sampleRate);
+      const impulse = ac.createBuffer(2, left.length, ac.sampleRate);
+      impulse.getChannelData(0).set(left);
+      impulse.getChannelData(1).set(right);
+      convolver.buffer = impulse;
+      musicIn.connect(tone);
+      tone.connect(dry).connect(musicMaster);
+      tone.connect(convolver).connect(wet).connect(musicMaster);
+      musicMaster.connect(output);
+      this.dry = dry;
+      this.wet = wet;
+      this.tone = tone;
+
+      if (typeof Audio !== 'undefined' && (this.tracks.calm.length || this.tracks.game.length)) {
+        const media = [new Audio(), new Audio()] as const;
+        for (const audio of media) {
+          const deckGain = ac.createGain();
+          deckGain.gain.value = 0;
+          ac.createMediaElementSource(audio).connect(deckGain).connect(musicIn);
+          this.deckGains.set(audio, deckGain);
+        }
+        const fader: MusicFader = {
+          fade: (incoming, outgoing, seconds, released) =>
+            this.fadeDecks(ac, incoming, outgoing, seconds, released),
+          fadeOut: (deck, seconds, released) => this.fadeOutDeck(ac, deck, seconds, released),
+          silence: () => this.silenceDecks(ac),
+        };
+        this.opus = new OpusMusic(media, this.tracks, Math.random, fader);
+      }
+
+      const score = ac.createGain();
+      score.gain.value = 0;
       const battle = ac.createGain();
       battle.gain.value = 0;
-      battle.connect(music);
-      music.connect(output);
+      battle.connect(score);
+      score.connect(musicIn);
       const buffers = dispatchLoops(ac);
       const downbeat = ac.currentTime + 0.01;
       for (const [index, buffer] of buffers.entries()) {
         const track = ac.createBufferSource();
         track.buffer = buffer;
         track.loop = true;
-        track.connect(index === 0 ? music : battle);
+        track.connect(index === 0 ? score : battle);
         track.start(downbeat);
       }
       this.battle = battle;
-      this.music = music;
+      this.score = score;
     }
     document.addEventListener('visibilitychange', () => {
       this.syncMusic();
@@ -521,6 +634,108 @@ export class Sound {
     this.hiss = hiss;
     this.hose = hose;
     this.thruster = thruster;
+  }
+
+  private setupFallbackMusic() {
+    if (
+      !this.tracks ||
+      typeof Audio === 'undefined' ||
+      !(this.tracks.calm.length || this.tracks.game.length)
+    )
+      return;
+    try {
+      const decks = [new Audio(), new Audio()] as const;
+      for (const audio of decks) audio.preload = 'none';
+      this.fallbackDecks = [...decks];
+      this.fallbackOpus = new OpusMusic(decks, this.tracks);
+      document.addEventListener('visibilitychange', () => this.syncMusic());
+    } catch {
+      this.fallbackDecks = [];
+      this.fallbackOpus = undefined;
+    }
+  }
+
+  private fadeDecks(
+    ac: AudioContext,
+    incoming: HTMLAudioElement,
+    outgoing: HTMLAudioElement | null,
+    seconds: number,
+    released: () => void,
+  ) {
+    const incomingGain = this.deckGains.get(incoming);
+    const outgoingGain = outgoing ? this.deckGains.get(outgoing) : undefined;
+    if (!incomingGain) {
+      released();
+      return;
+    }
+    const now = ac.currentTime;
+    const inParam = incomingGain.gain;
+    const outParam = outgoingGain?.gain;
+    const inCurrent = inParam.value;
+    const outCurrent = outParam?.value ?? 0;
+    inParam.cancelScheduledValues(now);
+    outParam?.cancelScheduledValues(now);
+    if (outParam && outCurrent >= MUSIC_TRACK_TRIM * 0.9 && inCurrent <= 0.02) {
+      const curve = equalPowerFade(EQUAL_POWER_STEPS);
+      inParam.setValueAtTime(curve.incoming[0], now);
+      outParam.setValueAtTime(curve.outgoing[0], now);
+      if (seconds <= 0) {
+        inParam.setValueAtTime(MUSIC_TRACK_TRIM, now);
+        outParam.setValueAtTime(0, now);
+      } else {
+        for (let i = 1; i < curve.incoming.length; i++) {
+          const at = now + (seconds * i) / (curve.incoming.length - 1);
+          inParam.linearRampToValueAtTime(curve.incoming[i], at);
+          outParam.linearRampToValueAtTime(curve.outgoing[i], at);
+        }
+      }
+    } else if (outParam) {
+      outParam.setValueAtTime(outCurrent, now);
+      inParam.setValueAtTime(inCurrent, now);
+      if (seconds <= 0) {
+        inParam.setValueAtTime(MUSIC_TRACK_TRIM, now);
+        outParam.setValueAtTime(0, now);
+      } else {
+        inParam.linearRampToValueAtTime(MUSIC_TRACK_TRIM, now + seconds);
+        outParam.linearRampToValueAtTime(0, now + seconds);
+      }
+    } else if (seconds <= 0) {
+      inParam.setValueAtTime(MUSIC_TRACK_TRIM, now);
+    } else {
+      // Fresh track or resume: fade up from silence without a click.
+      inParam.setValueAtTime(0, now);
+      inParam.linearRampToValueAtTime(MUSIC_TRACK_TRIM, now + seconds);
+    }
+    if (outParam && seconds > 0) window.setTimeout(released, seconds * 1000 + 35);
+    else released();
+  }
+
+  private fadeOutDeck(ac: AudioContext, deck: HTMLAudioElement, seconds: number, released: () => void) {
+    const gain = this.deckGains.get(deck);
+    if (!gain) {
+      released();
+      return;
+    }
+    const now = ac.currentTime;
+    const param = gain.gain;
+    const current = param.value;
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(current, now);
+    if (seconds <= 0) {
+      param.setValueAtTime(0, now);
+      released();
+    } else {
+      param.linearRampToValueAtTime(0, now + seconds);
+      window.setTimeout(released, seconds * 1000 + 35);
+    }
+  }
+
+  private silenceDecks(ac: AudioContext) {
+    const now = ac.currentTime;
+    for (const gain of this.deckGains.values()) {
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(0, now);
+    }
   }
 
   private flyover(ac: AudioContext, output: GainNode, seconds: number) {

@@ -1,19 +1,22 @@
+import { impulse } from '../flight';
 import { hullEntry } from '../grid';
 import { t } from '../i18n';
 import type { Enemy, Point, ThreatBolt } from '../model';
 import { knob, type Family, type Frame, type Mechanic } from './behavior';
 import type { CombatContext, Footprint } from './contracts';
-type Target = Parameters<CombatContext['hit']>[0];
+import { sweepWater, type WaterTarget as Target } from './water-flight';
 
 type Id = 'W01' | 'W02' | 'W03';
+const MASS = { W01: 0.02, W02: 0.023, W03: 0.05 } as const;
 type Settings = CombatContext['rules']['mechanic'];
 
-function launch(cost: number, interval: number) {
+function launch(cost: number, interval: number, damage: number, width: number, speed = 44) {
   return {
     cost: knob(t('Launch cost', 'Расход на выстрел'), 'L', cost, 0, 100, 0.5),
     interval: knob(t('Launch interval', 'Интервал выстрелов'), 'ticks', interval, 1),
-    speed: knob(t('Front speed', 'Скорость струи'), 'tiles/s', 44, 1, 100),
-    width: knob(t('Front radius', 'Радиус струи'), 'tiles', 0.2, 0.05, 2, 0.05),
+    damage: knob(t('Direct damage', 'Прямой урон'), 'HP', damage, 0, 100),
+    speed: knob(t('Front speed', 'Скорость струи'), 'tiles/s', speed, 1, 100),
+    width: knob(t('Front radius', 'Радиус струи'), 'tiles', width, 0.05, 2, 0.05),
   };
 }
 
@@ -28,14 +31,13 @@ export const entries = {
   W01: {
     label: t('Foam Loom', 'Пенная завеса'),
     description: t(
-      'Fire along the road. Two crosswise foam strips slow ground bots without stacking.',
-      'Стреляйте вдоль дороги. Две поперечные полосы пены замедляют наземных ботов. Эффекты не складываются.',
+      'Hit the lead bot and slow its column. Foam spreads across the road on impact or after five tiles. Keep two strips active.',
+      'Ударьте по первому боту и замедлите колонну. При попадании или через пять клеток пена ляжет поперёк дороги. Остаются две последние полосы.',
     ),
     tuning: {
-      ...launch(10, 48),
+      ...launch(8, 48, 26, 0.3),
       ...strip(4, 144),
       reach: knob(t('Range', 'Дальность'), 'tiles', 5, 1, 20, 0.5),
-      damage: knob(t('Direct damage', 'Прямой урон'), 'HP', 6, 0, 100),
       slow: knob(t('Speed loss', 'Снижение скорости'), '%', 35, 0, 100),
       duration: knob(t('Slow duration', 'Длительность замедления'), 'ticks', 36, 1),
       limit: knob(t('Active strips', 'Активные полосы'), 'lines', 2, 1, 8),
@@ -45,14 +47,15 @@ export const entries = {
   W02: {
     label: t('Washboard', 'Стиральная доска'),
     description: t(
-      'Three ridges each kick one bot toward your strafe at launch. Stand still to kick right.',
-      'Каждый из трёх гребней сдвигает одного бота в сторону вашего шага при выстреле. Стойте на месте, чтобы толкнуть вправо.',
+      'A floor jet hits the first target and leaves up to three ridges. Each kicks one bot toward your strafe at launch, or right if stationary.',
+      'Струя бьёт по первой цели и оставляет до трёх гребней. Каждый сдвигает одного бота в сторону вашего шага при выстреле. Стоите на месте — толкнёт вправо.',
     ),
     tuning: {
-      ...launch(9, 54),
+      ...launch(9, 54, 27, 0.35),
       ...strip(2, 90),
       count: knob(t('Ridges', 'Гребни'), 'lines', 3, 1, 10),
-      spacing: knob(t('Ridge spacing', 'Шаг гребней'), 'tiles', 1, 0.25, 4, 0.25),
+      spacing: knob(t('Ridge spacing', 'Шаг гребней'), 'tiles', 2, 0.25, 4, 0.25),
+      ridgeDamage: knob(t('Ridge damage', 'Урон гребня'), 'HP', 6, 0, 100),
       kick: knob(t('Lateral kick', 'Боковой толчок'), 'tiles', 0.8, 0, 3, 0.1),
     },
     behavior: { create: (): Mechanic => new Lines('W02') },
@@ -60,11 +63,11 @@ export const entries = {
   W03: {
     label: t('Safe Passage', 'Безопасный проход'),
     description: t(
-      'Roll a drum into two incoming bolts. A bot in the way takes a weak shove and bursts the drum.',
-      'Пустите водяной барабан навстречу двум снарядам. При встрече с ботом барабан слегка оттолкнёт его и лопнет.',
+      'Roll a water drum that bursts on the first target, dealing damage and pushing bots back. Catching two bolts spends it early.',
+      'Водяной барабан лопается при ударе, наносит урон и отталкивает бота. Если перехватит два снаряда, лопнет раньше.',
     ),
     tuning: {
-      ...launch(15, 72),
+      ...launch(11, 72, 36, 0.6, 24),
       reach: knob(t('Range', 'Дальность'), 'tiles', 6, 1, 20, 0.5),
       capacity: knob(t('Bolt capacity', 'Перехват снарядов'), 'bolts', 2, 1, 10),
       shove: knob(t('Shove', 'Толчок'), 'tiles', 0.4, 0, 3, 0.1),
@@ -76,10 +79,12 @@ export const entries = {
 interface Front extends Point {
   id: number;
   aim: Point;
+  mass: number;
   side: number;
   traveled: number;
   next: number;
   rules: Settings;
+  origin: Point;
   start: Point;
   done: boolean;
   caught: number;
@@ -102,7 +107,7 @@ function crossing(mark: Footprint, start: Point, end: Point, radius: number) {
   const dx = end.x - start.x,
     dz = end.z - start.z;
   const length = Math.hypot(dx, dz);
-  if (!length) return Infinity;
+  if (!length) return touching(mark, end, radius) ? 0 : Infinity;
   const ux = dx / length,
     uz = dz / length;
   const ax = mark.x - start.x,
@@ -172,7 +177,9 @@ class Lines implements Mechanic {
         id: ++this.serial,
         side,
         aim: { ...frame.aim },
+        mass: MASS[this.source],
         rules,
+        origin: { x, z },
         start: { x, z },
         traveled: 0,
         next: 1,
@@ -190,64 +197,52 @@ class Lines implements Mechanic {
     const range = 'reach' in config ? config.reach : config.spacing * config.count;
     const step = Math.min(config.speed / 60, range - shot.traveled);
     start.x = shot.x;
-    const face = ctx.game.receiver?.active;
     start.z = shot.z;
-    const to = offset(start, aim, step);
-    const wall = ctx.clip(start, to, config.width, (step * 60) / config.speed);
-    let distance = wall;
-    for (const bot of ctx.units) {
-      if (bot.hp <= 0) continue;
-      const radius = ctx.rules.enemy[bot.kind].radius + config.width;
-      distance = this.frontContact(shot, bot, radius, distance, wall, step);
-    }
-    if (face) distance = this.frontContact(shot, face, face.radius + config.width, distance, wall, step);
-    for (const device of ctx.devices) {
-      if (device.hp > 0)
-        distance = this.frontContact(shot, device, device.radius + config.width, distance, wall, step);
-    }
-    shot.x += aim.x * distance;
-    shot.z += aim.z * distance;
-    shot.traveled += distance;
-    shot.done = !!shot.bot || wall < step - 1e-8 || shot.traveled >= range - 1e-8;
+    const motion = (step * 60) / config.speed;
+    const hit = sweepWater(ctx, start, aim.x, aim.z, step, config.width, motion);
+    shot.bot = hit.target;
+    shot.x = hit.end.x;
+    shot.z = hit.end.z;
+    shot.traveled += hit.distance;
+    shot.done = !!hit.target || hit.blocked || shot.traveled >= range - 1e-8;
     ctx.effect({
       id: shot.id,
       source: this.source,
-      shape: this.source === 'W03' ? 'ring' : 'disk',
+      shape: this.source === 'W01' ? 'disk' : this.source === 'W02' ? 'box' : 'ring',
       x: shot.x,
       z: shot.z,
-      end: to,
+      end: hit.end,
       radius: config.width,
       remaining: 1,
       duration: 1,
     });
-    if (this.source === 'W02') this.ridges(ctx, shot, distance);
-    if (this.source !== 'W01' || !shot.done) return;
-    if (shot.bot) ctx.hit(shot.bot, rules.W01.damage, 'W01', 0, start, true);
+    if (this.source === 'W02') this.ridges(ctx, shot);
+    if (!shot.done || this.source === 'W03') return;
+    if (shot.bot) this.strike(ctx, shot, shot.bot);
+    if (this.source !== 'W01') return;
     while (this.lines.length >= rules.W01.limit) this.lines.shift()!.mark.remaining = 0;
-    this.deposit(ctx, shot, shot, rules.W01);
+    const at = shot.bot || hit.blocked ? shot : offset(shot.origin, aim, range);
+    this.deposit(ctx, shot, at, rules.W01);
   }
 
-  private frontContact(
-    shot: Front,
-    target: Target,
-    radius: number,
-    limit: number,
-    wall: number,
-    step: number,
-  ) {
-    const { aim, start } = shot;
-    const d = hullEntry(target.x - start.x, target.z - start.z, aim.x, aim.z, radius, limit);
-    if (d > limit || (d === limit && (wall < step - 1e-8 || (shot.bot && shot.bot.id < target.id))))
-      return limit;
-    shot.bot = target;
-    return d;
+  private strike(ctx: CombatContext, shot: Front, target: Target) {
+    if (target.hp <= 0) return;
+    const { damage, speed } = shot.rules[this.source];
+    const force = 1 + 0.19 * ctx.game.levels.force;
+    const push = impulse(shot.mass, speed, 1);
+    ctx.hit(target, damage * force, this.source, push * force, shot.start, true);
+    if (this.source !== 'W01') ctx.signal('splash', shot);
+    if (!('kind' in target) || target.hp <= 0 || target.kind === 'drone') return;
+    if (this.source === 'W01') this.slow(ctx, target, shot.rules.W01);
+    else if (this.source === 'W02') this.kick(ctx, shot, target);
+    else this.shove(ctx, target, shot.aim, shot.rules.W03.shove);
   }
 
-  private ridges(ctx: CombatContext, shot: Front, distance: number) {
+  private ridges(ctx: CombatContext, shot: Front) {
     const config = shot.rules.W02;
     while (shot.next <= config.count && shot.next * config.spacing <= shot.traveled + 1e-8) {
-      const d = shot.next++ * config.spacing - shot.traveled;
-      this.deposit(ctx, shot, offset(shot.start, shot.aim, distance + d), config);
+      const d = shot.next++ * config.spacing;
+      this.deposit(ctx, shot, offset(shot.origin, shot.aim, d), config);
     }
   }
 
@@ -257,7 +252,8 @@ class Lines implements Mechanic {
     at: Point,
     { span, lifetime }: Settings['W01'] | Settings['W02'],
   ) {
-    const right = { x: -front.aim.z, z: front.aim.x };
+    const side = this.source === 'W02' ? front.side : 1;
+    const right = { x: -front.aim.z * side, z: front.aim.x * side };
     const edge = (sign: number) => {
       const end = offset(at, right, (sign * span) / 2);
       return offset(at, right, sign * ctx.clip(at, end));
@@ -282,9 +278,8 @@ class Lines implements Mechanic {
     for (const shot of this.fronts) {
       const config = shot.rules.W03;
       if (shot.caught >= config.capacity) continue;
-      const speed = 'speed' in bolt && typeof bolt.speed === 'number' ? bolt.speed : 0;
-      const dx = (shot.aim.x * config.speed - bolt.dx * speed) / 60;
-      const dz = (shot.aim.z * config.speed - bolt.dz * speed) / 60;
+      const dx = (shot.aim.x * config.speed - bolt.dx * bolt.speed) / 60;
+      const dz = (shot.aim.z * config.speed - bolt.dz * bolt.speed) / 60;
       const length = Math.hypot(dx, dz);
       const x = bolt.x - shot.start.x,
         z = bolt.z - shot.start.z;
@@ -307,14 +302,8 @@ class Lines implements Mechanic {
     let keep = 0;
     for (const shot of this.fronts) {
       if (!shot.done) this.fronts[keep++] = shot;
-      else if (
-        this.source === 'W03' &&
-        shot.bot &&
-        'kind' in shot.bot &&
-        shot.caught < shot.rules.W03.capacity
-      ) {
-        this.shove(ctx, shot.bot, shot.aim, shot.rules.W03.shove);
-      }
+      else if (this.source === 'W03' && shot.bot && shot.caught < shot.rules.W03.capacity)
+        this.strike(ctx, shot, shot.bot);
     }
     this.fronts.length = keep;
     keep = 0;
@@ -349,23 +338,34 @@ class Lines implements Mechanic {
       }
     }
     if (!first) return false;
-    this.shove(ctx, first, { x: -front.aim.z, z: front.aim.x }, front.side * front.rules.W02.kick);
+    const damage = front.rules.W02.ridgeDamage * (1 + 0.19 * ctx.game.levels.force);
+    ctx.hit(first, damage, 'W02', 0, mark);
+    this.kick(ctx, front, first);
     return true;
+  }
+
+  private kick(ctx: CombatContext, front: Front, unit: Enemy) {
+    const right = { x: -front.aim.z, z: front.aim.x };
+    this.shove(ctx, unit, right, front.side * front.rules.W02.kick);
   }
 
   private slow(ctx: CombatContext, unit: Enemy, config: Settings['W01']) {
     const status = ctx.status(unit);
     if (!config.slow || unit.roll || status.attacking) return;
+    const until = ctx.tick + 1 + config.duration;
+    if ((status.slowUntil ?? 0) >= until) return;
     status.slow = config.slow / 100;
-    status.slowUntil = Math.max(status.slowUntil ?? 0, ctx.tick + 1 + config.duration);
+    status.slowUntil = until;
     ctx.observe?.emit('W01', unit.id, { kind: 'status', status: 'slow', duration: config.duration });
   }
 
   private shove(ctx: CombatContext, unit: Enemy, aim: Point, amount: number) {
     if (unit.hp <= 0 || unit.roll || ctx.status(unit).attacking) return;
     const { radius, mass } = ctx.rules.enemy[unit.kind];
-    ctx.move(unit, (aim.x * amount) / mass, (aim.z * amount) / mass, radius);
-    ctx.signal('splash', unit);
+    const steps = Math.ceil(Math.abs(amount) / (mass * radius));
+    if (!steps) return;
+    const step = amount / (mass * steps);
+    for (let i = 0; i < steps; i++) ctx.move(unit, aim.x * step, aim.z * step, radius);
   }
 
   endWave() {

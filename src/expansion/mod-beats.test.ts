@@ -40,7 +40,7 @@ function yard(id: keyof typeof entries) {
       recoil: 1.5,
     };
     mod.preMove?.(ctx, frame);
-    mod.pattern!(ctx, frame, shot);
+    mod.pattern?.(ctx, frame, shot);
     if (!shot.gap) ctx.spend(shot.cost, id);
     return shot;
   }
@@ -80,6 +80,9 @@ function yard(id: keyof typeof entries) {
       source,
       damage: 20,
       push: 4,
+      modifier: id,
+      heading: 0,
+      paidSlot: 0,
     };
     mod.impact!(ctx, event);
     return event;
@@ -162,7 +165,7 @@ test('Kerb Jack replaces forward push with a single lateral shove; ties go left 
   expect(contact(light).from.z).toBeLessThan(light.z);
 });
 
-test('Busbar jumps only from a wet starter, forks by distance then stable ID and spends once per 24 ticks', () => {
+test('Busbar needs a wet starter, forks by distance then stable ID and spends once per 24 ticks', () => {
   const { game, shoot, bot, contact } = yard('M16');
   game.survivors.capacitorCharge = 2;
   const starter = bot(3, 0, 0);
@@ -217,6 +220,7 @@ test('Circuit Breaker ignores returned and hidden bolts; only a successful erase
     dx: 1,
     dz: 0,
     speed: 5,
+    mass: 0.1,
     remaining: 3,
     damage: 5,
     pass: 'new',

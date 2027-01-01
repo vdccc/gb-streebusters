@@ -19,7 +19,6 @@ export class PavementFilm {
     uniforms: {
       film: { value: this.atlas },
       extent: { value: new T.Vector2(WIDTH, DEPTH) },
-      time: { value: 0 },
     },
     vertexShader: `
       varying vec3 vWorld;
@@ -31,32 +30,19 @@ export class PavementFilm {
     fragmentShader: `
       uniform sampler2D film;
       uniform vec2 extent;
-      uniform float time;
       varying vec3 vWorld;
       void main() {
         vec2 p = vWorld.xz;
         float coverage = texture2D(film, p / extent + .5).r;
         if (coverage < .012) discard;
-        // The uneven pavement leaves islands of dry aggregate at the waterline.
-        float grain = .5 + .21 * sin(dot(p, vec2(12., 9.))) + .16 * sin(p.x*19.-p.y*11.);
-        float flood = smoothstep(.01, .42, coverage - grain*.12);
-        // Long, broken sky reflections bend in small crossing wave trains.
-        float wave = sin(p.y*18.+p.x*2.-time*2.7) + .5*sin(p.x*15.+p.y*6.+time*1.6);
-        float sweep = .5 + .5*sin(p.x*3.1+p.y*.78+wave*.19);
-        float glint = smoothstep(.83, .995, sweep) * smoothstep(.04, .63, coverage);
-        vec3 eye = normalize(cameraPosition - vWorld);
-        float fresnel = pow(1.-clamp(eye.y, 0., 1.), 2.);
-        vec3 sky = mix(vec3(.085,.20,.27), vec3(.38,.60,.69), glint + .12*fresnel);
-        // Attenuate the pavement instead of lifting its shadows toward a flat blue.
-        float opacity = mix(.16 + .22*coverage, .41 + .33*coverage, glint);
-        vec3 reflection = mix(vec3(.001,.003,.005), sky*.92, glint);
-        gl_FragColor = vec4(reflection, flood*opacity);
+        // Darken the existing asphalt and markings without striping a saturated lane.
+        float edge = smoothstep(.01, .42, coverage);
+        gl_FragColor = vec4(.002, .008, .016, edge * (.14 + .22 * coverage));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
   readonly mesh = new T.Mesh(quad, this.material);
-  private clock = 0;
   private sinceUpload = 0;
   private dryRemainder = 0;
 
@@ -86,10 +72,8 @@ export class PavementFilm {
     }
   }
 
-  draw(dt: number, reduced: boolean) {
+  draw(dt: number) {
     if (!this.active.length) return;
-    if (!reduced) this.clock += dt;
-    this.material.uniforms.time.value = this.clock;
     this.sinceUpload += dt;
     if (this.mesh.visible && this.sinceUpload < STEP) return;
     const evaporate = this.sinceUpload * 13 + this.dryRemainder;
@@ -128,7 +112,7 @@ export class PavementFilm {
   clear() {
     this.coverage.fill(0);
     this.active.length = 0;
-    this.sinceUpload = this.dryRemainder = this.clock = 0;
+    this.sinceUpload = this.dryRemainder = 0;
     this.mesh.visible = false;
   }
 }

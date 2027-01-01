@@ -1,7 +1,16 @@
 import type { Game } from '../game';
 import { t } from '../i18n';
 import type { Point } from '../model';
-import { HEADER, VALVES, type PressureRay, type ValveBank, type ValveId } from './valves';
+import {
+  HEADER,
+  HEADER_TRANSFER,
+  PAD_DISTANCE,
+  pressureReach,
+  VALVES,
+  type PressureRay,
+  type ValveBank,
+  type ValveId,
+} from './valves';
 
 function ticks(name: string, shipped: number) {
   return {
@@ -80,6 +89,7 @@ export class Receiver {
   propertyIndex = -1;
   readonly couplings: readonly Coupling[];
   readonly breakOrder: ValveId[] = [];
+  front = 0;
   routed?: ValveId;
   relief?: ValveId;
   private rules: Game['rules']['boss']['receiver'];
@@ -171,6 +181,7 @@ export class Receiver {
     this.phase = phase;
     this.remaining = phase === 'shutdown' ? 0 : this.rules[phase];
     this.struck = false;
+    this.front = 0;
     this.game.observe?.emit(
       'receiver',
       this.routed ?? 'receiver',
@@ -181,7 +192,7 @@ export class Receiver {
       this.markProperty();
       this.relief = undefined;
     } else if (phase === 'lock') {
-      this.ray = this.valves.lock(HEADER, this.tracked);
+      this.ray = this.valves.lock(HEADER, this.tracked, this.rules);
     } else if (phase === 'recovery' || phase === 'shutdown') {
       this.ray = this.routed = undefined;
       this.propertyIndex = -1;
@@ -204,11 +215,18 @@ export class Receiver {
     if (this.phase === 'track') {
       this.tracked.x = player.x;
       this.tracked.z = player.z;
-      this.ray = this.valves.forecast(HEADER, player);
+      this.ray = this.valves.forecast(HEADER, player, this.rules);
     }
     if (this.phase === 'discharge') {
       if (this.remaining === this.rules.discharge) this.routed = this.valves.discharge();
-      if (!this.struck && this.inStrip(player)) this.strike(this.rules.pressureHit);
+      this.front = Math.min(this.length, pressureReach(this.rules.discharge - this.remaining + 1));
+      if (!this.struck && this.inStrip(player)) {
+        this.strike(this.rules.pressureHit * HEADER_TRANSFER);
+      }
+    }
+    if (this.phase === 'return') {
+      const speed = (PAD_DISTANCE * 60) / this.rules.return;
+      this.front = (speed * (this.rules.return - this.remaining + 1)) / 60;
     }
     if (this.phase === 'blast' && !this.struck) {
       const pad = this.valves.pads[this.relief! - 1];
@@ -222,11 +240,11 @@ export class Receiver {
   }
 
   private inStrip(player: Point) {
-    const { heading, length } = this;
+    const { heading, front } = this;
     const x = player.x - HEADER.x;
     const z = player.z - HEADER.z;
     const along = x * heading.x + z * heading.z;
-    return along >= 0 && along <= length && Math.abs(x * heading.z - z * heading.x) <= 1;
+    return along >= 0 && along <= front && Math.abs(x * heading.z - z * heading.x) <= 1;
   }
 
   private strike(amount: number) {

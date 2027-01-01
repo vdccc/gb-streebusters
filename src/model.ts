@@ -1,3 +1,6 @@
+import type { Attribution } from './polygon/events';
+import type { FlightPose } from './flight';
+import type { DefenseFlights } from './defense-flights';
 import type { DispatchPlan } from './expansion/dispatch';
 import type { Rules } from './rules';
 import type { Device, Status } from './expansion/contracts';
@@ -125,7 +128,11 @@ export interface Player extends Point {
     range: number;
     width: number;
     damage: number;
-    push: number;
+    mass: number;
+    speed: number;
+    pressure: number;
+    slot: 0 | 1;
+    activation?: Attribution;
   })[];
   railShot?: { from: Point; at: Point; age: number };
   streamLanes: HoseLane[];
@@ -147,6 +154,8 @@ export interface ThreatFan {
 }
 
 export interface FlameJet extends Point {
+  mass: number;
+  speed: number;
   scale?: number;
   duration?: number;
   height?: number;
@@ -158,6 +167,8 @@ export interface FlameJet extends Point {
 }
 
 export interface ThreatBolt extends Point {
+  mass: number;
+  speed: number;
   travel?: number;
   ownerId?: number;
   returned?: boolean;
@@ -177,7 +188,12 @@ export interface Enemy extends Point {
   /** Stable manufacture code: paint, chassis proportions and optional fittings. */
   livery: number;
   facing: number;
+  /** Normalized soaked wetness, 0..1; stays above zero while the hull is soaked. */
   wet: number;
+  /** Continuous water exposure progress, 0..1, before the hull becomes soaked. */
+  soak?: number;
+  /** Last simulation step that applied water exposure; runtime only. */
+  soakTick?: number;
   /** Seconds of direct hose exposure stored by Rust Injector. */
   corrosion?: number;
   stun?: number;
@@ -229,6 +245,7 @@ export type Signal =
   | 'echo'
   | 'counterjet'
   | 'splash'
+  | 'waterHit'
   | 'sludge'
   | 'shutdown'
   | 'hit'
@@ -281,6 +298,7 @@ export interface CallStatus {
 }
 
 export interface GameView {
+  readonly splashes: readonly FlightPose[];
   readonly receiver?: Receiver;
   readonly machinery?: Machinery;
   readonly effects?: readonly Footprint[];
@@ -316,6 +334,8 @@ export interface GameView {
   readonly airdrops?: readonly AirDrop[];
   readonly landings?: readonly import('./landing').LandingCraft[];
   readonly threats?: readonly ThreatBolt[];
+  readonly flights?: readonly FlightPose[];
+  readonly defenseFlights?: Pick<DefenseFlights, 'sprays' | 'siege'>;
   readonly echoFronts?: readonly (Point & { radius: number; reach: number })[];
   readonly flameJet?: FlameJet;
   deployables: readonly Deployable[];

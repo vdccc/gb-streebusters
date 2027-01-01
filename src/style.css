@@ -14,6 +14,8 @@
   --edge: clamp(12px, 2.4vw, 36px);
   --tray-gap: clamp(8px, 2vmin, 24px);
   --tray-pad: clamp(14px, 3vmin, 28px);
+  --modal-gap-x: max(var(--tray-gap), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --modal-gap-y: max(var(--tray-gap), env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px));
   --scrim: rgb(3 9 16 / 85%);
   font:
     16px/1.35 Bahnschrift,
@@ -133,9 +135,7 @@ kbd {
   inset: 0;
   z-index: 2;
   display: flex;
-  padding: max(var(--tray-gap), env(safe-area-inset-top))
-    max(var(--tray-gap), env(safe-area-inset-right)) max(var(--tray-gap), env(safe-area-inset-bottom))
-    max(var(--tray-gap), env(safe-area-inset-left));
+  padding: var(--modal-gap-y) var(--modal-gap-x);
   overflow: auto;
   overscroll-behavior: contain;
   background: var(--scrim);

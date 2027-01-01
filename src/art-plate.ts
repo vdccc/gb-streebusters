@@ -73,12 +73,12 @@ export function hit(x: number, y: number, ink: Ink = 'ready', start = 570, scale
   return place(x, y, cue('impact', flash, start, 390), scale);
 }
 
-export function bot(x: number, y: number, size = 1) {
+export function bot(x: number, y: number, size = 1, ink: Ink = 'damage') {
   return place(
     x,
     y,
-    line('M-9-6L-5-10H6L10-6V6L6 10H-6L-9 7ZM-5-10V-13', 'damage', 2, 'panel') +
-      solid('M-6-5H6V-1H-6ZM-8 9H-3V13H-8ZM3 9H8V13H3Z', 'damage') +
+    line('M-9-6L-5-10H6L10-6V6L6 10H-6L-9 7ZM-5-10V-13', ink, 2, 'panel') +
+      solid('M-6-5H6V-1H-6ZM-8 9H-3V13H-8ZM3 9H8V13H3Z', ink) +
       line('M-4 4H4', 'secondary'),
     size,
   );

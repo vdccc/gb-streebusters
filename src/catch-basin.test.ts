@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { BURST_LITERS, Fight, PULSE_LITERS, PULSE_SECONDS } from './fight';
+import { JET_SPEED } from './flight';
 import { Game, STEP } from './game';
 import { equippedGadgets } from './gadgets';
 import { FieldKit, recipeStatus } from './survivors';
@@ -13,9 +14,9 @@ function draft(kit: FieldKit) {
   return kit.choices;
 }
 
-test('Basin requires wave four, Bell III and a Reel', () => {
+test('Basin requires Bell III and a Reel regardless of wave', () => {
   for (const [wave, ring, magnet] of [
-    [3, 3, 1],
+    [1, 3, 1],
     [4, 2, 1],
     [4, 3, 0],
     [4, 3, 1],
@@ -24,7 +25,7 @@ test('Basin requires wave four, Bell III and a Reel', () => {
     const kit = new FieldKit(25);
     for (let i = 0; i < wave; i++) kit.startWave();
     Object.assign(kit.rank, { ring, magnet });
-    expect(draft(kit).includes('basin')).toBe(wave >= 4 && ring === 3 && magnet > 0);
+    expect(draft(kit).includes('basin')).toBe(ring === 3 && magnet > 0);
   }
 });
 
@@ -37,8 +38,8 @@ test('both Bell forks and Fleet fit one draft; choosing either fork closes the o
     kit.level = 4;
     expect(draft(kit)).toEqual(['surge', 'basin', 'wing']);
     expect(kit.choose(choice)).toBe(true);
-    expect(recipeStatus(kit, choice, 4)).toBe('owned');
-    expect(recipeStatus(kit, choice === 'basin' ? 'surge' : 'basin', 4)).toBe('excluded');
+    expect(recipeStatus(kit, choice)).toBe('owned');
+    expect(recipeStatus(kit, choice === 'basin' ? 'surge' : 'basin')).toBe('excluded');
     expect(kit.rank.ring).toBe(3);
     if (choice === 'basin')
       expect(equippedGadgets(game)[1]).toEqual({
@@ -53,7 +54,7 @@ test('both Bell forks and Fleet fit one draft; choosing either fork closes the o
   }
 });
 
-test('five ready recipes keep both forks together and rotate solos only on real draws', () => {
+test('seven ready recipes keep both Bell forks together and rotate solos only on real draws', () => {
   const kit = new FieldKit(10);
   for (let i = 0; i < 4; i++) kit.startWave();
   Object.assign(kit.rank, {
@@ -80,9 +81,9 @@ test('five ready recipes keep both forks together and rotate solos only on real 
   kit.startWave();
   expect(draft(kit)).toEqual(['surge', 'basin', 'grinding']);
   expect(kit.choose('basin')).toBe(true);
-  expect(draft(kit)).toEqual(['wing', 'grinding', 'echo']);
+  expect(draft(kit)).toEqual(['G15', 'G16', 'wing']);
   expect(kit.choose('wing')).toBe(true);
-  expect(draft(kit)).toEqual(['grinding', 'rust', 'patch']);
+  expect(draft(kit)).toEqual(['grinding', 'echo', 'patch']);
 });
 
 test('a lone fork joins the FIFO and leaves it when the second fork qualifies', () => {
@@ -103,7 +104,7 @@ test('a lone fork joins the FIFO and leaves it when the second fork qualifies', 
   expect(kit.reroll()).toBe(true);
   expect(kit.choices).toEqual(['surge', 'basin', 'grinding']);
   expect(kit.choose('grinding')).toBe(true);
-  expect(draft(kit)).toEqual(['surge', 'basin', 'wing']);
+  expect(draft(kit)).toEqual(['surge', 'basin', 'G16']);
 });
 
 test('the Rust introduction reserves space ahead of the Bell pair without rotating Fleet', () => {
@@ -167,6 +168,8 @@ function trial(basin: boolean, wet: number, water = 100, cooldown = 0, counterje
   fight.enemies.push(bot);
   if (counterjet) {
     fight.step(STEP, { ...idle, burst: true });
+    expect(bot.hp).toBe(100);
+    for (let i = 1; i < Math.ceil(2 / (JET_SPEED * STEP)); i++) fight.step(STEP, idle);
   } else fight.step(STEP, { ...idle, pulse: true });
   return { kit, bot, p: game.player };
 }

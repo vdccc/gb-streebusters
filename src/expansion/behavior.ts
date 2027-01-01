@@ -36,7 +36,7 @@ export interface Frame {
   actor?: Enemy;
 }
 export interface Pattern {
-  front?: number;
+  washWidth?: number;
   shapes?: Shapes;
   bendAt?: number;
   rearScale?: number;
@@ -58,6 +58,8 @@ export interface Pattern {
 }
 export interface ContactEvent {
   paidSlot?: 0 | 1;
+  modifier?: string;
+  heading?: number;
   target: Enemy;
   damage: number;
   push: number;
@@ -68,7 +70,7 @@ export interface ContactEvent {
 }
 export interface Mechanic {
   faceImpact?(ctx: CombatContext, face: Coupling, damage: number): number;
-  wash?(ctx: CombatContext, from: Point, ux: number, uz: number, distance: number): void;
+  wash?(ctx: CombatContext, from: Point, ux: number, uz: number, distance: number, width: number): void;
   contact?(ctx: CombatContext, poolId: string | number): number;
   approach?(ctx: CombatContext, unit: Enemy): void;
   property?(ctx: CombatContext, index: number, loss: number): void;

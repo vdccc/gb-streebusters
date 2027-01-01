@@ -98,6 +98,10 @@ export type SupportId = (typeof SUPPORT_IDS)[number];
 export type MachineId = AttackId | SupportId;
 export type ExpansionId = WaterId | ModId | GearId | MachineId;
 
+export function isDrillOnly(id: string) {
+  return id === 'G06' || id === 'S03' || id === 'S15';
+}
+
 const families: readonly (readonly string[])[] = [WATER_IDS, MOD_IDS, GEAR_IDS, ATTACK_IDS, SUPPORT_IDS];
 
 export function isExpansionId(value: unknown): value is ExpansionId {

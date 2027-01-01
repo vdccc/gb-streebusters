@@ -20,6 +20,7 @@ import { surroundingFor } from './world';
 export type Settings = {
   volume: number;
   sensitivity: number;
+  stickScale: number;
   reduced: boolean;
   subtitles: boolean;
   graphics: GraphicsMode;
@@ -37,6 +38,9 @@ export type DeskActions = {
   repairProperties: (index?: number) => void;
   repairMech: (site: 'field' | 'upgrade') => void;
   settings: (patch: Partial<Settings>) => void;
+  nextTrack: () => boolean;
+  hasNextTrack: () => boolean;
+  hasMusic: () => boolean;
   closeHelper: () => void;
 };
 
@@ -299,6 +303,8 @@ class FieldHud {
     typeof value === 'number' ? `${t('Wave', 'Волна')} ${value}` : value,
   );
   private waveLimit = label<number>('wave-limit', (max) => (max ? `/${max}` : ''));
+  private mobileWave = label('mobile-wave-number');
+  private mobileWaveLimit = label<number>('mobile-wave-limit', (max) => (max ? `/${max}` : ''));
   private clock = el('wave-clock');
   private time = label('wave-clock', clock);
   private districtTag = el('district-tag');
@@ -367,8 +373,12 @@ class FieldHud {
     }
     this.districtName(district.site);
     this.phase(elapsed ? t('Elapsed', 'Прошло') : PHASE[phase]);
-    this.wave(yokai ? t('Yokai', 'Ёкай') : receiver ? t('Receiver', 'Приёмник') : game.wave);
-    this.waveLimit(duel ? 0 : game.call ? CALL_ORDER.length : CAMPAIGN_WAVES);
+    const duelLabel = yokai ? t('Yokai', 'Ёкай') : receiver ? t('Receiver', 'Приёмник') : null;
+    const limit = duel ? 0 : game.call ? CALL_ORDER.length : CAMPAIGN_WAVES;
+    this.wave(duelLabel ?? game.wave);
+    this.waveLimit(limit);
+    this.mobileWave(duelLabel ?? String(game.wave));
+    this.mobileWaveLimit(limit);
     const timeLabel = elapsed
       ? t('Elapsed time', 'Прошло времени')
       : t('Time remaining', 'Осталось времени');
@@ -547,7 +557,7 @@ class FieldHud {
 }
 
 function mountSlider(
-  id: 'volume' | 'sensitivity',
+  id: 'volume' | 'sensitivity' | 'stick-size',
   value: number,
   update: DeskActions['settings'],
 ): void {
@@ -559,13 +569,16 @@ function mountSlider(
   input.addEventListener('input', () => {
     report();
     const current = input.valueAsNumber;
-    update(id === 'volume' ? { volume: current } : { sensitivity: current });
+    if (id === 'volume') update({ volume: current });
+    else if (id === 'sensitivity') update({ sensitivity: current });
+    else update({ stickScale: current });
   });
 }
 
 function mountSettings(settings: Settings, update: DeskActions['settings']): void {
   mountSlider('volume', settings.volume, update);
   mountSlider('sensitivity', settings.sensitivity, update);
+  mountSlider('stick-size', settings.stickScale, update);
   const quality = el<HTMLSelectElement>('graphics-quality');
   quality.value = settings.graphics;
   quality.addEventListener('change', () => update({ graphics: graphicsMode(quality.value) }));
@@ -692,7 +705,7 @@ function surfaceFor(
   briefing: boolean,
 ): Surface {
   if (briefing) return 'briefing';
-  if (!game) return configuring ? 'settings' : 'dispatch';
+  if (!game) return paused ?? (configuring ? 'settings' : 'dispatch');
   if (game.phase === 'summary') return 'summary';
   if (game.phase === 'defeat') return 'evacuation';
   if (game.phase === 'eviction') return 'stamp';
@@ -783,11 +796,15 @@ export class Desk {
     }
     button('close-briefing', () => this.closeGuide());
     button('open-settings', () => this.configure(true));
+    button('garage-bench', actions.openBench);
     button('settings-back', () => this.configure(false));
     button('resume-game', actions.resume);
     button('close-bench', actions.resume);
     button('pause-restart', actions.restart);
     button('pause-menu', actions.menu);
+    button('music-next', () => {
+      if (!this.actions.nextTrack()) el<HTMLButtonElement>('music-next').disabled = true;
+    });
     button('evacuation-restart', actions.restart);
     button('summary-restart', actions.restart);
     button('summary-menu', actions.menu);
@@ -816,12 +833,18 @@ export class Desk {
       if (this.cover.dataset.departing !== departing) this.cover.dataset.departing = departing;
     }
     if (entering) {
+      if (next === 'bench')
+        text(
+          el('close-bench'),
+          game ? t('Back to prep', 'К подготовке') : t('Back to garage', 'В гараж'),
+        );
       if (next === 'settings') this.drawSettings(game);
       if (game && next === 'helper') this.clanker.reset(game);
       if (game && next === 'upgrade') this.drawUpgrade(game);
     }
     if (game && next === 'upgrade') this.mechService(game);
     this.show(next, !!game);
+    if (next === 'settings') this.drawMusicButton(!!game);
     if (entering && next === 'briefing') el('briefing-body').scrollTop = 0;
   }
 
@@ -849,7 +872,10 @@ export class Desk {
             return `${DISTRICTS[district].site}: ${TERRAIN[terrain]}`;
           })
           .join(' · ')
-      : t('Adjust audio, aim, effects and subtitles.', 'Настрой звук, прицел, эффекты и субтитры.');
+      : t(
+          'Adjust audio, aim, joysticks, effects and subtitles.',
+          'Настрой звук, прицел, джойстики, эффекты и субтитры.',
+        );
     this.controlsHelp.drawPause(paused);
     text(el('settings-title'), paused ? t('Shift paused', 'Пауза') : t('Settings', 'Настройки'));
     text(el('settings-caption'), game?.yokai || game?.receiver ? game.forecast : caption);
@@ -857,6 +883,13 @@ export class Desk {
     hide(el('resume-game'), !paused);
     hide(el('pause-restart'), !paused);
     hide(el('pause-menu'), !paused);
+  }
+
+  private drawMusicButton(paused: boolean): void {
+    const music = el<HTMLButtonElement>('music-next');
+    const showMusic = paused && this.actions.hasMusic();
+    hide(music, !showMusic);
+    music.disabled = !showMusic || !this.actions.hasNextTrack();
   }
 
   private drawUpgrade(game: GameView): void {
@@ -904,7 +937,8 @@ export class Desk {
     } else if (next === 'field') {
       this.street.focus({ preventScroll: true });
     } else {
-      const focus = prior === 'settings' ? 'open-settings' : 'game-title';
+      const focus =
+        prior === 'bench' ? 'garage-bench' : prior === 'settings' ? 'open-settings' : 'game-title';
       el(focus).focus({ preventScroll: true });
     }
   }

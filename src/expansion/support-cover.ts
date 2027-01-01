@@ -442,8 +442,8 @@ export const entries = {
   S09: {
     label: t('Return Winch', 'Лебёдка'),
     description: t(
-      'Reels a wounded escort back two tiles. Fire along the cable or let freight cut it.',
-      'Тянет раненого робота назад на две клетки. Стреляй вдоль троса или дождись, пока вагон оборвёт его.',
+      'Reels a wounded escort back two tiles. Fire along the cable.',
+      'Тянет раненого робота назад на две клетки. Стреляй вдоль троса.',
     ),
     tuning: {
       tell: tell(),

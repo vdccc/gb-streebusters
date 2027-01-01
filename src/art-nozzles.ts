@@ -2,9 +2,9 @@ import {
   BACKSTOP,
   HAMMER_MODS,
   isWater,
-  isBaseMutator,
   MUTATORS,
   NOZZLES,
+  rotorAngles,
   rotorOffset,
   type Mutator,
   type NozzleId,
@@ -51,7 +51,12 @@ const jets: Record<NozzleId, string> = {
   W12: 'M12 8H32M16 17Q21 5 26 17A5 5 0 0 1 16 17M19 13H23',
 };
 
-const modJets: Record<ModId, string> = {
+const modJets: Record<Exclude<Mutator, 'standard' | 'saver' | 'bank'>, string> = {
+  quad: 'M12 12H16M25 2h1M25 22h1M34 12h1',
+  octo: 'M12 12H16M18 5h1M25 2h1M32 5h1M34 12h1M32 19h1M25 22h1M18 19h1',
+  gau: 'M12 9H16M20 9H24M28 9H32M16 15H20M24 15H28',
+  railgun: 'M12 12H35M16 7L20 12L16 17M25 7L29 12L25 17',
+  backstop: jets.hammer + 'M34 4V20',
   M01: 'M12 12H20M24 12H33M17 6V18M29 6V18',
   M02: 'M12 7L22 12L12 17M22 12H34M28 6V3M28 18V21',
   M03: 'M12 12H26L22 8M26 12L22 16M30 3L27 9L33 13L29 21',
@@ -74,13 +79,10 @@ const modJets: Record<ModId, string> = {
   M20: 'M12 12H34M12 7Q21 2 32 5M12 17Q21 22 32 19',
   M21: 'M12 7H22M12 17H22M25 6L30 12L25 18M30 6L35 12L30 18',
 };
-const stoppedHammer = jets.hammer + 'M34 4V20';
 
 export function jetPath(id: NozzleId, modifier: Mutator = 'standard') {
-  if (!isBaseMutator(modifier)) return modJets[modifier];
-  if (modifier === 'gau') return 'M12 9H16M20 9H24M28 9H32M16 15H20M24 15H28';
-  if (modifier === 'railgun') return 'M12 12H35M16 7L20 12L16 17M25 7L29 12L25 17';
-  return id === 'hammer' && modifier === 'backstop' ? stoppedHammer : jets[id];
+  if (modifier === 'standard' || modifier === 'saver' || modifier === 'bank') return jets[id];
+  return modJets[modifier];
 }
 
 // Side elevation, ending at the outlet at (0,0). The common coupling stays put as heads change.
@@ -155,25 +157,35 @@ function stream(id: NozzleId) {
   return targets + water;
 }
 
-function tornado() {
+function rotorPlate(modifier: Mutator) {
+  const holes = rotorAngles(modifier)
+    .map((angle) => `M${(10 * Math.cos(angle)).toFixed(2)} ${(10 * Math.sin(angle)).toFixed(2)}h.2`)
+    .join('');
+  return {
+    mark: `<circle cx="16" cy="16" r="4"/><path transform="translate(16 16)" stroke-width="5" d="${holes}"/>`,
+    demo: () => place(40, 42, tornado(modifier) + nozzle('rotary')),
+  };
+}
+
+function tornado(modifier: Mutator = 'standard') {
   const reach = 7.6 * NOZZLES.rotary.reach;
+  const angles = rotorAngles(modifier);
   let strands = '';
-  for (const sign of [-1, 1]) {
-    let path = `M0 ${sign * 3}`;
-    for (let i = 1; i <= 60; i++) {
-      const t = i / 60;
-      const y = sign * (3 * (1 - t) + rotorOffset(t * reach, 0) * 7);
-      path += `L${(t * 74).toFixed(1)} ${y.toFixed(1)}`;
+  let face = '';
+  for (const phase of angles) {
+    const lip = Math.cos(phase) * 4;
+    let path = `M0 ${lip.toFixed(1)}`;
+    for (let i = 1; i <= 48; i++) {
+      const t = i / 48;
+      const y = lip * (1 - t) + rotorOffset(t * reach, phase) * 7;
+      path += `L${(t * 54).toFixed(1)} ${y.toFixed(1)}`;
     }
-    strands += trace(path, sign === 1 ? 'water' : 'ready', 3.3, 0, 810);
+    const ink = phase === 0 ? 'ready' : 'water';
+    strands += trace(path, ink, angles.length === 2 ? 3 : 1.4, 0, 810);
+    face += `<g transform="rotate(${(phase * 180) / Math.PI})">${line('M7-5Q15-4 16 1', ink, 4)}</g>`;
   }
-  return (
-    strands +
-    sensor(77, -23, 0.72, 830) +
-    sensor(77, 23, 0.72, 830) +
-    hit(75, -23, 'water', 820, 0.5) +
-    hit(75, 23, 'ready', 820, 0.5)
-  );
+  const dial = circle(0, 0, 20, 'secondary') + cue('orbit', face, 0, 1250);
+  return strands + place(78, 0, dial) + note(78, 4, String(angles.length), 'reading');
 }
 
 function hammer() {
@@ -199,39 +211,45 @@ function hammer() {
   );
 }
 
-function soakedBot(x: number, y: number, start: number) {
-  const film = line('M-6 2Q-3-1 0 2T6 2M-5 6H5', 'water', 2);
-  return bot(x, y, 0.64) + place(x, y, cue('rise', film, start, 160), 0.75);
+export function soakedBot(x: number, y: number, start: number) {
+  const wet = bot(x, y, 0.64, 'water') + line(`M${x - 6} ${y - 10}h12`, 'water', 1.8);
+  return bot(x, y, 0.64) + cue('rise', wet, start, 120);
 }
 
-// The same second pass follows the Fan sweep and the charged Counterjet catch.
+export function splashArc(x: number, y: number, distance: number, start: number) {
+  const peak = y - 10 - distance * 0.26;
+  const path = `M${x + 5} ${y - 3}Q${x + distance / 2} ${peak} ${x + distance - 5} ${y - 4}`;
+  return trace(path, 'water', 1.4, start, 110 + distance * 4);
+}
+
 export function conductorChain(charged: boolean) {
   const ink = charged ? 'hazard' : 'ready';
   let chain =
-    place(33, 54, nozzle('conductor'), 0.8) +
-    trace('M33 54H51', 'water', 3, 560, 210) +
-    soakedBot(57, 54, 350);
-  for (let hop = 0; hop < 3; hop++) {
-    const x = 82 + 25 * hop;
-    const start = 770 + hop * 155;
-    const damage = (charged ? 12 : 9) - 3 * hop;
-    chain +=
-      soakedBot(x, 54, 350) +
-      trace(`M${x - 18} 54l5-4v8l6-4`, ink, 2.2, start, 155) +
-      cue('impact', note(x, 77, String(damage), ink), start + 140, 230);
+    place(22, 54, nozzle('conductor'), 0.8) +
+    trace('M22 54H36', 'water', 3, 680, 210) +
+    hit(36, 54, ink, 890, 0.55);
+  for (let hop = 0; hop < 4; hop++) {
+    const x = 42 + 22 * hop;
+    const start = 890 + hop * 95;
+    const damage = String((hop < 2 ? 12 : 12 - hop * 3) + (charged ? 3 : 0));
+    if (hop) chain += trace(`M${x - 16} 54l5-4v8l5-4`, ink, 2.2, start - 95, 95);
+    chain += soakedBot(x, 54, 390 + hop * 80) + cue('impact', note(x, 78, damage, ink), start, 230);
   }
   return chain;
 }
 
 function fanSwap() {
   return (
-    place(33, 19, nozzle('wide'), 0.8) +
-    trace('M34 19L47 12M34 19L97 10M34 19H118M34 19L84 29M34 19L61 33', 'water', 2, 0, 330) +
-    soakedBot(53, 10, 275) +
-    soakedBot(103, 10, 315) +
-    soakedBot(124, 19, 335) +
-    soakedBot(90, 30, 300) +
-    trace('M14 30V42L10 38M14 42L18 38M25 42V30L21 34M25 30L29 34', 'reading', 2, 345, 215) +
+    place(22, 19, nozzle('wide'), 0.8) +
+    trace('M22 19L40 8M22 19H36M22 19L40 30', 'water', 2, 0, 245) +
+    soakedBot(42, 19, 245) +
+    splashArc(42, 19, 22, 245) +
+    splashArc(42, 19, 44, 265) +
+    splashArc(42, 19, 66, 285) +
+    soakedBot(64, 19, 443) +
+    soakedBot(86, 19, 551) +
+    soakedBot(108, 19, 659) +
+    trace('M9 30V42L5 38M9 42L13 38M20 42V30L16 34M20 30L24 34', 'reading', 2, 465, 215) +
     conductorChain(false)
   );
 }
@@ -292,30 +310,37 @@ function cast(id: WaterId) {
     case 'W01':
       return (
         launch +
-        trace('M43 0V-29M43 0V29M54 0V-29M54 0V29', 'water', 4, 320) +
-        move(20, 0, bot(66, 8, 0.8), 120, 840)
+        cue('rise', solid('M38-30H50V30H38Z', 'water'), 320, 260) +
+        Array.from({ length: 7 }, (_, i) =>
+          cue('expand', circle(i % 2 ? 40 : 47, i * 9 - 27, 5, 'reading', 3), 320 + i * 48, 200),
+        ).join('') +
+        bot(63, 0, 0.9) +
+        hit(53, 0, 'ready', 320)
       );
     case 'W02':
       return (
-        trace('M0 0H78') +
-        [22, 49, 76].map((x, i) => trace(`M${x} -15v30`, 'ready', 4, 160 + i * 190, 220)).join('') +
-        trace('M-18 25V10l-4 5m4-5l4 5', 'reading', 2)
+        trace('M0 0H82', 'water', 5) +
+        [22, 49, 76]
+          .map((x, i) => trace(`M${x} -18v36m-8-8 8 8 8-8`, 'ready', 5, 160 + i * 190, 220))
+          .join('') +
+        move(0, -26, bot(76, 26, 0.7), 640, 280)
       );
     case 'W03':
       return (
-        launch +
-        move(-42, 0, circle(54, 0, 12, 'water', 4), 0, 440) +
-        trace('M94-6H68M94 6H68', 'damage', 3, 200, 360) +
-        hit(67, -6, 'ready', 520, 0.6) +
-        hit(67, 6, 'ready', 520, 0.6)
+        trace('M0-9H42M0 9H42', 'secondary', 2, 0, 430) +
+        move(-38, 0, circle(52, 0, 19, 'water', 7) + circle(52, 0, 10, 'reading', 3), 0, 440) +
+        move(-12, 0, bot(92, 0, 0.9), 440, 300) +
+        hit(73, 0, 'ready', 430)
       );
     case 'W04':
       return (
         launch +
-        cue('expand', circle(43, 0, 5, 'reading'), 240, 200) +
-        trace('M43-6V-30M43 6V30', 'water', 4, 440, 340) +
-        hit(43, -30, 'ready', 720, 0.6) +
-        hit(43, 30, 'ready', 720, 0.6)
+        bot(54, -28, 0.7) +
+        bot(54, 28, 0.7) +
+        cue('expand', solid('M43-10L53 0 43 10 33 0Z', 'ready'), 240, 200) +
+        trace('M43-6V-28M43 6V28', 'water', 5, 440, 340) +
+        hit(43, -28, 'reading', 720, 0.6) +
+        hit(43, 28, 'reading', 720, 0.6)
       );
     case 'W05':
       return (
@@ -356,6 +381,8 @@ function cast(id: WaterId) {
       return (
         cue('load', solid('M0-9H94V9H0Z', 'water'), 0, 550) +
         trace('M7 0H23M35 0H51M63 0H79', 'deep', 2) +
+        bot(88, 0, 0.7) +
+        hit(77, 0, 'ready', 450) +
         move(-55, 0, mech(74, 0, 0.8), 510, 600)
       );
     case 'W11':
@@ -599,6 +626,8 @@ export const fittingArt = {
   'nozzle:triple': fitting('triple'),
   'nozzle:wide': fitting('wide'),
   'nozzle:rotary': fitting('rotary'),
+  'mutator:quad': rotorPlate('quad'),
+  'mutator:octo': rotorPlate('octo'),
   'nozzle:hammer': fitting('hammer'),
   'nozzle:conductor': { mark: fittingMark('conductor'), demo: fanSwap },
   'mutator:standard': {

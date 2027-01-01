@@ -3,16 +3,26 @@ import { chromium, type Locator, type Page } from 'playwright-core';
 import { preview } from 'vite';
 import { ATTACK_IDS, GEAR_IDS, MOD_IDS, SUPPORT_IDS, WATER_IDS } from '../src/expansion/ids';
 import { entries as expansion } from '../src/expansion/registry';
+import { CASUAL_NOZZLE_ORDER, compatible, MUTATORS, NOZZLE_ORDER, NOZZLES } from '../src/nozzles';
+import { DEFAULT_RULES } from '../src/rules';
+import { assertModalFits } from './qa-modal';
+
+const polygonOnly: Record<string, true> = { W07: true, W09: true, W10: true, W11: true, W12: true };
+const casualWater = WATER_IDS.filter((id) => !(id in polygonOnly));
+assert.deepEqual(
+  CASUAL_NOZZLE_ORDER,
+  NOZZLE_ORDER.filter((id) => !(id in polygonOnly)),
+);
 
 const additions = new Map<string, { label: string; description: string }>([
-  ...WATER_IDS.map((id) => [`nozzle:${id}`, expansion[id]] as const),
+  ...casualWater.map((id) => [`nozzle:${id}`, expansion[id]] as const),
   ...MOD_IDS.map((id) => [`mutator:${id}`, expansion[id]] as const),
   ...GEAR_IDS.map((id) => [`field:${id}`, expansion[id]] as const),
   ...[...ATTACK_IDS, ...SUPPORT_IDS].map((id) => [`enemy:${id}`, expansion[id]] as const),
 ] as const);
 
 const pairKey = 'streetbusters.v1.nozzlePair';
-const savedPair = JSON.stringify({ slots: ['narrow', 'wide'], mutators: ['bank', 'saver'], active: 1 });
+const savedPair = JSON.stringify({ slots: ['W08', 'narrow'], mutators: ['standard', 'M01'], active: 1 });
 
 async function checkBay(page: Page, saved: boolean) {
   await page.locator('#street[data-camera=attract]').waitFor();
@@ -23,6 +33,8 @@ async function checkBay(page: Page, saved: boolean) {
   for (const id of [
     'start-run',
     'start-short',
+    'garage-bench',
+    'polygon',
     'open-briefing',
     'open-settings',
     'open-equipment',
@@ -44,8 +56,18 @@ async function checkBay(page: Page, saved: boolean) {
   assert.equal(await page.locator('#start-bonglandia, #prototype-link, #depot').count(), 0);
   assert.equal(await page.getByRole('button', { name: /test spray/i }).count(), 0);
   const fittings = page.locator('[data-fitting]');
-  assert.equal(await fittings.count(), 6);
+  assert.deepEqual(
+    await fittings.evaluateAll((els) => els.map((el) => el.getAttribute('data-fitting'))),
+    [...CASUAL_NOZZLE_ORDER],
+  );
+  const rack = page.locator('#fittings');
+  await fittings.first().scrollIntoViewIfNeeded();
+  await page.getByRole('button', { name: 'Next fittings' }).click();
+  assert(await rack.evaluate((el) => el.scrollLeft > 0));
+  await page.getByRole('button', { name: 'Previous fittings' }).click();
+  assert.equal(await rack.evaluate((el) => el.scrollLeft), 0);
   for (const button of await fittings.all()) {
+    await button.scrollIntoViewIfNeeded();
     const box = await button.boundingBox();
     assert(
       box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height,
@@ -59,9 +81,45 @@ async function checkBay(page: Page, saved: boolean) {
     );
   }
   const selected = page.locator('[data-fitting][aria-pressed=true]');
-  assert.equal(await selected.getAttribute('data-fitting'), saved ? 'wide' : 'narrow');
+  assert.equal(await selected.getAttribute('data-fitting'), 'narrow');
+  assert.equal(await page.locator('#test-mutator').inputValue(), saved ? 'M01' : 'standard');
+  await selected.scrollIntoViewIfNeeded();
   assert.equal(await page.locator('#test-readout').getAttribute('aria-busy'), 'false');
   assert.match(await page.locator('#test-readout').innerText(), /3 targets at 4 tiles/);
+}
+
+async function checkFittings(dialog: Locator, touch: boolean) {
+  const rows = dialog.locator('table tbody tr');
+  const actual = await rows.evaluateAll((lines) =>
+    lines.map((row) => ({
+      nozzle: row.querySelector('th[scope=row] button')?.getAttribute('data-entry'),
+      mods: Array.from(row.querySelectorAll('td button'), (el) => el.getAttribute('data-entry')),
+    })),
+  );
+  assert.equal(actual.length, 13);
+  const expected = CASUAL_NOZZLE_ORDER.map((id) => ({
+    nozzle: `nozzle:${id}`,
+    mods: Object.keys(MUTATORS)
+      .filter((mod) => compatible(id, mod) === mod)
+      .map((mod) => `mutator:${mod}`),
+  }));
+  assert.deepEqual(actual, expected);
+  const selected = dialog.locator('table button[aria-pressed=true]');
+  assert.equal(await selected.getAttribute('data-entry'), expected[0].nozzle);
+  if (touch) return;
+
+  for (const [key, entry] of [
+    ['ArrowRight', 'mutator:standard'],
+    ['ArrowDown', 'mutator:standard'],
+    ['ArrowLeft', expected[1].nozzle],
+    ['ArrowUp', expected[0].nozzle],
+    ['End', expected[0].mods.at(-1)],
+    ['Home', expected[0].nozzle],
+  ] as const) {
+    await selected.press(key);
+    assert.equal(await selected.getAttribute('data-entry'), entry);
+    assert(await selected.evaluate((el) => el === document.activeElement));
+  }
 }
 
 async function catalogue(page: Page, touch: boolean) {
@@ -69,31 +127,74 @@ async function catalogue(page: Page, touch: boolean) {
   await activate(page.locator('#open-equipment'));
   const dialog = page.getByRole('dialog', { name: 'Equipment' });
   await dialog.waitFor();
+  await assertModalFits(page, '#equipment-dialog', 'equipment dialog');
   assert.equal(await page.locator('#test-readout').getAttribute('aria-busy'), 'false');
+  // Sample on the event itself; a slow renderer can finish the animation before the next RPC.
+  const replay = await dialog.evaluateHandle((root) => {
+    const result = { key: '', active: 0 };
+    root.querySelector('#replay-art')!.addEventListener('click', () => {
+      const svg = root.querySelector<SVGSVGElement>('.catalogue-stage svg')!;
+      result.key = svg.dataset.art!;
+      result.active = svg.getAnimations({ subtree: true }).length;
+    });
+    return result;
+  });
   const drawings = new Set<string>();
   const entries = new Set<string>();
   const groups = await dialog.locator('[data-group]').all();
   assert.equal(groups.length, 6);
   for (const group of groups) {
     await activate(group);
+    const fittings = (await group.getAttribute('data-group')) === 'fittings';
+    if (fittings) await checkFittings(dialog, touch);
     for (const entry of await dialog.locator('[data-entry]').all()) {
       await activate(entry);
       const key = await entry.getAttribute('data-entry');
       assert(key);
-      assert(!entries.has(key), `Duplicate equipment entry ${key}`);
+      const repeated = entries.has(key);
+      if (repeated) assert(fittings && key.startsWith('mutator:'), `Duplicate equipment entry ${key}`);
+      const standard = key === 'mutator:standard';
+      const artKey = standard
+        ? await entry.locator('xpath=ancestor::tr/th/button').getAttribute('data-entry')
+        : key;
+      assert(artKey);
+      if (fittings) {
+        assert.equal(await dialog.locator('table [aria-pressed=true]').count(), 1);
+        assert.equal(await entry.getAttribute('aria-pressed'), 'true');
+      }
       entries.add(key);
-      const addition = additions.get(key);
+      const addition = additions.get(artKey);
+      const rotor = key === 'mutator:quad' || key === 'mutator:octo';
+      if (rotor) {
+        const detail = await dialog.locator('.catalogue-detail').innerText();
+        assert.match(detail, /damage\/s per bot/);
+        assert.match(detail, /Needle/);
+        assert.doesNotMatch(detail, /\.\d{4,}/);
+      }
       if (addition) {
         const detail = dialog.locator('.catalogue-detail');
-        assert.equal(await detail.locator('h3').textContent(), addition.label, key);
+        const title = standard ? `${addition.label} · Standard` : addition.label;
+        assert.equal(await detail.locator('h3').textContent(), title, key);
         const spec = await detail.locator('.catalogue-spec').innerText();
         assert(spec && !/undefined|NaN/.test(spec), `Missing specifications for ${key}`);
+        if (['field:G06', 'enemy:S03', 'enemy:S15'].includes(artKey))
+          assert.match(spec, /Test Polygon only/);
+        if (artKey.startsWith('nozzle:')) {
+          assert.match(spec, /damage/);
+          assert.match(spec, / m /);
+          assert.match(spec, / L\/cast/);
+        }
         const effect = await detail.locator('.catalogue-spec + p').textContent();
         assert(effect?.includes(addition.description), `Wrong effect for ${key}`);
+      }
+      if (addition || rotor) {
         await activate(dialog.locator('#replay-art'));
+        const motion = await replay.jsonValue();
+        assert.equal(motion.key, artKey);
+        assert.equal(motion.active > 0, !touch, `Unexpected replay motion for ${key}`);
       }
       const svg = dialog.locator('.catalogue-stage svg.item-demo');
-      assert.equal(await svg.getAttribute('data-art'), key);
+      assert.equal(await svg.getAttribute('data-art'), artKey);
       const drawing = await svg.evaluate((el) => {
         const box = (el as SVGSVGElement).getBBox();
         return {
@@ -106,16 +207,17 @@ async function catalogue(page: Page, touch: boolean) {
         };
       });
       assert(drawing.width > 32 && drawing.paths, `Missing effect for ${key}`);
-      assert(!drawings.has(drawing.paths), `Duplicate effect for ${key}`);
+      assert.equal(drawings.has(drawing.paths), repeated || standard, `Unexpected effect for ${key}`);
       drawings.add(drawing.paths);
       if (touch) assert.equal(drawing.active, 0, `Reduced motion for ${key}`);
-      else if (addition) assert(drawing.active > 0, `Replay did not animate ${key}`);
     }
     await activate(dialog.locator('#replay-art'));
   }
-  assert.equal(additions.size, 81);
+  await replay.dispose();
+  assert.equal(additions.size, 76);
   for (const key of additions.keys()) assert(entries.has(key), `Missing equipment entry ${key}`);
   assert(entries.has('nozzle:conductor') && entries.has('field:capacitor'));
+  assert(entries.has('mutator:quad') && entries.has('mutator:octo'));
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.activeElement?.id === 'open-equipment');
   console.log(`PASS ${drawings.size} equipment illustrations via ${touch ? 'touch' : 'keyboard'}`);
@@ -127,6 +229,63 @@ async function fire(page: Page, id: string, input: 'tap' | 'click' | 'Enter' | '
   else await button.press(input);
   await page.locator('#test-readout[aria-busy=true]').waitFor();
   assert.equal(await button.getAttribute('aria-pressed'), 'true');
+}
+
+async function previewCasts(page: Page, trigger: 'tap' | 'click') {
+  const modifier = page.locator('#test-mutator');
+  const result = page.locator('#test-readout[aria-busy=false]');
+  for (const id of casualWater) {
+    await fire(page, id, trigger);
+    assert(await modifier.isHidden());
+    assert.equal(await page.locator('#test-name').textContent(), NOZZLES[id].label);
+    await result.waitFor();
+    const report = await result.innerText();
+    const match = report.match(/^([0-3])[/]3 targets · ([0-9.]+) tiles · ([0-9.]+) L$/);
+    assert(match && Number(match[2]) > 0, `${id}: ${report}`);
+    const price = DEFAULT_RULES.mechanic[id].cost;
+    if (id === 'W08') assert(Number(match[3]) > price, `Missing standpipe supply: ${report}`);
+    else assert.equal(Number(match[3]), price, id);
+  }
+  await fire(page, 'narrow', trigger);
+  assert.equal(await modifier.inputValue(), 'M01');
+  await result.waitFor();
+  const stitch = await result.innerText();
+  assert(stitch.startsWith('1/3') && stitch.endsWith('11.4 L'), stitch);
+  await modifier.selectOption('saver');
+  await page.locator('#test-readout[aria-busy=true]').waitFor();
+  await result.waitFor();
+  assert((await result.innerText()).endsWith('9.1 L'), 'Flow Saver preview must change actual spending');
+}
+
+async function garageBench(page: Page) {
+  await page.locator('#garage-bench').click();
+  const options = await page
+    .locator('#nozzle-a option')
+    .evaluateAll((nodes) => nodes.map((node) => (node as HTMLOptionElement).value));
+  assert.deepEqual(options, [...CASUAL_NOZZLE_ORDER]);
+  await page.locator('#nozzle-a').selectOption('W08');
+  await page.locator('#nozzle-b').selectOption('narrow');
+  await page.locator('#mutator-b').selectOption('M01');
+  await page.locator('#close-bench').click();
+  await page.reload();
+  await page.locator('[data-fitting=W08][aria-pressed=true]').waitFor();
+  assert(await page.locator('#test-mutator').isHidden());
+  await fire(page, 'narrow', 'click');
+  assert.equal(await page.locator('#test-mutator').inputValue(), 'M01');
+  const saved = await page.evaluate((key) => localStorage.getItem(key), pairKey);
+  assert.deepEqual(JSON.parse(saved!), {
+    slots: ['W08', 'narrow'],
+    mutators: ['standard', 'M01'],
+    active: 0,
+  });
+  await page.locator('#polygon').click();
+  const polygonOptions = page.locator('#polygon-nozzle-0 option');
+  await polygonOptions.first().waitFor({ state: 'attached' });
+  const ids = await polygonOptions.evaluateAll((nodes) =>
+    nodes.map((node) => (node as HTMLOptionElement).value),
+  );
+  assert.deepEqual(ids, [...NOZZLE_ORDER]);
+  await page.locator('#polygon-exit').click();
 }
 
 async function calibrate(page: Page, touch: boolean) {
@@ -145,12 +304,19 @@ async function calibrate(page: Page, touch: boolean) {
   ] as const) {
     if (id === 'narrow') await fire(page, 'rotary', trigger);
     await fire(page, id, trigger);
+    const modifier = page.locator('#test-mutator');
+    const available = await modifier.locator('option:enabled').allTextContents();
+    const expected = Object.entries(MUTATORS).filter(([mod]) => compatible(id, mod) === mod);
+    assert.deepEqual(
+      available,
+      expected.map(([, mod]) => mod.label),
+    );
+    if ((await modifier.inputValue()) !== 'standard') await modifier.selectOption('standard');
     const result = page.locator('#test-readout[aria-busy=false]');
     await result.waitFor();
     const report = await result.innerText();
-    assert(report.startsWith(`${count}/3`), `${id}: ${report}`);
-    assert.match(report, /[5-9]\.\d tiles · \d+\.\d L/);
-    assert(report.endsWith(`${liters} L`), `${id} must use Standard flow: ${report}`);
+    const reach = 7.6 * NOZZLES[id].reach;
+    assert.equal(report, `${count}/3 targets · ${reach.toFixed(1)} tiles · ${liters} L`, id);
     if (id === 'wide') assert(!idle.equals(await page.screenshot({ clip })), 'empty live bay');
 
     await fire(page, id, touch ? 'tap' : id === 'rotary' ? 'Space' : 'Enter');
@@ -158,6 +324,7 @@ async function calibrate(page: Page, touch: boolean) {
     assert.equal(await result.innerText(), report, `${id} must reset and repeat on activation`);
     console.log(id, report);
   }
+  await previewCasts(page, trigger);
   assert.equal(await page.locator('#menu-best').textContent(), '1,234');
   assert.equal(await page.evaluate((key) => localStorage.getItem(key), pairKey), savedPair);
 }
@@ -173,16 +340,22 @@ async function start(page: Page, touch: boolean, short: boolean) {
   assert(await page.locator('#briefing').isHidden());
   assert.equal(await page.locator('#test-readout').getAttribute('aria-busy'), 'false');
   assert.equal(await page.locator('#wave-number').textContent(), 'Wave 1');
+  if (touch) assert.equal(await page.locator('.mobile-wave').textContent(), '1/19');
   assert.equal(await page.locator('.objective').count(), 3);
   assert.equal(await page.locator('#civic-points').innerText(), '36');
   const meter = page.locator('#water-meter');
   assert.equal(await meter.evaluate((p: HTMLProgressElement) => p.value), 300);
   const equipped = page.locator('#swap-nozzle');
-  assert.equal(await equipped.getAttribute('data-nozzle'), short ? 'wide' : 'narrow');
-  assert.equal(await equipped.getAttribute('data-mutator'), short ? 'saver' : 'standard');
+  assert.equal(await equipped.getAttribute('data-nozzle'), 'narrow');
+  assert.equal(await equipped.getAttribute('data-mutator'), short ? 'M01' : 'standard');
   const pair = await page.evaluate((key) => localStorage.getItem(key), pairKey);
   assert.equal(pair, short ? savedPair : null);
-  if (touch) await page.locator('#hud .touch-pad').waitFor();
+  if (short) {
+    await equipped.click();
+    assert.equal(await equipped.getAttribute('data-nozzle'), 'W08');
+    await equipped.click();
+  }
+  if (touch) await page.locator('#hud .touch-rig').waitFor();
 
   await page.locator('#skip-prep').click();
   await page.locator('#hud[data-phase=combat]').waitFor();
@@ -287,6 +460,7 @@ try {
           }
         }
         await start(page, touch, short);
+        if (!short && name === 'desktop') await garageBench(page);
       }
       assert.deepEqual(errors, []);
       console.log(`PASS ${name}: live garage, saved pair, old bookmarks and both direct starts`);

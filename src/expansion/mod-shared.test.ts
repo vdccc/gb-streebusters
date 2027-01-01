@@ -84,7 +84,7 @@ for (const base of bases) {
       const shot = shoot();
       expect(shot.damage).toBe(8);
       expect(shot.width).toBe(0.2);
-      mechanic.wash!(ctx, ctx.player, 1, 0, 4);
+      if (shot.washWidth) mechanic.wash!(ctx, ctx.player, 1, 0, 4, shot.washWidth);
       game.combatTick++;
       return strip.wet;
     }
@@ -130,6 +130,7 @@ for (const base of bases) {
         direct: true,
         secondary: false,
         paidSlot: ctx.slot,
+        modifier: 'M21',
         push: shot.push,
         damage: shot.damage,
         ...overrides,
@@ -145,7 +146,7 @@ for (const base of bases) {
     hit(first);
     hit(second, { secondary: true });
     hit(second, { paidSlot: undefined });
-    hit(second, { source: 'pulse' });
+    hit(second, { source: 'pulse', modifier: undefined });
     expect(walk(1)).toBe(1);
     game.combatTick = 30;
     hit(second);

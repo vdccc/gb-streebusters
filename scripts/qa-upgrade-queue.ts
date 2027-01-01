@@ -69,16 +69,20 @@ async function clickable(button: Locator, width: number, height: number, touch: 
   assert(await button.locator(touch ? 'small' : 'kbd').isVisible());
   assert.equal(await button.locator('span').textContent(), '2');
   const page = button.page();
-  const pulse = await page.locator('#dash-fire-pulse').boundingBox();
-  assert(
-    pulse && box.y + box.height <= pulse.y && box.y > 0.55 * height,
-    'above Pulse in the lower HUD',
-  );
   const center = box.x + box.width / 2;
-  if ((await page.locator('#hud').getAttribute('data-dashboard')) === 'wide') {
-    assert(Math.abs(center - width / 2) < 1, 'aligned with the cockpit centerline');
+  if (touch) {
+    assert(box.x >= 0 && box.x + box.width <= width && box.y > 0.4 * height, 'thumb-reachable cue');
   } else {
-    assert(center > pulse.x && center < pulse.x + pulse.width, 'inside the compact cockpit');
+    const pulse = await page.locator('#dash-fire-pulse').boundingBox();
+    assert(
+      pulse && box.y + box.height <= pulse.y && box.y > 0.55 * height,
+      'above Pulse in the lower HUD',
+    );
+    if ((await page.locator('#hud').getAttribute('data-dashboard')) === 'wide') {
+      assert(Math.abs(center - width / 2) < 1, 'aligned with the cockpit centerline');
+    } else {
+      assert(center > pulse.x && center < pulse.x + pulse.width, 'inside the compact cockpit');
+    }
   }
   for (const id of ['swap-nozzle', 'open-bench', 'repair-mech']) {
     const other = await page.locator('#' + id).boundingBox();
@@ -285,7 +289,7 @@ try {
         assert.equal(await page.locator('#hud').getAttribute('data-phase'), 'prep');
         await act(page.locator('#skip-prep'));
         await page.locator('#hud[data-phase=combat]').waitFor();
-        if (touch) await act(page.locator('#dash-fire-pulse'));
+        if (touch) await act(page.locator('.touch-action[data-action="pulse"]'));
         else await page.keyboard.press('Space');
         await page.locator('body[data-echo-chain="1,2"]').waitFor();
         assert.deepEqual(errors, []);

@@ -1,3 +1,4 @@
+import type { YokaiPart } from '../yokai';
 import type { Coupling } from './receiver';
 import type { IntentLock } from './intents';
 import type { Game } from '../game';
@@ -57,6 +58,7 @@ export interface CombatContext {
   readonly player: Game['player'];
   readonly slot: 0 | 1;
   readonly units: readonly Enemy[];
+  readonly bossTargets: readonly (YokaiPart | Coupling)[];
   readonly lights: readonly Enemy[];
   readonly covers: readonly Cover[];
   readonly bolts: Game['threats'];
@@ -89,14 +91,17 @@ export interface CombatContext {
   spend(liters: number, source: string): boolean;
   heal(target: { hp: number; capacity: number }, amount: number): number;
   hit(
-    target: Enemy | Coupling | Device,
+    target: Enemy | Coupling | Device | YokaiPart,
     damage: number,
     source: ExpansionId,
     push?: number,
     from?: Point,
     direct?: boolean,
+    /** A delayed detonation retains direct damage credit, but isn't another projectile contact. */
+    contact?: boolean,
   ): void;
-  wet(target: Enemy, duration: number): void;
+  /** Feed water exposure (seconds) into the enemy soak meter. */
+  wet(target: Enemy, exposure: number): void;
   move(target: Point, dx: number, dz: number, radius: number): void;
   effect(mark: Footprint): void;
   intent(mark: Footprint): void;

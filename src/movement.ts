@@ -1,3 +1,4 @@
+import { impulse, MECH_MASS } from './flight';
 import type { Input, Player, Point, Tile } from './model';
 
 /** Propulsion in liters per second and tile units per simulation second. */
@@ -7,8 +8,13 @@ export const GLIDE_MAX_SPEED = 13;
 export const SLIPSTREAM_SPEED = 15;
 export const SLIPSTREAM_DRAIN = GLIDE_DRAIN * 0.8;
 export const RECOIL_LIMIT = 17;
-export const GLIDE_ACCEL = 12;
-export const GLIDE_LAUNCH_ACCEL = 33;
+
+// Both thrusters together eject two clerk-masses of water per second.
+const exhaustFlow = 2;
+export const GLIDE_EXHAUST_SPEED = 24;
+export const LAUNCH_EXHAUST_SPEED = 66;
+export const GLIDE_ACCEL = impulse(exhaustFlow, GLIDE_EXHAUST_SPEED, MECH_MASS);
+export const GLIDE_LAUNCH_ACCEL = impulse(exhaustFlow, LAUNCH_EXHAUST_SPEED, MECH_MASS);
 const GLIDE_LAUNCH_LIMIT = GLIDE_MAX_SPEED * 0.78;
 export const GLIDE_BRAKE = 12;
 export const GLIDE_MIN_SPEED = 0.25;

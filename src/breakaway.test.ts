@@ -28,6 +28,7 @@ test('Breakaway Planter clears nearby hostile bolts once on a lethal enemy strik
         dx: 1,
         dz: 0,
         speed: 0.01,
+        mass: 0.1,
         remaining: 8,
         damage: 1,
         pass: 'new' as const,

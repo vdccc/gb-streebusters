@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { chromium, type Page } from 'playwright-core';
 import { build, preview } from 'vite';
+import { MIX_MENU, MIX_NORMAL, type MusicMix } from '../src/music-mix';
 
 const project = resolve(import.meta.dir, '..');
 const root = await mkdtemp(resolve(tmpdir(), 'streetbusters-music-'));
@@ -77,7 +78,7 @@ try {
       await page.goto(url);
       await page.locator('#open-settings').click(); // A real user gesture, still in a menu.
       await expectTrack(page, '/assets/calm_02-'); // Shuffle starts on the second filename.
-      await finishCurrent(page);
+      await finishCurrent(page, '/assets/calm_02-');
       await expectTrack(page, '/assets/calm_01-');
       await expectTrack(page, '/assets/calm_02-'); // Short clip ends, then a different song starts.
       await page.locator('#settings-back').click();
@@ -85,25 +86,89 @@ try {
       await page.locator('#hud[data-phase="prep"]').waitFor();
       await expectTrack(page, '/assets/calm_02-');
       await page.locator('#skip-prep').click();
-      await expectTrack(page, '/assets/game_02-'); // Combat has an independently shuffled queue.
-      await page.waitForFunction(
-        () => (window as unknown as { notes: HTMLAudioElement[] }).notes[0].currentTime > 1,
-      );
-      const beforePause = await playhead(page);
+      await expectTrack(page, '/assets/game_02-'); // Combat has its own random game queue.
+      await page.waitForFunction(() => {
+        const notes = (window as unknown as { notes: HTMLAudioElement[] }).notes;
+        return notes.some(
+          (audio) =>
+            !audio.paused &&
+            audio.currentSrc.includes('/playtest/assets/game_02-') &&
+            audio.currentTime > 1,
+        );
+      });
+      const beforePause = await playhead(page, '/assets/game_02-');
       await page.locator('#pause-game').click();
-      await expectTrack(page, '/assets/calm_02-');
+      await expectTrack(page, '/assets/game_02-');
+      await expectMix(page, MIX_MENU);
+      const pauseMix = await mixValues(page);
+      const duringPause = await playhead(page, '/assets/game_02-');
+      assert(duringPause >= beforePause - 0.05, 'pause must not rewind the combat track');
+      assert.equal(await playingCalm(page), 0, 'combat pause must not start the calm playlist');
+      // The shuffled game bag puts the corrupt track next, so Next attempts
+      // it once and falls through to the remaining playable track.
+      await page.evaluate(() => {
+        (window as unknown as { musicRandom: number }).musicRandom = 0.1;
+      });
+      await page.locator('#music-next').click();
+      await expectTrack(page, '/assets/game_01_stage_1-');
+      await page.evaluate(() => {
+        (window as unknown as { musicRandom: number }).musicRandom = 0.99;
+      });
+      await expectMix(page, MIX_MENU);
+      const skipMix = await mixValues(page);
+      assert.equal(await playingCalm(page), 0, 'next track during combat pause must stay on game');
+      await expectStopped(page, '/assets/game_02-');
+      await page.locator('#resume-game').click();
+      await expectTrack(page, '/assets/game_01_stage_1-');
+      await expectMix(page, MIX_NORMAL);
+      const resumeMix = await mixValues(page);
+      const resumed = await playhead(page, '/assets/game_01_stage_1-');
+      await page.locator('#upgrade').waitFor();
+      await expectTrack(page, '/assets/game_01_stage_1-');
+      await expectMix(page, MIX_MENU);
+      const upgradeMix = await mixValues(page);
+      assert.equal(await playingCalm(page), 0, 'upgrade menu must not start the calm playlist');
+      const upgradePlayhead = await playhead(page, '/assets/game_01_stage_1-');
+      assert(upgradePlayhead >= resumed, 'upgrade menu must continue the combat track');
+      await page.keyboard.press('Escape'); // Pause stacked over the upgrade menu.
+      await expectTrack(page, '/assets/game_01_stage_1-');
+      await expectMix(page, MIX_MENU);
+      const upgradePauseMix = await mixValues(page);
+      assert.equal(await playingCalm(page), 0, 'paused upgrade must not start the calm playlist');
+      await page.locator('#music-next').click();
+      await expectTrack(page, '/assets/game_02-');
+      await expectMix(page, MIX_MENU);
+      assert.equal(await playingCalm(page), 0, 'next track in paused upgrade must stay on game');
+      await expectStopped(page, '/assets/game_01_stage_1-');
       await page.locator('#resume-game').click();
       await expectTrack(page, '/assets/game_02-');
-      const resumed = await playhead(page);
-      assert(resumed >= beforePause - 0.05, 'pause must not rewind the combat track');
-      await page.locator('#upgrade').waitFor();
-      await expectTrack(page, '/assets/calm_02-');
+      await expectMix(page, MIX_MENU);
+      const upgradeNextMix = await mixValues(page);
+      const upgradeNextBefore = await playhead(page, '/assets/game_02-');
       await page.locator('#upgrade-choices button').first().click();
+      await expectTrack(page, '/assets/calm_02-');
+      await expectMix(page, MIX_NORMAL);
+      const prepMix = await mixValues(page);
+      await expectStopped(page, '/assets/game_');
+      const prepPauseBefore = await playhead(page, '/assets/calm_02-');
+      await page.locator('#pause-game').click();
+      await expectTrack(page, '/assets/calm_02-');
+      await expectMix(page, MIX_MENU);
+      const prepPauseMix = await mixValues(page);
+      const prepPauseAfter = await playhead(page, '/assets/calm_02-');
+      assert(prepPauseAfter >= prepPauseBefore - 0.05, 'prep pause must keep the calm track');
+      await page.locator('#resume-game').click();
+      await expectTrack(page, '/assets/calm_02-');
+      await expectMix(page, MIX_NORMAL);
+      const prepResumeMix = await mixValues(page);
       await page.locator('#skip-prep').click();
       await expectTrack(page, '/assets/game_02-');
-      const nextWave = await playhead(page);
-      assert(nextWave > resumed + 1, 'next wave must continue beyond the earlier pause point');
-      await finishCurrent(page);
+      const nextWave = await playhead(page, '/assets/game_02-');
+      assert(
+        nextWave >= upgradeNextBefore - 0.05,
+        'next wave must resume the game track where it left off',
+      );
+      await finishCurrent(page, '/assets/game_02-');
       await expectTrack(page, '/assets/game_01_stage_1-');
       assert(
         await page.evaluate(() =>
@@ -111,9 +176,31 @@ try {
             src.includes('/assets/game_00_corrupt-'),
           ),
         ),
-        'the corrupt entry in the shuffled queue must be attempted and skipped',
+        'the corrupt game track chosen at random must be attempted and skipped',
       );
-      console.log({ beforePause, resumed, nextWave });
+      console.log(
+        JSON.stringify({
+          beforePause,
+          duringPause,
+          resumed,
+          upgradePlayhead,
+          upgradeNextBefore,
+          prepPauseBefore,
+          prepPauseAfter,
+          nextWave,
+          mixes: {
+            pause: pauseMix,
+            skip: skipMix,
+            resume: resumeMix,
+            upgrade: upgradeMix,
+            upgradePause: upgradePauseMix,
+            upgradeNext: upgradeNextMix,
+            prep: prepMix,
+            prepPause: prepPauseMix,
+            prepResume: prepResumeMix,
+          },
+        }),
+      );
       assert.deepEqual(errors, []);
       await page.close();
     } finally {
@@ -126,16 +213,21 @@ try {
   await rm(root, { recursive: true, force: true });
 }
 console.log(
-  'PASS production Opus assets are byte-identical; shuffled playback survives pause and upgrades, and skips corrupt tracks.',
+  'PASS production Opus assets are byte-identical; random playback survives pause and upgrades, and skips corrupt tracks.',
 );
 
 async function instrument(page: Page) {
   await page.addInitScript(() => {
     const notes: HTMLAudioElement[] = [];
     const brokenTracks: string[] = [];
-    Object.assign(window, { notes, brokenTracks });
-    // These draws produce a known non-alphabetical order for both cues.
-    Math.random = () => 0.41;
+    const gains: GainNode[] = [];
+    const filters: BiquadFilterNode[] = [];
+    const mix: { dry?: GainNode; wet?: GainNode; tone?: BiquadFilterNode } = {};
+    Object.assign(window, { notes, brokenTracks, musicMix: mix });
+    // Default high draw: picks the last playable track for each cue unless a
+    // test temporarily changes musicRandom before clicking next.
+    Object.assign(window, { musicRandom: 0.99 });
+    Math.random = () => (window as unknown as { musicRandom: number }).musicRandom;
     window.Audio = new Proxy(window.Audio, {
       construct(target, args: [string?]) {
         const element = new target(...args);
@@ -144,6 +236,33 @@ async function instrument(page: Page) {
         return element;
       },
     });
+    const proto = AudioContext.prototype;
+    const createGain = proto.createGain;
+    proto.createGain = function () {
+      const node = createGain.call(this);
+      gains.push(node);
+      return node;
+    };
+    const createFilter = proto.createBiquadFilter;
+    proto.createBiquadFilter = function () {
+      const node = createFilter.call(this);
+      filters.push(node);
+      return node;
+    };
+    const createConvolver = proto.createConvolver;
+    proto.createConvolver = function () {
+      const node = createConvolver.call(this);
+      // setupWebAudio creates tone, dry, wet and the convolver in that order.
+      mix.dry = gains[gains.length - 2];
+      mix.wet = gains[gains.length - 1];
+      mix.tone = filters[filters.length - 1];
+      return node;
+    };
+    const ramp = AudioParam.prototype.linearRampToValueAtTime;
+    AudioParam.prototype.linearRampToValueAtTime = function (value, endTime) {
+      Object.assign(this, { targetValue: value });
+      return ramp.call(this, value, endTime);
+    };
   });
 }
 
@@ -156,17 +275,93 @@ async function expectTrack(page: Page, thumb: string) {
   }, thumb);
 }
 
-async function playhead(page: Page) {
+async function playingCalm(page: Page) {
   return page.evaluate(() => {
     const notes = (window as unknown as { notes: HTMLAudioElement[] }).notes;
-    if (notes.length !== 1) throw new Error('Expected a single music player');
-    return notes[0].currentTime;
+    return notes.filter((audio) => !audio.paused && audio.currentSrc.includes('/playtest/assets/calm_'))
+      .length;
   });
 }
 
-async function finishCurrent(page: Page) {
-  await page.evaluate(() => {
-    const [audio] = (window as unknown as { notes: HTMLAudioElement[] }).notes;
-    audio.currentTime = Math.max(0, audio.duration - 0.05);
+async function expectStopped(page: Page, thumb: string) {
+  await page.waitForFunction((part) => {
+    const notes = (window as unknown as { notes: HTMLAudioElement[] }).notes;
+    return notes.every((audio) => audio.paused || !audio.currentSrc.includes('/playtest' + part));
+  }, thumb);
+}
+
+type MixReadout = { target: MusicMix; current: MusicMix };
+
+async function mixValues(page: Page): Promise<MixReadout> {
+  return page.evaluate(() => {
+    const globals = window as unknown as {
+      musicMix: { dry: GainNode; wet: GainNode; tone: BiquadFilterNode };
+    };
+    const mix = globals.musicMix;
+    const target = (param: AudioParam) =>
+      (param as unknown as { targetValue?: number }).targetValue ?? param.value;
+    return {
+      target: {
+        dry: target(mix.dry.gain),
+        wet: target(mix.wet.gain),
+        tone: target(mix.tone.frequency),
+      },
+      current: {
+        dry: mix.dry.gain.value,
+        wet: mix.wet.gain.value,
+        tone: mix.tone.frequency.value,
+      },
+    };
   });
+}
+
+async function expectMix(page: Page, expected: MusicMix) {
+  await page.waitForFunction((target: MusicMix) => {
+    const globals = window as unknown as {
+      musicMix?: { dry?: GainNode; wet?: GainNode; tone?: BiquadFilterNode };
+    };
+    const mix = globals.musicMix;
+    if (!mix?.dry || !mix.wet || !mix.tone) return false;
+    const read = (param: AudioParam) =>
+      (param as unknown as { targetValue?: number }).targetValue ?? param.value;
+    return (
+      Math.abs(read(mix.dry.gain) - target.dry) < 1e-6 &&
+      Math.abs(read(mix.wet.gain) - target.wet) < 1e-6 &&
+      Math.abs(read(mix.tone.frequency) - target.tone) < 1e-6
+    );
+  }, expected);
+  await page.waitForFunction((target: MusicMix) => {
+    const globals = window as unknown as {
+      musicMix?: { dry?: GainNode; wet?: GainNode; tone?: BiquadFilterNode };
+    };
+    const mix = globals.musicMix;
+    if (!mix?.dry || !mix.wet || !mix.tone) return false;
+    return (
+      Math.abs(mix.dry.gain.value - target.dry) < 0.01 &&
+      Math.abs(mix.wet.gain.value - target.wet) < 0.01 &&
+      Math.abs(mix.tone.frequency.value - target.tone) < 10
+    );
+  }, expected);
+}
+
+async function playhead(page: Page, thumb: string) {
+  return page.evaluate((part) => {
+    const notes = (window as unknown as { notes: HTMLAudioElement[] }).notes;
+    const playing = notes.filter(
+      (audio) => !audio.paused && audio.currentSrc.includes('/playtest' + part),
+    );
+    if (playing.length !== 1) throw new Error(`Expected one playing ${part} track`);
+    return playing[0].currentTime;
+  }, thumb);
+}
+
+async function finishCurrent(page: Page, thumb: string) {
+  await page.evaluate((part) => {
+    const notes = (window as unknown as { notes: HTMLAudioElement[] }).notes;
+    const playing = notes.find(
+      (audio) => !audio.paused && audio.currentSrc.includes('/playtest' + part),
+    );
+    if (!playing) throw new Error(`No playing ${part} track to finish`);
+    playing.currentTime = Math.max(0, playing.duration - 0.05);
+  }, thumb);
 }

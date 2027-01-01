@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { FieldKit, isGearCard, recipeStatus, SALVAGE_CAP, type FieldCard } from './survivors';
+import { GEAR_IDS, isDrillOnly } from './expansion/ids';
+import { FieldKit, isGearCard, recipes, recipeStatus, SALVAGE_CAP, type FieldCard } from './survivors';
 import { Game, STEP } from './game';
 import { defenseInput, idle } from '../scripts/qa-drive';
 const p = { x: 0, z: 0 };
@@ -198,7 +199,18 @@ describe('field salvage and evolving gear', () => {
   test('Turbine Bearings appear in the ordinary pool and cap at rank III', () => {
     const kit = new FieldKit(33);
     kit.startWave();
-    Object.assign(kit.rank, { ring: 3, rotor: 3, gate: 3, coil: 3, magnet: 3 });
+    Object.assign(kit.rank, {
+      ring: 3,
+      rotor: 3,
+      gate: 3,
+      coil: 3,
+      magnet: 3,
+      bumper: 1,
+      kickturn: 1,
+      abrasion: 1,
+    });
+    kit.wing = kit.surge = true;
+    kit.returnJet = kit.breakaway = kit.capacitor = kit.lastDrop = true;
     for (const rank of [1, 2, 3]) {
       draft(kit);
       expect(kit.choose('bearings')).toBe(true);
@@ -211,7 +223,7 @@ describe('field salvage and evolving gear', () => {
     expect(new Set(kit.choices).size).toBe(3);
     expect(kit.choices).not.toContain('bearings');
   });
-  test('Capacitor Bank enters the ordinary pool on wave two and can only be picked once', () => {
+  test('Capacitor Bank enters the ordinary pool at KIT 3 and can only be picked once', () => {
     const kit = new FieldKit(37);
     kit.startWave();
     // Leave room for every eligible gadget so a missing or repeated offer cannot hide in the shuffle.
@@ -224,6 +236,7 @@ describe('field salvage and evolving gear', () => {
       bearings: 3,
       abrasion: 1,
     });
+    kit.wing = kit.surge = kit.rider = true;
     draft(kit);
     expect(kit.choices).not.toContain('capacitor');
     expect(kit.choose('capacitor')).toBe(false);
@@ -251,47 +264,120 @@ describe('field salvage and evolving gear', () => {
     expect(fresh.capacitor).toBe(false);
     expect(fresh.capacitorCharge).toBe(0);
   });
-  test('Wake Rider requires wave four, Bearings III and a Gate; Paste needs only rank I', () => {
+  test('Wake Rider requires Bearings III and a Gate; Paste needs only rank I', () => {
     const kit = new FieldKit(8);
     Object.assign(kit.rank, { bearings: 2, gate: 1, abrasion: 1, rust: 1 });
-    expect(recipeStatus(kit, 'rider', 4)).toBe('locked');
+    expect(recipeStatus(kit, 'rider')).toBe('locked');
     kit.rank.bearings++;
-    expect(recipeStatus(kit, 'rider', 3)).toBe('locked');
+    expect(recipeStatus(kit, 'rider')).toBe('eligible');
     kit.rank.gate = 0;
-    expect(recipeStatus(kit, 'rider', 4)).toBe('locked');
+    expect(recipeStatus(kit, 'rider')).toBe('locked');
     kit.rank.gate++;
     for (let wave = 1; wave <= 4; wave++) kit.startWave();
     draft(kit);
     expect(kit.choices.slice(0, 2)).toEqual(['rider', 'grinding']);
     expect(kit.choices.some((id) => id === 'rotor' || id === 'ring')).toBe(true);
     expect(kit.choose('rider')).toBe(true);
-    expect(recipeStatus(kit, 'rider', 4)).toBe('owned');
+    expect(recipeStatus(kit, 'rider')).toBe('owned');
     draft(kit);
     expect(kit.choices).not.toContain('rider');
     expect(kit.choices).toContain('grinding');
     expect(kit.choices).toContain('patch');
     expect(kit.choices).toContain('echo');
   });
-  test('Wasp Fleet requires the parts and fourth wave, then adds a weaker secondary target', () => {
+  test('Wasp Fleet requires both parts, then adds a weaker secondary target', () => {
     const kit = new FieldKit(6);
     kit.rank.rotor = 3;
-    kit.rank.coil = 1;
     for (let i = 0; i < 3; i++) kit.startWave();
     draft(kit);
     expect(kit.level).toBe(2);
     expect(kit.choices).not.toContain('wing');
     kit.choose(kit.choices[0]);
-    kit.startWave();
+    kit.rank.coil = 1;
     draft(kit);
     expect(kit.choices).toContain('wing');
     kit.choose('wing');
     kit.rank.ring = 0; // Isolate the two Wasp hits from earlier draft choices.
+    kit.startWave();
     const enemies = [1, 3, 4, 8].map((x) => ({ x, z: 0, hp: 100 }));
-    kit.tick(0.3, p, enemies, (e, n) => (e.hp -= n));
+    const hit = (e: (typeof enemies)[number], n: number) => (e.hp -= n);
+    kit.tick(STEP, p, enemies, hit);
+    expect(kit.wasps).toHaveLength(2);
+    expect(enemies.map((e) => e.hp)).toEqual([100, 100, 100, 100]);
+    for (let i = 0; i < 12; i++) kit.tick(STEP, p, enemies, hit);
     expect(enemies[0].hp).toBeCloseTo(100 - 8 * (1 + kit.rank.gate * 0.12));
     expect(enemies[1].hp).toBeCloseTo(100 - 4 * (1 + kit.rank.gate * 0.12));
     expect(enemies.slice(2).map((e) => e.hp)).toEqual([100, 100]);
-    expect(kit.beams.length).toBe(2);
+    expect(kit.wasps).toHaveLength(0);
+  });
+  test('a Wasp shot keeps its launch bearing and power and strikes the first crossing hull', () => {
+    const kit = new FieldKit(8);
+    kit.rank.rotor = 1;
+    const aimed = { x: 4, z: 0, hp: 20, radius: 0.1 };
+    const hits: number[] = [];
+    kit.tick(STEP, p, [aimed], nohit);
+    const shot = kit.wasps[0];
+    expect(shot.mass).toBeGreaterThan(0);
+    expect(shot.speed).toBeGreaterThan(0);
+    const start = { ...shot.from };
+    aimed.z = 3;
+    kit.rank.gate = 3;
+    const near = { x: 2, z: 0, hp: 20, radius: 0.1 };
+    const far = { ...near, x: 2.4 };
+    const flight = (dt: number) =>
+      kit.tick(dt, { x: -5, z: 4 }, [far, aimed, near], (e, n) => {
+        e.hp -= n;
+        hits.push(n);
+      });
+    flight(STEP);
+    expect(Math.hypot(shot.x - start.x, shot.z - start.z)).toBeCloseTo(shot.speed * STEP);
+    expect(hits).toEqual([]);
+    flight(0.1);
+    expect([near.hp, far.hp, aimed.hp]).toEqual([16, 20, 20]);
+    expect(hits).toEqual([4]);
+    expect(kit.wasps).toHaveLength(0);
+  });
+  test.each(['clerk', 'courier'] as const)('Wasp transfers momentum to a %s only on arrival', (kind) => {
+    const game = new Game(false, 23);
+    const fight = game['fight'];
+    const kit = game.survivors;
+    Object.assign(kit.drone, { x: 0.5, z: -0.5 });
+    fight['spawn'](kind, { x: -2.5, z: -0.5 });
+    const bot = fight.enemies[0];
+    const hp = bot.hp;
+    kit.launchWasp(bot, 4.5, 4, 'rotor');
+    const shot = kit.wasps[0];
+    const { radius, mass } = game.rules.enemy[kind];
+    const arrival = Math.ceil((3 - radius - 0.06) / (shot.speed * STEP));
+    for (let tick = 1; tick < arrival; tick++) fight.stepGear(STEP);
+    expect(bot.hp).toBe(hp);
+    expect(bot.vx).toBe(0);
+    fight.stepGear(STEP);
+    expect(bot.hp).toBe(hp - 4);
+    expect(bot.vx).toBeCloseTo((-shot.speed * shot.mass) / mass);
+    expect(bot.vz).toBeCloseTo(0);
+  });
+  test('intervening cover stops a dart, and ending a wave clears outstanding shots', () => {
+    const kit = new FieldKit(8);
+    kit.rank.rotor = 1;
+    const target = { x: 4, z: 0, hp: 20 };
+    const tick = (dt: number) =>
+      kit.tick(
+        dt,
+        p,
+        [target],
+        (e, damage) => (e.hp -= damage),
+        (from, dir) => (2 - from.x) / dir.x,
+      );
+    tick(STEP);
+    tick(0.2);
+    expect(target.hp).toBe(20);
+    expect(kit.wasps).toHaveLength(0);
+    kit.startWave();
+    tick(STEP);
+    expect(kit.wasps).toHaveLength(1);
+    kit.endWave();
+    expect(kit.wasps).toHaveLength(0);
   });
   test('even a fully equipped Wasp Fleet is short-range, throttled support', () => {
     const kit = new FieldKit(19);
@@ -328,12 +414,11 @@ describe('field salvage and evolving gear', () => {
       for (let i = 0; i < 60 * 60 && passive.phase === 'combat'; i++) {
         passive.events.length = 0;
         passive.step(STEP, idle);
-        fired ||= passive.survivors.beams.length > 0;
+        fired ||= passive.survivors.wasps.length > 0;
         // A Dozer can wreck its own escort even when the crew does nothing.
         for (const wreck of passive.events) {
           if (wreck.kind !== 'shutdown') continue;
           const { x, z } = wreck.at;
-          if (passive.survivors.beams.some((beam) => beam.x === x && beam.z === z)) continue;
           const struck = passive.events.some((e) => e.kind === 'clack' && e.at.x === x && e.at.z === z);
           if (struck) crossfire++;
         }
@@ -415,38 +500,47 @@ describe('extension gear', () => {
     expect(receipts).toEqual([0, 2]);
   });
 
-  test('an extra start for Yokai cannot unlock gear; a held hand crosses the gate intact', () => {
+  test('banked XP cannot skip the opening hands; gear rotates on redraw, not wave change', () => {
     const kit = new FieldKit(41);
-    for (let wave = 1; wave <= 10; wave++) kit.startWave(wave);
-    kit.startWave(10);
-    kit.startWave(11);
-    draft(kit);
+    kit.startWave();
+    kit.xp = 1000;
+    kit.pickup(0, p);
+    kit.startWave();
+    for (let level = 2; level < 5; level++) {
+      kit.openDraft();
+      expect(kit.draftLevel).toBe(level);
+      expect(kit.choices.some(isGearCard)).toBe(false);
+      kit.choose(kit.choices[0]);
+    }
+    kit.openDraft();
     const held = kit.choices;
-    expect(held.some(isGearCard)).toBe(false);
+    expect(held.filter(isGearCard)).toHaveLength(1);
     kit.closeDraft();
-    kit.startWave(12);
+    kit.startWave();
     kit.openDraft();
     expect(kit.choices).toBe(held);
     kit.reroll();
     const next = kit.choices.filter(isGearCard);
     expect(next).toHaveLength(1);
     kit.closeDraft();
-    kit.startWave(13);
+    kit.startWave();
     kit.openDraft();
     kit.reroll();
     expect(kit.choices.filter(isGearCard)).toHaveLength(1);
     expect(kit.choices).not.toContain(next[0]);
   });
 
-  test('rotation exposes every passive once and prioritizes acquired tools up to rank III', () => {
+  test('rotation exposes every campaign passive and prioritizes acquired tools up to rank III', () => {
     const kit = new FieldKit(41);
-    kit.startWave(11);
-    kit.startWave(12);
+    kit.startWave();
+    kit.startWave();
     kit.xp = 5000;
     kit.pickup(0, p);
     let offers = 0;
     const pending = new Map<FieldCard, number>();
-    while (offers < 22 && kit.pending) {
+    const passives = GEAR_IDS.filter((id) => !isDrillOnly(id) && !(id in recipes));
+    const total = passives.reduce((sum, id) => sum + kit.gearLimit(id), 0);
+    while (offers < total && kit.pending) {
       kit.openDraft();
       const slots = kit.choices.filter(isGearCard);
       expect(slots.length).toBeLessThanOrEqual(1);
@@ -461,7 +555,8 @@ describe('extension gear', () => {
       if (kit.gear[id]! < kit.gearLimit(id)) pending.set(id, offers);
       offers++;
     }
-    expect(Object.keys(kit.gear)).toHaveLength(14);
+    expect(kit.gear.G06).toBeUndefined();
+    expect(new Set(Object.keys(kit.gear))).toEqual(new Set(passives));
     for (const id of ['G11', 'G12', 'G13', 'G14'] as const) expect(kit.gear[id]).toBe(3);
     kit.openDraft();
     expect(kit.choices.some(isGearCard)).toBe(false);
@@ -474,15 +569,15 @@ describe('extension gear', () => {
     for (const selected of group) {
       test(`${selected} is obtainable from wave one and permanently excludes its siblings`, () => {
         const kit = new FieldKit(41);
-        kit.startWave(1);
+        kit.startWave();
         kit.xp = 12000;
         kit.pickup(0, p);
         const cart = selected === 'G17' || selected === 'G18';
         const base = cart ? 'G11' : 'rotor';
         const parts: FieldCard[] = cart ? ['bearings', 'coil'] : ['magnet', 'gate', 'coil'];
-        for (let wave = 2; wave <= 12; wave++) kit.startWave(wave);
         for (let i = 0; i < 50; i++) {
           if (kit.cardRank(base) === 3 && parts.every((id) => kit.cardRank(id))) break;
+          kit.tick(4.5, p, [], nohit);
           kit.openDraft();
           const pick =
             kit.choices.find((id) => id === base || parts.includes(id)) ??
@@ -492,9 +587,9 @@ describe('extension gear', () => {
         }
         expect(kit.cardRank(base)).toBe(3);
         for (const id of parts) expect(kit.cardRank(id)).toBeGreaterThan(0);
-        if (selected !== 'wing') expect(recipeStatus(kit, selected, 13)).toBe('locked');
-        kit.startWave(selected === 'wing' ? 13 : 14);
+        expect(recipeStatus(kit, selected)).toBe('eligible');
         for (let i = 0; i < 6; i++) {
+          kit.tick(4.5, p, [], nohit);
           kit.openDraft();
           if (kit.choose(selected)) break;
           kit.choose(kit.choices.find((id) => !group.some((sibling) => sibling === id))!);
@@ -502,10 +597,10 @@ describe('extension gear', () => {
         expect(kit.cardRank(selected)).toBe(1);
         expect(kit.cardRank(base)).toBe(3);
         expect(kit.waspDisabled).toBe(selected === 'G15' || selected === 'G16');
-        kit.startWave(15);
+        kit.startWave();
         kit.openDraft();
         for (const id of group) {
-          expect(recipeStatus(kit, id, 15)).toBe(id === selected ? 'owned' : 'excluded');
+          expect(recipeStatus(kit, id)).toBe(id === selected ? 'owned' : 'excluded');
           expect(kit.choices).not.toContain(id);
         }
       });

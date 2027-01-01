@@ -10,18 +10,21 @@ import {
   type GearId,
   isExpansionId,
 } from '../src/expansion/ids';
-import { BASE_NOZZLE_ORDER, compatible } from '../src/nozzles';
-import { equip, tune, readGaragePair, type NozzlePair } from '../src/nozzle-pair';
+import { BASE_NOZZLE_ORDER, compatible, isCasualNozzle } from '../src/nozzles';
+import { equip, tune, readPair, type NozzlePair } from '../src/nozzle-pair';
 import { gearMaxRank, isGearCard, type FieldCard } from '../src/survivors';
 import { CampaignPilot, upgradePriority } from './qa-drive';
 import { cellAt } from '../src/world';
 
-const ids = [...WATER_IDS, ...MOD_IDS, ...GEAR_IDS, ...ATTACK_IDS, ...SUPPORT_IDS];
+const castFittings = WATER_IDS.filter(isCasualNozzle);
+const ids = [...castFittings, ...MOD_IDS, ...GEAR_IDS, ...ATTACK_IDS, ...SUPPORT_IDS];
 const builds = {
   night: ['G15', 'rotor', 'magnet', 'gate'],
   spotter: ['G16', 'rotor', 'gate', 'magnet'],
   depot: ['G17', 'G11', 'bearings', 'magnet', 'rotor'],
   main: ['G18', 'G11', 'coil', 'magnet', 'rotor'],
+  tools: ['G03', 'G07', 'G09', 'G12', 'G13'],
+  salvage: ['G13', 'G09'],
 } satisfies Record<string, FieldCard[]>;
 type Build = keyof typeof builds;
 type Run = {
@@ -36,13 +39,13 @@ type Evidence = Run & { wave: number; tick: number; action: string };
 const examples = new Map<ExpansionId, Evidence>();
 
 function bench(game: Game, credit: (id: ExpansionId, action: string) => void) {
-  const original = readGaragePair(null);
+  const original = readPair(null);
   function refit(pair: NozzlePair, id: ExpansionId) {
     game.equip(pair);
     assert(game.player.nozzle === id || game.player.mutator === id);
     credit(id, 'equip');
   }
-  for (const id of WATER_IDS) refit(equip(original, 0, id), id);
+  for (const id of castFittings) refit(equip(original, 0, id), id);
   for (const id of MOD_IDS) {
     const base = BASE_NOZZLE_ORDER.find((n) => compatible(n, id) === id);
     assert(base);
@@ -54,14 +57,12 @@ function bench(game: Game, credit: (id: ExpansionId, action: string) => void) {
 function pick(game: Game, build: Build, credit: (id: GearId, action: string) => void) {
   const kit = game.survivors;
   const wasp = build === 'night' || build === 'spotter';
-  // Bank levels for late tools. Wasp builds use early picks to acquire their prerequisites.
-  if (game.wave < 12 && !wasp) return;
-  if (game.wave < 14 && (wasp ? kit.rank.rotor === 3 : kit.cardRank('G11') === 3)) return;
   if (!game.openFieldDraft()) return;
   const priority: readonly FieldCard[] = builds[build];
   const best = () => priority.find((c) => kit.choices.includes(c));
   const tool = wasp ? 'rotor' : 'G11';
-  if (!best() || (kit.cardRank(tool) < 3 && best() !== tool)) kit.reroll();
+  const seekTool = build !== 'tools' && kit.cardRank(tool) < 3 && best() !== tool;
+  if (build !== 'salvage' && build !== 'spotter' && (!best() || seekTool)) kit.reroll();
   const single = kit.choices.find((c) => isGearCard(c) && gearMaxRank(c) === 1);
   const card = best() ?? single ?? kit.choices.find((c) => c !== 'wing');
   assert(card && game.chooseFieldCard(card));
@@ -88,7 +89,7 @@ function drive(run: Run) {
     examples.set(id, { ...run, wave: game.wave, tick: game.combatTick, action });
   }
   const pilot = new CampaignPilot((g) => pick(g, run.build, credit));
-  const pair = equip(readGaragePair(null), 1, 'conductor');
+  const pair = equip(readPair(null), 1, 'conductor');
   function arrivals() {
     for (const enemy of game.enemies) {
       const id = enemy.kind;
@@ -118,7 +119,7 @@ function drive(run: Run) {
     }
   }
   while (game.phase === 'prep' && !game.receiver) {
-    if (game.wave === 11) bench(game, credit);
+    if (game.wave === 1) bench(game, credit);
     if (game.wave === 15 && run.yard === 'circuit') placeCircuit(game);
     if (game.wave === 15 && run.yard === 'east') {
       game.select('sprinkler');
@@ -152,9 +153,12 @@ const matrix: Run[] = seeds.map((variationSeed) => ({
 }));
 const drafts: [number, Build][] = [
   [1, 'night'],
-  [11, 'spotter'],
+  [11, 'night'],
   [2, 'depot'],
   [4, 'main'],
+  [56, 'spotter'],
+  [1194, 'salvage'],
+  [31, 'tools'],
   [13, 'depot'],
   [38, 'depot'],
   [1, 'depot'],

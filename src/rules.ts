@@ -6,7 +6,7 @@ import { LOCKWORKS_RULES } from './expansion/lockworks';
 import { EXCHANGE_RULES } from './expansion/exchange';
 import { SPILLWAY_RULES } from './expansion/spillway';
 import { RECEIVER_RULES } from './expansion/receiver';
-import { ABRASION_WAVES } from './abrasion';
+import { ABRASION_LEVELS } from './abrasion';
 import { BUILD, TANK_CAPACITY, UNITS } from './content';
 import { RUST_GATES } from './corrosion';
 import { BURST_COOLDOWN, BURST_LITERS, PULSE_LITERS, PULSE_RADIUS, PULSE_SECONDS } from './fight';
@@ -20,11 +20,13 @@ import {
   GLIDE_MAX_SPEED,
 } from './movement';
 import { MUTATORS, BASE_NOZZLES } from './nozzles';
+import { HOSE_SPEED, projectileMass } from './flight';
+import { WET_SECONDS } from './soak';
 import {
   combinations,
   ECHO_GATES,
   evolutions,
-  GLIDE_WAVES,
+  GLIDE_LEVELS,
   MAX_RANK,
   recipes,
   type Evolution,
@@ -72,9 +74,9 @@ const caps = {
   ...table(GEAR_IDS, (id) => (['G11', 'G12', 'G13', 'G14'].includes(id) ? 3 : 1)),
   ...table(combinations, () => MAX_RANK),
   rust: RUST_GATES.length,
-  abrasion: ABRASION_WAVES.length,
+  abrasion: ABRASION_LEVELS.length,
   echo: ECHO_GATES.length,
-  bumper: GLIDE_WAVES.length,
+  bumper: GLIDE_LEVELS.length,
   kickturn: 1,
   returnJet: 1,
   lastDrop: 1,
@@ -115,7 +117,9 @@ const schema = {
   },
   combat: {
     market: { armor: bounded(t('Closed armor', 'Закрытая броня'), '×', 0.55, 0, 1, 0.01, 'live') },
-    status: { wet: bounded(t('Wet duration', 'Время намокания'), 's', 1, 0, 30, 0.05, 'live') },
+    status: {
+      wet: bounded(t('Wet duration', 'Время намокания'), 's', WET_SECONDS, 0, 30, 0.05, 'live'),
+    },
   },
   nozzle: table(keys(BASE_NOZZLES), (id) => {
     const n = BASE_NOZZLES[id];
@@ -123,6 +127,16 @@ const schema = {
       damage: multiplier(t('Damage', 'Урон'), n.damage),
       consumption: multiplier(t('Flow', 'Расход'), n.consumption),
       pressure: multiplier(t('Pressure', 'Напор'), n.pressure),
+      speed: bounded(t('Jet speed', 'Скорость струи'), 'tiles/s', HOSE_SPEED, 12, 90, 1, 'nextCast'),
+      mass: bounded(
+        t('Packet mass', 'Масса порции'),
+        'clerk',
+        projectileMass((11 * n.pressure) / 60, HOSE_SPEED),
+        1 / 24000,
+        0.15,
+        1 / 24000,
+        'nextCast',
+      ),
       reach: multiplier(t('Reach', 'Дальность'), n.reach, 'nextCast'),
       width: bounded(t('Width', 'Ширина'), 'tiles', n.width, 0.01, 3, 0.001, 'nextCast'),
       flare: bounded(t('Spread', 'Расширение'), 'tiles/tile', n.flare, 0, 1, 0.001, 'nextCast'),

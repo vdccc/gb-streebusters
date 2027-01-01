@@ -2,6 +2,9 @@ import { expect, test } from 'bun:test';
 import { Game } from '../game';
 import { cellAt } from '../grid';
 import type { EnemyKind } from '../model';
+import { scriptedInput } from '../polygon/controllers';
+import { fixture } from '../polygon/fixtures';
+import { TrialSession } from '../polygon/session';
 import type { Frame } from './behavior';
 import { buildDistrict } from './layout';
 import { LOCKWORKS } from './lockworks';
@@ -60,7 +63,7 @@ function lane(source: keyof typeof entries) {
     tick,
     run,
     catchBolt: (depth: number, returned = false) =>
-      fitting.intercept!(ctx, { x: 4, z: 9.5 - depth, dx: 0, dz: 1, returned }),
+      fitting.intercept!(ctx, { x: 4, z: 9.5 - depth, dx: 0, dz: 1, returned, mass: 0.1, speed: 9 }),
   };
 }
 
@@ -79,7 +82,7 @@ test('Foam Loom lands after a swap, sweeps both endpoints and misses the adjacen
   for (const bot of bots.slice(0, 3))
     expect(ctx.status(bot)).toMatchObject({ slow: 0.35, slowUntil: ctx.tick + 36 });
   for (const bot of bots.slice(3)) expect(ctx.status(bot).slowUntil).toBeUndefined();
-  expect(game.player.water).toBe(90);
+  expect(game.player.water).toBe(92);
 });
 
 test('overlapping foam slows once, replaces the oldest strip, and does not refresh on a stationary hull', () => {
@@ -132,15 +135,18 @@ for (const strafe of [-1, 0, 1])
     frame.input.x = strafe;
     tick();
     frame.input.x = -1 * strafe;
-    run(4);
-    expect(lines().map((mark) => mark.z)).toEqual([8.5, 7.5, 6.5]);
-    const bot = spawn(0, 4);
-    const other = spawn(-1, 5);
+    run(8);
+    expect(lines().map((mark) => mark.z)).toEqual([7.5, 5.5, 3.5]);
+    const bot = spawn(0, 7);
+    const other = spawn(-1, 8);
+    const hp = bot.hp;
     tick(() => {
-      bot.z = 7;
-      other.z = 7;
+      bot.z = 4;
+      other.z = 4;
     });
     expect(Math.sign(bot.x - 4)).toBe(strafe || 1);
+    expect(bot.hp).toBeLessThan(hp);
+    expect(other.hp).toBe(hp);
     expect(other.x).toBe(3);
     expect(lines()).toHaveLength(2);
     bot.x = 4;
@@ -152,14 +158,14 @@ for (const strafe of [-1, 0, 1])
 
 test('solid cover truncates the Washboard train; expired ridges no longer kick', () => {
   const { game, spawn, run, tick, lines } = lane('W02');
-  game.map.tiles[cellAt(4, 7.5)].solid = true;
-  run(5);
+  game.map.tiles[cellAt(4, 6.5)].solid = true;
+  run(9);
   expect(lines()).toHaveLength(1);
   game.player.x = 1;
   run(87);
   const bot = spawn(0, 0);
   tick(() => {
-    bot.z = 8.5;
+    bot.z = 7.5;
   });
   expect(bot.x).toBe(4);
 });
@@ -174,18 +180,30 @@ test('Safe Passage absorbs two hostile bolts only, never returning fire', () => 
     expect(catchBolt(0.6)).toBe(false);
   });
   tick(() => expect(catchBolt(1)).toBe(false));
-  expect(game.player.water).toBe(85);
+  expect(game.player.water).toBe(89);
   expect(game.threats).toHaveLength(0);
 });
 
-test('a drum spent on a hull shoves without damage and leaves the next bolt alone', () => {
+test('a drum spent on a hull damages and shoves it, leaving the next bolt alone', () => {
   const { spawn, run, tick, catchBolt } = lane('W03');
-  const bot = spawn(0, 2);
+  const bot = spawn(0, 2, 'dozer');
   const { hp, z } = bot;
   run(3);
-  expect(bot.hp).toBe(hp);
+  expect(bot.hp).toBeLessThan(hp);
   expect(bot.z).toBeLessThan(z);
   tick(() => expect(catchBolt(2.5)).toBe(false));
+});
+
+test('a second bolt spends the drum before a hull impact in the same step', () => {
+  const { spawn, tick, catchBolt } = lane('W03');
+  const bot = spawn(0, 1.4, 'dozer');
+  const { hp, z } = bot;
+  tick(() => {
+    expect(catchBolt(0.65)).toBe(true);
+    expect(catchBolt(0.7)).toBe(true);
+  });
+  expect(bot.hp).toBe(hp);
+  expect(bot.z).toBe(z);
 });
 
 for (const source of ['W01', 'W02', 'W03'] as const)
@@ -207,3 +225,51 @@ for (const source of ['W01', 'W02', 'W03'] as const)
     tick();
     expect(game.player.water).toBeCloseTo(100 - cost.shipped * 1.76);
   });
+
+for (const source of ['W01', 'W02', 'W03'] as const) {
+  test(`${source} sustains damage on a fixed hull through held Game.step input`, () => {
+    const spec = fixture('F1');
+    spec.pair.slots[0] = source;
+    const session = new TrialSession(spec);
+    const { game } = session;
+    const hp = game.enemies[0].hp;
+    const water = game.player.water;
+    for (let tick = 0; tick < 360; tick++) session.advance(scriptedInput(session));
+    const damage = hp - game.enemies[0].hp;
+    expect(damage / 6).toBeGreaterThanOrEqual(24);
+    expect(damage / 6).toBeLessThanOrEqual(38);
+    expect(damage / (water - game.player.water)).toBeGreaterThanOrEqual(3);
+  });
+
+  test(`${source} stops before a covered hull`, () => {
+    const { game, spawn, run } = lane(source);
+    game.map.tiles[cellAt(4, 7.5)].solid = true;
+    const bot = spawn(0, 4);
+    const { hp, x, z } = bot;
+    run(20);
+    expect(bot).toMatchObject({ hp, x, z });
+  });
+
+  test(`${source} hits the exposed Receiver face but not the shutter`, () => {
+    for (const phase of ['locked', 'exposed']) {
+      const spec = fixture('F7', { variant: `receiver-1-${phase}` });
+      spec.pair.slots[0] = source;
+      const session = new TrialSession(spec);
+      const face = session.game.receiver!.couplings[0];
+      const hp = face.hp;
+      for (let tick = 0; tick < 30; tick++) session.advance(scriptedInput(session));
+      expect(face.hp < hp).toBe(phase === 'exposed');
+    }
+  });
+
+  test(`${source} applies force once even before the first ridge`, () => {
+    const { game, spawn, run, ctx } = lane(source);
+    game.levels.force = 1;
+    const bot = spawn(0, 1.5, 'dozer');
+    const hp = bot.hp;
+    run(5);
+    expect(hp - bot.hp).toBeCloseTo(entries[source].tuning.damage.shipped * 1.19);
+    if (source === 'W01') expect(ctx.status(bot).slow).toBe(0.35);
+    if (source === 'W02') expect(bot.x).toBeGreaterThan(4);
+  });
+}

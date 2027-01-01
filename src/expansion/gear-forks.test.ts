@@ -51,6 +51,26 @@ function clerk(game: Game, x: number) {
   });
 }
 
+function fly(game: Game, gear: Mechanic) {
+  for (let i = 0; i < 12 && game.survivors.wasps.length; i++) {
+    game.combatTick++;
+    gear.settle!(game.combat, frame);
+  }
+}
+
+test.each(['G15', 'G16'] as const)('%s dart is stopped by late cover', (id) => {
+  const { game, gear, ctx } = street(id);
+  const target = clerk(game, 4);
+  Object.assign(game.survivors.drone, { x: 0.5, z: 0.5 });
+  gear.settle!(ctx, frame);
+  expect(game.survivors.wasps).toHaveLength(1);
+  game.map.tiles[cellAt(2, 0.5)].solid = true;
+  fly(game, gear);
+  expect(game.survivors.wasps).toHaveLength(0);
+  expect(target.hp).toBe(100);
+  expect(ctx.status(target).markedUntil).toBeUndefined();
+});
+
 test('Night Watch guards the original XP frontage, ignores other salvage and returns to orbit after 300 ticks', () => {
   const { game, ctx, gear } = street('G15');
   const near = clerk(game, 2.5);
@@ -65,12 +85,16 @@ test('Night Watch guards the original XP frontage, ignores other salvage and ret
   gear.pickup!(ctx, { ...xp, kind: 'cache' });
   gear.pickup!(ctx, { ...xp, x: 6.5 });
   gear.settle!(ctx, frame);
+  expect(remote.hp).toBe(100);
+  fly(game, gear);
   expect(near.hp).toBe(100);
   expect(remote.hp).toBe(92);
 
   game.combatTick = 99;
   gear.pickup!(ctx, xp);
   gear.settle!(ctx, frame);
+  expect(near.hp).toBe(100);
+  fly(game, gear);
   expect(near.hp).toBe(92);
   expect(remote.hp).toBe(92);
   game.combatTick = 398;
@@ -102,6 +126,8 @@ test('Spotter deals no volley damage and boosts one paid direct contact, includi
   const other = clerk(game, 3.5);
   gear.preMove!(ctx, frame);
   gear.settle!(ctx, frame);
+  expect(ctx.status(target).markedUntil).toBeUndefined();
+  fly(game, gear);
   expect(target.hp).toBe(100);
   const hit = hose(target);
   for (const miss of [
@@ -123,14 +149,17 @@ test('Spotter replaces the previous target and charges no bonus at the expiry bo
   const first = clerk(game, 1.5);
   const second = clerk(game, 3.5);
   gear.settle!(ctx, frame);
+  fly(game, gear);
+  expect(ctx.status(first).markedUntil).toBeGreaterThan(game.combatTick);
   game.combatTick = 99;
   game.survivors.drone.x = 4.5;
   gear.settle!(ctx, frame);
+  fly(game, gear);
   const old = hose(first);
   gear.impact!(ctx, old);
   expect(old.damage).toBe(2);
-  expect(ctx.status(second).markedUntil).toBe(219);
-  game.combatTick = 219;
+  expect(ctx.status(second).markedUntil).toBe(game.combatTick + 120);
+  game.combatTick += 120;
   gear.preMove!(ctx, frame);
   const late = hose(second);
   gear.impact!(ctx, late);

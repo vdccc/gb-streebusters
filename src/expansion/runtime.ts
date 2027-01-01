@@ -8,6 +8,7 @@ interface Mount {
   id: ExpansionId;
   handler: Mechanic;
   frame: Frame;
+  paidSlot?: 0 | 1;
 }
 
 export class Mechanics {
@@ -18,6 +19,7 @@ export class Mechanics {
   mod?: Mount;
   water?: Mount;
   paid = false;
+  unaffordable = false;
   private reporting = false;
   constructor(readonly ctx: CombatContext) {}
 
@@ -43,6 +45,7 @@ export class Mechanics {
     const { ctx } = this;
     this.input = input;
     this.paid = false;
+    this.unaffordable = false;
     const { player, game, modifiers } = ctx;
     modifiers.walk = modifiers.drift = modifiers.recoil = modifiers.ram = 1;
     modifiers.guard = 0;
@@ -87,8 +90,10 @@ export class Mechanics {
   impact(hit: ContactEvent) {
     if (this.reporting) return;
     this.reporting = true;
-    for (const { handler, frame } of this.mounted.values())
-      if (frame.selected) handler.impact?.(this.ctx, hit);
+    for (const { id, handler, frame } of this.mounted.values()) {
+      const active = hit.modifier && id[0] === 'M' ? id === hit.modifier : frame.selected;
+      if (active) handler.impact?.(this.ctx, hit);
+    }
     this.reporting = false;
   }
   readonly intercept = (bolt: ThreatBolt) => {

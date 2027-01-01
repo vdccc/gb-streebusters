@@ -65,7 +65,7 @@ const attackers: readonly AttackId[][] = [
 const supports: readonly SupportId[][] = [
   ['S04', 'S05', 'S06', 'S13'],
   ['S07', 'S08', 'S09', 'S10', 'S11', 'S14'],
-  ['S12', 'S15'],
+  ['S12', 'S05'],
 ];
 
 export interface DispatchOptions {
@@ -188,7 +188,7 @@ function leaders(options: DispatchOptions, district: number, lesson: number, bud
     } else paid.push({ kind: cost === 4 ? 'dozer' : 'inspector', cost, local });
   }
 
-  if (lesson === 1) reserve((['S01', 'S02', 'S03'] as const)[district], true);
+  if (lesson === 1) reserve((['S01', 'S02', 'S08'] as const)[district], true);
   if (lesson < 2) reserve((['A01', 'A02', 'A03'] as const)[district], true);
   else if (short) {
     paid.push({ kind: 'clerk', cost: UNITS.clerk.cost, local: true });

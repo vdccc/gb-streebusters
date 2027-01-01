@@ -446,8 +446,8 @@ function probeInput(s: TrialSession, script?: string) {
       frame.z = frame.glide ? -1 : 0;
       break;
     case 'W11':
-      frame.spray = t === 0 || t === 20;
-      frame.aim = { x: p.x + (t < 18 ? -2 : 2), z: p.z - 6 };
+      frame.spray = t === 0 || t === s.game.rules.mechanic.W11.interval;
+      frame.aim = { x: p.x + (t === 0 ? -2 : 2), z: p.z - 6 };
       frame.x = 0;
       break;
     case 'G03':

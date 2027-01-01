@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test';
 import { Box3, InstancedMesh, Matrix4, Vector3 } from 'three';
 import { Exchange } from './expansion/exchange';
+import { Lockworks } from './expansion/lockworks';
 import { Receiver } from './expansion/receiver';
 import { Spillway } from './expansion/spillway';
-import { HEADER, VALVES } from './expansion/valves';
+import { HEADER, VALVES, ValveBank } from './expansion/valves';
 import { Game } from './game';
 import { MachineryView } from './view-machinery';
 import { makeMap } from './world';
@@ -23,12 +24,59 @@ function footprint(mesh: InstancedMesh) {
   return bounds;
 }
 
+test('Lockworks current markings appear only while a drill runs', () => {
+  const game = new Game();
+  game.map = makeMap('lockworks');
+  const view = new MachineryView('lockworks');
+  const bounds = new Box3();
+  function occupied() {
+    view.draw(game, false);
+    bounds.makeEmpty();
+    view.group.traverseVisible((part) => {
+      if (part instanceof InstancedMesh && part.count) bounds.union(footprint(part));
+    });
+    return !bounds.isEmpty();
+  }
+  expect(occupied()).toBe(false);
+  game.machinery = new Lockworks();
+  expect(occupied()).toBe(true);
+  game.machinery = undefined;
+  expect(occupied()).toBe(false);
+  view.dispose();
+});
+
+test('Spillway keeps the pump housing and reveals pads only for Receiver prep', () => {
+  const game = new Game();
+  game.map = makeMap('spillway');
+  const view = new MachineryView('spillway');
+  const pads = view.group.getObjectByName('valve-pads')!;
+  const marks = view.group.getObjectByName('pressure-marks') as InstancedMesh;
+  view.draw(game, false);
+  expect(view.group.getObjectByName('pump-header')!.visible).toBe(true);
+  expect(pads.visible).toBe(false);
+  expect(marks.count).toBe(0);
+  game.receiver = new Receiver(game, new ValveBank());
+  view.draw(game, false);
+  expect(pads.visible).toBe(true);
+  expect(marks.count).toBeGreaterThan(0);
+  game.receiver = undefined;
+  view.draw(game, false);
+  expect(pads.visible).toBe(false);
+  expect(marks.count).toBe(0);
+  view.dispose();
+});
+
 for (const reduced of [false, true]) {
   test(`freight silhouette follows both impact edges on the out-and-back trip, reduced=${reduced}`, () => {
     const game = new Game();
     const yard = new Exchange();
-    game.machinery = yard;
+    game.map = makeMap('exchange');
     const view = new MachineryView('exchange');
+    view.draw(game, reduced);
+    expect(view.group.getObjectByName('fenced-siding')!.visible).toBe(true);
+    expect(view.group.getObjectByName('freight-car')).toBeUndefined();
+    game.machinery = yard;
+    view.draw(game, reduced);
     const car = view.group.getObjectByName('freight-car')!;
     const box = new Box3();
     for (let tick = 0; tick < 840; tick++) {
@@ -51,9 +99,7 @@ for (const reduced of [false, true]) {
     const game = new Game();
     game.map = makeMap('spillway');
     game.phase = 'combat';
-    const street = new Spillway();
-    game.machinery = street;
-    const boss = new Receiver(game, street.valves);
+    const boss = new Receiver(game, new ValveBank());
     game.receiver = boss;
     const view = new MachineryView('spillway');
     const strip = view.group.getObjectByName('pressure-strip') as InstancedMesh;
@@ -67,7 +113,15 @@ for (const reduced of [false, true]) {
       boss.step();
       view.draw(game, reduced);
       if (tick === 210) expect(strip.count).toBe(0);
-      if (tick !== 211) continue;
+      if (tick === 211) {
+        const bounds = footprint(strip);
+        expect(bounds.min.x).toBeCloseTo(HEADER.x - boss.front);
+        expect(bounds.min.x).toBeGreaterThan(west.x);
+      }
+      if (tick === 223 || tick === 252) {
+        expect(footprint(strip).max.x).toBeCloseTo(west.x + boss.front);
+      }
+      if (tick !== 222) continue;
       expect(strip.count).toBe(1);
       const bounds = footprint(strip);
       expect(bounds.min.x).toBeCloseTo(west.x - 1);
@@ -82,7 +136,6 @@ for (const reduced of [false, true]) {
     view.draw(game, reduced);
     expect(hatches[1].scale.y).toBeCloseTo(0.45);
     game.receiver = undefined;
-    street.reset();
     view.draw(game, reduced);
     expect(hatches.some((part) => part.visible)).toBe(false);
     expect(strip.count).toBe(0);
@@ -94,12 +147,13 @@ test('south discharge is clipped by the pressure baffle at z = 6', () => {
   const game = new Game();
   game.map = makeMap('spillway');
   game.phase = 'combat';
+  game.combatTick = 1;
   const street = new Spillway();
   game.machinery = street;
   game.player.x = HEADER.x;
   game.player.z = 9;
   const view = new MachineryView('spillway');
-  for (let tick = 0; tick < 133; tick++) {
+  for (let tick = 0; tick < 144; tick++) {
     street.beforeMove(game);
     street.step(game);
   }

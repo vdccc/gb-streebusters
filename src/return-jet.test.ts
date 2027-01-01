@@ -21,7 +21,7 @@ function setup() {
     hurt: 0,
   });
   function bolt(x: number, z = player.z, dx = 1, dz = 0) {
-    const body = { x, z, dx, dz, speed: 9, damage: 10, remaining: 8, pass: 'new' as const };
+    const body = { x, z, dx, dz, speed: 9, mass: 0.1, damage: 10, remaining: 8, pass: 'new' as const };
     fight.threats.bolts.push(body);
     return body;
   }
@@ -40,6 +40,9 @@ test('Return to Sender reverses each intercepted bolt rather than retargeting it
   bolt(-1);
   bolt(-2);
   const fourth = bolt(-2.6);
+  fight.step(STEP, idle);
+  expect(fight.threats.bolts.filter((b) => b.returned)).toHaveLength(1);
+  fight.step(STEP, idle);
   fight.step(STEP, idle);
   expect(fight.threats.bolts.filter((b) => b.returned)).toHaveLength(3);
   expect(player.pulseCooldown).toBe(2.5);
@@ -117,13 +120,16 @@ test('a reversed Dozer ray survives a planter clear and wets its owner at the ou
   // Keep the hull outside the burst core, but inside the return's extra 0.13 tile.
   Object.assign(shooter, { z: player.z + 0.7, stun: 1 });
   fight.step(STEP, trigger);
+  expect(shot.returned).toBe(false);
+  fight.step(STEP, idle);
   expect(shot.returned).toBe(true);
   rack.clearNear(shot, 2.5);
   expect(rack.bolts).toHaveLength(1);
   fight.step(0.35, idle);
   expect(rack.bolts).toHaveLength(0);
   expect(shooter.hp).toBe(shooter.capacity - pattern.damage);
-  expect(shooter.wet).toBeGreaterThan(0);
+  expect(shooter.soak).toBeGreaterThan(0);
+  expect(shooter.wet).toBe(0);
   expect(shooter.directHit).toBeGreaterThan(0);
   expect(game.events.some((e) => e.kind === 'clack')).toBe(false);
   expect(player.hp).toBe(79);

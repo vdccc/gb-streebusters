@@ -1,8 +1,8 @@
-import { ABRASION_WAVES, abrasionBonus } from './abrasion';
+import { ABRASION_LEVELS, abrasionBonus } from './abrasion';
 import { BOSS_TACTICS, BUILD, DISTRICTS, IMPACTS, UNITS, UPGRADES } from './content';
 import { GRIND_RAM_SPEED, GRIND_WINDOW, RUST_GATES, RUST_STUN, rustSlow } from './corrosion';
 import { JET_CORE, JET_RANGE } from './counterjet';
-import { isExpansionId, type MachineId } from './expansion/ids';
+import { isDrillOnly, isExpansionId, type MachineId, type WaterId } from './expansion/ids';
 import { entries } from './expansion/registry';
 import {
   BURST_LITERS,
@@ -42,17 +42,18 @@ import {
   HAMMER_MODS,
   MUTATORS,
   NOZZLES,
-  NOZZLE_ORDER,
+  CASUAL_NOZZLE_ORDER,
   type Mutator,
   type NozzleId,
 } from './nozzles';
 import {
   ECHO_GATES,
-  evolutionWave,
+  GADGET_LEVEL,
+  GEAR_LEVEL,
   gearMaxRank,
   isGearCard,
   siblings,
-  GLIDE_WAVES,
+  GLIDE_LEVELS,
   KIT,
   MAX_RANK,
   evolutions,
@@ -76,11 +77,39 @@ function keys<T extends object>(record: T) {
 
 const percent = (scale: number) => `${Math.round(scale * 100)}%`;
 
+function waterStats(id: WaterId) {
+  const tuning = entries[id].tuning;
+  const reach =
+    'range' in tuning
+      ? tuning.range.shipped
+      : 'reach' in tuning
+        ? tuning.reach.shipped
+        : tuning.count.shipped * tuning.spacing.shipped;
+  const range = `${decimal(reach)} ${t('m', 'м')}`;
+  const damage = decimal(tuning.damage.shipped);
+  if (id === 'W08') {
+    const jet = decimal(entries.W08.tuning.jet.shipped);
+    return t(
+      `${range} launch + ${jet} m jet · ${damage} damage/s`,
+      `Пуск на ${range} + струя ${jet} м · Урон ${damage}/с`,
+    );
+  }
+  if (id === 'W06') {
+    const burst = decimal(entries.W06.tuning.burst.shipped);
+    return t(
+      `${range} · ${damage} impact damage + ${burst} burst`,
+      `${range} · Урон при попадании ${damage}, при взрыве ${burst}`,
+    );
+  }
+  return t(`${range} · ${damage} damage`, `${range} · Урон ${damage}`);
+}
+
 function nozzle(id: NozzleId): Entry {
   if (isWater(id)) {
     const { label, description, tuning } = entries[id];
     const cost = decimal(tuning.cost.shipped);
     const interval = decimal(tuning.interval.shipped / 60);
+    const stats = waterStats(id);
     const supply =
       id === 'W08' ? ` + ${decimal(entries.W08.tuning.flow.shipped)} ${t('L/s', 'л/с')}` : '';
     return {
@@ -88,8 +117,8 @@ function nozzle(id: NozzleId): Entry {
       name: label,
       effect: description,
       spec: t(
-        `Wave 11+ · Standard only · ${cost} L/cast${supply} · ${interval} s between casts`,
-        `Волна 11+ · Только «Стандарт» · ${cost} л за выстрел${supply} · Интервал ${interval} с`,
+        `${stats} · ${cost} L/cast${supply} · ${interval} s between casts`,
+        `${stats} · ${cost} л за выстрел${supply} · Интервал ${interval} с`,
       ),
     };
   }
@@ -103,25 +132,41 @@ function nozzle(id: NozzleId): Entry {
   }
   if (id === 'conductor') {
     effect = t(
-      'Soak a pack with Street Fan. Press Q or tap the nozzle, then spray a wet bot under pressure. The arc jumps to the nearest visible wet ground bot within 3 m, up to three times. Jumps deal 9, 6 and 3 damage before armor. Chains recharge in 0.4 s.',
-      'Намочи группу ботов Веером. Нажми Q или коснись насадки и ударь струёй под давлением по мокрому боту. Разряд до трёх раз перескакивает на ближайшего видимого мокрого бота на земле в радиусе 3 м. Урон до вычета брони: 9, 6 и 3. Перезарядка цепи — 0,4 с.',
+      'Soak a pack with Street Fan. Hit a wet bot under pressure for up to three jumps between wet bots, 8 tiles per jump. The first bot and visible targets within 3 tiles of it take 12 damage each. Farther hits deal 9, 6 or 3 by jump order. Recharge: 0.4 s.',
+      'Намочи группу «Веером». Попади струёй под давлением в мокрого бота. Разряд скачет между мокрыми ботами до трёх раз, на 8 клеток за скачок. Первая цель и видимые цели в трёх клетках от неё получат по 12 урона. Дальше урон зависит от номера скачка: 9, 6 или 3. Перезарядка — 0,4 с.',
     );
   }
+  const reach = decimal(7.6 * part.reach, 2);
+  const cost = decimal(9 * part.consumption, 2);
+  const damage = decimal(33 * part.damage, 2);
+  const pressure = percent(part.pressure);
+  const output =
+    id === 'rotary'
+      ? t(`${damage} damage/s with one strand at the nozzle`, `${damage} урона/с одной струёй у насадки`)
+      : t(`${damage} damage/s per jet`, `${damage} урона/с на струю`);
   return {
     key: `nozzle:${id}`,
     name: part.label,
     effect,
-    spec:
-      language === 'ru'
-        ? `${decimal(7.6 * part.reach, 2)} м · ${decimal(9 * part.consumption, 2)} л/с при открытом клапане · урон ${percent(part.damage)} · давление${id === 'rotary' ? ' у насадки' : ''} ${percent(part.pressure)}`
-        : `${(7.6 * part.reach).toFixed(2)} m · ${(9 * part.consumption).toFixed(2)} L/s while open · ${percent(part.damage)} damage · ${percent(part.pressure)} pressure${id === 'rotary' ? ' at the nozzle' : ''}`,
+    spec: t(
+      `${reach} m · ${cost} L/s while open · ${output} · ${pressure} pressure`,
+      `${reach} м · ${cost} л/с при открытом клапане · ${output} · давление ${pressure}`,
+    ),
   };
 }
 
 const modifierEffect = {
   standard: t(
-    'Keeps the original spray pattern. Jets stop at the first machine or wall.',
-    'Сохраняет форму струи. Струя останавливается на первой машине или стене.',
+    'Keeps the nozzle’s original spray pattern and water cost.',
+    'Сохраняет форму струи и расход воды выбранной насадки.',
+  ),
+  quad: t(
+    'Four strands spiral around your aim. Land all four on one bot to match Needle’s damage.',
+    'Четыре струи вращаются вокруг прицела. Попади всеми четырьмя в одного бота, чтобы нанести столько же урона, сколько Иглой.',
+  ),
+  octo: t(
+    'Eight strands cover a wider area. Four hits on one bot match Needle’s damage. Extra strands can hit other bots but won’t hurt that bot more.',
+    'Восемь струй накрывают большую площадь. Четыре попадания по одному боту наносят столько же урона, сколько Игла. Остальные струи могут задеть других ботов, но урон по первому не вырастет.',
   ),
   bank: t(
     'Rebound once off a hard wall. A machine still stops the jet. Needle only.',
@@ -150,10 +195,24 @@ function modifier(id: Mutator): Entry {
       key: `mutator:${id}`,
       name: entries[id].label,
       effect: entries[id].description,
-      spec: t(`Wave 11+ · ${fits}`, `Волна 11+ · ${fits}`),
+      spec: fits,
     };
   }
   const part = MUTATORS[id];
+  if (id === 'quad' || id === 'octo') {
+    const range = decimal(7.6 * NOZZLES.rotary.reach, 2);
+    const cost = decimal(9 * NOZZLES.rotary.consumption, 2);
+    const limit = decimal(33 * NOZZLES.narrow.damage, 2);
+    return {
+      key: `mutator:${id}`,
+      name: part.label,
+      effect: modifierEffect[id],
+      spec: t(
+        `${range} m · ${cost} L/s · up to ${limit} damage/s per bot`,
+        `${range} м · ${cost} л/с · до ${limit} урона/с по одному боту`,
+      ),
+    };
+  }
   return {
     key: `mutator:${id}`,
     name: part.label,
@@ -171,10 +230,10 @@ function modifier(id: Mutator): Entry {
 
 type Rank = keyof Game['survivors']['rank'];
 const rankLimit: Record<Rank, number> = {
-  abrasion: ABRASION_WAVES.length,
+  abrasion: ABRASION_LEVELS.length,
   rust: RUST_GATES.length,
   echo: ECHO_GATES.length,
-  bumper: GLIDE_WAVES.length,
+  bumper: GLIDE_LEVELS.length,
   kickturn: 2,
   coil: MAX_RANK,
   gate: MAX_RANK,
@@ -191,22 +250,23 @@ const recipeLabels = {
   locked: t('Not yet eligible', 'Пока недоступно'),
 };
 
-function gates(steps: readonly { wave: number; level: number }[]) {
-  return steps
-    .map(({ wave, level }) => `${t('Wave', 'Волна')} ${wave}, ${t('kit', 'комплект')} ${level}`)
-    .join(' · ');
+function gates(levels: readonly number[]) {
+  return `${t('Kit', 'Комплект')} ${levels.join(' / ')}`;
 }
 
+const gadgetGate = `${t('Kit', 'Комплект')} ${GADGET_LEVEL}+ · `;
+const singleUnlock = gadgetGate + t('Single unlock', 'Один раз');
+
 const fieldSpecs: Partial<Record<FieldCard, string>> = {
-  abrasion: `${t('Waves', 'Волны')} ${ABRASION_WAVES.join(' / ')}`,
-  bumper: `${t('Waves', 'Волны')} ${GLIDE_WAVES.join(' / ')}`,
+  abrasion: gates(ABRASION_LEVELS),
+  bumper: gates(GLIDE_LEVELS),
   echo: gates(ECHO_GATES),
   rust: gates(RUST_GATES),
-  kickturn: t('Wave 2+ · One upgrade to rank 2/2', 'Волна 2+ · Одно улучшение до ранга 2/2'),
-  returnJet: t('Wave 2+ · Single unlock', 'Волна 2+ · Один раз'),
-  capacitor: t('Wave 2+ · Single unlock · Up to 3 charges', 'Волна 2+ · Один раз · До 3 зарядов'),
-  breakaway: t('Wave 2+ · Single unlock', 'Волна 2+ · Один раз'),
-  lastDrop: t('Wave 2+ · Single unlock', 'Волна 2+ · Один раз'),
+  kickturn: gadgetGate + t('One upgrade to rank 2/2', 'Одно улучшение до ранга 2/2'),
+  returnJet: singleUnlock,
+  capacitor: singleUnlock + t(' · Up to 3 charges', ' · До 3 зарядов'),
+  breakaway: singleUnlock,
+  lastDrop: singleUnlock,
 };
 
 const fieldEffects: Partial<Record<FieldCard, string>> = {
@@ -228,8 +288,8 @@ const fieldEffects: Partial<Record<FieldCard, string>> = {
       : `In combat, a ${KICKTURN_COST} L Kickturn on a freshly washed road sends a wake ${WAKE_REACH} m to each side of your new heading. It pushes each bot once and stops at cover. No damage or extra water.`,
   abrasion:
     language === 'ru'
-      ? `Под давлением Игла наносит на ${ABRASION_WAVES.map((_, i) => percent(abrasionBonus(i + 1))).join(' / ')} больше урона и игнорирует такую же долю защиты брони.`
-      : `Pressurized Needle hits deal ${ABRASION_WAVES.map((_, i) => percent(abrasionBonus(i + 1))).join(' / ')} extra damage and bypass the same share of armor reduction.`,
+      ? `Под давлением Игла наносит на ${ABRASION_LEVELS.map((_, i) => percent(abrasionBonus(i + 1))).join(' / ')} больше урона и игнорирует такую же долю защиты брони.`
+      : `Pressurized Needle hits deal ${ABRASION_LEVELS.map((_, i) => percent(abrasionBonus(i + 1))).join(' / ')} extra damage and bypass the same share of armor reduction.`,
   rust:
     language === 'ru'
       ? `Через 0,7 с под струёй ржавчина замедляет даже боссов. Предел по рангам: ${RUST_GATES.map((_, i) => percent(rustSlow(i + 1))).join(' / ')}. На IV ранге полная коррозия оглушает на ${decimal(RUST_STUN)} с один раз, пока ржавчина не сойдёт.`
@@ -239,8 +299,8 @@ const fieldEffects: Partial<Record<FieldCard, string>> = {
     'Уничтожь машину в радиусе 1,8 м ручным Импульсом. Обломки пустят волну. Каждая новая жертва передаёт дальше 65% урона, до пяти раз. Первые три волны оглушают на 0,3 с. Чем тяжелее обломки и выше ранг, тем мощнее и дальше бьёт волна.',
   ),
   capacitor: t(
-    'Store one charge for each bolt Counterjet catches, even with Return to Sender. Charges carry between waves. A Chain Conductor hit that jumps spends one charge, raising jump damage to 12, 9 and 6 before armor. A lone hit costs no charge.',
-    'Каждый снаряд, пойманный Контрструёй, даёт заряд даже с «Возвратом отправителю». Заряды сохраняются между волнами. Когда разряд Проводника перескакивает на другую цель, он тратит заряд и наносит 12, 9 и 6 урона до вычета брони. Удар по одиночной цели заряда не тратит.',
+    'Each bolt caught by Counterjet stores one charge, even with Return to Sender. Charges carry between waves. Chain Conductor spends one charge for +3 damage to the first wet bot and each jump.',
+    'Каждый снаряд, пойманный Контрструёй, даёт заряд даже с «Возвратом отправителю». Заряды сохраняются между волнами. «Проводник» тратит один заряд и наносит на 3 урона больше первой мокрой цели и каждому боту в цепи.',
   ),
   breakaway: t(
     'When an enemy destroys a planter, its last splash clears hostile bolts within 2.5 m.',
@@ -314,15 +374,18 @@ export function fieldOffer(id: FieldCard, kit: Game['survivors']) {
   return { name: KIT[id][0], kind: offerKind(id, kit), effect: offerEffect(id, kit) };
 }
 
+const drillOnly = t('Test Polygon only', 'Только на полигоне');
+
 function field(id: FieldCard): Entry {
   const [name, description] = KIT[id];
   const effect = fieldEffects[id] ?? description;
   const key = `field:${id}` as const;
   if (!(id in recipes)) {
     if (isGearCard(id)) {
+      if (isDrillOnly(id)) return { key, name, effect, spec: drillOnly };
       const limit = gearMaxRank(id);
       const kind = limit === 1 ? t('Gadget', 'Гаджет') : t(`${limit} ranks`, `Рангов: ${limit}`);
-      return { key, name, effect, spec: t(`Wave 12+ · ${kind}`, `Волна 12+ · ${kind}`) };
+      return { key, name, effect, spec: `${t('Kit', 'Комплект')} ${GEAR_LEVEL}+ · ${kind}` };
     }
     const spec =
       fieldSpecs[id] ??
@@ -338,11 +401,7 @@ function field(id: FieldCard): Entry {
   const requirements = recipes[recipe]
     .map(([id, minimum]) => `${KIT[id][0]} ${'I'.repeat(minimum)}`)
     .join(' + ');
-  const wave = evolutionWave(recipe);
-  const spec =
-    language === 'ru'
-      ? `Волна ${wave}+ · ${requirements} или выше`
-      : `Wave ${wave}+ · ${requirements} or higher`;
+  const spec = requirements + t(' or higher', ' или выше');
   const forks = siblings(recipe).map((other) => KIT[other][0]);
   const exclusion = forks.length
     ? t(`Locks out ${forks.join(', ')}.`, `Блокирует «${forks.join('», «')}».`)
@@ -391,8 +450,8 @@ const actions: Record<Action, [string, string, string]> = {
   'action:spray': [
     t('Spray', 'Струя'),
     t(
-      'Hold to wash streets and soak the first machine in each lane. An empty tank gives 24% power at 57% reach.',
-      'Удерживай, чтобы мыть улицы и мочить первую машину на пути каждой струи. При пустом баке остаётся 24% мощности и 57% дальности.',
+      'Hold to wash streets and soak the first bot in each jet. Droplets fly up to 8 tiles and soak up to three other bots without damage. An empty tank gives 24% power at 57% reach and no splashes.',
+      'Удерживай, чтобы мыть улицы и мочить первого бота на пути каждой струи. Брызги летят на 8 клеток и мочат до трёх других ботов без урона. С пустым баком остаётся 24% мощности и 57% дальности, брызг нет.',
     ),
     t('Base flow 9 L/s · +15% from wave 3', 'Расход 9 л/с · +15% с волны 3'),
   ],
@@ -419,8 +478,8 @@ const actions: Record<Action, [string, string, string]> = {
   'action:glide': [
     t('Glide', 'Скольжение'),
     t(
-      'Hold Shift or Glide to accelerate. Release to coast or steer back to brake. Wash a clear road for faster, cheaper Glide and wider turns.',
-      'Удерживай Shift или «Скольжение», чтобы разогнаться. Отпусти, чтобы ехать накатом, или направь меха назад, чтобы затормозить. Вымой дорогу: скорость вырастет, расход воды снизится, а повороты станут шире.',
+      'Hold Shift — or push the movement stick past its outer ring on touch — to accelerate. Release or ease the stick back to coast, or steer back to brake. Wash a clear road for faster, cheaper Glide and wider turns.',
+      'Удерживай Shift или веди стик движения дальше за внешнее кольцо, чтобы разогнаться. Отпусти или ослабь стик, чтобы ехать накатом, либо направь меха назад, чтобы затормозить. Вымой дорогу: скорость вырастет, расход воды снизится, а повороты станут шире.',
     ),
     language === 'ru'
       ? `На сухой дороге: ${decimal(GLIDE_MAX_SPEED)} м/с · ${decimal(GLIDE_DRAIN)} л/с · На мокрой: ${decimal(SLIPSTREAM_SPEED)} м/с · ${decimal(SLIPSTREAM_DRAIN, 1)} л/с`
@@ -429,8 +488,8 @@ const actions: Record<Action, [string, string, string]> = {
   'action:dash': [
     t('Chain Dash', 'Серия рывков'),
     language === 'ru'
-      ? `В бою разгонись в скольжении до ${decimal(DASH_MIN_SPEED)} м/с или быстрее. Дважды нажми клавишу движения для рывка в эту сторону или коснись кнопки «Рывок». Работает и накатом. Если первым рывком протаранишь и уничтожишь лёгкого бота, можешь сделать ещё один рывок за то же скольжение. Стены и тяжёлые боты прерывают серию.`
-      : `In combat, glide at ${DASH_MIN_SPEED} m/s or faster. Double-tap a movement key to dash in that direction, or tap Dash on touch. Both work while coasting. If your first dash destroys a light bot by ramming it, dash once more during the same glide. Walls and heavies break the chain.`,
+      ? `В бою разгонись в скольжении до ${decimal(DASH_MIN_SPEED)} м/с или быстрее. Дважды нажми клавишу движения для рывка в эту сторону или дважды коснись зоны левого стика в скольжении — рывок пойдёт по направлению скольжения. Работает и накатом. Если первым рывком протаранишь и уничтожишь лёгкого бота, можешь сделать ещё один рывок за то же скольжение. Стены и тяжёлые боты прерывают серию.`
+      : `In combat, glide at ${DASH_MIN_SPEED} m/s or faster. Double-tap a movement key to dash in that direction, or double-tap the movement stick while sliding on touch to dash in your slide direction. Both work while coasting. If your first dash destroys a light bot by ramming it, dash once more during the same glide. Walls and heavies break the chain.`,
     language === 'ru'
       ? `По ${decimal(DASH_COST)} л · ${decimal(DASH_SPEED)} м/с на ${decimal(DASH_SECONDS)} с · Перезарядка ${decimal(DASH_COOLDOWN)} с`
       : `${DASH_COST} L each · ${DASH_SPEED} m/s for ${DASH_SECONDS} s · ${DASH_COOLDOWN} s cooldown`,
@@ -438,8 +497,8 @@ const actions: Record<Action, [string, string, string]> = {
   'action:dodge': [
     t('Perfect Dodge', 'Идеальное уклонение'),
     t(
-      'Glide, then double-tap a movement key or tap Dash to slip past an incoming bolt. The first near miss in the opening 0.12 s cuts the current Pulse recharge by 0.5 s instead of 0.25 s. Direct hits still hurt.',
-      'В скольжении дважды нажми клавишу движения или коснись кнопки «Рывок», чтобы проскочить рядом со снарядом. Первый близкий пролёт за начальные 0,12 с сокращает текущую перезарядку Импульса на 0,5 с вместо 0,25 с. Прямые попадания всё ещё наносят урон.',
+      'Glide, then double-tap a movement key (or double-tap the movement stick while sliding) to slip past an incoming bolt. The first near miss in the opening 0.12 s cuts the current Pulse recharge by 0.5 s instead of 0.25 s. Direct hits still hurt.',
+      'В скольжении дважды нажми клавишу движения (или дважды коснись зоны левого стика), чтобы проскочить рядом со снарядом. Первый близкий пролёт за начальные 0,12 с сокращает текущую перезарядку Импульса на 0,5 с вместо 0,25 с. Прямые попадания всё ещё наносят урон.',
     ),
     t(
       'Once per dash · Near misses, dodges and parries share a 1 s limit per Pulse recharge',
@@ -449,8 +508,8 @@ const actions: Record<Action, [string, string, string]> = {
   'action:kickturn': [
     t('Kickturn', 'Разворот'),
     t(
-      'At 8 m/s or faster, release Glide and steer back within 150 ms. Carry 80% of your speed into the turn.',
-      'На скорости от 8 м/с отпусти кнопку скольжения и направь меха назад за 150 мс. Сохранишь 80% скорости.',
+      'At 8 m/s or faster, release Glide (Shift, or ease the touch stick back inside its ring) and steer back within 150 ms. Carry 80% of your speed into the turn.',
+      'На скорости от 8 м/с отпусти скольжение (Shift или ослабь сенсорный стик обратно внутрь кольца) и направь меха назад за 150 мс. Сохранишь 80% скорости.',
     ),
     language === 'ru'
       ? `${decimal(KICKTURN_COST)} л · Раз за скольжение, после улучшения — без ограничений`
@@ -480,8 +539,8 @@ const actions: Record<Action, [string, string, string]> = {
   'action:swap': [
     t('Swap nozzle', 'Смена насадки'),
     t(
-      'Press Q or tap the nozzle to switch between your two fittings. Try soaking a group with Street Fan, then switching to Chain Conductor. Change the pair at the Fitting Bench during prep.',
-      'Нажми Q или коснись насадки, чтобы переключаться между двумя насадками. Попробуй намочить группу Веером и перейти на Проводник. Сменить пару можно в Мастерской при подготовке.',
+      'Sweep a group with Street Fan. Press Q or tap the nozzle to swap to Chain Conductor. Hit a wet bot to shock it and its wet neighbors. Change your pair at the Fitting Bench during prep.',
+      'Намочи группу «Веером». Нажми Q или коснись насадки, чтобы взять «Проводник». Попади в мокрого бота, и разряд заденет его и мокрых соседей. Сменить пару можно в Мастерской при подготовке.',
     ),
     t('Two slots · No water cost', 'Два слота · Без расхода воды'),
   ],
@@ -709,7 +768,9 @@ function machine(id: EnemyKind): Entry {
       key: `enemy:${id}`,
       name: entries[id].label,
       effect: entries[id].description,
-      spec: t(`${role} · ${hp} base HP`, `${role} · Базовая прочность: ${hp} ед.`),
+      spec: isDrillOnly(id)
+        ? drillOnly
+        : t(`${role} · ${hp} base HP`, `${role} · Базовая прочность: ${hp} ед.`),
     };
   }
   const impact = IMPACTS[id];
@@ -756,11 +817,14 @@ const transports: Record<Transport, Omit<Entry, 'key'>> = {
   },
 };
 
+const nozzleEntries = CASUAL_NOZZLE_ORDER.map(nozzle);
+const modifiers = keys(MUTATORS).map((id) => ({ id, item: modifier(id) }));
+
 const groups: Group[] = [
   {
     id: 'fittings',
     name: t('Fittings', 'Насадки'),
-    entries: [...NOZZLE_ORDER.map(nozzle), ...keys(MUTATORS).map(modifier)],
+    entries: [...nozzleEntries, ...modifiers.map(({ item }) => item)],
   },
   {
     id: 'gear',
@@ -861,7 +925,7 @@ function fieldProgress(item: Entry, game: Game | null) {
   const kit = game.survivors;
   const part = kit.impeller;
   if (item.key === 'field:capacitor' && !kit.capacitor)
-    return game.wave >= 2 ? recipeLabels.eligible : recipeLabels.locked;
+    return kit.level >= GADGET_LEVEL ? recipeLabels.eligible : recipeLabels.locked;
   if (item.key === 'nozzle:conductor' && kit.capacitor)
     return `${KIT.capacitor[0]} · ${charges(kit.capacitorCharge)}`;
   if (item.key === 'field:kickturn' && !kit.rank.kickturn)
@@ -880,7 +944,7 @@ function fieldProgress(item: Entry, game: Game | null) {
   }
   if (!item.recipe) return '';
 
-  const status = recipeLabels[recipeStatus(kit, item.recipe, game.wave)];
+  const status = recipeLabels[recipeStatus(kit, item.recipe)];
   const progress = recipes[item.recipe]
     .map(([id, minimum]) => `${KIT[id][0]} ${kit.cardRank(id)}/${minimum}`)
     .join(' · ');
@@ -901,6 +965,11 @@ function selector(label: string, className: string) {
   row.setAttribute('aria-label', label);
   row.addEventListener('keydown', (event) => {
     if (!(event.target instanceof HTMLButtonElement)) return;
+    const line = event.target.closest('tr');
+    if (line) {
+      navigateFittings(event, line, event.target);
+      return;
+    }
     const buttons = row.children;
     const index = Array.prototype.indexOf.call(buttons, event.target);
     const last = buttons.length - 1;
@@ -921,8 +990,66 @@ function selector(label: string, className: string) {
   return row;
 }
 
+function navigateFittings(event: KeyboardEvent, line: HTMLTableRowElement, button: HTMLButtonElement) {
+  const cells = line.querySelectorAll('button');
+  const column = Array.prototype.indexOf.call(cells, button);
+  let target: HTMLButtonElement | undefined;
+  switch (event.key) {
+    case 'ArrowLeft':
+    case 'ArrowRight':
+      target = cells[column + (event.key === 'ArrowLeft' ? -1 : 1)];
+      break;
+    case 'ArrowUp':
+    case 'ArrowDown': {
+      const next = event.key === 'ArrowUp' ? line.previousElementSibling : line.nextElementSibling;
+      const choices = next?.querySelectorAll('button');
+      if (choices) target = choices[Math.min(column, choices.length - 1)];
+      break;
+    }
+    case 'Home':
+    case 'End':
+      target = cells[event.key === 'Home' ? 0 : cells.length - 1];
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+  if (!target || target === button) return;
+  target.focus({ preventScroll: true });
+  target.click();
+}
+
+function fittingsTable(choice: (item: Entry, base?: Entry) => HTMLButtonElement) {
+  const table = document.createElement('table');
+  table.className = 'fittings-table';
+  const header = table.createTHead().insertRow();
+  for (const title of [t('Nozzle', 'Насадка'), t('Compatible mutators', 'Совместимые модификаторы')]) {
+    const cell = document.createElement('th');
+    cell.scope = 'col';
+    cell.textContent = title;
+    header.append(cell);
+  }
+
+  const body = table.createTBody();
+  CASUAL_NOZZLE_ORDER.forEach((id, index) => {
+    const base = nozzleEntries[index];
+    const row = body.insertRow();
+    const heading = document.createElement('th');
+    heading.scope = 'row';
+    heading.append(choice(base));
+    row.append(heading);
+    const options = document.createElement('div');
+    for (const { id: mod, item } of modifiers) {
+      if (compatible(id, mod) === mod) options.append(choice(item, base));
+    }
+    row.insertCell().append(options);
+  });
+  return table;
+}
+
 function press(button: HTMLButtonElement) {
-  const previous = button.parentElement!.querySelector<HTMLButtonElement>('[aria-pressed=true]');
+  const scope = button.closest('[role=group]')!;
+  const previous = scope.querySelector<HTMLButtonElement>('[aria-pressed=true]');
   if (previous) {
     previous.setAttribute('aria-pressed', 'false');
     previous.tabIndex = -1;
@@ -958,13 +1085,18 @@ function catalogue(game: Game | null, pair: NozzlePair) {
     available.unshift({ id: 'owned', name: t('Owned', 'В наличии'), entries });
   }
 
-  function select(item: Entry, button: HTMLButtonElement) {
+  let selected: HTMLButtonElement | undefined;
+
+  function select(item: Entry, button: HTMLButtonElement, base?: Entry) {
     press(button);
-    if (stage.firstElementChild?.getAttribute('data-art') === item.key) {
+    if (button === selected) {
       replayArt(stage.querySelector<SVGSVGElement>('svg')!);
       return;
     }
-    const art = itemArt(item.key, 'demo');
+    selected = button;
+    const standard = base && item.key === 'mutator:standard';
+    const display = standard ? base : item;
+    const art = itemArt(display.key, 'demo');
     stage.replaceChildren(art);
     replay.onclick = () => {
       stage.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -974,14 +1106,21 @@ function catalogue(game: Game | null, pair: NozzlePair) {
     detail.scrollTop = 0;
 
     const name = document.createElement('h3');
-    name.textContent = item.name;
+    name.textContent = standard ? `${display.name} · ${item.name}` : display.name;
     const spec = document.createElement('p');
     spec.className = 'catalogue-spec';
-    spec.textContent = item.spec;
+    spec.textContent =
+      base && !standard && base.name !== item.spec ? `${base.name} · ${item.spec}` : display.spec;
     const effect = document.createElement('p');
-    effect.textContent = item.effect;
+    effect.textContent = display.effect;
     text.replaceChildren(name, spec, effect);
-    const status = [owned.get(item.key), fieldProgress(item, game)].filter(Boolean).join(' · ');
+    text.scrollTop = 0;
+    let equipped = owned.get(item.key);
+    if (game && base) {
+      const slot = pair.slots.findIndex((id) => base.key === `nozzle:${id}`);
+      equipped = slot >= 0 && item.key === `mutator:${pair.mutators[slot]}` ? owned.get(base.key) : '';
+    }
+    const status = [equipped, fieldProgress(display, game)].filter(Boolean).join(' · ');
     if (status) {
       const state = document.createElement('p');
       state.className = 'catalogue-state';
@@ -990,29 +1129,36 @@ function catalogue(game: Game | null, pair: NozzlePair) {
     }
   }
 
+  function choice(item: Entry, base?: Entry) {
+    const fixed = base?.key.startsWith('nozzle:W') && item.key === 'mutator:standard';
+    const label = fixed ? t('Standard only', 'Только «Стандарт»') : item.name;
+    const button = control(label);
+    if (!fixed) button.prepend(itemArt(item.key, 'mark'));
+    button.dataset.entry = item.key;
+    button.setAttribute('aria-pressed', 'false');
+    if (base) button.setAttribute('aria-label', `${label} · ${base.name}`);
+    button.tabIndex = -1;
+    const status = owned.get(item.key);
+    if (status && !base) {
+      const rank = document.createElement('small');
+      rank.textContent = status;
+      button.append(rank);
+    }
+    button.onclick = () => select(item, button, base);
+    button.onpointerenter = () => {
+      if (button.matches('[aria-pressed=true]')) replayArt(stage.querySelector<SVGSVGElement>('svg')!);
+    };
+    return button;
+  }
+
   function show(group: Group, tab: HTMLButtonElement) {
     press(tab);
-    entries.replaceChildren();
-    for (const item of group.entries) {
-      const choice = control(item.name);
-      choice.prepend(itemArt(item.key, 'mark'));
-      choice.dataset.entry = item.key;
-      choice.setAttribute('aria-pressed', 'false');
-      choice.tabIndex = -1;
-      const status = owned.get(item.key);
-      if (status) {
-        const rank = document.createElement('small');
-        rank.textContent = status;
-        choice.append(rank);
-      }
-      choice.onclick = () => select(item, choice);
-      choice.onpointerenter = () => {
-        if (choice.matches('[aria-pressed=true]')) replayArt(stage.querySelector<SVGSVGElement>('svg')!);
-      };
-      entries.append(choice);
-    }
+    const fittings = group.id === 'fittings';
+    panel.classList.toggle('catalogue-fittings', fittings);
+    if (fittings) entries.replaceChildren(fittingsTable(choice));
+    else entries.replaceChildren(...group.entries.map((item) => choice(item)));
     entries.scrollTop = entries.scrollLeft = 0;
-    select(group.entries[0], entries.firstElementChild as HTMLButtonElement);
+    entries.querySelector('button')!.click();
   }
 
   for (const group of available) {

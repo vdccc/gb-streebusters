@@ -450,8 +450,8 @@ export const entries = {
   A02: {
     label: t('Riveter', 'Клепальщик'),
     description: t(
-      'Wait for all three bolts. Freight stops them. Spray the exposed sidecar.',
-      'Пережди три выстрела за вагоном. Бей по открытой люльке.',
+      'Dodge all three bolts, then spray the exposed sidecar.',
+      'Уклонись от трёх выстрелов, затем бей струёй по открытой люльке.',
     ),
     tuning: {
       warning: tell(48),

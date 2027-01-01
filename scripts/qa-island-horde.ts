@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
-import { BASE_NOZZLE_ORDER, NOZZLES } from '../src/nozzles';
+import { compatible, MUTATORS, CASUAL_NOZZLE_ORDER, NOZZLES, isWater } from '../src/nozzles';
+import { MOD_IDS } from '../src/expansion/ids';
 
 const server = await preview({
   preview: { host: '127.0.0.1', port: 0 },
@@ -40,17 +41,12 @@ try {
     assert.equal(await current(), 'narrow');
     await page.locator('#open-bench').click();
     await slotA.waitFor();
-    assert.deepEqual(BASE_NOZZLE_ORDER, ['narrow', 'triple', 'wide', 'rotary', 'hammer', 'conductor']);
-    assert.deepEqual(await page.locator('#mutator-a option:not([hidden])').allTextContents(), [
-      'Standard',
-      'Bank Shot',
-      'Flow Saver',
-    ]);
-    assert.equal(await page.locator('#mutator-a option[value^="M"]').count(), 0);
+    const mod = page.locator('#mutator-a');
+    assert.equal(CASUAL_NOZZLE_ORDER.length, 13);
     for (const slot of [slotA, slotB]) {
       assert.deepEqual(
         await slot.locator('option').allTextContents(),
-        BASE_NOZZLE_ORDER.map((id) => NOZZLES[id].label),
+        CASUAL_NOZZLE_ORDER.map((id) => NOZZLES[id].label),
       );
     }
     await page.keyboard.press('Tab');
@@ -62,7 +58,7 @@ try {
         .first()
         .evaluate((e) => e === document.activeElement),
     );
-    for (let i = 0; i <= BASE_NOZZLE_ORDER.length; i++) await page.keyboard.press('Tab');
+    for (let i = 0; i <= CASUAL_NOZZLE_ORDER.length; i++) await page.keyboard.press('Tab');
     assert(await slotB.evaluate((e) => e === document.activeElement));
     await page.locator('#mutator-a').selectOption('bank');
     await slotA.selectOption('wide');
@@ -92,10 +88,28 @@ try {
     await page.locator('#street[data-camera=field]').waitFor();
     await page.locator('.bearing:visible').first().waitFor({ state: 'hidden' });
     assert.equal(await swap.getAttribute('data-mutator'), 'saver');
-    for (const id of BASE_NOZZLE_ORDER) {
+    const chosen = new Set<string>();
+    for (const id of CASUAL_NOZZLE_ORDER) {
       await page.locator('#open-bench').click();
       await slotA.waitFor();
       await slotA.selectOption(id);
+      const choices = Object.keys(MUTATORS).filter((value) => compatible(id, value) === value);
+      assert.deepEqual(
+        await mod
+          .locator('option:not([hidden])')
+          .evaluateAll((options) => options.map((option) => option.getAttribute('value'))),
+        choices,
+        id,
+      );
+      assert.equal(await mod.isDisabled(), isWater(id));
+      if (!isWater(id)) {
+        for (const value of choices) {
+          await mod.selectOption(value);
+          assert.equal(await swap.getAttribute('data-mutator'), value, `${id}: ${value}`);
+          chosen.add(value);
+        }
+        await mod.selectOption('standard');
+      }
       const backup = await slotB.inputValue();
       assert.notEqual(id, backup);
       await page.locator('#close-bench').click();
@@ -128,8 +142,11 @@ try {
       await page.locator('#pause-restart').click();
       await page.locator('#hud[data-phase="prep"]').waitFor();
     }
+    for (const id of MOD_IDS) assert(chosen.has(id), `Missing early modifier ${id}`);
     assert.deepEqual(errors, []);
-    console.log('PASS island/horde smoke: full-island map, six firing nozzles, Q and saved loadout');
+    console.log(
+      'PASS island/horde smoke: full-island map, casual fittings, compatible modifiers, Q and saved loadout',
+    );
   } finally {
     await browser.close();
   }

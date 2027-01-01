@@ -1,7 +1,40 @@
 import { expect, test } from 'bun:test';
 import { MOD_IDS, WATER_IDS } from './expansion/ids';
-import { equip, readGaragePair, readPair, tune, type NozzlePair } from './nozzle-pair';
+import { Game } from './game';
+import { casualPair, equip, readPair, tune, type NozzlePair } from './nozzle-pair';
 import { BASE_NOZZLE_ORDER, compatible, MUTATORS, NOZZLE_ORDER } from './nozzles';
+
+test('casual games reject Polygon-only fittings and still accept Swivel Standpipe', () => {
+  const game = new Game();
+  game.equip(readPair({ slots: ['W08', 'wide'] }));
+  expect(game.player.nozzle).toBe('W08');
+  for (const id of ['W07', 'W09', 'W10', 'W11', 'W12']) {
+    game.equip(readPair({ slots: ['narrow', id], active: 1 }));
+    expect(game.player.nozzle).toBe('W08');
+  }
+});
+
+test('garage migration preserves legal slot, tuning and active index without duplicate fittings', () => {
+  const saved = readPair({ slots: ['W12', 'narrow'], active: 1, mutators: ['standard', 'bank'] });
+  expect(casualPair(saved)).toEqual({ ...saved, slots: ['wide', 'narrow'] });
+  expect(saved.slots[0]).toBe('W12');
+  const other = readPair({ slots: ['wide', 'W09'], mutators: ['saver', 'standard'] });
+  expect(casualPair(other)).toEqual({ ...other, slots: ['wide', 'narrow'] });
+  expect(casualPair(readPair({ slots: ['W10', 'W11'] }))).toEqual(readPair(null));
+  expect(casualPair(readPair(null, 'W07'))).toEqual(readPair(null));
+  expect(casualPair(readPair(null, 'W08')).slots).toEqual(['W08', 'wide']);
+});
+
+test.each(['quad', 'octo'] as const)('%s follows the rotor through swaps and saves', (mod) => {
+  const pair = tune(readPair({ slots: ['rotary', 'wide'] }), 0, mod);
+  const swapped = readPair(equip(pair, 1, 'rotary'));
+  expect(swapped.mutators).toEqual(['standard', mod]);
+  for (const id of NOZZLE_ORDER) {
+    if (id === 'rotary') continue;
+    expect(equip(swapped, 1, id).mutators[1]).toBe('standard');
+    expect(compatible(id, mod)).toBe('standard');
+  }
+});
 
 test('a new or corrupted loadout starts with focus and crowd control, preserving old fittings', () => {
   for (const bad of [
@@ -13,26 +46,22 @@ test('a new or corrupted loadout starts with focus and crowd control, preserving
     { slots: ['new', 'wide'] },
     { slots: ['triple', 'triple'] },
   ]) {
-    expect(readGaragePair(bad)).toEqual({
+    expect(readPair(bad)).toEqual({
       slots: ['narrow', 'wide'],
       mutators: ['standard', 'standard'],
       active: 0,
     });
   }
-  expect(readGaragePair(null, 'wide').slots).toEqual(['wide', 'narrow']);
-  expect(readGaragePair(null, 'hammer').slots).toEqual(['hammer', 'wide']);
-  expect(readGaragePair({ slots: ['triple', 'rotary'], active: 52 }).active).toBe(0);
+  expect(readPair(null, 'wide').slots).toEqual(['wide', 'narrow']);
+  expect(readPair(null, 'hammer').slots).toEqual(['hammer', 'wide']);
+  expect(readPair({ slots: ['triple', 'rotary'], active: 52 }).active).toBe(0);
 });
 
-test('garage pairs never import cast fittings or late modifiers', () => {
-  expect(BASE_NOZZLE_ORDER).toEqual(['narrow', 'triple', 'wide', 'rotary', 'hammer', 'conductor']);
+test('a saved cast fitting drops incompatible mods without losing the other slot’s signature', () => {
   for (const id of WATER_IDS) {
-    expect(readGaragePair({ slots: ['wide', id] }, 'hammer').slots).toEqual(['hammer', 'wide']);
-    expect(readGaragePair(null, id).slots).toEqual(['narrow', 'wide']);
+    const saved: NozzlePair = { slots: ['narrow', id], mutators: ['M01', 'M19'], active: 1 };
+    expect(readPair(saved, 'hammer')).toEqual({ ...saved, mutators: ['M01', 'standard'] });
   }
-  const saved: NozzlePair = { slots: ['narrow', 'hammer'], mutators: ['M01', 'gau'], active: 1 };
-  expect(readGaragePair(saved)).toEqual({ ...saved, mutators: ['standard', 'gau'] });
-  expect(readPair(saved)).toEqual(saved);
 });
 
 test('every base accepts its own three signatures and the three shared mods; casts take only Standard', () => {

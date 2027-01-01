@@ -21,7 +21,7 @@ function towpaths() {
     for (const {
       bounds: [left, top, right, bottom],
       direction,
-    } of LOCKWORKS.hazards) {
+    } of LOCKWORKS.channels) {
       const z = (top + bottom) / 2;
       const gate = direction > 0 ? left : right;
       p.box(0, 0.011, z, right - left + 1, 0.018, 2, 0x226178);
@@ -83,8 +83,8 @@ export class MachineryView {
   readonly group = new T.Group();
   private readonly bays = new GroundBatch(32, 1, 1, bayRing);
   private readonly lines = new GroundBatch(64);
-  private readonly street?: SculptMesh;
-  private readonly car?: SculptMesh;
+  private readonly fence?: SculptMesh;
+  private fixture?: SculptMesh;
   private readonly pump?: ReceiverView;
   private count = 0;
 
@@ -93,13 +93,10 @@ export class MachineryView {
     if (district === 'spillway') {
       this.pump = new ReceiverView();
       this.group.add(this.pump.group);
-      return;
-    }
-    this.street = district === 'exchange' ? siding() : towpaths();
-    this.group.add(this.street);
-    if (district === 'exchange') {
-      this.car = freight();
-      this.group.add(this.car);
+    } else if (district === 'exchange') {
+      this.fence = siding();
+      this.fence.name = 'fenced-siding';
+      this.group.add(this.fence);
     }
   }
 
@@ -110,7 +107,7 @@ export class MachineryView {
   }
 
   private current(lock: Lockworks, reduced: boolean) {
-    for (const channel of LOCKWORKS.hazards) {
+    for (const channel of LOCKWORKS.channels) {
       const z = (channel.bounds[1] + channel.bounds[3]) / 2;
       const active = lock.channel === channel && lock.phase !== 'idle';
       const flowing = active && lock.phase === 'flow';
@@ -126,9 +123,9 @@ export class MachineryView {
     }
   }
 
-  private rail(yard: Exchange) {
+  private rail(yard: Exchange, car: SculptMesh) {
     const { minX, maxX } = yard.car.current;
-    this.car!.position.x = (minX + maxX) / 2;
+    car.position.x = (minX + maxX) / 2;
     if (yard.phase === 'dwell') return;
     const color = yard.phase === 'warn' ? gold : paper;
     this.arrow(yard.x, 0, yard.direction, ink, 1.54);
@@ -143,9 +140,15 @@ export class MachineryView {
     const machinery = game.hazardActive === false ? undefined : game.machinery;
     this.group.visible = !game.map.demolished;
     this.count = 0;
-    if (this.car) this.car.visible = !!machinery && 'car' in machinery;
-    if (machinery && 'car' in machinery) this.rail(machinery);
-    if (machinery && 'channel' in machinery) this.current(machinery, reduced);
+    if (machinery && !this.pump) {
+      if (!this.fixture) {
+        this.fixture = 'car' in machinery ? freight() : towpaths();
+        this.group.add(this.fixture);
+      }
+      this.fixture.visible = true;
+      if ('car' in machinery) this.rail(machinery, this.fixture);
+      if ('channel' in machinery) this.current(machinery, reduced);
+    } else if (this.fixture) this.fixture.visible = false;
     this.pump?.draw(game, reduced);
     this.lines.show(this.count);
 
@@ -162,8 +165,8 @@ export class MachineryView {
   }
 
   dispose() {
-    this.street?.geometry.dispose();
-    this.car?.geometry.dispose();
+    this.fence?.geometry.dispose();
+    this.fixture?.geometry.dispose();
     this.lines.dispose();
     this.bays.dispose();
     this.pump?.dispose();

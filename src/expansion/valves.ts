@@ -1,3 +1,4 @@
+import { impulse, MECH_MASS, projectileMass } from '../flight';
 import { districtRadius, rimDistance } from '../island';
 import type { Point } from '../model';
 
@@ -8,6 +9,25 @@ export const VALVES = [
   { id: 2, x: -5.5, z: 0.5 },
   { id: 3, x: 6.5, z: 0.5 },
 ] as const;
+
+// At 60 Hz the shipped 12-tick blast travels 38.4 tiles; the furthest
+// possible rim is at most 35 + 0.43 + 0.26 + |HEADER| < 36.4 tiles away.
+const headerMass = projectileMass(4, 192);
+const outletMass = projectileMass(1, 192);
+const pressureSpeed = 192;
+export const HEADER_TRANSFER = impulse(headerMass, pressureSpeed, MECH_MASS);
+export const PAD_DISTANCE = HEADER.z - VALVES[0].z;
+
+export function pressureReach(ticks: number) {
+  return (ticks * pressureSpeed) / 60;
+}
+
+export function pressureTransfer(targetMass: number) {
+  return Math.min(1, impulse(outletMass, pressureSpeed, targetMass));
+}
+
+// Explicit test/geometry ranges replace the rim. A timed cycle can only shorten it.
+type PressureLimit = number | { readonly discharge: number };
 
 export interface ValvePad extends Point {
   readonly id: ValveId;
@@ -107,13 +127,15 @@ export class ValveBank {
   }
 
   /** Track without reserving a valve. Aim is a world position, not a direction. */
-  forecast(origin: Point, aim: Point, range?: number): PressureRay {
+  forecast(origin: Point, aim: Point, limit?: PressureLimit): PressureRay {
     const dx = aim.x - origin.x;
     const dz = aim.z - origin.z;
     const norm = Math.hypot(dx, dz);
     if (!norm) return { heading: { x: 0, z: 0 }, length: 0, farEdge: 0 };
     const heading = { x: dx / norm, z: dz / norm };
-    const length = pressureRange(origin, heading, range ?? this.rimRange(origin, heading));
+    let reach = typeof limit === 'number' ? limit : this.rimRange(origin, heading);
+    if (typeof limit === 'object') reach = Math.min(reach, pressureReach(limit.discharge));
+    const length = pressureRange(origin, heading, reach);
     let nearest = Infinity;
     let candidate: ValveId | undefined;
     let farEdge = length;
@@ -135,8 +157,8 @@ export class ValveBank {
     return { heading, length, candidate, farEdge };
   }
 
-  lock(origin: Point, aim: Point, range?: number) {
-    const ray = this.forecast(origin, aim, range);
+  lock(origin: Point, aim: Point, limit?: PressureLimit) {
+    const ray = this.forecast(origin, aim, limit);
     this.selected = ray.candidate && this.pads[ray.candidate - 1];
     return ray;
   }

@@ -15,14 +15,14 @@ test('strongest lane wins a shared pool regardless of contact order; other Rotor
   lanes.add(front, 1.2, 4);
   lanes.add(side, 1.2, 2);
   lanes.add(front, 1, 1);
-  expect(lanes.winners).toEqual([
-    { target: side, scale: 1.2, lane: 2 },
-    { target: other, scale: 0.4, lane: 1 },
+  lanes.add(side, 0.6, 0);
+  expect(lanes.winners).toMatchObject([
+    { target: side, scale: 1.2, lane: 2, contacts: 4 },
+    { target: other, scale: 0.4, lane: 1, contacts: 1 },
   ]);
   lanes.clear();
-  expect(lanes.has(front)).toBe(false);
   lanes.add(other);
-  expect(lanes.winners).toEqual([{ target: other, scale: 1, lane: 0 }]);
+  expect(lanes.winners).toMatchObject([{ target: other, scale: 1, lane: 0, contacts: 1 }]);
 });
 
 test('a delayed kill charges one owner, one finite shield and only the remaining HP', () => {

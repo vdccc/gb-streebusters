@@ -1,5 +1,7 @@
 import { BottleFlights } from './bottle-flights';
 import { FULL_RUST, RUST_HOLD } from './corrosion';
+import { clipDistance } from './expansion/contacts';
+import { HOSE_SPEED, projectileMass, type FlightPose } from './flight';
 import type { Game } from './game';
 import type { Point } from './model';
 import { MASK_FLAME, openDistance, type ThreatRack } from './threats';
@@ -76,7 +78,7 @@ export class Yokai {
   parry = 0;
   rust = 0;
   drop?: Point & { yaw: number; age: number };
-  readonly deflection = { x: 0, z: 0, dx: 0, dz: 0, length: 0 };
+  readonly deflection = { x: 0, z: 0, dx: 0, dz: 0, length: 0, mass: 0, speed: 0 };
   // Attack warnings and collision share this locked heading and clipped travel.
   reach = 0;
   treadDistance = 0;
@@ -269,7 +271,15 @@ export class Yokai {
   }
 
   /** A raised blade turns frontal jets aside, never water from behind the guard. */
-  deflect(origin: Point, x: number, z: number, ux: number, uz: number, railgun = false) {
+  deflect(
+    origin: Point,
+    x: number,
+    z: number,
+    ux: number,
+    uz: number,
+    railgun = false,
+    incoming?: Pick<FlightPose, 'mass' | 'speed'>,
+  ) {
     if (this.countering) return true;
     // A rail impact can interrupt a windup, not an active strike or recovery.
     if (!this.guarding && !(railgun && this.winding)) return false;
@@ -281,15 +291,22 @@ export class Yokai {
     this.strainedGuard = this.parts.arm.hp <= 0;
     if (this.action !== 'guard') this.enter('guard', 0.56);
     if (railgun) this.counterCharge = 1;
-    if (this.parry <= 0) this.game.signal('clack', this);
-    this.parry = 0.18;
     const out = this.deflection;
+    if (this.parry <= 0) {
+      this.game.signal('clack', this);
+      out.length = 0;
+    }
+    this.parry = 0.18;
     const side = ux * dz - uz * dx > 0 ? 1 : -1;
+    const turnX = 0.6 * dx + side * 0.8 * dz;
+    const turnZ = 0.6 * dz - side * 0.8 * dx;
+    if (turnX * out.dx + turnZ * out.dz < 0 || Math.hypot(out.x - x, out.z - z) > 1) out.length = 0;
     out.x = x;
     out.z = z;
-    out.dx = 0.6 * dx + side * 0.8 * dz;
-    out.dz = 0.6 * dz - side * 0.8 * dx;
-    out.length = openDistance(this.game.blocked, x, z, out.dx, out.dz, 2.8);
+    out.dx = turnX;
+    out.dz = turnZ;
+    out.mass = incoming?.mass ?? projectileMass(1, HOSE_SPEED);
+    out.speed = incoming?.speed ?? HOSE_SPEED;
     return true;
   }
 
@@ -569,6 +586,13 @@ export class Yokai {
     this.progress = Math.min(1, (this.elapsed + 1e-8) / this.duration);
     this.reroute -= dt;
     this.parry = Math.max(0, this.parry - dt);
+    if (this.parry > 0) {
+      const out = this.deflection;
+      const reach = Math.min(2.8, out.length + dt * out.speed);
+      const open = openDistance(this.game.blocked, out.x, out.z, out.dx, out.dz, reach);
+      const cover = clipDistance(out.x, out.z, out.dx, out.dz, open, this.game.covers);
+      out.length = Math.min(open, cover);
+    }
     if (this.drop) this.drop.age += dt;
     this.rustHold -= dt;
     if (this.rustHold <= 0 && !this.berserk) this.rust = Math.max(0, this.rust - dt / FULL_RUST);

@@ -6,7 +6,7 @@ import type { CombatContext } from './contracts';
 type Hammer = 'M13' | 'M14' | 'M15';
 type Conductor = 'M16' | 'M17' | 'M18';
 
-function trace(ctx: CombatContext, source: Hammer | Conductor, from: Enemy, to: Point, id: number) {
+function trace(ctx: CombatContext, source: Hammer | Conductor, from: Point, to: Point, id: number) {
   ctx.effect({
     source,
     id,
@@ -23,7 +23,7 @@ function trace(ctx: CombatContext, source: Hammer | Conductor, from: Enemy, to: 
 // Keep a short ordered prefix. Every jump starts at the primary, never the last victim.
 function neighbors(
   ctx: CombatContext,
-  starter: Enemy,
+  starter: Point,
   out: Enemy[],
   radius: number,
   limit: number,
@@ -33,7 +33,7 @@ function neighbors(
   const sign = mode === 'far' ? -1 : 1;
   for (const unit of ctx.units) {
     if (unit === starter || unit.hp <= 0) continue;
-    if (mode !== 'splash' && (unit.wet <= 0 || unit.kind === 'drone')) continue;
+    if (mode !== 'splash' && (unit.kind === 'drone' || unit.wet <= 0)) continue;
     const gap = (starter.x - unit.x) ** 2 + (starter.z - unit.z) ** 2;
     if (gap > radius * radius) continue;
 
@@ -104,22 +104,18 @@ function kerbKick(ctx: CombatContext, event: ContactEvent, heading: number) {
 
 function hammer(id: 'M14' | 'M15'): Mechanic {
   let ready = 0;
-  let launched = -1;
-  let heading = 0;
   const targets: Enemy[] = [];
   return {
     pattern(ctx, frame, shot) {
       if (!frame.selected || !frame.held || ctx.tick < ready || !funded(ctx, shot)) return gap(shot);
       ready = ctx.tick + ctx.rules.mechanic[id].cycle;
-      heading = shot.heading;
-      launched = ctx.tick;
     },
     impact(ctx, hit) {
-      if (hit.secondary || !hit.direct || hit.source !== 'hammer' || launched !== ctx.tick) return;
-      launched = -1;
+      if (hit.secondary || !hit.direct || hit.source !== 'hammer') return;
+      if (hit.modifier !== id || hit.paidSlot === undefined) return;
       const power = hit.damage;
       hit.damage *= ctx.rules.mechanic[id].strength;
-      if (id === 'M15') return kerbKick(ctx, hit, heading);
+      if (id === 'M15') return kerbKick(ctx, hit, hit.heading!);
 
       const tune = ctx.rules.mechanic.M14;
       neighbors(ctx, hit.target, targets, tune.radius, tune.targets, 'splash');
@@ -130,7 +126,6 @@ function hammer(id: 'M14' | 'M15'): Mechanic {
       targets.length = 0;
     },
     endWave() {
-      launched = -1;
       ready = 0;
     },
   };
@@ -155,45 +150,45 @@ function erase(ctx: CombatContext, starter: Enemy) {
 function conductor(id: Conductor): Mechanic {
   const targets: Enemy[] = [];
   let ready = 0;
-  let paid = -1;
-  return {
-    pattern(ctx, frame, shot) {
-      if (frame.selected && frame.held && funded(ctx, shot)) paid = ctx.tick;
-    },
-    impact(ctx, hit) {
-      if (!hit.direct || hit.secondary || hit.source !== 'conductor' || paid !== ctx.tick) return;
-      if (ctx.tick < ready || hit.target.wet <= 0) return;
-      const rules = ctx.rules.mechanic;
-      if (id === 'M18') {
-        if (!erase(ctx, hit.target)) return;
-      } else {
-        const fork = id === 'M16';
-        neighbors(
-          ctx,
-          hit.target,
-          targets,
-          rules[id].radius,
-          fork ? rules.M16.targets : 1,
-          fork ? 'fork' : 'far',
-        );
-        if (!targets.length) return;
-      }
+  function release(ctx: CombatContext, starter: Enemy) {
+    const rules = ctx.rules.mechanic;
+    if (id === 'M18') {
+      if (!erase(ctx, starter)) return;
+    } else {
+      const fork = id === 'M16';
+      neighbors(
+        ctx,
+        starter,
+        targets,
+        rules[id].radius,
+        fork ? rules.M16.targets : 1,
+        fork ? 'fork' : 'far',
+      );
+      if (!targets.length) return;
+    }
 
-      ready = ctx.tick + rules[id].recharge;
-      const kit = ctx.game.survivors;
-      const charged = kit.capacitorCharge > 0;
-      if (charged) kit.capacitorCharge--;
-      ctx.signal('crackle', hit.target);
-      if (id === 'M18') return;
-      const power = rules[id].damage + (charged ? rules[id].bonus : 0);
-      for (const unit of targets) {
-        trace(ctx, id, hit.target, unit, unit.id);
-        ctx.hit(unit, power, id, 0, hit.target);
-      }
-      targets.length = 0;
+    ready = ctx.tick + rules[id].recharge;
+    const kit = ctx.game.survivors;
+    const charged = kit.capacitorCharge > 0;
+    if (charged) kit.capacitorCharge--;
+    ctx.signal('crackle', starter);
+    if (id === 'M18') return;
+    const power = rules[id].damage + (charged ? rules[id].bonus : 0);
+    for (const unit of targets) {
+      trace(ctx, id, starter, unit, unit.id);
+      ctx.hit(unit, power, id, 0, starter);
+    }
+    targets.length = 0;
+  }
+
+  return {
+    impact(ctx, hit) {
+      if (!hit.direct || hit.secondary || hit.source !== 'conductor') return;
+      if (hit.modifier !== id || hit.paidSlot === undefined) return;
+      if (ctx.tick < ready || hit.target.wet <= 0) return;
+      release(ctx, hit.target);
     },
     endWave() {
-      paid = -1;
       ready = 0;
     },
   };
@@ -251,8 +246,8 @@ export const entries = {
   M16: {
     label: t('Busbar', 'Шина'),
     description: t(
-      'Fork from a wet bot to three wet neighbors for 5 each. No further jumps.',
-      'От мокрого бота разряд бьёт по трём мокрым соседям на 5. Дальше ток не идёт.',
+      'Fork from a wet bot to three wet neighbors for 5 damage each.',
+      'Разряд от мокрого бота бьёт по трём мокрым соседям. Урон — по 5 каждому.',
     ),
     tuning: {
       recharge,
@@ -266,8 +261,8 @@ export const entries = {
   M17: {
     label: t('Long Lead', 'Длинный провод'),
     description: t(
-      'From a wet bot, hit only the farthest visible wet bot within 4.5 tiles for 12.',
-      'От мокрого бота разряд бьёт только по самому дальнему видимому мокрому боту в радиусе 4,5 клетки. Урон 12.',
+      'Arc from a wet bot to the farthest visible wet bot within 4.5 tiles for 12 damage.',
+      'Разряд от мокрого бота наносит 12 урона самому дальнему видимому мокрому боту в радиусе 4,5 клетки.',
     ),
     tuning: {
       recharge,

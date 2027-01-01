@@ -1,10 +1,9 @@
-import { ISLAND_RADIUS } from '../src/island';
-import { overviewHalfWidth } from '../src/island-camera';
 import assert from 'node:assert/strict';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { createServer, preview } from 'vite';
 import { UPGRADES } from '../src/content';
 import { type CampaignDrive, upgradePriority } from './qa-drive';
+import { assertModalFits } from './qa-modal';
 
 const viewport = { width: 800, height: 500 };
 const timeout = 5_000;
@@ -98,10 +97,19 @@ async function checkHose(page: Page) {
   );
 }
 
-async function checkFreshShift(page: Page) {
-  await checkText(page, '#phase-name', 'Prep');
-  await checkText(page, '#wave-number', 'Wave 1');
-  await checkText(page, '#wave-limit', '/19');
+async function checkFreshShift(page: Page, mobile = false) {
+  if (mobile)
+    await page.waitForFunction(
+      () =>
+        document.getElementById('phase-name')?.textContent === 'Prep' &&
+        document.getElementById('wave-number')?.textContent === 'Wave 1' &&
+        document.getElementById('wave-limit')?.textContent === '/19',
+    );
+  else {
+    await checkText(page, '#phase-name', 'Prep');
+    await checkText(page, '#wave-number', 'Wave 1');
+    await checkText(page, '#wave-limit', '/19');
+  }
   await checkText(page, '#civic-points', '36');
   await page.waitForFunction(() =>
     ['#water-meter', '#health-meter'].every((selector) => {
@@ -167,6 +175,10 @@ async function checkTouchPlay(browser: Browser, url: string) {
     contacts.set(id, { id, x: Math.round(x), y: Math.round(y) });
     await send('touchStart');
   };
+  const move = async (id: number, x: number, y: number) => {
+    contacts.set(id, { id, x: Math.round(x), y: Math.round(y) });
+    await send('touchMove');
+  };
   const up = async (id: number) => {
     contacts.delete(id);
     await send('touchEnd');
@@ -179,32 +191,60 @@ async function checkTouchPlay(browser: Browser, url: string) {
   try {
     await page.goto(url);
     await page.locator('#open-briefing').tap();
-    await page.locator('#briefing').getByText('Left stick', { exact: true }).waitFor();
+    await page.locator('#briefing').getByText('Sticks', { exact: true }).waitFor();
     await page.locator('#close-briefing').tap();
     if (process.env.QA_TOUCH_SCREENSHOTS) await page.screenshot({ path: '/tmp/sb-arcade-menu.png' });
     await page.locator('#start-run').tap();
     await page.locator('#hud[data-phase="prep"]').waitFor();
-    await checkFreshShift(page);
+    await checkFreshShift(page, true);
     const rig = page.locator('#hud .touch-rig');
     await rig.waitFor();
+    assert(await page.locator('.mobile-vitals').isVisible());
+    assert.equal(await page.locator('.mobile-wave').textContent(), '1/19');
+    assert.equal(await page.locator('#hud .hud-top .shift-clock').count(), 0);
+    assert.equal(await page.locator('#mobile-status-sheet .shift-clock').count(), 1);
+    assert.equal(
+      await page.locator('#scrap-chain').evaluate((node) => {
+        const chain = node as HTMLElement;
+        const wasHidden = chain.hidden;
+        chain.hidden = false;
+        const display = getComputedStyle(chain).display;
+        chain.hidden = wasHidden;
+        return display;
+      }),
+      'none',
+      'killstreak badge is hidden on the mobile HUD',
+    );
+    assert((await page.locator('#hud .bearing').count()) > 0, 'landing bearing marks exist on mobile');
+    assert.deepEqual(
+      await page.locator('#hud .bearing').evaluateAll((marks) =>
+        marks.map((mark) => {
+          const node = mark as HTMLElement;
+          const wasHidden = node.hidden;
+          node.hidden = false;
+          const display = getComputedStyle(node).display;
+          node.hidden = wasHidden;
+          return display;
+        }),
+      ),
+      Array.from({ length: await page.locator('#hud .bearing').count() }, () => 'none'),
+      'landing bearing marks are hidden on the mobile HUD',
+    );
+    assert(await page.locator('#map-view').isHidden(), 'mobile HUD has no Map button');
+    assert(
+      await page.locator('.hud-right .fullscreen-button').isHidden(),
+      'mobile HUD has no fullscreen button',
+    );
+    assert.equal(await page.locator('.mission-strip .kit-meter').count(), 0);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 
     const street = page.locator('#street');
-    const mapView = page.getByRole('button', { name: 'Map', exact: true });
     await street.and(page.locator('[data-camera=follow]')).waitFor();
     if (process.env.QA_TOUCH_SCREENSHOTS) await page.screenshot({ path: '/tmp/sb-arcade-prep.png' });
-    await mapView.tap();
-    assert.equal(await mapView.getAttribute('aria-pressed'), 'true');
-    await street.and(page.locator('[data-camera=district]')).waitFor();
+    await page.locator('#mobile-build-tab').tap();
     await page.locator('.build-button[data-kind="sprinkler"]').tap();
-    const map = await box('#street');
-    const horizontal = overviewHalfWidth(ISLAND_RADIUS, map.width / map.height);
-    const scale = map.width / (2 * horizontal);
-    const referenceScale = 800 / (2 * 11.9 * 1.6);
-    const floor = [
-      Math.round(map.x + map.width / 2 + (52 * scale) / referenceScale),
-      Math.round(map.y + map.height / 2 + (8 * scale) / referenceScale),
-    ] as const;
+    // One tile east of the mech in the 360 × 740 follow view.
+    const floor = [208, 370] as const;
     const tools = page.locator('#build-tools');
     await tools.and(page.locator('[data-placement=ready]')).waitFor();
     assert(!(await page.getByText('This tile is unavailable.', { exact: true }).isVisible()));
@@ -214,12 +254,13 @@ async function checkTouchPlay(browser: Browser, url: string) {
     await page.touchscreen.tap(...floor);
     await checkText(page, '#civic-points', '18');
 
+    await page.locator('#mobile-build-tab').tap();
     await page.locator('.build-button[data-kind=cabinet]').tap();
     await checkText(page, '#build-price', '14 CP');
     await page.touchscreen.tap(...floor);
     await tools.and(page.locator('[data-placement=invalid][data-preview=blocked]')).waitFor();
     await checkText(page, '#build-hint', 'Tile blocked');
-    const next = [floor[0] + Math.round(scale), floor[1]] as const;
+    const next = [floor[0] + 28, floor[1]] as const;
     await page.touchscreen.tap(...next);
     await tools.and(page.locator('[data-placement=confirm][data-preview=valid]')).waitFor();
     await checkText(page, '#civic-points', '18');
@@ -227,12 +268,12 @@ async function checkTouchPlay(browser: Browser, url: string) {
     await checkText(page, '#civic-points', '4');
     await checkText(page, '#build-hint', 'Not enough CP');
 
-    await mapView.tap();
-    assert.equal(await mapView.getAttribute('aria-pressed'), 'false');
-    await street.and(page.locator('[data-camera=follow]')).waitFor();
+    assert(await street.and(page.locator('[data-camera=follow]')).isVisible());
 
-    const pad = await box('#hud .touch-pad');
-    await down(1, pad.x + pad.width * 0.27, pad.y + pad.height / 2);
+    // Touch anywhere in the left playfield zone and drag: the stick spawns under the finger.
+    await down(1, 60, 690);
+    await move(1, 20, 690);
+    assert(await page.locator('#hud .touch-pad.is-held').isVisible());
     await page.waitForFunction(
       () =>
         !document.getElementById('interaction')!.hidden &&
@@ -245,8 +286,8 @@ async function checkTouchPlay(browser: Browser, url: string) {
     await rig.waitFor();
 
     // Approach at part stick and sample every frame: locator backoff can walk past the tap.
-    const offset = pad.width / 2 - 11;
-    await down(1, pad.x + pad.width / 2, pad.y + offset);
+    await down(1, 60, 640);
+    await move(1, 60, 580);
     await page.waitForFunction(
       () =>
         !document.getElementById('interaction')!.hidden &&
@@ -254,15 +295,23 @@ async function checkTouchPlay(browser: Browser, url: string) {
     );
     await up(1);
     await page.locator('#skip-prep').tap();
-    await checkText(page, '#phase-name', 'Defense');
+    await page.waitForFunction(() => document.getElementById('phase-name')?.textContent === 'Defense');
 
     // Keep an active joystick contact inside its dead zone so the spray and
     // cancellation checks don't drift away from the tap while reading the HUD.
-    const combatPad = await box('#hud .touch-pad');
-    await down(1, combatPad.x + combatPad.width / 2, combatPad.y + combatPad.height / 2);
-    await down(2, map.x + map.width * 0.6, map.y + map.height * 0.4);
+    await down(1, 60, 690);
+    await page.waitForTimeout(250);
+    assert.equal(
+      await page.locator('#water-meter').evaluate((node: HTMLProgressElement) => node.value),
+      300,
+      'left-half touch in combat must not spray or drain water',
+    );
+    const court = await box('#street');
+    await down(2, court.x + court.width * 0.6, court.y + court.height * 0.4);
     const activeGauge = page.locator('#hud .dash-water[data-pressure="hose"]');
-    await activeGauge.waitFor();
+    await page.waitForFunction(
+      () => document.querySelector('#hud .dash-water')?.getAttribute('data-pressure') === 'hose',
+    );
     assert.notEqual(
       await activeGauge
         .locator('.dash-dial-body')
@@ -277,10 +326,18 @@ async function checkTouchPlay(browser: Browser, url: string) {
     // Cancel both contacts as a mobile browser would on interruption.
     contacts.clear();
     await send('touchCancel');
-    await page.locator('#hud .dash-water[data-pressure="idle"]').waitFor();
+    await page.waitForFunction(
+      () => document.querySelector('#hud .dash-water')?.getAttribute('data-pressure') === 'idle',
+    );
     assert.equal(
       await page
         .locator('#hud .touch-pad span')
+        .evaluate((node) => (node as HTMLElement).style.transform),
+      '',
+    );
+    assert.equal(
+      await page
+        .locator('#hud .touch-aim span')
         .evaluate((node) => (node as HTMLElement).style.transform),
       '',
     );
@@ -291,6 +348,13 @@ async function checkTouchPlay(browser: Browser, url: string) {
 
     await page.locator('#pause-game').tap();
     await page.getByRole('heading', { name: 'Shift paused' }).waitFor();
+    assert(
+      await page.locator('.pause-guides .fullscreen-button').isVisible(),
+      'fullscreen stays reachable in the pause menu',
+    );
+    await page.locator('#stick-size').fill('1.7');
+    assert.equal(await page.locator('#stick-size').inputValue(), '1.7');
+    await assertModalFits(page, '#settings', 'pause menu portrait');
     await page.locator('#resume-game').tap();
     await rig.waitFor();
     await page.locator('[data-action="pulse"]').tap();
@@ -307,7 +371,40 @@ async function checkTouchPlay(browser: Browser, url: string) {
     await rig.waitFor();
     assert((await box('#street')).height >= 180);
     assert(await page.locator('[data-action="use"]').isVisible());
-    assert(await page.locator('[data-action="glide"]').isVisible());
+    assert.equal(
+      await page.locator('[data-action="glide"], [data-action="dash"]').count(),
+      0,
+      'Glide and Dash are gesture-driven on touch',
+    );
+    const arc = await page.locator('.touch-action:visible').evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const box = button.getBoundingClientRect();
+        return {
+          action: button.getAttribute('data-action'),
+          x: box.x,
+          y: box.y,
+          w: box.width,
+          h: box.height,
+          right: box.right,
+          bottom: box.bottom,
+          angle: getComputedStyle(button).getPropertyValue('--angle').trim(),
+        };
+      }),
+    );
+    assert.deepEqual(
+      arc.map(({ action }) => action),
+      ['burst', 'pulse', 'use'],
+    );
+    assert.equal(new Set(arc.map(({ angle }) => angle)).size, 3, 'quick actions fan into an arc');
+    for (const button of arc) {
+      assert(button.w >= 44 && button.h >= 44);
+      assert(button.x >= 0 && button.y >= 0 && button.right <= 740 && button.bottom <= 360);
+    }
+    await page.locator('#pause-game').tap();
+    await page.getByRole('heading', { name: 'Shift paused' }).waitFor();
+    await assertModalFits(page, '#settings', 'pause menu landscape');
+    await page.locator('#resume-game').tap();
+    await page.locator('#settings').waitFor({ state: 'hidden' });
     if (process.env.QA_TOUCH_SCREENSHOTS)
       await page.screenshot({ path: '/tmp/sb-arcade-landscape.png' });
   } catch (error) {
@@ -425,6 +522,9 @@ async function checkNewDistrict(page: Page, wave: number, district: string) {
   await checkText(page, '#district-name', district);
   assert(await page.locator('#summary').isHidden());
   assert(await page.locator('#yokai-hud').isHidden());
+  assert(await page.locator('#receiver-hud').isHidden());
+  const policy = await page.locator('#policy-text').innerText();
+  assert.doesNotMatch(policy, /current starts|railcar|numbered pad/i);
   const map = page.locator('#map-view');
   await map.click();
   assert.equal(await map.getAttribute('aria-pressed'), 'true');

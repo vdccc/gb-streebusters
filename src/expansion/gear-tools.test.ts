@@ -157,40 +157,63 @@ test('G12 rejects heavies, distant properties and a blocked lure tile', () => {
 });
 
 test('G13 uses the last heading and hits the nearest hull only, with Gate but no streak', () => {
-  const { game, ctx, tool, spawn } = fixture('G13', 2);
+  const { game, ctx, tool, frame, spawn } = fixture('G13', 2);
   const heavy = spawn('dozer', 3.5);
   const behind = spawn('clerk', 7.5);
   const lead = spawn('clerk', 6.5);
   heavy.hp = 0;
   game.survivors.rank.gate = 2;
   tool.wreck!(ctx, heavy, 'needle');
+  expect(lead.hp).toBe(100);
+  for (let i = 0; i < 12; i++) tool.settle!(ctx, frame);
   expect(lead.hp).toBeCloseTo(100 - 18 * 1.24);
   expect(lead.directHit).toBeUndefined();
   expect(behind.hp).toBe(100);
   game.combatTick = 300;
   heavy.facing = 0;
   tool.wreck!(ctx, heavy, 'needle');
+  for (let i = 0; i < 12; i++) tool.settle!(ctx, frame);
   expect(lead.hp).toBeCloseTo(100 - 18 * 1.24);
 });
 
 test('G13 stops at cover, misses on cooldown and cannot chain another plate', () => {
-  const { game, ctx, tool, spawn } = fixture('G13', 3);
+  const { game, ctx, tool, frame, spawn } = fixture('G13', 3);
   const heavy = spawn('dozer', 3.5);
   const rear = spawn('clerk', 6.5);
   heavy.hp = 0;
   const wall = game.map.tiles[cellAt(5.5, 0.5)];
-  wall.solid = true;
   tool.wreck!(ctx, heavy, 'needle');
+  tool.settle!(ctx, frame);
+  wall.solid = true;
+  for (let i = 0; i < 12; i++) tool.settle!(ctx, frame);
   expect(rear.hp).toBe(100);
   wall.solid = false;
   game.combatTick = 299;
   tool.wreck!(ctx, heavy, 'needle');
+  for (let i = 0; i < 12; i++) tool.settle!(ctx, frame);
   expect(rear.hp).toBe(100);
   game.combatTick++;
   tool.wreck!(ctx, heavy, 'G13');
+  for (let i = 0; i < 12; i++) tool.settle!(ctx, frame);
   expect(rear.hp).toBe(100);
   tool.wreck!(ctx, heavy, 'pulse');
+  for (let i = 0; i < 12; i++) tool.settle!(ctx, frame);
   expect(rear.hp).toBe(76);
+});
+
+test('a wreck plate strikes a late crossing instead of the original target', () => {
+  const { ctx, tool, frame, spawn } = fixture('G13');
+  const heavy = spawn('dozer', 3.5);
+  const lead = spawn('clerk', 5.5);
+  const crossing = spawn('clerk', 6.5, 2);
+  heavy.hp = 0;
+  tool.wreck!(ctx, heavy, 'needle');
+  tool.settle!(ctx, frame);
+  lead.z = 2;
+  crossing.z = 0.5;
+  for (let i = 0; i < 12; i++) tool.settle!(ctx, frame);
+  expect(lead.hp).toBe(100);
+  expect(crossing.hp).toBe(88);
 });
 
 test('G14 covers only the triggering hit, at most twice per wave', () => {

@@ -22,7 +22,7 @@ const design = {
     'F5 pack; independent column offsets U[-.35,.35), extra approach depth U[0,.75) per Clerk',
   policy: 'Cast tick 0, left 1..45, swap 60, Needle sweep 120..599. Sprinklers at (+/-1,-4).',
   alternative: 'Street Fan: matched press and exploratory hold until Needle swap (60 ticks).',
-  safety: ['10 L per cast', 'no direct damage', 'no side slow', 'finite slow', 'tap reachable'],
+  safety: ['8 L per cast', '26 HP on contact only', 'no side slow', 'finite slow', 'tap reachable'],
 };
 
 function save(name: string, value: unknown) {
@@ -134,7 +134,9 @@ class Trace {
     if (e.kind === 'impact' && e.source === 'W01') this.direct += e.effective;
     if (e.kind !== 'status' || e.source !== 'W01' || e.status !== 'slow') return;
     const id = Number(e.targetId);
-    if (this.slow.has(id) || e.duration !== 36) throw new Error(`Unexpected slow at ${e.tick}`);
+    // F6 holds fire: a later direct hit can renew an expired slow.
+    if (this.slow.get(id) === e.tick || e.duration !== 36)
+      throw new Error(`Unexpected slow at ${e.tick}`);
     this.slow.set(id, e.tick);
   }
 
@@ -178,9 +180,10 @@ function run(base: TrialSpec, arm: Arm) {
   }
   const { game } = s;
   if (base.fixture !== 'F6' && !arm.startsWith('fan')) {
-    if (trace.openingLiters !== 10) throw new Error('Cast price');
+    if (trace.openingLiters !== game.rules.mechanic.W01.cost) throw new Error('Cast price');
     const line = trace.strip;
     const side = arm.startsWith('side');
+    // The pack starts beyond launch range. Only a crossing, not a direct hit, is possible.
     if (!line || line.duration !== 144 || trace.direct || (side && trace.slow.size))
       throw new Error(`Invalid clear lane: ${base.seed} ${arm}`);
     const actual = [line.x, line.z, line.endX, line.endZ];
@@ -197,6 +200,17 @@ function run(base: TrialSpec, arm: Arm) {
     water: game.player.water,
     survivors: game.enemies.length,
   };
+}
+
+function contactControl() {
+  const session = new TrialSession(recipe(fixture('F1'), 'on'));
+  const { game } = session;
+  const target = game.enemies[0];
+  const start = target.hp;
+  for (let tick = 0; tick < 12; tick++) step(session, 'on');
+  const damage = start - target.hp;
+  if (game.liters !== 8 || damage !== 26) throw new Error('Loom contact control');
+  return { damage, liters: game.liters };
 }
 
 function sample(base: TrialSpec) {
@@ -268,7 +282,7 @@ const pack = sample(fixture('F3', { variant: 'pack' }));
 const lot = sample(fixture('F5', { variant: 'pack' }));
 const refill = fixture('F6');
 const tap = { off: run(refill, 'off'), on: run(refill, 'on'), fan: run(refill, 'fan') };
-save('controls', { pack, lot, tap });
+save('controls', { contact: contactControl(), pack, lot, tap });
 if (tap.on.firstDraw === null || tap.on.firstDraw !== tap.off.firstDraw) throw new Error('Blocked tap');
 const result = batch('pilot', pilot);
 const size = confirmationSize(result.across.sd ?? 0, design.target - design.margin);

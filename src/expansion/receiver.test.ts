@@ -143,7 +143,12 @@ test('exposure includes its last tick, closes through recovery and remembers par
 
 test('a held prime routes once and hurts; a routed strip stops at the far pad edge', () => {
   const { boss, run, player, valves } = duel();
-  run(222, west);
+  run(211, west);
+  expect(player.hp).toBe(100);
+  expect(boss.routed).toBe(2);
+  run(1, west);
+  expect(player.hp).toBe(84);
+  run(10, west);
   expect(player.hp).toBe(84);
   expect(boss.routed).toBe(2);
   run(540, west);
@@ -238,4 +243,16 @@ test('a tuning edit cannot move an announced lock; next intake latches the new s
   expect(boss.phase).toBe('lock');
   run(192 + 181, apron);
   expect(boss.phase).toBe('discharge');
+});
+
+test('a short discharge cannot spend an unreachable prime or expose its hatch', () => {
+  const { game, boss, run, valves } = duel();
+  game.rules = applyEdits(game.rules, [{ kind: 'number', key: 'boss.receiver.discharge', value: 1 }]);
+  run(210, west);
+  expect(boss.candidate).toBeUndefined();
+  expect(boss.length).toBeLessThan(HEADER.x - west.x - 1);
+  run(2, west);
+  expect(valves.pads[1].primed).toBe(true);
+  expect(boss.phase).toBe('bypass');
+  expect(game.player.hp).toBe(100);
 });

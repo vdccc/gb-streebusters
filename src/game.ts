@@ -1,4 +1,5 @@
 import type { NozzlePair } from './nozzle-pair';
+import { isCasualNozzle } from './nozzles';
 import { TrialRandom } from './polygon/random';
 import { afterDefense, CAMPAIGN_WAVES, YOKAI_AFTER } from './progression';
 import { Mechanics } from './expansion/runtime';
@@ -8,6 +9,7 @@ import { Receiver } from './expansion/receiver';
 import { Lockworks } from './expansion/lockworks';
 import { Exchange } from './expansion/exchange';
 import { Spillway } from './expansion/spillway';
+import { ValveBank } from './expansion/valves';
 import type { Machinery } from './model';
 import type { Footprint } from './expansion/contracts';
 import { Observation } from './polygon/observe';
@@ -67,6 +69,7 @@ import {
   NO_CELL,
 } from './world';
 import { ScrapStreak } from './streak';
+import type { FlightPose } from './flight';
 
 export const STEP = 1 / 60;
 export const EMERGENCY_TANK = { price: 12, liters: 40, limit: 5 } as const;
@@ -228,7 +231,7 @@ export class Game implements GameView {
       this.startFinale();
       return;
     }
-    this.survivors.startWave(this.wave);
+    this.survivors.startWave();
     if (oneCall) {
       this.call = { target: CALL_ORDER[0], missed: 0, limit: MISSED_CALL_LIMIT };
       this.say(
@@ -257,7 +260,7 @@ export class Game implements GameView {
   }
 
   get hazardActive() {
-    return this.phase !== 'combat' || this.combatTick > this.warningTick;
+    return !!this.machinery && (this.phase !== 'combat' || this.combatTick > this.warningTick);
   }
 
   selectedSlot: 0 | 1 = 0;
@@ -282,6 +285,7 @@ export class Game implements GameView {
   }
 
   equip(pair: NozzlePair) {
+    if (!this.trialRandom && !isCasualNozzle(pair.slots[pair.active])) return;
     this.stopHose();
     this.selectedSlot = pair.active;
     this.player.nozzle = pair.slots[pair.active];
@@ -294,9 +298,8 @@ export class Game implements GameView {
       spec.seed,
       tunedDirector ? this.rules.trial.director.mode : spec.director,
     );
-    this.warningTick = spec.hazard?.warningTick ?? 0;
     if (!this.trial && spec.terminal !== 'campaign') throw new Error('Fixture outside trial');
-    this.survivors.campaignWave = spec.wave;
+    this.fight.clearFlights();
     this.map = structuredClone(spec.terrain);
     if (spec.edits.some((edit) => edit.key === 'economy.lot.hp')) {
       for (const lot of this.map.objectives) {
@@ -312,10 +315,9 @@ export class Game implements GameView {
     this.emergencyTanks = spec.reserves;
     this.pressure = spec.pressure;
     this.scenery.restore(spec.props);
-    this.setupMachinery();
-    if (spec.hazard?.enabled === false) this.warningTick = Number.MAX_SAFE_INTEGER;
-    if (spec.encounter === 'receiver' && this.machinery instanceof Spillway)
-      this.receiver = new Receiver(this, this.machinery.valves);
+    this.machinery = this.practiceMachinery(spec);
+    this.warningTick = this.machinery ? (spec.hazard?.warningTick ?? 0) : 0;
+    if (spec.encounter === 'receiver') this.receiver = new Receiver(this, new ValveBank());
     if (spec.encounter === 'yokai') this.yokai = new Yokai(this);
 
     const { position, velocity, aim, ...stats } = spec.player;
@@ -345,12 +347,11 @@ export class Game implements GameView {
   }
 
   get valves() {
-    return this.machinery instanceof Spillway ? this.machinery.valves : undefined;
+    return this.machinery instanceof Spillway ? this.machinery.valves : this.receiver?.valves;
   }
 
   private prepareDispatch() {
     if (this.call || this.wave <= 10) return;
-    this.machinery?.reset();
     this.dispatch = planDispatch({
       wave: this.wave,
       short: this.short,
@@ -366,16 +367,18 @@ export class Game implements GameView {
     });
   }
 
-  private setupMachinery() {
-    const { district } = this.map;
-    this.machinery =
-      district === 'lockworks'
-        ? new Lockworks()
-        : district === 'exchange'
-          ? new Exchange()
-          : district === 'spillway'
-            ? new Spillway()
-            : undefined;
+  private practiceMachinery(spec: TrialSpec): Machinery | undefined {
+    if (!this.trial || spec.terminal === 'campaign' || spec.hazard?.enabled === false) return;
+    if (spec.fixture === 'F4' && spec.variant === 'car') return new Exchange();
+    if (spec.fixture !== 'F8') return;
+    switch (this.map.district) {
+      case 'lockworks':
+        return new Lockworks();
+      case 'exchange':
+        return new Exchange();
+      case 'spillway':
+        return new Spillway();
+    }
   }
 
   damageMech(damage: number, source: string) {
@@ -430,6 +433,18 @@ export class Game implements GameView {
 
   get threats() {
     return this.fight.threats.bolts;
+  }
+
+  get flights() {
+    return this.fight.flights;
+  }
+
+  get splashes(): readonly FlightPose[] {
+    return this.fight.splashes.poses;
+  }
+
+  get defenseFlights() {
+    return this.fight.defenseFlights;
   }
 
   get airdrops() {
@@ -526,7 +541,7 @@ export class Game implements GameView {
 
     this.clock(dt);
     if (this.phase === 'combat') {
-      if (!this.mechanics && (this.trial || this.wave > 10)) {
+      if (!this.mechanics) {
         this.mechanics = new Mechanics(this.combat);
         this.survivors.onPickup = (drop) => {
           if (drop.value)
@@ -616,10 +631,22 @@ export class Game implements GameView {
   }
 
   // The garage and simulation tests exercise real controls without advancing a shift.
+  resetPractice(offsets: readonly number[], distance: number) {
+    this.phase = 'combat';
+    this.fight.clear();
+    this.mechanics = new Mechanics(this.combat);
+    this.combatTick = 0;
+    this.fight.preparePlates(offsets, distance);
+  }
+
   stepPractice(dt: number, input: Input) {
     this.clock(dt);
+    this.mechanics?.preMove(input);
     this.movePlayer(dt, input);
+    this.mechanics?.run('postMove');
     this.fight.practiceHose(dt, input);
+    this.mechanics?.settle();
+    this.combatTick++;
     if (this.player.water <= 0) this.player.boosted = this.player.thrusting = false;
   }
 
@@ -1143,10 +1170,9 @@ export class Game implements GameView {
       case 'yokai':
         return this.startFinale();
       case 'receiver': {
-        if (!(this.machinery instanceof Spillway)) throw new Error('Receiver requires Spillway');
-        this.machinery.reset();
+        if (this.map.district !== 'spillway') throw new Error('Receiver requires Spillway');
         this.dispatch = undefined;
-        this.receiver = new Receiver(this, this.machinery.valves);
+        this.receiver = new Receiver(this, new ValveBank());
         this.phase = 'prep';
         this.timer = this.durations[0];
         this.notice = null;
@@ -1204,7 +1230,7 @@ export class Game implements GameView {
     this.yokai = new Yokai(this);
     this.phase = 'prep';
     this.timer = this.durations[0];
-    this.survivors.startWave(this.wave);
+    this.survivors.startWave();
     this.notice = null;
     this.supply(this.player.tank - this.player.water, 'duel');
     this.restore(MECH_REPAIR.health, 'duel');
@@ -1227,7 +1253,7 @@ export class Game implements GameView {
     this.wave++;
     // Redeem banked picks in prep using this wave’s single reroll.
     this.observe?.emit('campaign', this.wave, { kind: 'phase', phase: 'prep', wave: this.wave });
-    this.survivors.startWave(this.wave);
+    this.survivors.startWave();
     this.phase = 'prep';
     this.timer = this.durations[0];
     const next = districtFor(this.wave);
@@ -1275,6 +1301,7 @@ export class Game implements GameView {
     this.fight.landings.clear();
     this.fight.threats.clear();
     this.fight.clearEchoes();
+    this.fight.clearFlights();
     this.survivors.endWave();
     this.streak.end();
     this.evicted = evicted;
@@ -1288,10 +1315,6 @@ export class Game implements GameView {
     this.phase = evicted ? 'eviction' : 'defeat';
     this.timer = evicted ? REZONING : EVACUATION;
     const destroyed = !evicted && this.player.hp <= 0;
-    if (destroyed) {
-      if (this.player.rounds) this.player.rounds.length = 0;
-      this.player.railShot = undefined;
-    }
     this.signal(evicted ? 'stamp' : 'defeat', this.player, destroyed ? 1 : undefined);
   }
 
@@ -1335,7 +1358,9 @@ export class Game implements GameView {
     const key = index * this.map.tiles.length + playerCell;
     if (key === this.placementKey) return this.placementValid;
     this.placementKey = key;
-    if (this.machinery) {
+    const { district } = this.map;
+    const chapterTwo = district === 'lockworks' || district === 'exchange' || district === 'spillway';
+    if (chapterTwo) {
       this.haulRoutes ??= new HaulRoutes();
       if (!this.haulRoutes.allows(this.map, this.blocked, this.layoutRevision, index))
         return (this.placementValid = false);
@@ -1348,7 +1373,7 @@ export class Game implements GameView {
     routes.fill(this.blocked, index);
     const reachable = (at: Point) => routes.distance[cellAt(at.x, at.z)] >= 0;
     this.placementValid =
-      (!this.machinery || (reachable(this.map.start) && gates.every(reachable))) &&
+      (!chapterTwo || (reachable(this.map.start) && gates.every(reachable))) &&
       (!taps.length || reachable(taps[0])) &&
       reachable(helper) &&
       objectives.every(
@@ -1428,7 +1453,6 @@ export class Game implements GameView {
   }
 
   private loadCivicSites() {
-    this.setupMachinery();
     this.scrap.clear();
     this.scenery = this.newScenery();
     const { start, taps, helper, gates } = this.map;

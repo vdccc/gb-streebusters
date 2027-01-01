@@ -57,28 +57,81 @@ function motion(page: Page) {
 
 async function touchControls(page: Page) {
   const cdp = await page.context().newCDPSession(page);
-  const point = async (selector: string, id: number, x = 0.5) => {
-    const box = await page.locator(selector).boundingBox();
-    assert(box, selector);
-    return { id, x: box.x + x * box.width, y: box.y + box.height / 2 };
+  const { width, height } = page.viewportSize()!;
+  const pad = await page.locator('#hud .touch-pad').boundingBox();
+  const range = Math.max(24, (pad?.width ?? 96) * 0.3);
+  // Past the slide ring for Glide, and around 0.6 range for a non-gliding
+  // Kickturn reverse steer.
+  const slideDx = Math.max(30, Math.round(range * 1.3));
+  const reverseDx = Math.round(range * 0.6);
+  type Contact = { id: number; x: number; y: number };
+  const contacts: Contact[] = [];
+  const base = { x: Math.min(56, width * 0.2), y: height - 60 };
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd') =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...contacts] });
+  const release = async () => {
+    if (!contacts.length) return;
+    contacts.length = 0;
+    await send('touchEnd');
   };
-  const press = (...touchPoints: { id: number; x: number; y: number }[]) =>
-    cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
-  const forward = await point('.touch-pad', 1, 0.88);
-  const glide = await point('[data-action="glide"]', 2);
   return {
-    thrust: () => press(forward, glide),
-    release: () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }),
-    reverse: async () => press(await point('.touch-pad', 3, 0.12)),
-    dash: async (coasting: boolean) => {
-      const dash = await point('[data-action="dash"]', 4);
-      if (coasting) return press(dash);
-      return press(forward, glide, dash);
+    thrust: async () => {
+      contacts.push({ id: 1, x: base.x, y: base.y });
+      await send('touchStart');
+      contacts[0].x = base.x + slideDx;
+      await send('touchMove');
+    },
+    release,
+    reverse: async () => {
+      contacts.push({ id: 3, x: base.x, y: base.y });
+      await send('touchStart');
+      contacts[0].x = base.x - reverseDx;
+      await send('touchMove');
+    },
+    dash: async () => {
+      // Quick two taps in the left half; the sliding finger may stay down.
+      await page.evaluate(
+        ({ x, y }) => {
+          const canvas = document.getElementById('street')!;
+          for (let tap = 0; tap < 2; tap++) {
+            const init: PointerEventInit = {
+              pointerId: 40 + tap,
+              pointerType: 'touch',
+              clientX: x,
+              clientY: y,
+              bubbles: true,
+              cancelable: true,
+              isPrimary: false,
+              button: 0,
+              buttons: 1,
+            };
+            canvas.dispatchEvent(new PointerEvent('pointerdown', init));
+            canvas.dispatchEvent(new PointerEvent('pointerup', { ...init, buttons: 0 }));
+          }
+        },
+        { x: base.x + 20, y: base.y - 40 },
+      );
     },
   };
 }
 
+async function enterCombat(page: Page) {
+  if ((await page.locator('#hud').getAttribute('data-phase')) === 'combat') return;
+  const skip = await page.locator('#skip-prep').boundingBox();
+  assert(skip);
+  const point = [skip.x + skip.width / 2, skip.y + skip.height / 2] as const;
+  // Chromium suppresses the first synthesized tap after a touch drag while the test clock is paused.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.touchscreen.tap(...point);
+    await advance(page, 2);
+    if ((await page.locator('#hud').getAttribute('data-phase')) === 'combat') return;
+  }
+  assert.equal(await page.locator('#hud').getAttribute('data-phase'), 'combat');
+}
+
 async function kickturn(page: Page, touch: boolean) {
+  // Touch slide gestures are combat-only, so enter combat before testing powered turns.
+  if (touch) await enterCombat(page);
   const pad = touch ? await touchControls(page) : null;
   if (pad) await pad.thrust();
   else {
@@ -131,24 +184,46 @@ async function checkTargets(page: Page) {
         name: button.getAttribute('data-action'),
         fits: x >= 0 && y >= 0 && right <= innerWidth && bottom <= innerHeight,
         reachable: width >= 44 && height >= 44 && button.contains(center),
+        hidden: (button as HTMLButtonElement).hidden,
+        hit: center ? `${center.tagName}#${center.id}.${center.className}` : 'none',
+        rect: [x, y, width, height],
       };
     }),
   );
-  for (const action of ['glide', 'dash', 'burst', 'pulse', 'use']) {
+  const state = await page.evaluate(() => ({
+    cls: document.documentElement.className,
+    phase: document.getElementById('hud')?.dataset.phase,
+    rigHidden: document.querySelector<HTMLElement>('#hud .touch-rig')?.hidden,
+  }));
+  assert.equal(targets.filter(({ name }) => name === 'glide' || name === 'dash').length, 0);
+  for (const action of ['burst', 'pulse', 'use']) {
     const target = targets.find(({ name }) => name === action);
-    assert(target?.fits && target.reachable, `${action}: visible 44px target with a clear center`);
+    assert(
+      target?.fits && target.reachable,
+      `${action}: visible 44px target with a clear center ${JSON.stringify({ target, state })}`,
+    );
   }
+  const arc = await page.locator('.touch-action:visible').evaluateAll((buttons) =>
+    buttons.map((button) => ({
+      name: button.getAttribute('data-action'),
+      angle: getComputedStyle(button).getPropertyValue('--angle').trim(),
+    })),
+  );
+  assert.deepEqual(
+    arc.map(({ name }) => name),
+    ['burst', 'pulse', 'use'],
+  );
+  assert.equal(new Set(arc.map(({ angle }) => angle)).size, 3, 'quick actions fan into an arc');
 }
 
 async function dashRun(page: Page, touch: boolean, coast: boolean) {
-  if (touch) {
-    const skip = await page.locator('#skip-prep').boundingBox();
-    assert(skip);
-    await page.touchscreen.tap(skip.x + skip.width / 2, skip.y + skip.height / 2);
-  } else await page.keyboard.press('Enter');
-  await advance(page, 2);
+  if (touch) await enterCombat(page);
+  else {
+    await page.keyboard.press('Enter');
+    await advance(page, 2);
+  }
   const status = page.locator('#dash-status');
-  assert(await status.isVisible());
+  if (!touch) assert(await status.isVisible());
   assert.equal(await status.getAttribute('data-dash'), 'idle');
   const pad = touch ? await touchControls(page) : null;
   if (pad) {
@@ -165,7 +240,7 @@ async function dashRun(page: Page, touch: boolean, coast: boolean) {
   assert(before.gliding && before.vx >= 6.5);
   assert.equal(before.thrusting, !coast);
   assert.equal(await status.getAttribute('data-dash'), 'ready');
-  if (pad) await pad.dash(coast);
+  if (pad) await pad.dash();
   else {
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('ArrowRight');
@@ -241,7 +316,7 @@ try {
       await page.waitForFunction(
         () => document.getElementById('dash-kickturns')?.textContent === 'TURN ∞',
       );
-      assert(await turns.isVisible());
+      if (!touch) assert(await turns.isVisible());
       await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
       await kickturn(page, touch);
       await dashRun(page, touch, touch && width < height);

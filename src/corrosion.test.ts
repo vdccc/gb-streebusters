@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { idle } from '../scripts/qa-drive';
 import { FULL_RUST, RUST_STUN, rustStrength } from './corrosion';
 import { Fight } from './fight';
+import { HOSE_SPEED, JET_SPEED } from './flight';
 import { equippedGadgets } from './gadgets';
 import { Game, STEP } from './game';
 import type { EnemyKind } from './model';
@@ -19,20 +20,40 @@ function lane(kind: EnemyKind, rust: number, cooldown = 5) {
   return { game, fight, unit };
 }
 
-test.each(['permit', 'fund', 'market'] as const)('Rust Injector scales only the %s drive', (kind) => {
-  const plain = lane(kind, 0);
-  const rust = lane(kind, 1);
-  for (let i = 0; i < 110; i++) {
-    plain.fight.step(STEP, spray);
-    rust.fight.step(STEP, spray);
-    if (i === 41) expect(rust.unit.x).toBe(plain.unit.x);
+// Slower hulls meet the same packets on different ticks. Compare the total
+// impulse before drag, then start the rust hold at the final impact.
+function drive(kind: EnemyKind, rank: number) {
+  const { unit, fight } = lane(kind, rank);
+  const travel = Math.ceil(6 / (HOSE_SPEED * STEP));
+  let push = 0;
+  let dryTicks = 0;
+  let onsetX = 0;
+  let releaseHp = 0;
+  let wetDrive = 0;
+
+  for (let tick = 0; tick < 110 + travel; tick++) {
+    const { hp, vx } = unit;
+    fight.step(STEP, tick < 110 ? spray : idle);
+    push += unit.vx / (1 - 6 * STEP) - vx;
+    dryTicks = unit.hp < hp ? 0 : dryTicks + 1;
+    if (!dryTicks) wetDrive = unit.travelX!;
+    if (tick === 41) onsetX = unit.x;
+    if (tick === 109) releaseHp = unit.hp;
   }
+  expect(unit.hp).toBeLessThan(releaseHp);
+  return { unit, fight, push, dryTicks, onsetX, wetDrive };
+}
+
+test.each(['permit', 'fund', 'market'] as const)('Rust Injector scales only the %s drive', (kind) => {
+  const plain = drive(kind, 0);
+  const rust = drive(kind, 1);
+  expect(rust.onsetX).toBe(plain.onsetX);
   expect(rust.unit.hp).toBe(plain.unit.hp);
-  expect(rust.unit.vx).toBeCloseTo(plain.unit.vx, 8);
-  expect(rust.unit.travelX).toBeCloseTo(plain.unit.travelX! * 0.64, 8);
-  expect(rust.unit.travelX!).toBeGreaterThan(0);
+  expect(rust.push).toBeCloseTo(plain.push, 8);
+  expect(rust.wetDrive).toBeCloseTo(plain.wetDrive * 0.64, 8);
+  expect(rust.wetDrive).toBeGreaterThan(0);
   expect(rust.unit.x).toBeLessThan(plain.unit.x);
-  for (let i = 0; i < 30; i++) rust.fight.step(STEP, idle);
+  for (let i = rust.dryTicks; i < 30; i++) rust.fight.step(STEP, idle);
   expect(rustStrength(rust.unit.corrosion)).toBeCloseTo(1);
   for (let i = 0; i < 30; i++) rust.fight.step(STEP, idle);
   expect(rustStrength(rust.unit.corrosion)).toBeCloseTo(0.5, 1);
@@ -71,12 +92,17 @@ test('same telegraph and strike timing through buildup; Pulse, Counterjet and si
   expect(rust.game.player.hp).toBeLessThan(100);
   expect(rust.game.player.hp).toBe(plain.game.player.hp);
 
-  const { fight, unit } = lane('fund', 1);
+  const { game, fight, unit } = lane('fund', 1);
   unit.x = -1.5;
   fight.sideHit(unit, 1);
   fight.step(STEP, { ...idle, pulse: true });
+  const beforeJet = unit.hp;
   fight.step(STEP, { ...idle, burst: true });
-  expect(unit.wet).toBeGreaterThan(0);
+  expect(unit.hp).toBe(beforeJet);
+  const arrival = Math.ceil(Math.abs(unit.x - game.player.x) / (JET_SPEED * STEP));
+  for (let tick = 1; tick < arrival; tick++) fight.practiceHose(STEP, idle);
+  expect(unit.hp).toBeLessThan(beforeJet);
+  expect(unit.soak).toBeGreaterThan(0);
   expect(unit.corrosion).toBeUndefined();
 });
 
@@ -114,14 +140,10 @@ test.each([
   [2, 0.58],
   [3, 0.52],
 ] as const)('Rust %i slows only drive at saturation, never stunning', (rank, ratio) => {
-  const plain = lane('market', 0);
-  const rust = lane('market', rank);
-  for (let i = 0; i < 110; i++) {
-    plain.fight.step(STEP, spray);
-    rust.fight.step(STEP, spray);
-  }
+  const plain = drive('market', 0);
+  const rust = drive('market', rank);
   expect(rust.unit.hp).toBe(plain.unit.hp);
-  expect(rust.unit.travelX).toBeCloseTo(plain.unit.travelX! * ratio, 8);
+  expect(rust.wetDrive).toBeCloseTo(plain.wetDrive * ratio, 8);
   expect(rust.unit.stun).toBeUndefined();
 });
 
@@ -218,7 +240,7 @@ test('stun pauses both stages of a Roller charge; rust slows only the drive', ()
   expect(unit.x - stopped).toBeCloseTo(12 * STEP * 0.64);
 });
 
-test('banked Rust upgrades wait for their wave and KIT gates, then stop at IV', () => {
+test('banked Rust upgrades follow queued KIT levels and stop at IV', () => {
   const game = new Game(true);
   const kit = game.survivors;
   kit.startWave();
@@ -236,25 +258,18 @@ test('banked Rust upgrades wait for their wave and KIT gates, then stop at IV', 
   pick(false); // KIT 3 still has its guaranteed supply.
   pick(true); // KIT 4, Rust I.
   pick(false); // KIT 5 still too early.
-  pick(false); // KIT 6 on wave 2 cannot offer Rust II.
-  kit.startWave();
+  pick(true); // KIT 6, Rust II.
   expect(game.openFieldDraft()).toBe(true);
   const old = [...kit.choices];
   expect(old).not.toContain('rust');
   expect(game.closeFieldDraft()).toBe(true);
-  kit.startWave(); // Wave 4: Rank II allowed, but never changes a deferred hand.
+  kit.startWave();
   expect(game.openFieldDraft()).toBe(true);
   expect(kit.choices).toEqual(old);
   expect(game.chooseFieldCard(old[0])).toBe(true);
-  pick(true); // KIT 8, Rust II.
+  pick(true); // KIT 8, Rust III.
   pick(false);
-  kit.startWave(); // Wave 5 still too early for III.
-  pick(false);
-  kit.startWave();
-  pick(true); // Wave 6, Rust III.
-  pick(false);
-  kit.startWave();
-  pick(true); // Wave 7, Rust IV.
+  pick(true); // KIT 10, Rust IV.
   expect(kit.rank.rust).toBe(4);
   expect(equippedGadgets(game).find((card) => card.id === 'rust')?.rank).toBe(4);
   while (kit.pending) pick(false);

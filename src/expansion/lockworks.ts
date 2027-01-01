@@ -37,12 +37,11 @@ export const LOCKWORKS = {
     westCross,
     [-10.5, -6.5, -7.5, -5.5],
     [-11.5, -4.5, -6.5, -2.5],
-    // Dry banks for the perpendicular walk out of either channel.
-    [-10.5, -4.5, 10.5, -1.5],
-    [-10.5, 2.5, 10.5, 5.5],
+    // Keep the eastern staging bays and their escorts clear.
+    [6.5, 3.5, 10.5, 4.5],
   ],
-  hazards: channels,
-} satisfies DistrictLayout<'lockworks'>;
+  channels,
+} satisfies DistrictLayout<'lockworks'> & { channels: typeof channels };
 
 function ticks(name: string, shipped: number) {
   return {

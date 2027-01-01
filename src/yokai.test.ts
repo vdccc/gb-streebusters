@@ -37,6 +37,16 @@ function duel(seed?: number) {
   return { game, boss, player: game.player };
 }
 
+test('reflected spray grows from contact at incoming speed without dealing damage', () => {
+  const { game, player, boss } = duel();
+  Object.assign(player, { x: boss.x, z: boss.z + 6 });
+  expect(boss.deflect(player, boss.x, boss.z + 1, 0, -1, false, { speed: 12, mass: 0.2 })).toBe(true);
+  expect(boss.deflection.length).toBe(0);
+  advance(game, 2 * STEP);
+  expect(boss.deflection.length).toBeCloseTo(0.4);
+  expect(player.hp).toBe(100);
+});
+
 test('a frontal Railgun discharge deflects and starts a counterthrust on the firing tick', () => {
   const { game, player, boss } = duel();
   Object.assign(player, { x: boss.x, z: boss.z + 6, nozzle: 'hammer', mutator: 'railgun' });
@@ -47,6 +57,7 @@ test('a frontal Railgun discharge deflects and starts a counterthrust on the fir
   expect(player.railShot?.age).toBe(0);
   expect(boss.parry).toBeGreaterThan(0);
   expect(boss.deflection.length).toBeGreaterThan(0);
+  expect(boss.deflection.length).toBeLessThan(2.8);
   expect(boss.countering).toBe(true);
   expect(boss.winding).toBe(false);
   expect(boss.action).toBe('thrust');
@@ -166,7 +177,9 @@ test('interrupting spray resets the counter charge', () => {
   const spray = { ...idle, aim: boss, spray: true };
   advance(game, 0.8, spray);
   expect(boss.counterCharge).toBeGreaterThan(0.5);
-  advance(game, 0.22);
+  advance(game, 0.1);
+  expect(boss.counterCharge).toBeGreaterThan(0.5);
+  advance(game, 0.2);
   expect(boss.counterCharge).toBe(0);
   advance(game, 0.6, spray);
   expect(boss.countering).toBe(false);
@@ -658,7 +671,10 @@ test('mask fire reaches distant targets for one second and turns behind a sidest
   boss.damage(boss.parts.body, 999);
   Object.assign(player, { x: boss.x, z: boss.z + 21 });
   for (let i = 0; i < 200 && !game.flameJet; i++) game.step(STEP, idle);
-  advance(game, 0.5);
+  advance(game, 0.1);
+  expect(game.flameJet!.length).toBeLessThan(10);
+  expect(player.hp).toBe(100);
+  advance(game, 0.4);
   expect(game.flameJet!.length).toBeCloseTo(24);
   expect(player.hp).toBeLessThan(100);
   player.x += 7;

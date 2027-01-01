@@ -1,9 +1,10 @@
 import type { Rules } from './rules';
-import { ABRASION_WAVES } from './abrasion';
+import { ABRASION_LEVELS } from './abrasion';
 import { t } from './i18n';
-import type { Point } from './model';
+import type { EnemyKind, Point } from './model';
+import { hullEntry } from './grid';
 import { RUST_GATES } from './corrosion';
-import { GEAR_IDS, type GearId } from './expansion/ids';
+import { GEAR_IDS, isDrillOnly, type GearId } from './expansion/ids';
 import { entries } from './expansion/registry';
 import { forkGroups, forkRecipes } from './expansion/gear-forks';
 
@@ -40,15 +41,15 @@ export const KIT = {
   gate: [
     t('Pressure Gate', 'Клапан давления'),
     t(
-      'Adds 12% side-gear impact per rank. Pair with Drain Bell III or Turbine Bearings III from wave 4.',
-      'Каждый ранг усиливает удары доп. снаряжения на 12%. С волны 4 сочетай со «Сливным колоколом III» или «Подшипниками турбины III».',
+      'Adds 12% side-gear impact per rank. Pair with Drain Bell III or Turbine Bearings III.',
+      'Каждый ранг усиливает удары доп. снаряжения на 12%. Сочетай со «Сливным колоколом III» или «Подшипниками турбины III».',
     ),
   ],
   coil: [
     t('Return Coil', 'Возвратная катушка'),
     t(
-      'Gear recharges 12% faster per rank. Pair with Meter Wasp III from wave 4.',
-      'Каждый ранг ускоряет перезарядку снаряжения на 12%. С волны 4 сочетай с «Осой-счётчиком III».',
+      'Gear recharges 12% faster per rank. Pair with Meter Wasp III.',
+      'Каждый ранг ускоряет перезарядку снаряжения на 12%. Сочетай с «Осой-счётчиком III».',
     ),
   ],
   abrasion: [
@@ -82,8 +83,8 @@ export const KIT = {
   capacitor: [
     t('Capacitor Bank', 'Блок конденсаторов'),
     t(
-      'Each bolt caught by Counterjet stores a charge (max 3). Chain Conductor spends one per chain for +3 damage on each jump.',
-      'Каждый пойманный Контрструёй снаряд даёт один заряд (до 3). «Проводник» тратит заряд на цепь и наносит +3 урона за каждый скачок.',
+      'Counterjet stores up to 3 caught bolts. Chain Conductor spends one per discharge for +3 damage to each bot it shocks.',
+      'Контрструя копит до трёх зарядов за перехват снарядов. «Проводник» тратит один заряд за раз: +3 урона каждому боту, которого ударит током.',
     ),
   ],
   grinding: [
@@ -117,15 +118,15 @@ export const KIT = {
   magnet: [
     t('Salvage Reel', 'Лебёдка'),
     t(
-      'Adds 1.4 m of pickup range per rank. Pair with Drain Bell III from wave 4.',
-      'Каждый ранг даёт +1,4 м к радиусу сбора. С волны 4 сочетай со «Сливным колоколом III».',
+      'Adds 1.4 m of pickup range per rank. Pair with Drain Bell III.',
+      'Каждый ранг даёт +1,4 м к радиусу сбора. Сочетай со «Сливным колоколом III».',
     ),
   ],
   bearings: [
     t('Turbine Bearings', 'Подшипники турбины'),
     t(
-      'Coast with 8% less drag per rank on wet roads. Pair with Pressure Gate from wave 4.',
-      'Каждый ранг снижает трение на мокрой дороге на 8% при езде накатом. С волны 4 сочетай с «Клапаном давления».',
+      'Coast with 8% less drag per rank on wet roads. Pair with Pressure Gate.',
+      'Каждый ранг снижает трение на мокрой дороге на 8% при езде накатом. Сочетай с «Клапаном давления».',
     ),
   ],
   surge: [
@@ -186,7 +187,22 @@ export type Salvage = Point & {
   origin?: Point;
   held?: boolean;
 };
-type Target = Point & { hp: number };
+type Target = Point & { hp: number; radius?: number; kind?: EnemyKind };
+type WaspSource = 'rotor' | 'G15' | 'G16';
+type Clip = (from: Point, dir: Point, distance: number, radius: number, fraction: number) => number;
+
+export type WaspShot = Point & {
+  from: Point;
+  ux: number;
+  uz: number;
+  speed: number;
+  mass: number;
+  remaining: number;
+  damage: number;
+  source: WaspSource;
+  primary?: Target;
+};
+
 export const SALVAGE_CAP = 128;
 export const recipes = {
   surge: [
@@ -219,33 +235,29 @@ export function siblings(card: FieldCard): readonly Evolution[] {
   return group ? group.filter((id) => id !== card) : [];
 }
 
-export function evolutionWave(id: Evolution) {
-  return isGearCard(id) ? 14 : EVOLUTION_WAVE;
-}
-
-export function recipeStatus(kit: FieldKit, id: Evolution, wave: number) {
+export function recipeStatus(kit: FieldKit, id: Evolution) {
   if (kit.cardRank(id)) return 'owned';
   if (siblings(id).some((other) => kit.cardRank(other))) return 'excluded';
-  if (wave < evolutionWave(id)) return 'locked';
   for (const [part, minimum] of kit.rules?.evolution[id].recipe ?? recipes[id]) {
     if (kit.cardRank(part) < minimum) return 'locked';
   }
   return 'eligible';
 }
 
-export const ECHO_GATES = [
-  { wave: 1, level: 2 },
-  { wave: 4, level: 6 },
-  { wave: 7, level: 8 },
-];
-export const EVOLUTION_WAVE = 4;
-export const GLIDE_WAVES = [2, 4, 7];
+export const ECHO_GATES = [2, 6, 8] as const;
+export const GLIDE_LEVELS = [3, 6, 8] as const;
+export const GADGET_LEVEL = 3;
+export const GEAR_LEVEL = 5;
 const NO_CHOICES: readonly FieldCard[] = Object.freeze([]);
 const OPENING_XP = 8;
 const OPENING_DRAFT_GAP = 4.5;
 const SUPPORT_PER_RANK = 0.12;
 const WASP_RANGE = 4.5;
 const WASP_INTERVAL = 1.65;
+const WASP_SPEED = 24;
+const WASP_RADIUS = 0.06;
+// Polygon permits a dart per tick at 15 tiles, plus a Fleet volley already in flight.
+export const MAX_WASP_SHOTS = Math.ceil((15 * 60) / WASP_SPEED) + 2;
 const BELL_INTERVAL = 3.1;
 const BELL_ECHO_STRENGTH = 0.5;
 
@@ -256,7 +268,6 @@ export class FieldKit {
   readonly gear: Partial<Record<GearId, number>> = {};
   private gearQueue?: GearId[];
   private preferRank = false;
-  campaignWave = 0;
   rank = {
     abrasion: 0,
     bumper: 0,
@@ -293,7 +304,8 @@ export class FieldKit {
   ringFlash = 0;
   ringRadius = 0;
   ringOrigin: Point = { x: 0, z: 0 };
-  beams: (Point & { life: number })[] = [];
+  readonly wasps: WaspShot[] = [];
+  private readonly direction = { x: 0, z: 0 };
   drone: Point = { x: 0, z: 0 };
   private serial = 0;
   private defeats = 0;
@@ -346,8 +358,7 @@ export class FieldKit {
     return true;
   }
   private evolutionChoices(slots: number): FieldCard[] {
-    const wave = this.campaignWave || Math.min(this.wavesStarted, EVOLUTION_WAVE);
-    const ready = evolutions.filter((id) => recipeStatus(this, id, wave) === 'eligible');
+    const ready = evolutions.filter((id) => recipeStatus(this, id) === 'eligible');
     const hand: FieldCard[] = [];
     // Both Bell forks take priority together; a lone fork joins the FIFO.
     if (ready[0] === 'surge' && ready[1] === 'basin') {
@@ -372,6 +383,10 @@ export class FieldKit {
     for (let i = queue.length - 1; i > 0; i--) {
       const j = Math.floor(this.random() * (i + 1));
       [queue[i], queue[j]] = [queue[j], queue[i]];
+    }
+    // Remove drill equipment after shuffling so other seeded drafts keep their order.
+    for (let i = queue.length - 1; i >= 0; i--) {
+      if (isDrillOnly(queue[i])) queue.splice(i, 1);
     }
     return queue;
   }
@@ -411,7 +426,7 @@ export class FieldKit {
     const level = this.draftLevel;
     const fresh = !avoid.length;
     const sideTool = fresh && level === 2 && !this.rank.ring && !this.rank.rotor;
-    const introduceRust = fresh && level === 4 && !this.rank.rust;
+    const introduceRust = fresh && level === RUST_GATES[0] && !this.rank.rust;
     const hand = this.evolutionChoices(sideTool || introduceRust ? 2 : 3);
     if (introduceRust) hand.push('rust');
     if (hand.length === 3) {
@@ -423,30 +438,26 @@ export class FieldKit {
     const pool: FieldCard[] = combinations.filter(
       (k) => this.rank[k] < (limits?.[k].maxRank ?? MAX_RANK),
     );
-    const abrasionWave = ABRASION_WAVES[this.rank.abrasion];
     if (
-      abrasionWave &&
-      this.wavesStarted >= abrasionWave &&
-      this.rank.abrasion < (limits?.abrasion.maxRank ?? ABRASION_WAVES.length)
+      level >= ABRASION_LEVELS[this.rank.abrasion] &&
+      this.rank.abrasion < (limits?.abrasion.maxRank ?? ABRASION_LEVELS.length)
     )
       pool.push('abrasion');
     // Use this queued pick's original KIT level, not the total earned so far.
-    const rustGate = RUST_GATES[this.rank.rust];
-    const rustReady = rustGate && this.wavesStarted >= rustGate.wave && level >= rustGate.level;
-    if (rustReady && !introduceRust && this.rank.rust < (limits?.rust.maxRank ?? RUST_GATES.length))
-      pool.push('rust');
-    if (this.wavesStarted >= 2) {
+    const rustReady =
+      level >= RUST_GATES[this.rank.rust] &&
+      this.rank.rust < (limits?.rust.maxRank ?? RUST_GATES.length);
+    if (rustReady && !introduceRust) pool.push('rust');
+    if (level >= GADGET_LEVEL) {
       if (!this.returnJet) pool.push('returnJet');
       if (!this.breakaway) pool.push('breakaway');
       if (!this.capacitor) pool.push('capacitor');
       if (!this.lastDrop) pool.push('lastDrop');
       if (!this.rank.kickturn) pool.push('kickturn');
     }
-    const bumperWave = GLIDE_WAVES[this.rank.bumper];
     if (
-      bumperWave &&
-      this.wavesStarted >= bumperWave &&
-      this.rank.bumper < (limits?.bumper.maxRank ?? GLIDE_WAVES.length)
+      level >= GLIDE_LEVELS[this.rank.bumper] &&
+      this.rank.bumper < (limits?.bumper.maxRank ?? GLIDE_LEVELS.length)
     )
       pool.push('bumper');
 
@@ -464,7 +475,7 @@ export class FieldKit {
     const room = 3 - hand.length - Number(sideTool);
     const unlocked = Math.min(
       limits?.echo.maxRank ?? ECHO_GATES.length,
-      ECHO_GATES.filter((g) => this.wavesStarted >= g.wave && level >= g.level).length,
+      ECHO_GATES.filter((minimum) => level >= minimum).length,
     );
     const echoReady = this.rank.echo < unlocked;
     const newEcho = unlocked > this.echoOfferedAt || this.rank.echo !== this.echoOfferedRank;
@@ -484,7 +495,7 @@ export class FieldKit {
       .map((x) => x.card);
     if (sideTool) hand.push(shuffled.find((c) => c === 'ring' || c === 'rotor')!);
     const fillTo = 3 - guaranteed.length;
-    if (this.campaignWave >= 12 && hand.length < fillTo) this.offerGear(hand, avoid);
+    if (level >= GEAR_LEVEL && hand.length < fillTo) this.offerGear(hand, avoid);
     const fill = (cards: FieldCard[], repeated: boolean) => {
       for (const card of cards) {
         if (hand.length >= fillTo) break;
@@ -591,12 +602,11 @@ export class FieldKit {
   }
   endWave() {
     this.closeDraft();
-    this.beams.length = 0;
+    this.wasps.length = 0;
     this.ringFlash = 0;
     this.echoClock = -1;
   }
-  startWave(campaignWave = 0) {
-    this.campaignWave = campaignWave;
+  startWave() {
     this.wavesStarted++;
     // Prep is already a spending window. Credit any overflow held back by
     // wave one's throttle without disturbing a previously viewed hand.
@@ -645,19 +655,86 @@ export class FieldKit {
     }
     this.bankDrafts();
   }
+  launchWasp(target: Point, range: number, damage: number, source: WaspSource, primary?: Target) {
+    const { x, z } = this.drone;
+    const dx = target.x - x;
+    const dz = target.z - z;
+    const distance = Math.hypot(dx, dz);
+    this.wasps.push({
+      x,
+      z,
+      from: { x, z },
+      ux: distance ? dx / distance : 1,
+      uz: distance ? dz / distance : 0,
+      speed: WASP_SPEED,
+      mass: 0.025,
+      remaining: range,
+      damage,
+      source,
+      primary,
+    });
+  }
+
+  advanceWasps<T extends Target>(
+    dt: number,
+    targets: readonly T[],
+    hit: (target: T, damage: number, shot: WaspShot) => void,
+    clip: Clip | undefined,
+    source: WaspSource,
+  ) {
+    if (dt <= 0) return;
+    let keep = 0;
+    for (const shot of this.wasps) {
+      if (shot.source !== source) {
+        this.wasps[keep++] = shot;
+        continue;
+      }
+      const step = shot.speed * dt;
+      const span = Math.min(step, shot.remaining);
+      this.direction.x = shot.ux;
+      this.direction.z = shot.uz;
+      const wall = clip?.(shot, this.direction, span, WASP_RADIUS, span / step) ?? Infinity;
+      let first = wall;
+      let contact: T | undefined;
+      for (const target of targets) {
+        // Fleet's second dart passes its volley partner's hull, not unrelated obstacles.
+        if (target.hp <= 0 || target === shot.primary) continue;
+        const radius = target.kind && this.rules ? this.rules.enemy[target.kind].radius : target.radius;
+        const entry = hullEntry(
+          target.x - shot.x,
+          target.z - shot.z,
+          shot.ux,
+          shot.uz,
+          WASP_RADIUS + (radius ?? 0),
+          span,
+        );
+        if (entry > span || entry >= first) continue;
+        first = entry;
+        contact = target;
+      }
+      const travel = Math.min(span, first);
+      shot.x += shot.ux * travel;
+      shot.z += shot.uz * travel;
+      shot.remaining -= travel;
+      if (contact) hit(contact, shot.damage, shot);
+      else if (wall > span && shot.remaining > 0) this.wasps[keep++] = shot;
+    }
+    this.wasps.length = keep;
+  }
+
   tick<T extends Target>(
     dt: number,
     p: Point,
     enemies: readonly T[],
-    hit: (target: T, strength: number) => void,
+    hit: (target: T, strength: number, shot?: WaspShot) => void,
+    clip?: Clip,
   ) {
     this.time += dt;
     this.pickup(dt, p);
     const phase = this.time * 2.35;
     this.drone.x = p.x + Math.cos(phase) * 0.84;
     this.drone.z = p.z + Math.sin(phase) * 0.84;
-    for (let i = this.beams.length - 1; i >= 0; i--)
-      if ((this.beams[i].life -= dt) <= 0) this.beams.splice(i, 1);
+    if (this.wasps.length) this.advanceWasps(dt, enemies, hit, clip, 'rotor');
     this.ringFlash = Math.max(0, this.ringFlash - dt);
     const force = 1 + this.rank.gate * SUPPORT_PER_RANK,
       cycle = 1 / (1 + this.rank.coil * SUPPORT_PER_RANK);
@@ -675,9 +752,9 @@ export class FieldKit {
           }
         }
         if (!best) break;
-        hit(best, (2 + 2 * this.rank.rotor) * force * (shot === 0 ? 1 : 0.5));
+        const damage = (2 + 2 * this.rank.rotor) * force * (shot === 0 ? 1 : 0.5);
+        this.launchWasp(best, WASP_RANGE, damage, 'rotor', primary);
         primary ??= best;
-        this.beams.push({ x: best.x, z: best.z, life: 0.17 });
       }
       this.rotorClock = primary ? WASP_INTERVAL * cycle : 0.18;
     }

@@ -1,17 +1,10 @@
-import {
-  compatible,
-  isBaseMutator,
-  isWater,
-  NOZZLE_ORDER,
-  type NozzleId,
-  type Mutator,
-} from './nozzles';
+import { compatible, isCasualNozzle, NOZZLE_ORDER, type NozzleId, type Mutator } from './nozzles';
 
 export type NozzlePair = { slots: [NozzleId, NozzleId]; mutators: [Mutator, Mutator]; active: 0 | 1 };
 
 const valid = (value: unknown): value is NozzleId => NOZZLE_ORDER.some((id) => id === value);
 
-/** Trial and in-run assemblies may use the full catalog. */
+/** Older saves may contain only a single fitting. */
 export function readPair(saved: unknown, legacy?: unknown): NozzlePair {
   if (
     saved &&
@@ -38,15 +31,20 @@ export function readPair(saved: unknown, legacy?: unknown): NozzlePair {
   };
 }
 
-/** Storage predates pairs and may contain a legacy single fitting. Never import late unlocks. */
-export function readGaragePair(saved: unknown, legacy?: unknown): NozzlePair {
-  const fallback = valid(legacy) && !isWater(legacy) ? legacy : 'narrow';
-  const pair = readPair(saved, fallback);
-  if (pair.slots.some(isWater)) return readPair(null, fallback);
-  for (const slot of [0, 1] as const) {
-    if (!isBaseMutator(pair.mutators[slot])) pair.mutators[slot] = 'standard';
-  }
-  return pair;
+/** Polygon keeps the full roster. Migrate only the slots removed from the garage. */
+export function casualPair(pair: NozzlePair): NozzlePair {
+  const [a, b] = pair.slots;
+  const keepA = isCasualNozzle(a);
+  const keepB = isCasualNozzle(b);
+  if (keepA && keepB) return pair;
+  return {
+    slots: [
+      keepA ? a : b === 'narrow' ? 'wide' : 'narrow',
+      keepB ? b : a === 'wide' ? 'narrow' : 'wide',
+    ],
+    mutators: [keepA ? pair.mutators[0] : 'standard', keepB ? pair.mutators[1] : 'standard'],
+    active: pair.active,
+  };
 }
 
 export function tune(pair: NozzlePair, slot: 0 | 1, value: string): NozzlePair {

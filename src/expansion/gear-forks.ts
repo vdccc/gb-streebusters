@@ -1,9 +1,10 @@
+import { impulse } from '../flight';
 import { cellAt } from '../grid';
 import { t } from '../i18n';
 import type { Deployable, Enemy, Objective, Point } from '../model';
 import { knob, type Family, type Mechanic } from './behavior';
 import type { CombatContext, Footprint } from './contracts';
-import { applyHit } from './effects';
+import type { WaspShot } from '../survivors';
 import type { Coupling } from './receiver';
 import { cart } from './gear-tools';
 
@@ -57,15 +58,39 @@ function nearest(ctx: CombatContext, from: Point, range: number) {
   return best;
 }
 
-function wasp(id: 'G15' | 'G16', shoot: (ctx: CombatContext, target: WaspTarget) => void) {
+function wasp(
+  id: 'G15' | 'G16',
+  impact: (ctx: CombatContext, target: WaspTarget, shot: WaspShot) => void,
+) {
+  const end = { x: 0, z: 0 };
+  const combined: WaspTarget[] = [];
   let ready = 0;
   return {
     preMove(ctx: CombatContext) {
       ctx.modifiers.waspDisabled = true;
     },
     settle(ctx: CombatContext) {
-      if (ctx.tick < ready) return;
       const kit = ctx.game.survivors;
+      if (kit.wasps.length) {
+        const face = ctx.game.receiver?.active;
+        if (face) {
+          combined.length = 0;
+          combined.push(face, ...ctx.units);
+        }
+        kit.advanceWasps<WaspTarget>(
+          1 / 60,
+          face ? combined : ctx.units,
+          (target, _, shot) => impact(ctx, target, shot),
+          (from, dir, span, radius, fraction) => {
+            end.x = from.x + dir.x * (span + 1e-8);
+            end.z = from.z + dir.z * (span + 1e-8);
+            const wall = ctx.clip(from, end, radius, fraction);
+            return wall <= span ? wall : Infinity;
+          },
+          id,
+        );
+      }
+      if (ctx.tick < ready) return;
       const tuning = ctx.rules.mechanic[id];
       const target = nearest(ctx, kit.drone, tuning.range);
       if (!target) {
@@ -73,10 +98,11 @@ function wasp(id: 'G15' | 'G16', shoot: (ctx: CombatContext, target: WaspTarget)
         return;
       }
       ready = ctx.tick + Math.ceil(tuning.interval / (1 + (kit.rank.coil * tuning.coil) / 100));
-      kit.beams.push({ x: target.x, z: target.z, life: 0.17 });
-      shoot(ctx, target);
+      const gate = id === 'G15' ? (kit.rank.gate * ctx.rules.mechanic.G15.gate) / 100 : 0;
+      kit.launchWasp(target, tuning.range, tuning.damage * (1 + gate), id);
     },
     endWave() {
+      combined.length = 0;
       ready = 0;
     },
   };
@@ -86,24 +112,8 @@ function nightWatch(): Mechanic {
   let post: Objective | undefined;
   let until = 0;
   const station = { x: 0, z: 0 };
-  const drone = wasp('G15', (ctx, target) => {
-    const { damage, gate } = ctx.rules.mechanic.G15;
-    const kit = ctx.game.survivors;
-    const amount = damage * (1 + (kit.rank.gate * gate) / 100);
-    if ('kind' in target) return ctx.hit(target, amount, 'G15', 0, kit.drone);
-    const receiver = ctx.game.receiver!;
-    applyHit(
-      {
-        kind: 'coupling',
-        id: target.id,
-        poolId: target.id,
-        geometry: target,
-        owner: target,
-        damage: (value) => receiver.damage(target, value),
-      },
-      { amount, source: 'G15' },
-      ctx.observe,
-    );
+  const drone = wasp('G15', (ctx, target, shot) => {
+    ctx.hit(target, shot.damage, 'G15', impulse(shot.mass, shot.speed, 1), shot.from);
   });
   return {
     preMove: drone.preMove,
@@ -173,13 +183,16 @@ function spotter(): Mechanic {
     marked = undefined;
     sight = undefined;
   }
-  const drone = wasp('G16', (ctx, target) => {
+  const drone = wasp('G16', (ctx, target, shot) => {
     clear(ctx, 'replaced');
-    const { duration, damage } = ctx.rules.mechanic.G16;
+    const { duration } = ctx.rules.mechanic.G16;
     marked = target;
     until = ctx.tick + duration;
-    bonus = damage;
-    if ('kind' in target) ctx.status(target).markedUntil = until;
+    bonus = shot.damage;
+    if ('kind' in target) {
+      ctx.status(target).markedUntil = until;
+      ctx.hit(target, 0, 'G16', impulse(shot.mass, shot.speed, 1), shot.from);
+    }
     sight = {
       id: 16,
       source: 'G16',

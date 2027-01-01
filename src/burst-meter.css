@@ -22,9 +22,6 @@
   height: 27px;
 }
 
-.touch-action[data-action='burst'] {
-  position: relative;
-}
 .touch-action[data-action='burst'] .cooldown-ring {
   position: absolute;
   top: 3px;

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { Player } from './model';
 import { GLIDE_MAX_SPEED } from './movement';
-import { NOZZLE_ORDER, type NozzleId } from './nozzles';
+import { NOZZLE_ORDER, rotorAngles, type Mutator, type NozzleId } from './nozzles';
 import { gold, sculpt, water, type Sculpt } from './view-craft';
 
 const navy = 0x0b1c34;
@@ -41,6 +41,21 @@ const TIP: Record<NozzleId, number> = {
 };
 const TRIDENT = [0, 0.19, -0.19];
 const FAN = [0, 0.12, -0.12, 0.24, -0.24];
+
+function ports(modifier: Mutator) {
+  const radius = modifier === 'standard' ? 0.108 : 0.144;
+  return rotorAngles(modifier).map((angle) => ({
+    x: radius * Math.cos(angle),
+    y: radius * Math.sin(angle),
+  }));
+}
+
+const outlets = { standard: ports('standard'), quad: ports('quad'), octo: ports('octo') };
+
+function rotorHead(modifier: Mutator) {
+  return modifier === 'quad' || modifier === 'octo' ? modifier : 'standard';
+}
+
 export const DRIVE = { side: 0.3, height: 0.565, back: 0.545 } as const;
 
 export function cabHeading(p: Player) {
@@ -57,17 +72,34 @@ export function driveHeading(p: Player) {
 /** The visual connection does not move the simulated sweep or extend its clipped endpoint. */
 export function nozzle(p: Player, at: T.Vector3, lane?: number) {
   const yaw = cabHeading(p);
-  const x = Math.sin(yaw);
-  const z = Math.cos(yaw);
+  outletOffset(at, p.nozzle, p.mutator, lane, Math.sin(yaw), Math.cos(yaw));
+  at.x += p.x;
+  at.z += p.z;
+  return at;
+}
+
+export function outletOffset(
+  at: T.Vector3,
+  id: NozzleId,
+  modifier: Mutator,
+  lane: number | undefined,
+  x: number,
+  z: number,
+) {
   let lateral = ARM_X;
+  let height = ARM_Y;
   if (lane !== undefined) {
     // The sweep measures positive angles from +X toward +Z (opposite model yaw).
-    if (p.nozzle === 'triple') lateral += TRIDENT[lane] ?? 0;
-    if (p.nozzle === 'wide') lateral += FAN[lane] ?? 0;
-    if (p.nozzle === 'rotary') lateral += lane ? -0.108 : 0.108;
+    if (id === 'triple') lateral += TRIDENT[lane] ?? 0;
+    if (id === 'wide') lateral += FAN[lane] ?? 0;
+    if (id === 'rotary') {
+      const port = outlets[rotorHead(modifier)][lane];
+      lateral += port.x;
+      height += port.y;
+    }
   }
-  const reach = SOCKET + TIP[p.nozzle];
-  return at.set(p.x + x * reach + z * lateral, ARM_Y, p.z + z * reach - x * lateral);
+  const reach = SOCKET + TIP[id];
+  return at.set(x * reach + z * lateral, height, z * reach - x * lateral);
 }
 
 function helmet(p: Sculpt) {
@@ -239,7 +271,7 @@ function launcher(id: NozzleId, p: Sculpt, z: number) {
 }
 
 // Build the couplings just once; only the selected fitting costs a draw.
-function fitting(id: NozzleId, p: Sculpt) {
+function fitting(id: NozzleId, p: Sculpt, rotor: keyof typeof outlets = 'standard') {
   const z = TIP[id];
   switch (id) {
     case 'narrow':
@@ -263,15 +295,16 @@ function fitting(id: NozzleId, p: Sculpt) {
       p.box(0, 0, z - 0.022, 0.548, 0.063, 0.044, water);
       for (const side of [-1, 1]) p.box(side * 0.286, 0, 0.259, 0.055, 0.152, 0.14, gold);
       break;
-    case 'rotary':
+    case 'rotary': {
       p.part('tube', 0, 0, 0.116, 0.478, 0.192, 0.478, navy, AXLE);
       p.part('tube', 0, 0, 0.212, 0.413, 0.116, 0.413, gold, AXLE);
-      for (const side of [-1, 1]) {
-        const x = side * 0.108;
-        p.part('tube', x, 0, 0.306, 0.184, 0.192, 0.184, steel, AXLE);
-        p.part('tube', x, 0, z - 0.038, 0.161, 0.076, 0.161, aqua, AXLE);
+      const size = rotor === 'standard' ? 0.184 : rotor === 'quad' ? 0.14 : 0.098;
+      for (const { x, y } of outlets[rotor]) {
+        p.part('tube', x, y, 0.306, size, 0.192, size, steel, AXLE);
+        p.part('tube', x, y, z - 0.038, size * 0.87, 0.076, size * 0.87, aqua, AXLE);
       }
       break;
+    }
     case 'hammer':
       p.part('bevel', 0, 0, 0.129, 0.443, 0.322, 0.443, navy, -AXLE);
       p.part('tube', 0, 0, 0.225, 0.485, 0.194, 0.485, amber, AXLE);
@@ -301,6 +334,12 @@ const driveMesh = sculpt(drive);
 const bootMesh = sculpt(boot);
 const cannonMesh = sculpt(cannon);
 const fittings = NOZZLE_ORDER.map((id) => sculpt((p) => fitting(id, p)));
+const rotorIndex = NOZZLE_ORDER.indexOf('rotary');
+const rotorGeometry = {
+  standard: fittings[rotorIndex].geometry,
+  quad: sculpt((p) => fitting('rotary', p, 'quad')).geometry,
+  octo: sculpt((p) => fitting('rotary', p, 'octo')).geometry,
+};
 
 class RailCharge extends T.Group {
   private readonly core = new T.Mesh(
@@ -392,6 +431,9 @@ export class RescueMech {
         active ? -0.14 * speed - side * 0.085 : 0,
       );
       foot.rotation.x = gait * side * 0.46 + tilt;
+    }
+    if (p.nozzle === 'rotary') {
+      this.heads[rotorIndex].geometry = rotorGeometry[rotorHead(p.mutator)];
     }
     for (let i = 0; i < this.heads.length; i++) this.heads[i].visible = NOZZLE_ORDER[i] === p.nozzle;
   }

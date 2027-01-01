@@ -1,13 +1,12 @@
-import { hullEntry } from '../grid';
+import { impulse } from '../flight';
 import { t } from '../i18n';
 import type { Enemy, Point } from '../model';
 import { knob, type Family, type Mechanic } from './behavior';
-import type { CombatContext, Device, Footprint } from './contracts';
-import type { Coupling } from './receiver';
-
-type Target = Enemy | Coupling | Device;
+import type { CombatContext, Footprint } from './contracts';
+import { sweepWater, type WaterTarget as Target } from './water-flight';
 
 type Source = 'W04' | 'W05' | 'W06';
+const MASS = { W04: 0.06, W05: 0.032, W06: 0.03 } as const;
 type Launch = {
   cost: number;
   interval: number;
@@ -18,7 +17,7 @@ type Launch = {
 };
 type Capsule = Launch & { jet: number; timeout: number };
 type Hoop = Launch & { graze: number; returnRange: number };
-type Bladder = Launch & { fuse: number; radius: number; limit: number };
+type Bladder = Launch & { fuse: number; radius: number; limit: number; burst: number };
 
 function launch(cost: number, interval: number, range: number, speed: number, damage: number) {
   return {
@@ -31,9 +30,19 @@ function launch(cost: number, interval: number, range: number, speed: number, da
   };
 }
 
+interface Flank extends Point {
+  dx: number;
+  dz: number;
+  left: number;
+  hit?: Target;
+}
+
 interface Shot<R extends Launch> extends Point {
   source: Source;
   rules: R;
+  mass: number;
+  jets?: [Flank, Flank];
+  wave?: { depth: number; hit: Set<Enemy> };
   start: number;
   dx: number;
   dz: number;
@@ -67,6 +76,7 @@ function weapon<R extends Launch>(
               shots.push({
                 source,
                 rules,
+                mass: MASS[source],
                 start: ctx.tick,
                 x: ctx.player.x,
                 z: ctx.player.z,
@@ -90,11 +100,7 @@ function weapon<R extends Launch>(
         wreck:
           destroyed &&
           ((ctx, unit) => {
-            for (let i = shots.length - 1; i >= 0; i--) {
-              if (shots[i].host !== unit) continue;
-              const [shot] = shots.splice(i, 1);
-              destroyed(ctx, shot);
-            }
+            for (const shot of shots) if (shot.host === unit && !shot.wave) destroyed(ctx, shot);
           }),
         endWave() {
           shots.length = ready = 0;
@@ -133,49 +139,22 @@ function strike(
   target: Target,
   damage = shot.rules.damage,
   direct = true,
+  from: Point = shot,
+  fraction = 1,
 ) {
-  ctx.hit(target, damage * (1 + 0.19 * ctx.game.levels.force), shot.source, 0, shot, direct);
+  const force = 1 + 0.19 * ctx.game.levels.force;
+  const push = impulse(shot.mass * fraction, shot.rules.speed, 1);
+  ctx.hit(target, damage * force, shot.source, push * force, from, direct, direct && !shot.wave);
+  // A Cistern burst explicitly soaks its host and up to two escorts on release.
+  if (shot.source === 'W06' && 'kind' in target) ctx.wet(target, ctx.rules.combat.status.wet);
   ctx.signal('splash', target);
-}
-
-// Probe a hair beyond the endpoint so a wall exactly there wins a tie with a hull.
-function ray(
-  ctx: CombatContext,
-  shot: Shot<Launch>,
-  dx: number,
-  dz: number,
-  length: number,
-  motion: number,
-  skip?: Enemy,
-) {
-  const probe = length + 1e-8;
-  const end = { x: shot.x + dx * probe, z: shot.z + dz * probe };
-  const wall = ctx.clip(shot, end, shot.rules.width, motion);
-  let distance = wall;
-  let target: Target | undefined;
-  const consider = (unit: Target) => {
-    if (unit === skip || unit.hp <= 0) return;
-    const radius = ('kind' in unit ? ctx.rules.enemy[unit.kind].radius : unit.radius) + shot.rules.width;
-    const entry = hullEntry(unit.x - shot.x, unit.z - shot.z, dx, dz, radius, length);
-    if (entry > length || entry >= wall || entry > distance) return;
-    if (entry === distance && target && target.id < unit.id) return;
-    target = unit;
-    distance = entry;
-  };
-  for (const unit of ctx.units) consider(unit);
-  for (const device of ctx.devices) consider(device);
-  const face = ctx.game.receiver?.active;
-  if (face) consider(face);
-  distance = Math.min(distance, length);
-  end.x = shot.x + dx * distance;
-  end.z = shot.z + dz * distance;
-  return { target, distance, end, blocked: !target && wall <= length };
 }
 
 function flight(ctx: CombatContext, shot: Shot<Launch>, graze?: number) {
   const step = shot.rules.speed / 60;
   const length = Math.min(step, shot.left);
-  const cast = () => ray(ctx, shot, shot.dx, shot.dz, length, length / step, shot.grazed);
+  const cast = () =>
+    sweepWater(ctx, shot, shot.dx, shot.dz, length, shot.rules.width, length / step, shot.grazed);
   let contact = cast();
   if (
     graze !== undefined &&
@@ -185,7 +164,8 @@ function flight(ctx: CombatContext, shot: Shot<Launch>, graze?: number) {
     'kind' in contact.target
   ) {
     shot.grazed = contact.target;
-    strike(ctx, shot, shot.grazed, graze);
+    strike(ctx, shot, shot.grazed, graze, true, shot, 0.25);
+    shot.mass *= 0.75;
     // Search the same sweep, not a second full tick, for a closely following hull.
     contact = cast();
   }
@@ -197,22 +177,58 @@ function flight(ctx: CombatContext, shot: Shot<Launch>, graze?: number) {
   return contact;
 }
 
+function cut(ctx: CombatContext, shot: Shot<Capsule>) {
+  const { width, speed, damage } = shot.rules;
+  const jets = shot.jets!;
+  for (const jet of jets) {
+    if (!jet.left) continue;
+    const step = Math.min(jet.left, speed / 60);
+    const hit = sweepWater(ctx, jet, jet.dx, jet.dz, step, width, (step * 60) / speed);
+    ctx.effect({
+      source: shot.source,
+      id: shot.start * 3 + (jet === jets[0] ? 1 : 2),
+      shape: 'line',
+      x: jet.x,
+      z: jet.z,
+      end: hit.end,
+      radius: width,
+      duration: 7,
+      remaining: 7,
+    });
+    const other = jet === jets[0] ? jets[1] : jets[0];
+    if (hit.target && hit.target !== other.hit) strike(ctx, shot, hit.target, damage, true, jet, 0.5);
+    jet.hit = hit.target;
+    jet.left = hit.blocked || hit.target ? 0 : jet.left - step;
+    jet.x = hit.end.x;
+    jet.z = hit.end.z;
+  }
+  return jets[0].left > 0 || jets[1].left > 0;
+}
+
 function crosscut(ctx: CombatContext, shot: Shot<Capsule>) {
+  if (shot.jets) return cut(ctx, shot);
   const { timeout, width, jet } = shot.rules;
   if (!shot.released && ctx.tick - shot.start < timeout) {
     const { target, blocked } = flight(ctx, shot);
     if (target) strike(ctx, shot, target);
     if (target || blocked) return false;
   }
-  const split = shot.released || !shot.left || ctx.tick - shot.start + 1 >= timeout;
-  if (!split) mark(ctx, shot, 'ring', shot, width, 1);
-  const length = split ? jet : Math.min(jet, 0.5);
-  for (const sign of [-1, 1]) {
-    const side = ray(ctx, shot, -sign * shot.dz, sign * shot.dx, length, 0);
-    mark(ctx, shot, 'line', side.end, width, split ? 7 : 1, sign < 0 ? 1 : 2);
-    if (split && side.target) strike(ctx, shot, side.target);
+  const left = sweepWater(ctx, shot, shot.dz, -shot.dx, jet, width, 0);
+  const right = sweepWater(ctx, shot, -shot.dz, shot.dx, jet, width, 0);
+  const flanked = left.target && right.target && left.target !== right.target;
+  const split = shot.released || !shot.left || ctx.tick - shot.start + 1 >= timeout || flanked;
+  mark(ctx, shot, 'ring', shot, width, split ? 7 : 1);
+  if (!split) {
+    mark(ctx, shot, 'line', left.end, width / 3, 1, 1);
+    mark(ctx, shot, 'line', right.end, width / 3, 1, 2);
+    return true;
   }
-  return !split;
+  const { x, z, dx, dz } = shot;
+  shot.jets = [
+    { x, z, dx: dz, dz: -dx, left: jet },
+    { x, z, dx: -dz, dz: dx, left: jet },
+  ];
+  return true;
 }
 
 function hoop(ctx: CombatContext, shot: Shot<Hoop>) {
@@ -232,27 +248,51 @@ function hoop(ctx: CombatContext, shot: Shot<Hoop>) {
     shot.returning = true;
     ctx.signal('relay', shot);
   }
-  mark(ctx, shot, 'ring', { x: shot.x + shot.dx, z: shot.z + shot.dz }, shot.rules.width, 1);
+  const heading = { x: shot.x + shot.dx, z: shot.z + shot.dz };
+  mark(ctx, shot, 'ring', heading, shot.rules.width, 1);
+  if (shot.returning) mark(ctx, shot, 'disk', shot, shot.rules.width * 0.6, 1, 1);
   return true;
 }
 
 function rupture(ctx: CombatContext, shot: Shot<Bladder>) {
-  const { radius, limit, damage } = shot.rules;
   const host = shot.host!;
   shot.x = host.x;
   shot.z = host.z;
-  mark(ctx, shot, 'disk', host, radius, 8);
+  shot.wave = { depth: 0, hit: new Set() };
   ctx.signal('burst', host);
-  const distance = (u: Enemy) => Math.hypot(u.x - host.x, u.z - host.z);
-  const victims = ctx.units.filter((u) => u.hp > 0 && distance(u) <= radius && ctx.visible(host, u));
-  victims.sort((a, b) => distance(a) - distance(b) || a.id - b.id);
-  for (let i = 0; i < Math.min(limit, victims.length); i++) {
-    strike(ctx, shot, victims[i], damage, victims[i] === host);
+  if (host.hp > 0) {
+    shot.wave.hit.add(host);
+    strike(ctx, shot, host, shot.rules.burst, true, shot, 1 / shot.rules.limit);
   }
-  return false;
+  return true;
+}
+
+function expand(ctx: CombatContext, shot: Shot<Bladder>) {
+  const { radius, speed, limit, burst } = shot.rules;
+  const wave = shot.wave!;
+  const inner = wave.depth;
+  wave.depth = Math.min(radius, inner + speed / 60);
+  mark(ctx, shot, 'disk', shot, wave.depth, 2);
+  while (wave.hit.size < limit) {
+    let best: Enemy | undefined;
+    let nearest = wave.depth;
+    for (const unit of ctx.units) {
+      if (unit.hp <= 0 || wave.hit.has(unit)) continue;
+      const gap = Math.hypot(unit.x - shot.x, unit.z - shot.z);
+      if (gap < inner || gap > nearest || (gap === nearest && best && best.id < unit.id)) continue;
+      if (!ctx.visible(shot, unit) || ctx.clip(shot, unit) < gap - 1e-8) continue;
+      nearest = gap;
+      best = unit;
+    }
+    if (!best) break;
+    wave.hit.add(best);
+    strike(ctx, shot, best, burst, false, shot, 1 / limit);
+  }
+  return wave.depth < radius;
 }
 
 function charge(ctx: CombatContext, shot: Shot<Bladder>) {
+  if (shot.wave) return expand(ctx, shot);
   if (!shot.host) {
     const { target, blocked } = flight(ctx, shot);
     if (!target) {
@@ -261,12 +301,14 @@ function charge(ctx: CombatContext, shot: Shot<Bladder>) {
       return true;
     }
     if (!('kind' in target)) {
-      strike(ctx, shot, target);
+      strike(ctx, shot, target, shot.rules.damage + shot.rules.burst);
+      mark(ctx, shot, 'disk', shot, shot.rules.width * 2, 8);
       return false;
     }
     shot.host = target;
     shot.expiry = ctx.tick + shot.rules.fuse;
     ctx.signal('latch', target);
+    strike(ctx, shot, target);
   }
   if (shot.released || shot.host.hp <= 0 || ctx.tick >= shot.expiry) return rupture(ctx, shot);
   shot.x = shot.host.x;
@@ -281,12 +323,12 @@ export const entries = {
   W04: {
     label: t('Crosscut', 'Поперечный рез'),
     description: t(
-      'Release between rows for two side jets. An early hit spends the capsule.',
-      'Отпустите огонь между рядами, чтобы ударить в обе стороны. При столкновении капсула лопнет.',
+      'Hold for a direct hit. The capsule splits between two enemies or at range. Release early to cut across one flank.',
+      'Удерживайте огонь для прямого удара. Между двумя врагами или в конце пути капсула бьёт в обе стороны. Отпустите раньше, чтобы задеть один фланг.',
     ),
     tuning: {
-      ...launch(11, 54, 7, 10, 18),
-      jet: knob(t('Side jet length', 'Длина боковой струи'), 'tiles', 2, 0.1, 10, 0.1),
+      ...launch(8, 54, 10.5, 15, 27),
+      jet: knob(t('Side jet length', 'Длина боковой струи'), 'tiles', 2.5, 0.1, 10, 0.1),
       timeout: knob(t('Release window', 'Время до раскрытия'), 'ticks', 42, 1),
     },
     behavior: weapon<Capsule>('W04', (ctx): Capsule => ctx.rules.mechanic.W04, crosscut),
@@ -294,24 +336,25 @@ export const entries = {
   W05: {
     label: t('Return Main', 'Обратная магистраль'),
     description: t(
-      'Graze one bot, then slam the second or return toward your position at the turn. Walls burst the hoop.',
-      'Кольцо задевает первого бота и бьёт второго. Если второго нет, оно летит к вашей позиции в момент разворота. Стены гасят удар.',
+      'Graze the first bot and slam the next, or hit the first again on return. Strafe to bend the return path. Walls burst the hoop.',
+      'Кольцо задевает первого бота и бьёт второго или возвращается и бьёт первого повторно. Шаг вбок меняет обратный путь. Стены гасят удар.',
     ),
     tuning: {
-      ...launch(12, 60, 8, 44, 18),
-      graze: knob(t('Graze damage', 'Урон по касательной'), 'HP', 6, 0, 120, 0.1),
-      returnRange: knob(t('Return range', 'Обратный путь'), 'tiles', 8, 0.1, 20, 0.1),
+      ...launch(10, 60, 10, 40, 28),
+      graze: knob(t('Graze damage', 'Урон по касательной'), 'HP', 10, 0, 120, 0.1),
+      returnRange: knob(t('Return range', 'Обратный путь'), 'tiles', 10, 0.1, 20, 0.1),
     },
     behavior: weapon<Hoop>('W05', (ctx): Hoop => ctx.rules.mechanic.W05, hoop),
   },
   W06: {
     label: t('Cistern Charge', 'Водяной заряд'),
     description: t(
-      'Attach to a leader. Release to soak nearby bots, or wait for the fuse or its destruction.',
-      'Закрепите заряд на ведущем боте. Отпустите огонь, чтобы намочить соседей, или дождитесь таймера либо гибели носителя.',
+      'Strike and attach a charge. It soaks up to three bots on release, host destruction or timeout. Boss parts take both hits at once.',
+      'Заряд наносит урон и прилипает. Отпустите огонь, чтобы окатить до трёх ботов. Заряд также лопнет по таймеру или при гибели носителя. Детали босса получают весь урон сразу.',
     ),
     tuning: {
-      ...launch(13, 72, 5, 44, 6),
+      ...launch(10, 72, 10, 44, 14),
+      burst: knob(t('Rupture damage', 'Урон при разрыве'), 'HP', 24, 0, 120, 0.1),
       fuse: knob(t('Fuse after attachment', 'Задержка после захвата'), 'ticks', 60, 1),
       radius: knob(t('Rupture radius', 'Радиус разрыва'), 'tiles', 1.5, 0.1, 10, 0.1),
       limit: knob(t('Target limit', 'Число целей'), 'bots', 3, 1, 12),

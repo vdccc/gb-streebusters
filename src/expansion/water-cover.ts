@@ -1,21 +1,21 @@
-import { cellAt } from '../grid';
+import { impulse, projectileMass } from '../flight';
+import { cellAt, hullEntry } from '../grid';
+import { sweepWater, type WaterTarget } from './water-flight';
 import { t } from '../i18n';
-import type { Enemy, Point, ThreatBolt } from '../model';
+import type { Point, ThreatBolt } from '../model';
 import { knob, type Family, type Frame, type Mechanic } from './behavior';
 import { clipDistance, type Cover } from './contacts';
-import type { CombatContext, Device } from './contracts';
-import type { Coupling } from './receiver';
+import type { CombatContext } from './contracts';
 
 type Id = 'W07' | 'W08' | 'W09';
-type Hull = Enemy | Coupling | Device;
 type Tuning = CombatContext['rules']['mechanic'];
 const EPS = 1e-6;
 
-function launch(cost: number, interval: number) {
+function launch(cost: number, interval: number, range = 4) {
   return {
     cost: knob(t('Launch cost', 'Расход на пуск'), 'L', cost, 0, 60, 0.1),
     interval: knob(t('Launch interval', 'Интервал пуска'), 'ticks', interval, 1),
-    range: knob(t('Launch range', 'Дальность пуска'), 'tiles', 4, 0.5, 12, 0.1),
+    range: knob(t('Launch range', 'Дальность пуска'), 'tiles', range, 0.5, 12, 0.1),
     speed: knob(t('Front speed', 'Скорость струи'), 'tiles/s', 44, 5, 120),
     width: knob(t('Jet half-width', 'Полуширина струи'), 'tiles', 0.2, 0.05, 1, 0.05),
   };
@@ -26,7 +26,6 @@ function length(name: string, value: number) {
 function duration(value: number) {
   return knob(t('Duration', 'Длительность'), 'ticks', value, 1);
 }
-const damage = knob(t('Impact damage', 'Урон при попадании'), 'HP', 18, 0, 200, 0.1);
 const push = knob(t('Impulse', 'Толчок'), 'tiles/s', 2, 0, 20, 0.1);
 
 function point(at: Point, dir: Point, d: number) {
@@ -45,6 +44,7 @@ class Front implements Point {
   z: number;
   dir: Point;
   left: number;
+  readonly mass: number;
   constructor(
     ctx: CombatContext,
     frame: Frame,
@@ -55,56 +55,26 @@ class Front implements Point {
     this.z = ctx.player.z;
     this.dir = { ...frame.aim };
     this.left = tune[source].range;
+    this.mass = projectileMass(source === 'W08' ? 11 / 60 : 2, 44);
   }
 }
 
-function entry(at: Point, dir: Point, hull: Point, radius: number) {
-  const dx = hull.x - at.x,
-    dz = hull.z - at.z;
-  const side = dx * dir.z - dz * dir.x;
-  if (Math.abs(side) > radius) return Infinity;
-  const forward = dx * dir.x + dz * dir.z;
-  const chord = Math.sqrt(radius * radius - side * side);
-  return forward + chord < 0 ? Infinity : Math.max(0, forward - chord);
-}
-
-function trace(ctx: CombatContext, at: Point, dir: Point, limit: number, width: number, motion = 0) {
-  const probe = limit + EPS;
-  const solid = ctx.clip(at, point(at, dir, probe), 0, motion);
-  let distance = Math.min(solid, limit);
-  let target: Hull | undefined;
-  function consider(hull: Hull, radius: number) {
-    if (hull.hp <= 0) return;
-    const d = entry(at, dir, hull, width + radius);
-    if (d > distance || d >= solid || (target && d === distance && target.id <= hull.id)) return;
-    if (!ctx.visible(at, hull)) return;
-    distance = d;
-    target = hull;
-  }
-  for (const u of ctx.units) consider(u, ctx.rules.enemy[u.kind].radius);
-  for (const device of ctx.devices) consider(device, device.radius);
-  const face = ctx.game.receiver?.active;
-  if (face) consider(face, face.radius);
-  return { distance, target, blocked: !target && solid <= limit, end: point(at, dir, distance) };
-}
-
-function impact(
-  ctx: CombatContext,
-  front: Front,
-  target: Hull,
-  damage: number,
-  push: number,
-  from: Point,
-) {
+function impact(ctx: CombatContext, front: Front, target: WaterTarget, damage: number, from: Point) {
   const force = 1 + 0.19 * ctx.game.levels.force;
+  const rule = front.tune[front.source];
+  const transfer = rule.push / (front.source === 'W08' ? 11 : 2);
+  const push = impulse(front.mass, rule.speed, 1) * transfer;
   ctx.hit(target, damage * force, front.source, push * force, from, true);
 }
 
 function fly(ctx: CombatContext, front: Front) {
   const { speed, width } = front.tune[front.source];
   const step = Math.min(speed / 60, front.left);
-  const hit = trace(ctx, front, front.dir, step, width, (step * 60) / speed);
-  line(ctx, front.source, 0, front, hit.end, width);
+  const { x, z } = front.dir;
+  const coverWidth = front.source === 'W07' ? 0 : width;
+  const hit = sweepWater(ctx, front, x, z, step, width, (step * 60) / speed, undefined, coverWidth);
+  const burst = front.source === 'W09' && hit.target;
+  line(ctx, front.source, burst ? 2 : 0, front, hit.end, width);
   front.left -= hit.distance;
   front.x = hit.end.x;
   front.z = hit.end.z;
@@ -206,8 +176,7 @@ class Runner extends Launcher {
         if (state.riding) continue;
       }
       const rule = front.tune.W07;
-      if (hit.target)
-        impact(ctx, front, hit.target, riding ? rule.damage : rule.splash, riding ? rule.push : 0, from);
+      if (hit.target) impact(ctx, front, hit.target, riding ? rule.damage : rule.splash, from);
       this.shots.splice(i, 1);
     }
   }
@@ -217,31 +186,89 @@ class Runner extends Launcher {
   }
 }
 
-class Standpipe extends Launcher {
-  private head?: Front;
-  private age = 0;
-  private latched = false;
-  fire(ctx: CombatContext, frame: Frame) {
-    if (!frame.held || !frame.selected) {
-      this.head = undefined;
-      this.latched = false;
+interface Jet extends Point {
+  head: Front;
+  dx: number;
+  dz: number;
+  left: number;
+  damage: number;
+}
+
+// Each paid slice keeps its launch bearing. Steering the next one cannot turn water in flight.
+class JetStream {
+  private readonly packets: Jet[] = [];
+  private live = 0;
+
+  launch(head: Front, dir: Point, left: number, damage: number) {
+    const index = this.live++;
+    const packet = this.packets[index];
+    if (!packet) {
+      this.packets.push({ head, x: head.x, z: head.z, dx: dir.x, dz: dir.z, left, damage });
       return;
     }
-    if (!this.latched) {
+    packet.head = head;
+    packet.x = head.x;
+    packet.z = head.z;
+    packet.dx = dir.x;
+    packet.dz = dir.z;
+    packet.left = left;
+    packet.damage = damage;
+  }
+
+  advance(ctx: CombatContext) {
+    for (let i = this.live - 1; i >= 0; i--) {
+      const packet = this.packets[i];
+      const { head, dx, dz } = packet;
+      const { speed, width } = head.tune[head.source];
+      const step = Math.min(packet.left, speed / 60);
+      const hit = sweepWater(ctx, packet, dx, dz, step, width, (step * 60) / speed);
+      line(ctx, head.source, 2, packet, hit.end, width);
+      packet.left -= hit.distance;
+      if (hit.target) impact(ctx, head, hit.target, packet.damage, packet);
+      if (hit.target || hit.blocked || packet.left <= EPS) {
+        this.packets[i] = this.packets[--this.live];
+        this.packets[this.live] = packet;
+      } else {
+        packet.x = hit.end.x;
+        packet.z = hit.end.z;
+      }
+    }
+  }
+
+  clear() {
+    this.packets.length = this.live = 0;
+  }
+}
+
+class Standpipe extends Launcher {
+  private readonly jets = new JetStream();
+  private head?: Front;
+  private age = 0;
+  fire(ctx: CombatContext, frame: Frame) {
+    this.jets.advance(ctx);
+    if (!frame.held || !frame.selected) {
+      this.head = undefined;
+      return;
+    }
+    if (!this.head) {
       this.head = this.launch(ctx, frame);
-      this.latched = !!this.head;
       this.age = 0;
     }
     const head = this.head;
     if (!head) return;
     if (head.left > EPS) {
       const hit = fly(ctx, head);
-      if (hit.blocked || hit.target) {
+      if (hit.blocked) {
         ctx.signal('splash', head);
         this.head = undefined;
         return;
       }
-      if (head.left > EPS) return;
+      if (hit.target) {
+        // Keep a visible cutting jet between the fixed head and its first contact.
+        head.x -= head.dir.x * hit.distance;
+        head.z -= head.dir.z * hit.distance;
+        head.left = 0;
+      } else if (head.left > EPS) return;
     }
     const rule = head.tune.W08;
     const length = Math.hypot(head.x - ctx.player.x, head.z - ctx.player.z);
@@ -259,19 +286,15 @@ class Standpipe extends Launcher {
       this.head = undefined;
       return;
     }
-    const remaining = rule.duration - this.age++;
-    const reach = Math.min(rule.jet, (rule.speed * this.age) / 60);
-    const hit = trace(ctx, head, frame.aim, reach, rule.width);
+    this.age++;
+    this.jets.launch(head, frame.aim, rule.jet, ctx.rules.mechanic.W08.damage / 60);
     line(ctx, 'W08', 1, ctx.player, { x: head.x, z: head.z }, 0.04);
-    line(ctx, 'W08', 2, head, hit.end, rule.width);
-    if (hit.target)
-      impact(ctx, head, hit.target, ctx.rules.mechanic.W08.damage / 60, rule.push / 60, head);
-    if (remaining === 1) this.head = undefined;
+    if (this.age >= rule.duration) this.head = undefined;
   }
   override endWave() {
     super.endWave();
-    this.latched = false;
     this.head = undefined;
+    this.jets.clear();
   }
 }
 
@@ -312,15 +335,16 @@ class Curtain {
     if (gap * gap + (depth + change * f) ** 2 <= radius * radius) return true;
     const travel = Math.hypot(dx, dz);
     if (!travel) return false;
-    const dir = { x: dx / travel, z: dz / travel };
-    return (
-      entry(from, dir, point(front, side, -this.left), radius) <= travel ||
-      entry(from, dir, point(front, side, this.right), radius) <= travel
-    );
+    const x0 = front.x - from.x;
+    const z0 = front.z - from.z;
+    const endpoint = (d: number) =>
+      hullEntry(x0 + side.x * d, z0 + side.z * d, dx / travel, dz / travel, radius) <= travel;
+    return endpoint(-this.left) || endpoint(this.right);
   }
 }
 
 class Gate extends Launcher {
+  private readonly jets = new JetStream();
   private shots: Front[] = [];
   private gates: Curtain[] = [];
   private previous = new Map<number, Point>();
@@ -337,6 +361,7 @@ class Gate extends Launcher {
     }
   }
   fire(ctx: CombatContext, frame: Frame) {
+    this.jets.advance(ctx);
     const shot = this.launch(ctx, frame);
     if (shot) this.shots.push(shot);
     for (let i = this.shots.length - 1; i >= 0; i--) {
@@ -348,22 +373,28 @@ class Gate extends Launcher {
         front.z -= front.dir.z * EPS;
       }
       this.shots.splice(i, 1);
-      this.gates.push(new Curtain(front, ctx.tick + front.tune.W09.duration));
+      const rule = front.tune.W09;
+      if (hit.target) {
+        ctx.signal('burst', front);
+        impact(ctx, front, hit.target, rule.damage, front);
+        continue;
+      }
+      this.gates.push(new Curtain(front, ctx.tick + rule.duration));
       ctx.signal('latch', front);
     }
     for (let i = this.gates.length - 1; i >= 0; i--) {
       const gate = this.gates[i];
-      if (ctx.tick >= gate.until) this.gates.splice(i, 1);
+      if (ctx.tick >= gate.until) this.consume(ctx, i);
       else gate.update(ctx);
     }
   }
-  private burst(ctx: CombatContext, i: number) {
-    const { front } = this.gates.splice(i, 1)[0];
+  private consume(ctx: CombatContext, i: number) {
+    const gate = this.gates[i];
+    this.gates.splice(i, 1);
+    const { front } = gate;
     const rule = front.tune.W09;
-    const hit = trace(ctx, front, front.dir, rule.jet, rule.width);
-    line(ctx, 'W09', 2, front, hit.end, rule.width);
+    this.jets.launch(front, front.dir, rule.jet, rule.damage);
     ctx.signal('burst', front);
-    if (hit.target) impact(ctx, front, hit.target, rule.damage, rule.push, front);
   }
   intercept(ctx: CombatContext, bolt: ThreatBolt) {
     if (bolt.returned || !this.gates.length) return false;
@@ -371,7 +402,7 @@ class Gate extends Launcher {
     const to = { x: bolt.x + bolt.dx * d, z: bolt.z + bolt.dz * d };
     for (let i = 0; i < this.gates.length; i++) {
       if (!this.gates[i].crosses(bolt, to, 0.05)) continue;
-      this.burst(ctx, i);
+      this.consume(ctx, i);
       return true;
     }
     return false;
@@ -385,7 +416,7 @@ class Gate extends Launcher {
         const start = fresh ? unit : (this.previous.get(unit.id) ?? unit);
         if (!gate.crosses(start, unit, ctx.rules.enemy[unit.kind].radius)) continue;
         if (!ctx.visible(gate.front, unit)) continue;
-        this.burst(ctx, i);
+        this.consume(ctx, i);
         break;
       }
     }
@@ -393,6 +424,7 @@ class Gate extends Launcher {
   override endWave() {
     super.endWave();
     this.shots.length = 0;
+    this.jets.clear();
     this.gates.length = 0;
     this.previous.clear();
   }
@@ -402,14 +434,14 @@ export const entries = {
   W07: {
     label: t('Gutter Runner', 'Желоб'),
     description: t(
-      'Graze a wall at an angle to wash the first bot along its face. A square hit only splashes.',
-      'Направьте струю под углом к стене, чтобы сбить первого бота вдоль неё. Прямое попадание даёт только брызги.',
+      'Fire straight for a direct hit or graze a wall to run along it and hit harder. A square wall hit stops the shot.',
+      'Стреляйте прямо или под углом к стене. Вдоль стены струя бьёт сильнее, а при ударе под прямым углом гаснет.',
     ),
     tuning: {
-      ...launch(7, 30),
+      ...launch(4, 30, 8),
       ride: length(t('Wall run', 'Путь вдоль стены'), 3),
-      splash: knob(t('Direct splash', 'Прямое попадание'), 'HP', 6, 0, 100, 0.1),
-      damage,
+      splash: knob(t('Direct splash', 'Прямое попадание'), 'HP', 15, 0, 100, 0.1),
+      damage: knob(t('Wall hit', 'Удар вдоль стены'), 'HP', 22, 0, 200, 0.1),
       push,
     },
     behavior: { create: (): Mechanic => new Runner('W07') },
@@ -417,15 +449,15 @@ export const entries = {
   W08: {
     label: t('Swivel Standpipe', 'Поворотная колонка'),
     description: t(
-      'Hold to plant in open space. Turn your aim to steer the jet. Release or blocked supply shuts it off.',
-      'Удерживайте огонь, чтобы поставить колонку на свободном месте. Поворачивайте струю прицелом. Отпустите огонь или перекройте подачу, чтобы остановить струю.',
+      'Hold to plant at the first target or in open space. Steer the jet with your aim. Blocked supply cuts flow; keep holding to replant.',
+      'Удерживайте огонь, чтобы поставить колонку у первой цели или на свободном месте. Ведите струю прицелом. Преграда перекроет подачу, но при зажатой кнопке колонка встанет заново.',
     ),
     tuning: {
-      ...launch(5, 1),
-      jet: length(t('Jet reach', 'Дальность струи'), 3),
+      ...launch(3, 30),
+      jet: length(t('Jet reach', 'Дальность струи'), 4.5),
       duration: duration(90),
-      flow: knob(t('Supply rate', 'Расход воды'), 'L/s', 12, 0, 60, 0.1, 'live'),
-      damage: knob(t('Cutting damage', 'Урон струи'), 'HP/s', 48, 0, 300, 0.1, 'live'),
+      flow: knob(t('Supply rate', 'Расход воды'), 'L/s', 8, 0, 60, 0.1, 'live'),
+      damage: knob(t('Cutting damage', 'Урон струи'), 'HP/s', 37, 0, 300, 0.1, 'live'),
       push: knob(t('Continuous push', 'Сила струи'), 'tiles/s²', 11, 0, 100, 0.1),
     },
     behavior: { create: (): Mechanic => new Standpipe('W08') },
@@ -433,15 +465,15 @@ export const entries = {
   W09: {
     label: t('Sluice Gate', 'Шлюз'),
     description: t(
-      'Raise a curtain across a doorway. The first bolt or bot through it triggers one forward jet.',
-      'Поставьте водяную завесу поперёк прохода. Первый снаряд или бот в завесе вызовет один выстрел вперёд.',
+      'Burst on contact or set a curtain. It fires forward once when it catches a bolt, a bot crosses or time runs out.',
+      'При попадании струя бьёт сразу, иначе ставит завесу. Она один раз стреляет вперёд при перехвате снаряда, проходе бота или по истечении времени.',
     ),
     tuning: {
-      ...launch(12, 84),
+      ...launch(10, 72),
       span: length(t('Curtain span', 'Ширина завесы'), 2),
       duration: duration(48),
-      jet: length(t('Burst reach', 'Дальность выброса'), 2),
-      damage,
+      jet: length(t('Burst reach', 'Дальность выброса'), 4.5),
+      damage: knob(t('Burst damage', 'Урон выброса'), 'HP', 36, 0, 200, 0.1),
       push,
     },
     behavior: { create: (): Mechanic => new Gate('W09') },

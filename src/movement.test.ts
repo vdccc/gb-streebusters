@@ -218,6 +218,8 @@ test('a nearby sprinkler prepares a route without independent player spray', () 
   game.skip();
   game.deployables.push({ kind: 'sprinkler', x: p.x + 1, z: p.z, hp: 20, capacity: 20 });
   advance(game, 13, idle);
+  expect(game.map.tiles[cellAt(p.x, p.z)].wet).toBe(0);
+  advance(game, 5, idle);
   advance(game, 1, east);
   expect(p.boosted).toBe(true);
   expect(game.liters).toBeCloseTo(15.2 * STEP, 8);

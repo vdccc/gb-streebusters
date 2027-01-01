@@ -67,6 +67,11 @@ export class Dashboard {
   private readonly rack = new GadgetCache();
   private gadgets?: readonly Gadget[];
   private readonly warnings = document.createElement('span');
+  private readonly mobile = document.createElement('div');
+  private readonly mobileHealthFill = document.createElement('i');
+  private readonly mobileWaterFill = document.createElement('i');
+  private readonly mobileHealthValue = document.createElement('b');
+  private readonly mobileWaterValue = document.createElement('b');
   private lowWater = false;
   private lowHealth = false;
   private pulse: HTMLButtonElement;
@@ -100,10 +105,30 @@ export class Dashboard {
     this.art = this.root.querySelector('svg')!;
     this.warnings.className = 'sr-only';
     this.warnings.setAttribute('role', 'status');
+    this.mobile.className = 'mobile-vitals';
+    this.mobile.setAttribute('aria-hidden', 'true');
+    for (const [kind, art, fill, value] of [
+      ['health', 'action:repair', this.mobileHealthFill, this.mobileHealthValue],
+      ['water', 'action:refill', this.mobileWaterFill, this.mobileWaterValue],
+    ] as const) {
+      const item = document.createElement('div');
+      item.className = `mv-item mv-${kind}`;
+      const track = document.createElement('span');
+      track.className = 'mv-track';
+      track.append(fill);
+      value.className = 'mv-value';
+      const readout = document.createElement('span');
+      readout.className = 'mv-readout';
+      readout.append(itemArt(art, 'mark'), value);
+      if (kind === 'health') item.append(track, readout);
+      else item.append(readout, track);
+      this.mobile.append(item);
+    }
+    for (const fill of [this.mobileHealthFill, this.mobileWaterFill]) fill.style.width = '100%';
     this.dash.id = 'dash-status';
     this.dashValue.className = 'sr-only';
     this.dash.append(itemArt('action:dash', 'mark'), this.dashValue);
-    this.root.append(this.warnings, this.dash);
+    this.root.append(this.warnings, this.dash, this.mobile);
     this.capacitor.id = 'dash-capacitor';
     this.capacitor.hidden = true;
     this.capacitor.setAttribute('role', 'meter');
@@ -249,6 +274,8 @@ export class Dashboard {
     if (lowWater === this.lowWater && lowHealth === this.lowHealth) return;
     this.lowWater = lowWater;
     this.lowHealth = lowHealth;
+    this.mobile.classList.toggle('is-low-water', lowWater);
+    this.mobile.classList.toggle('is-low-health', lowHealth);
     attribute(this.item('water'), 'data-low', String(lowWater));
     attribute(this.item('health'), 'data-low', String(lowHealth));
     const water = lowWater ? t('Low water.', 'Мало воды.') : '';
@@ -283,14 +310,18 @@ export class Dashboard {
 
     const waterRatio = Math.round((100 * water) / player.tank);
     put(this.item('water-value'), String(water));
+    put(this.mobileWaterValue, String(water));
     if (waterRatio !== this.previous.water) {
       this.liquid('water', waterRatio / 100);
+      this.mobileWaterFill.style.width = `${waterRatio}%`;
       this.previous.water = waterRatio;
     }
     if (hp !== this.previous.hp || maxHp !== this.previous.maxHp) {
       this.liquid('health', hp / maxHp);
+      this.mobileHealthFill.style.width = `${Math.round((100 * hp) / maxHp)}%`;
       this.previous.maxHp = maxHp;
       put(this.item('health-value'), String(hp));
+      put(this.mobileHealthValue, String(hp));
       this.previous.hp = hp;
     }
     const turns = game.kickturnsRemaining ?? 1;
