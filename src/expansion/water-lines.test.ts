@@ -34,10 +34,10 @@ const SPECS: Record<string, Spec> = {
   permit: { hp: 180, radius: 0.87, mass: 7 },
 };
 const FOAM_TUNE = {
-  M22: { radius: 2.6 },
-  M23: { length: 6, angle: 0.5 },
-  M24: { length: 10, width: 1.5 },
-  M25: { power: 0.5, area: 2, growth: 8 },
+  M22: { radius: 2.6, slow: 57 },
+  M23: { length: 6, angle: 0.5, slow: 57 },
+  M24: { length: 10, width: 1.5, slow: 57 },
+  M25: { power: 0.5, area: 2, growth: 8, slow: 57 },
 } as const;
 
 type TestEnemy = Enemy & {
@@ -471,7 +471,7 @@ test('Round Foam (M22) expands a circular patch from the impact with base slow',
   a.run(entries.W01.tuning.growth.shipped - 5);
   expect(wall.radius).toBeCloseTo(FOAM_TUNE.M22.radius, 5);
   expect(Math.hypot(wall.end.x - wall.x, wall.end.z - wall.z)).toBeCloseTo(0, 5);
-  expect(a.ctx.status(bot).slow).toBe(0.5);
+  expect(a.ctx.status(bot).slow).toBe(0.57);
   expect(bot.wet + (bot.soak ?? 0)).toBeGreaterThan(0);
 });
 
@@ -498,8 +498,8 @@ test('Cone Foam (M23) stays narrow at the source and widens away from the player
   expect(wall.end.x).toBeCloseTo(0, 5);
   expect(wall.end.z).toBeCloseTo(-entries.W01.tuning.reach.shipped - FOAM_TUNE.M23.length, 5);
   expect(wall.radius).toBeCloseTo(Math.tan(FOAM_TUNE.M23.angle) * FOAM_TUNE.M23.length, 5);
-  expect(a.ctx.status(far).slow).toBe(0.5);
-  expect(a.ctx.status(wide).slow).toBe(0.5);
+  expect(a.ctx.status(far).slow).toBe(0.57);
+  expect(a.ctx.status(wide).slow).toBe(0.57);
   expect(a.ctx.status(side).slowUntil).toBeUndefined();
   expect(side.wet + (side.soak ?? 0)).toBe(0);
 });
@@ -527,13 +527,13 @@ test('Narrow Strip (M24) grows a long strip along the aim from the source', () =
   expect(zs[1] - zs[0]).toBeCloseTo(FOAM_TUNE.M24.length, 5);
   expect(zs[0]).toBeCloseTo(-entries.W01.tuning.reach.shipped - FOAM_TUNE.M24.length / 2, 5);
   expect(zs[1]).toBeCloseTo(-entries.W01.tuning.reach.shipped + FOAM_TUNE.M24.length / 2, 5);
-  expect(a.ctx.status(bot).slow).toBe(0.5);
+  expect(a.ctx.status(bot).slow).toBe(0.57);
   expect(bot.wet + (bot.soak ?? 0)).toBeGreaterThan(0);
   expect(a.ctx.status(aside).slowUntil).toBeUndefined();
   expect(aside.wet + (aside.soak ?? 0)).toBe(0);
 });
 
-test('Diluted Foam (M25) is half-strength, spreads faster, and claims twice the Round area in tiles', () => {
+test('Diluted Foam (M25) soaks at half strength, spreads faster, and claims twice the Round area in tiles', () => {
   const a = arena('W01');
   a.player.mutator = 'M25';
   const reach = entries.W01.tuning.reach.shipped;
@@ -562,11 +562,11 @@ test('Diluted Foam (M25) is half-strength, spreads faster, and claims twice the 
   expect(wall.cells).toHaveLength(target);
   expect(wall.cells!.some((cell) => cell.x === blocked.x && cell.z === blocked.z)).toBeFalse();
   expect(wall.radius).toBeCloseTo(Math.sqrt(target / Math.PI), 5);
-  expect(a.ctx.status(bot).slow).toBe(0.25);
+  expect(a.ctx.status(bot).slow).toBe(0.57);
   expect(bot.wet + (bot.soak ?? 0)).toBeGreaterThan(0);
   const fresh = a.spawn('clerk', 0.5, -9.5);
   a.step();
-  expect(a.ctx.status(fresh).slow).toBe(0.25);
+  expect(a.ctx.status(fresh).slow).toBe(0.57);
   expect(fresh.soak ?? 0).toBeCloseTo(
     (SOAK_BURST_SECONDS * FOAM_TUNE.M25.power) / 0.6 + 0.5 / 60 / 0.6,
     3,

@@ -160,8 +160,8 @@ test('Conductor zaps the lead hull and jumps to the hull behind it', () => {
   const front = target(g, 1, 0.5);
   const rear = target(g, 2, 0.5);
   ticks(g, 1);
-  expect(front.hp).toBeCloseTo(98, 8);
-  expect(rear.hp).toBeCloseTo(98.5, 8);
+  expect(front.hp).toBeCloseTo(96.8, 8);
+  expect(rear.hp).toBeCloseTo(97.6, 8);
   const arcs = g.events.filter((event) => event.kind === 'arc');
   expect(arcs).toHaveLength(2);
   expect(arcs[1].from).toMatchObject({ x: 1, z: 0.5 });
@@ -573,8 +573,8 @@ test('hammer slug shove decays through hulls and heavier hulls absorb more momen
 });
 
 test('sustained per-target pressure trades damage for coverage and keeps hammer cadence balanced', () => {
-  // At close range even the moving rotor touches this target. The hammer's
-  // continuous slugs keep their sustained output between triple and fan.
+  // At close range the converged rotor leads, the hammer's continuous slugs
+  // sit just above the three ~27 DPS primary jets.
   const sustained = (id: NozzleId) => {
     const g = yard(id);
     const unit = target(g, 1, 0.5);
@@ -583,9 +583,11 @@ test('sustained per-target pressure trades damage for coverage and keeps hammer 
     return (unit.capacity - unit.hp) / (144 * STEP);
   };
   const damage = (['narrow', 'rotary', 'triple', 'hammer', 'wide'] as const).map(sustained);
-  expect(damage[0]).toBeCloseTo(36.3);
-  for (let i = 1; i < damage.length; i++) expect(damage[i]).toBeLessThan(damage[i - 1]);
-  expect(damage.at(-1)).toBeCloseTo(21.12);
+  expect(damage[0]).toBeCloseTo(27.06);
+  expect(damage[1]).toBeCloseTo(33.66);
+  expect(damage[2]).toBeCloseTo(27.06);
+  expect(damage[3]).toBeCloseTo(28.09125);
+  expect(damage[4]).toBeCloseTo(27.06);
 });
 
 test.each(['standard', 'saver'] as const)(
@@ -615,8 +617,8 @@ test.each(['standard', 'saver'] as const)(
       CONDUCTOR_CAPACITOR_MAX - CONDUCTOR_CAPACITOR_DRAIN * flow * (held / 60),
       8,
     );
-    expect(center.hp).toBeCloseTo(400 - 12 * 12, 8);
-    expect([left.hp, right.hp]).toEqual([400 - 12 * 9, 400 - 12 * 9]);
+    expect(center.hp).toBeCloseTo(400 - 12 * 8, 8);
+    expect([left.hp, right.hp]).toEqual([400 - 12 * 6, 400 - 12 * 6]);
     expect(center.corrosion).toBeUndefined();
     const charge = game.player.capacitor;
     ticks(game, 15, released);
@@ -673,8 +675,8 @@ test.each([false, true])('Street Fan primes a wet starter and three jumps (charg
   game.step(STEP, spray);
   expect(pack[0].hp).toBeLessThan(before[0]);
   const losses = pack.map((unit, i) => before[i] - unit.hp);
-  const primary = charged ? 15 : 12;
-  const jump = charged ? 12 : 9;
+  const primary = charged ? 11 : 8;
+  const jump = charged ? 9 : 6;
   expect(losses[0]).toBeCloseTo(primary, 8);
   expect(losses.slice(1)).toEqual([jump, jump, jump]);
   expect(kit.capacitorCharge).toBe(charged ? 2 : 0);
@@ -779,8 +781,8 @@ test('Railgun cancels early and pierces only aligned targets before cover', () =
   ticks(g, 1);
   expect(g.liters).toBe(18);
   for (const unit of [a, b]) {
-    expect(unit.hp).toBe(120);
-    expect(unit.vx).toBeCloseTo(56 / UNITS[unit.kind].mass);
+    expect(unit.hp).toBe(130);
+    expect(unit.vx).toBeCloseTo(16 / UNITS[unit.kind].mass);
   }
   expect(side.hp).toBe(100);
   expect(behind.hp).toBe(100);
@@ -794,7 +796,7 @@ test('Railgun passes through two hulls and stops at the third surface in shot or
   const first = target(g, 3.5, 0.5);
   const second = target(g, 5.5, 0.5);
   ticks(g, 60);
-  for (const unit of [first, second, third]) expect(unit.hp).toBe(20);
+  for (const unit of [first, second, third]) expect(unit.hp).toBe(30);
   expect(fourth.hp).toBe(100);
   expect(g.player.railShot!.at.x).toBeCloseTo(third.x - UNITS.clerk.radius);
 });
@@ -808,13 +810,13 @@ test('Railgun clips both hull edges but misses outside the beam and smaller aird
   const mini = target(g, 9, 0.5 + UNITS.clerk.radius);
   mini.airdropped = true;
   ticks(g, 60);
-  expect([left.hp, right.hp, outside.hp, mini.hp]).toEqual([20, 20, 100, 100]);
+  expect([left.hp, right.hp, outside.hp, mini.hp]).toEqual([30, 30, 100, 100]);
 });
 
 test('Railgun kills spray forward once per wreck, not through walls or from fragment kills', () => {
   const g = yard('hammer');
   g.player.mutator = 'railgun';
-  target(g, 3.5, 0.5).hp = 80;
+  target(g, 3.5, 0.5).hp = 70;
   const flank = target(g, 6.5, 1.5);
   const fragmentKill = target(g, 6.5, -0.5);
   fragmentKill.hp = 10;
@@ -836,8 +838,8 @@ test('Railgun kills spray forward once per wreck, not through walls or from frag
 test('each pierced Railgun kill emits its own cone', () => {
   const g = yard('hammer');
   g.player.mutator = 'railgun';
-  target(g, 4.5, 0.5).hp = 80;
-  target(g, 3.5, 0.5).hp = 80;
+  target(g, 4.5, 0.5).hp = 70;
+  target(g, 3.5, 0.5).hp = 70;
   const flank = target(g, 7.5, 1.5);
   ticks(g, 60);
   expect(flank.hp).toBe(100);
@@ -853,9 +855,9 @@ test('GAU rounds fly independently after release and only hit on arrival', () =>
   expect(g.player.rounds!.length).toBe(2);
   expect(enemy.hp).toBe(100);
   ticks(g, 10, { ...spray, spray: false });
-  expect(enemy.hp).toBeCloseTo(96.6);
+  expect(enemy.hp).toBeCloseTo(97.95);
   ticks(g, 16, { ...spray, spray: false });
-  expect(enemy.hp).toBeCloseTo(93.2);
+  expect(enemy.hp).toBeCloseTo(95.9);
 });
 
 test.each([false, true])('Railgun waits a full second before recharging, swap=%s', (swap) => {

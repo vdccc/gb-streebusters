@@ -43,7 +43,7 @@ test('F1 rotates commands with the targets, passive hulls can be shoved but fixe
     const u = s.game.enemies[0];
     expect({ x: u.x, z: u.z }).toEqual(local(s.spec.transform!, 0, 4));
     expect(u.hp).toBeLessThan(100000);
-    expect(s.game.player.water).toBeCloseTo(292.08, 6);
+    expect(s.game.player.water).toBeCloseTo(291.54, 6);
   }
   const p = new TrialSession(fixture('F1', { variant: 'passive' }));
   run(p, 20);

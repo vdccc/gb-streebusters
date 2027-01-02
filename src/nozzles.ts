@@ -42,7 +42,7 @@ export const BASE_MUTATORS = {
   standard: { label: t('Standard', 'Стандарт'), reach: 1, consumption: 1, push: 1 },
   bank: { label: t('Bank Shot', 'Рикошет'), reach: 0.85, consumption: 1.15, push: 1 },
   saver: { label: t('Flow Saver', 'Экономия'), reach: 1, consumption: 0.8, push: 0.7 },
-  gau: { label: 'GAU', reach: 1.3, consumption: 0.8, push: 0.22 },
+  gau: { label: 'GAU', reach: 1.3, consumption: 0.51, push: 0.22 },
   railgun: { label: t('Railgun', 'Рельсотрон'), reach: 2.1, consumption: 18, push: 1.1 },
   quad: { label: t('Quad Rotor', 'Ротор ×4'), reach: 1, consumption: 1, push: 1 },
   octo: { label: t('Octo Rotor', 'Ротор ×8'), reach: 1, consumption: 1, push: 1 },
@@ -54,10 +54,16 @@ function catalog<K extends WaterId | ModId, T>(ids: readonly K[], make: (id: K) 
   return Object.fromEntries(ids.map((id) => [id, make(id)])) as Record<K, T>;
 }
 
+const modOverrides: Partial<Record<ModId, Partial<(typeof BASE_MUTATORS)['standard']>>> = {
+  M13: { push: 0.4 },
+  M14: { consumption: 0.5, push: 0.2 },
+};
+
 export const MUTATORS = {
   ...BASE_MUTATORS,
   ...catalog(MOD_IDS, (id) => ({
     ...BASE_MUTATORS.standard,
+    ...(modOverrides[id] ?? {}),
     get label(): string {
       return entries[id].label;
     },
@@ -87,7 +93,7 @@ export function isBaseMutator(value: Mutator): value is BaseMutator {
 export const HAMMER_MODS = {
   gau: {
     width: 0.09,
-    damage: 3.4,
+    damage: 2.05,
     description: t(
       '30 mm Gatling. Hold to spin up from 4 to 18 rounds/s in 2 seconds.',
       '30-мм пушка Гатлинга. Зажми огонь: за 2 с темп вырастет с 4 до 18 выстрелов в секунду.',
@@ -95,9 +101,9 @@ export const HAMMER_MODS = {
   },
   railgun: {
     width: 0.045,
-    damage: 80,
+    damage: 70,
     cooldown: 1,
-    impulse: 56,
+    impulse: 16,
     penetrations: 2,
     shrapnel: { range: 5, halfAngle: Math.PI / 6, damage: 24 },
     description: t(
@@ -151,9 +157,9 @@ export const BASE_NOZZLES: Record<BaseNozzleId, Fitting> = {
       'Точная дальняя струя. Сбей первого бота.',
     ),
     reach: 1.24,
-    damage: 1.1,
+    damage: 0.82,
     pressure: 1.05,
-    consumption: 0.88,
+    consumption: 0.94,
     width: 0.2,
     flare: 0.025,
     angles: [0],
@@ -165,9 +171,9 @@ export const BASE_NOZZLES: Record<BaseNozzleId, Fitting> = {
       'Три струи накрывают улицу и оба фланга.',
     ),
     reach: 1,
-    damage: 0.88,
+    damage: 0.82,
     pressure: 1.03,
-    consumption: 1.02,
+    consumption: 0.94,
     width: 0.22,
     flare: 0.035,
     angles: [0, -0.31, 0.31],
@@ -179,9 +185,9 @@ export const BASE_NOZZLES: Record<BaseNozzleId, Fitting> = {
       'Поливай толпу вблизи. Брызги летят на 8 клеток и мочат ботов без урона.',
     ),
     reach: 0.78,
-    damage: 0.64,
+    damage: 0.82,
     pressure: 0.82,
-    consumption: 1.06,
+    consumption: 1.0,
     width: 0.26,
     flare: 0.074,
     angles: [0, -0.24, 0.24, -0.48, 0.48],
@@ -195,7 +201,7 @@ export const BASE_NOZZLES: Record<BaseNozzleId, Fitting> = {
     reach: 1.06,
     damage: 0.98,
     pressure: 1.12,
-    consumption: 0.97,
+    consumption: 0.95,
     width: 0.32,
     flare: 0,
     angles: [0, Math.PI],
@@ -207,9 +213,9 @@ export const BASE_NOZZLES: Record<BaseNozzleId, Fitting> = {
       'Клапан открыт постоянно: крупные водяные снаряды пробивают до трёх корпусов в линии и отбрасывают их.',
     ),
     reach: 1.25,
-    damage: 1.8,
+    damage: 2.27,
     pressure: 6.4,
-    consumption: 2.45,
+    consumption: 2.62,
     width: 0.39,
     flare: 0.068,
     angles: [0],
@@ -241,6 +247,9 @@ export const NOZZLES = {
     },
   })),
 };
+
+/** Fixed unit-hose power reached when rotor strands converge at four contacts. */
+export const ROTOR_CONVERGED_DAMAGE = 1.1;
 
 /** Seconds between Water Hammer slugs while fire is held. */
 export const HAMMER_INTERVAL = 0.16;

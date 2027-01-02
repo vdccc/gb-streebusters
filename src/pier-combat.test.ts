@@ -46,7 +46,7 @@ function yard(short = false) {
 }
 
 test.each(['clerk', 'courier', 'sludge'] as const)(
-  'focused Needle contact pops a full-size %s in about half a second',
+  'focused Needle contact pops a full-size %s in under a second',
   (kind) => {
     const { fight, add } = yard();
     const bot = add(kind);
@@ -57,7 +57,7 @@ test.each(['clerk', 'courier', 'sludge'] as const)(
     }
     expect(bot.hp).toBeLessThanOrEqual(0);
     expect(contact * STEP).toBeGreaterThanOrEqual(0.45);
-    expect(contact * STEP).toBeLessThanOrEqual(0.6);
+    expect(contact * STEP).toBeLessThanOrEqual(0.85);
   },
 );
 

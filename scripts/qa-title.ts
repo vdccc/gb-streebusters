@@ -299,11 +299,11 @@ async function previewCasts(page: Page, trigger: 'tap' | 'click') {
   assert.equal(await modifier.inputValue(), 'M01');
   await result.waitFor();
   const stitch = await result.innerText();
-  assert(stitch.startsWith('1/3') && stitch.endsWith('11.4 L'), stitch);
+  assert(stitch.startsWith('1/3') && stitch.endsWith('12.2 L'), stitch);
   await modifier.selectOption('saver');
   await page.locator('#test-readout[aria-busy=true]').waitFor();
   await result.waitFor();
-  assert((await result.innerText()).endsWith('9.1 L'), 'Flow Saver preview must change actual spending');
+  assert((await result.innerText()).endsWith('9.7 L'), 'Flow Saver preview must change actual spending');
 }
 
 async function garageBench(page: Page) {
@@ -345,11 +345,11 @@ async function calibrate(page: Page, touch: boolean) {
   const idle = await page.screenshot({ clip });
   const trigger = touch ? 'tap' : 'click';
   for (const [id, count, liters] of [
-    ['wide', 3, '13.7'],
-    ['narrow', 1, '11.4'],
-    ['triple', 3, '13.2'],
-    ['rotary', 3, '12.6'],
-    ['hammer', 1, '11.9'],
+    ['wide', 3, '13.0'],
+    ['narrow', 1, '12.2'],
+    ['triple', 3, '12.2'],
+    ['rotary', 3, '12.3'],
+    ['hammer', 1, '12.7'],
     ['conductor', 3, ''],
   ] as const) {
     if (id === 'narrow') await fire(page, 'rotary', trigger);

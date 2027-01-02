@@ -22,7 +22,7 @@ const design = {
     'F5 pack; independent column offsets U[-.35,.35), extra approach depth U[0,.75) per Clerk',
   policy: 'Cast tick 0, left 1..45, swap 60, Needle sweep 120..599. Sprinklers at (+/-1,-4).',
   alternative: 'Street Fan: matched press and exploratory hold until Needle swap (60 ticks).',
-  safety: ['8 L per cast', '26 HP on contact only', 'no side slow', 'finite slow', 'tap reachable'],
+  safety: ['6.5 L per cast', '1 HP on contact only', 'no side slow', 'finite slow', 'tap reachable'],
 };
 
 function save(name: string, value: unknown) {
@@ -209,7 +209,8 @@ function contactControl() {
   const start = target.hp;
   for (let tick = 0; tick < 12; tick++) step(session, 'on');
   const damage = start - target.hp;
-  if (game.liters !== 8 || damage !== 26) throw new Error('Loom contact control');
+  const rule = game.rules.mechanic.W01;
+  if (game.liters !== rule.cost || damage !== rule.damage) throw new Error('Loom contact control');
   return { damage, liters: game.liters };
 }
 

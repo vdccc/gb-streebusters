@@ -214,10 +214,10 @@ test('Blackhole fires sticky spikes through walls, then lumps and collapses its 
   for (let tick = 1; tick <= 60; tick++) {
     input.spray = false;
     expect(s.advance(input)).toBeTrue();
-    if (openSpike < 0 && open.hp <= hps[0] - 3) openSpike = tick;
-    if (walledSpike < 0 && walled.hp <= hps[1] - 3) walledSpike = tick;
-    if (openCollapse < 0 && open.hp <= hps[0] - 11) openCollapse = tick;
-    if (walledCollapse < 0 && walled.hp <= hps[1] - 11) walledCollapse = tick;
+    if (openSpike < 0 && open.hp <= hps[0] - 9) openSpike = tick;
+    if (walledSpike < 0 && walled.hp <= hps[1] - 9) walledSpike = tick;
+    if (openCollapse < 0 && open.hp <= hps[0] - 30) openCollapse = tick;
+    if (walledCollapse < 0 && walled.hp <= hps[1] - 30) walledCollapse = tick;
     if (walledCollapse >= 0) break;
   }
   expect(openSpike).toBeGreaterThan(0);
@@ -225,8 +225,8 @@ test('Blackhole fires sticky spikes through walls, then lumps and collapses its 
   expect(openCollapse).toBeGreaterThan(openSpike);
   expect(walledCollapse).toBeGreaterThan(17);
   expect(openCollapse).toBeLessThan(walledCollapse);
-  expect(open.hp).toBeCloseTo(hps[0] - 11, 5);
-  expect(walled.hp).toBeCloseTo(hps[1] - 11, 5);
+  expect(open.hp).toBeCloseTo(hps[0] - 30, 5);
+  expect(walled.hp).toBeCloseTo(hps[1] - 30, 5);
   expect(outside.hp).toBe(hps[2]);
   expect(open.z).toBeGreaterThan(-2.8);
   const openDistance = Math.hypot(open.x - 0.5, open.z + 1.5);
@@ -238,8 +238,8 @@ test('Blackhole fires sticky spikes through walls, then lumps and collapses its 
     input.spray = false;
     expect(s.advance(input)).toBeTrue();
   }
-  expect(open.hp).toBeCloseTo(hps[0] - 11, 5);
-  expect(walled.hp).toBeCloseTo(hps[1] - 11, 5);
+  expect(open.hp).toBeCloseTo(hps[0] - 30, 5);
+  expect(walled.hp).toBeCloseTo(hps[1] - 30, 5);
   expect(outside.hp).toBe(hps[2]);
   expect(Math.hypot(open.x - 0.5, open.z + 1.5)).toBeGreaterThan(openDistance + 0.3);
   expect(walled.x).toBeGreaterThan(walledClumped + 0.3);
@@ -284,11 +284,11 @@ test('Blackhole damage scales up with Water Under Pressure', () => {
   };
   const base = hit(0);
   const boosted = hit(3);
-  expect(base.spike).toBeCloseTo(3, 5);
-  expect(base.collapse).toBeCloseTo(8, 5);
+  expect(base.spike).toBeCloseTo(9, 5);
+  expect(base.collapse).toBeCloseTo(21, 5);
   const pressure = 1 + 0.19 * 3;
-  expect(boosted.spike).toBeCloseTo(3 * pressure, 5);
-  expect(boosted.collapse).toBeCloseTo(8 * pressure, 5);
+  expect(boosted.spike).toBeCloseTo(9 * pressure, 5);
+  expect(boosted.collapse).toBeCloseTo(21 * pressure, 5);
   expect(boosted.spike / base.spike).toBeCloseTo(pressure, 5);
   expect(boosted.collapse / base.collapse).toBeCloseTo(pressure, 5);
 });

@@ -48,6 +48,7 @@ import {
   HAMMER_SHOT_SHARE,
   MUTATORS,
   NOZZLES,
+  ROTOR_CONVERGED_DAMAGE,
   CASUAL_NOZZLE_ORDER,
   type Mutator,
   type NozzleId,
@@ -287,7 +288,7 @@ function modifier(id: Mutator): Entry {
   if (id === 'quad' || id === 'octo') {
     const range = decimal(7.6 * NOZZLES.rotary.reach, 2);
     const cost = decimal(9 * NOZZLES.rotary.consumption, 2);
-    const limit = decimal(33 * NOZZLES.narrow.damage, 2);
+    const limit = decimal(33 * ROTOR_CONVERGED_DAMAGE, 2);
     return {
       key: `mutator:${id}`,
       name: part.label,

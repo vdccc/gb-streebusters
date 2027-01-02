@@ -6,7 +6,6 @@ import {
   RUST_HOLD,
   RUST_STUN,
   isFullyRusted,
-  rustSlow,
   rustStrength,
 } from '../corrosion';
 import { JET_CORE, inCounterjet } from '../counterjet';
@@ -23,18 +22,18 @@ type Source = 'W04' | 'W05' | 'W06';
 type Settings = CombatContext['rules']['mechanic'];
 const MASS = { W04: 0.06, W05: 0.032, W06: 0.03 } as const;
 const REACH = 9.4;
-const HEDGE_DEFAULTS = { spikes: 20, spikeLength: 2.6, damage: 5 } as const;
+const HEDGE_DEFAULTS = { spikes: 20, spikeLength: 2.6, damage: 6 } as const;
 // M26 ships 20 spikes in the registry; clamp older saved rules up to a real burst.
 const HEDGE_MIN_SPIKES = 16;
 const BLACKHOLE_DEFAULTS = {
   radius: 4.5,
-  spikeDamage: 3,
-  pull: 22,
-  collapseDamage: 8,
+  spikeDamage: 9,
+  pull: 12,
+  collapseDamage: 21,
   rebound: 5,
 } as const;
-const GLAVES_DEFAULTS = { perRing: 6, lifetime: 450, damage: 10, interval: 8 } as const;
-const OXYGENIC_DEFAULTS = { corrosion: 1, interval: 15 } as const;
+const GLAVES_DEFAULTS = { perRing: 6, lifetime: 450, damage: 7.5, interval: 8 } as const;
+const OXYGENIC_DEFAULTS = { corrosion: 1, interval: 15, slow: 30 } as const;
 const KNIFE_RINGS = [1.5, 2.3, 3.1] as const;
 // 3.5x the original 0.02 rad/tick orbit spin: knives visibly whirl instead of creeping.
 const KNIFE_SPIN = 0.07;
@@ -1598,7 +1597,7 @@ class Hydrogenic implements Mechanic {
       }
       if (!gearRank && 'kind' in target) {
         const status = ctx.status(target);
-        status.slow = rustSlow(fallback) * rustStrength(part.corrosion);
+        status.slow = Math.max(0, Math.min(1, tune.slow / 100)) * rustStrength(part.corrosion);
         status.slowUntil = ctx.tick + interval + 1;
       }
     }
@@ -1685,7 +1684,7 @@ export const entries = {
       'Запуск колючего шара воды, который каждые несколько тиков выпускает летящие шипы влево и вправо. Каждый шип наносит небольшой урон.',
     ),
     tuning: {
-      ...launch(6, 54, REACH, 15, 4),
+      ...launch(6.7, 48, REACH, 15, 7.3),
       spikeReach: knob(t('Spike reach', 'Длина шипов'), 'tiles', 2.1, 0.1, 6, 0.1),
       spikeSpeed: knob(t('Spike speed', 'Скорость шипов'), 'tiles/s', 22, 1, 120),
       spikeInterval: knob(t('Side spike interval', 'Интервал боковых шипов'), 'ticks', 7, 1, 60, 1),
@@ -1699,7 +1698,7 @@ export const entries = {
       'Запустите тороидальный строй водяных волн, который задевает до пяти врагов. На пределе дальности он замедляется и разгоняется обратно к точке пуска.',
     ),
     tuning: {
-      ...launch(10, 60, REACH, 36, 18, 0.45),
+      ...launch(8.5, 60, REACH, 36, 14, 0.45),
       limit: knob(t('Enemy limit', 'Число целей'), 'enemies', 5, 1, 12),
       returnSpeed: knob(t('Return speed', 'Скорость возврата'), 'tiles/s', 20, 1, 120),
     },
@@ -1713,9 +1712,9 @@ export const entries = {
     ),
     tuning: {
       // Dense continuous stream: 10 bubbles every 6 ticks (100/s). Each bubble
-      // costs 0.08 L, so an emission costs 0.8 L (same 8 L/s as the old single bubble).
-      ...launch(0.08, 6, REACH, 26, 0.1, 0.6),
-      cost: knob(t('Cost per bubble', 'Расход на пузырь'), 'L', 0.08, 0, 10, 0.01),
+      // costs 0.085 L, so an emission costs 0.85 L (8.5 L/s, 170 L over 20 s).
+      ...launch(0.085, 6, REACH, 26, 0.1, 0.6),
+      cost: knob(t('Cost per bubble', 'Расход на пузырь'), 'L', 0.085, 0, 10, 0.005),
       damage: knob(t('Bubble contact damage', 'Урон пузыря при контакте'), 'HP', 0.1, 0, 120, 0.01),
       bubbles: knob(t('Bubbles per emission', 'Пузырей за выпуск'), 'bubbles', 10, 1, 30, 1),
       capacity: knob(t('Small hull capacity', 'Ёмкость малого корпуса'), 'bubbles', 5, 1, 30),

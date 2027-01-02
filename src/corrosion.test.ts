@@ -64,17 +64,20 @@ test.each(['permit', 'fund', 'market'] as const)('Rust Injector scales only the 
   expect(rust.fight.enemies[0].corrosion).toBeUndefined();
 });
 
-test.each(['clerk', 'courier', 'sludge'] as const)('focused spray kills %s before the slow', (kind) => {
-  const plain = lane(kind, 0);
-  const rust = lane(kind, 1);
-  for (let i = 0; i < 60 && plain.fight.enemies.length; i++) {
-    for (const { fight } of [plain, rust]) fight.step(STEP, spray);
-    expect(rust.unit.hp).toBe(plain.unit.hp);
-    expect(rust.unit.x).toBe(plain.unit.x);
-  }
-  expect(rust.fight.enemies).toHaveLength(0);
-  expect(rustStrength(rust.unit.corrosion)).toBe(0);
-});
+test.each(['clerk', 'courier', 'sludge'] as const)(
+  'focused spray kills %s with matched damage until corrosion slows',
+  (kind) => {
+    const plain = lane(kind, 0);
+    const rust = lane(kind, 1);
+    for (let i = 0; i < 240 && plain.fight.enemies.length; i++) {
+      for (const { fight } of [plain, rust]) fight.step(STEP, spray);
+      expect(rust.unit.hp).toBe(plain.unit.hp);
+      if (rustStrength(rust.unit.corrosion) === 0) expect(rust.unit.x).toBe(plain.unit.x);
+    }
+    expect(plain.fight.enemies).toHaveLength(0);
+    expect(rust.fight.enemies).toHaveLength(0);
+  },
+);
 
 test('same telegraph and strike timing through buildup; Pulse, Counterjet and side hits never apply it', () => {
   const plain = lane('fund', 0, 0);

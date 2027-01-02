@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { cellAt } from './grid';
 import { STEP } from './game';
-import type { Mutator, NozzleId } from './nozzles';
+import { NOZZLES, type Mutator, type NozzleId } from './nozzles';
 import { fixture } from './polygon/fixtures';
 import { TrialSession } from './polygon/session';
 import type { RuleEdit } from './rules';
@@ -116,7 +116,7 @@ test('mass and launch speed independently scale shove without changing damage', 
     s.advance(fire);
     expect(s.game.flights[0].mass).toBeCloseTo(mass, 6);
     for (let tick = 0; tick < 20 && unit.hp === hp; tick++) s.advance(release);
-    expect(hp - unit.hp).toBeCloseTo(33 * STEP * 1.1);
+    expect(hp - unit.hp).toBeCloseTo(33 * STEP * NOZZLES.narrow.damage); // 0.451
     return -unit.vz;
   }
   const baseline = shoot(24, 0.01);

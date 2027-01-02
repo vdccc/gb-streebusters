@@ -77,7 +77,7 @@ test('Stitch spends through six silent ticks, pierces only once and keeps abrasi
 
   const water = game.player.water;
   fire(game, 6);
-  expect(water - game.player.water).toBeCloseTo(6 * 7.92 * STEP, 8);
+  expect(water - game.player.water).toBeCloseTo(6 * 9 * NOZZLES.narrow.consumption * STEP, 8);
   for (let i = 0; i < 10; i++) game.step(STEP, { ...input, spray: false });
   const first = front.hp,
     second = rear.hp;

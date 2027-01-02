@@ -78,6 +78,7 @@ import {
   HAMMER_MODS,
   HAMMER_OPEN,
   HAMMER_SHOT_SHARE,
+  ROTOR_CONVERGED_DAMAGE,
   compatible,
   HoseMotion,
   NOZZLES,
@@ -1624,8 +1625,7 @@ export class Fight {
     cast.grinding = game.survivors.grinding;
     cast.abrasion = !trickle && base === 'narrow' ? abrasionBonus(game.survivors.rank.abrasion) : 0;
     // Keep a pattern's damage multiplier (e.g. walking with Flywheel) on the bonus.
-    cast.rotorGain =
-      rotary && baseDamage ? damage * (game.rules.nozzle.narrow.damage / fitting.damage - 1) : 0;
+    cast.rotorGain = rotary && baseDamage ? damage * (ROTOR_CONVERGED_DAMAGE / fitting.damage - 1) : 0;
     cast.launch(p, ++this.serial, angles);
     this.airborne.push(cast);
   }

@@ -394,7 +394,7 @@ async function checkChain(page: Page, url: string, touch: boolean, bank: boolean
     JSON.stringify({ soaked, hit }),
   );
   const damage = hit.hp.slice(1).map((hp, i) => soaked.hp[i + 1] - hp);
-  assert.deepEqual(damage, bank ? [24, 24, 24] : [18, 18, 18], JSON.stringify({ soaked, hit }));
+  assert.deepEqual(damage, bank ? [18, 18, 18] : [12, 12, 12], JSON.stringify({ soaked, hit }));
   assert.equal(hit.charge, bank ? 1 : 0);
   assert(hit.links >= 4, JSON.stringify(hit));
   const meter = page.locator('#dash-capacitor');

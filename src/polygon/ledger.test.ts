@@ -97,12 +97,12 @@ test('one second of steady Needle contact conserves stock with observation on an
     game.step(STEP, input);
     control.game.step(STEP, input);
   }
-  expect(hp - target.hp).toBeCloseTo(36.3, 6);
-  expect(water - game.player.water).toBeCloseTo(7.92, 6);
+  expect(hp - target.hp).toBeCloseTo(27.06, 6);
+  expect(water - game.player.water).toBeCloseTo(8.46, 6);
   expect(control.target.hp).toBe(target.hp);
   expect(control.game.player.water).toBe(game.player.water);
   const events = ledger.events.slice(start);
-  expect(events.reduce((n, e) => n + (e.kind === 'impact' ? e.effective : 0), 0)).toBeCloseTo(36.3, 6);
+  expect(events.reduce((n, e) => n + (e.kind === 'impact' ? e.effective : 0), 0)).toBeCloseTo(27.06, 6);
   game.rules = applyEdits(game.rules, [{ kind: 'number', key: 'nozzle.narrow.damage', value: 2 }]);
   game.step(STEP, input);
   expect(control.target.hp - target.hp).toBeCloseTo(1.1, 6);

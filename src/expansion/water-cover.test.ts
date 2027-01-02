@@ -50,7 +50,7 @@ const freight = { minX: -1, maxX: 6, minZ: 3, maxZ: 4 };
 
 const SPRINKLER = 'M30';
 const TAU = Math.PI * 2;
-const FAN_DEFAULTS = { jets: 6, spin: 2.2, damage: 12, reach: 3.5 };
+const FAN_DEFAULTS = { jets: 6, spin: 2.2, damage: 7, reach: 3.5 };
 
 function equipSprinkler(game: Game, knobs: Partial<typeof FAN_DEFAULTS> = {}, present = true) {
   // A test mounts the nozzle handler directly, so set the raw fitting fields.

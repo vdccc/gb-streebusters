@@ -26,7 +26,7 @@ interface FanTune {
   damage: number;
   reach: number;
 }
-const FAN_FALLBACK: FanTune = { jets: 6, spin: 2.2, damage: 12, reach: 3.5 };
+const FAN_FALLBACK: FanTune = { jets: 6, spin: 2.2, damage: 7, reach: 3.5 };
 function fanTune(ctx: CombatContext): FanTune {
   // M30 may be registered after this nozzle ships; fall back to shipped defaults.
   const table = ctx.rules.mechanic as unknown as Record<string, Partial<FanTune> | undefined>;
@@ -619,8 +619,8 @@ export const entries = {
       jet: length(t('Jet reach', 'Дальность струи'), JET),
       rise: knob(t('Rise delay', 'Задержка подъёма'), 'ticks', 4, 0, 30),
       duration: duration(90),
-      flow: knob(t('Supply rate', 'Расход воды'), 'L/s', 8, 0, 60, 0.1, 'live'),
-      damage: knob(t('Cutting damage', 'Урон струи'), 'HP/s', 37, 0, 300, 0.1, 'live'),
+      flow: knob(t('Supply rate', 'Расход воды'), 'L/s', 7, 0, 60, 0.1, 'live'),
+      damage: knob(t('Cutting damage', 'Урон струи'), 'HP/s', 29, 0, 300, 0.1, 'live'),
       push: knob(t('Continuous push', 'Сила струи'), 'tiles/s²', 11, 0, 100, 0.1),
     },
     behavior: { create: (): Mechanic => new Standpipe('W08') },

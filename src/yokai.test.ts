@@ -78,7 +78,7 @@ test.each(['rear', 'broken arm', 'recovery', 'windup'])('Railgun against Yokai: 
   game.step(STEP, { ...idle, aim: body, spray: true });
   const parried = state === 'windup' || state === 'broken arm';
   expect(boss.countering).toBe(parried);
-  expect(body.capacity - body.hp).toBe(parried ? 0 : 32);
+  expect(body.capacity - body.hp).toBe(parried ? 0 : 28);
 });
 
 test.each([false, true])('sword arm retains short-mode scaling (short=%s)', (short) => {

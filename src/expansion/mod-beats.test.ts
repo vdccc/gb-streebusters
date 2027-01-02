@@ -95,7 +95,7 @@ function screen(game: Game) {
   game.covers.push({ id: 1, kind: 'screen', current: bounds, previous: bounds });
 }
 
-test('Double Knock locks direction across a lateral step and release but pays and recoils only on 0 and 36', () => {
+test('Double Knock locks direction across a lateral step and release but pays and recoils only on 0 and 28', () => {
   const { game, frame, shoot } = yard('M13');
   const before = game.player.water;
   screen(game);
@@ -108,8 +108,8 @@ test('Double Knock locks direction across a lateral step and release but pays an
   expect(echo).toMatchObject({ gap: false, damage: 12, heading: 0, recoil: 0, cost: 0 });
   expect(game.combat.visible(game.player, { x: 6, z: 2 })).toBe(true);
   frame.held = true;
-  expect(shoot(35).gap).toBe(true);
-  expect(shoot(36).gap).toBe(false);
+  expect(shoot(27).gap).toBe(true);
+  expect(shoot(28).gap).toBe(false);
   expect(game.player.water).toBe(before - 8);
 });
 
@@ -121,11 +121,11 @@ test('swapping cancels the second slug, not the cycle or payment', () => {
   shoot(1);
   frame.selected = true;
   expect(shoot(12).gap).toBe(true);
-  expect(shoot(35).gap).toBe(true);
+  expect(shoot(27).gap).toBe(true);
   expect(game.player.water).toBe(before - 4);
   game.player.water = 1;
-  expect(shoot(36).gap).toBe(true);
-  expect(shoot(48).gap).toBe(true);
+  expect(shoot(28).gap).toBe(true);
+  expect(shoot(40).gap).toBe(true);
 });
 
 test('Bell Mouth clips splash, caps it at two and ignores secondary and terrain contacts', () => {
@@ -142,9 +142,9 @@ test('Bell Mouth clips splash, caps it at two and ignores secondary and terrain 
   expect(contact(starter).damage).toBe(13);
   contact(a, true);
   expect([starter.hp, blocked.hp, a.hp, b.hp, beyond.hp]).toEqual([100, 100, 94, 94, 100]);
-  expect(shoot(28).gap).toBe(true);
-  shoot(29);
-  shoot(30);
+  expect(shoot(14).gap).toBe(true);
+  shoot(15);
+  shoot(16);
   expect(a.hp).toBe(94);
 });
 

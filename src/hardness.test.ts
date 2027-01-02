@@ -196,7 +196,7 @@ test('Railgun penetrates hardened hulls without one-shotting them and kills a li
   const big = arena('hammer', 'railgun');
   const fund = spawn(big, 'fund', { x: -2.5, z: 0.5 }, 230);
   run(big, 75);
-  expect(230 - fund.hp).toBeCloseTo(80, 6);
+  expect(230 - fund.hp).toBeCloseTo(70, 6);
   expect(fund.hp).toBeGreaterThan(0);
 
   const line = arena('hammer', 'railgun');

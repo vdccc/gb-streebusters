@@ -50,7 +50,7 @@ export const entries = {
       'Запустите большой пенный пузырь. При попадании или в конце дальности он оставляет поперёк дороги толстую стену пены на 5 с. Попавшие в пену боты замедляются и намокают.',
     ),
     tuning: {
-      ...launch(8, 48, 26, 0.4),
+      ...launch(6.5, 48, 1, 0.4),
       ...strip(12, 300),
       thickness: knob(t('Wall thickness', 'Толщина стены'), 'tiles', 0.75, 0.25, 2, 0.05),
       reach: knob(t('Range', 'Дальность'), 'tiles', NEEDLE_REACH, 1, 20, 0.01),
@@ -85,7 +85,7 @@ export const entries = {
       'Запустите большой водяной шар, который растёт по пути. Он подхватывает лёгких ботов и отталкивает тяжёлых, а в конце дальности лопается, разбрасывая задетых ботов и нанося немного урона.',
     ),
     tuning: {
-      ...launch(11, 72, 10, 0.6, 24),
+      ...launch(10, 72, 10, 0.6, 24),
       damage: knob(t('Burst damage', 'Урон при разрыве'), 'HP', 10, 0, 100),
       reach: knob(t('Range', 'Дальность'), 'tiles', NEEDLE_REACH, 1, 20, 0.01),
       grow: knob(t('Growth at full range', 'Прирост радиуса'), 'tiles', 0.7, 0, 3, 0.05),
@@ -335,7 +335,7 @@ function foamParams(
         ...shared,
         kind,
         growth: Math.max(1, Math.round((radius / speed) * 60)),
-        slow: slow * power,
+        slow: shared.slow,
         soak: power,
         radius,
         speed,

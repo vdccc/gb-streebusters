@@ -102,7 +102,7 @@ test('Conductor arcs a target for a little damage without launching water drops'
   const game = yard('conductor');
   const primary = bot(game, 3.5, 0.5);
   game.step(STEP, spray);
-  expect(primary.hp).toBeCloseTo(98, 8);
+  expect(primary.hp).toBeCloseTo(96.8, 8);
   expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(1);
   expect(game.splashes).toHaveLength(0);
   expect(primary.wet).toBe(0);
@@ -153,9 +153,9 @@ test('a paid hit launches finite droplets that only wet, after release and a rea
   neighbor.wet = 1;
   game.step(STEP, spray);
   run(game, 5);
-  expect(neighbor.hp).toBe(91);
+  expect(neighbor.hp).toBe(94);
   expect(untouched.wet).toBe(0);
-  expect(untouched.hp).toBeCloseTo(98.5, 8);
+  expect(untouched.hp).toBeCloseTo(97.6, 8);
   expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(3);
 });
 
@@ -216,7 +216,7 @@ test('a ranged drop adds soak at impact after release and Conductor then jumps t
   Object.assign(neighbor, { x: 6.5, z: 0.5, stun: 5, wet: 1 });
   game.events.length = 0;
   game.step(STEP, spray);
-  expect(neighbor.hp).toBe(91);
+  expect(neighbor.hp).toBe(94);
   expect(shielded.hp).toBe(100);
   expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(2);
   expect(game.events.filter((event) => event.kind === 'crackle')).toHaveLength(1);
@@ -276,7 +276,7 @@ test.each(['M16', 'M17', 'M18'] as const)('%s falls back to a standard Conductor
     pass: 'new',
   });
   run(game, 8, spray);
-  expect(pack.map((unit) => unit.hp)).toEqual([88, 88, 88]);
+  expect(pack.map((unit) => unit.hp)).toEqual([91, 91, 91]);
   expect(game.survivors.capacitorCharge).toBe(1);
   expect(game.threats).toHaveLength(1);
 });
@@ -500,14 +500,14 @@ test('a solo wet starter discharges without a jump and a soaked pulse branches t
   game.survivors.capacitorCharge = 2;
   game.step(STEP, spray);
   run(game, 4);
-  expect(primary.hp).toBeCloseTo(100 - 15);
+  expect(primary.hp).toBeCloseTo(100 - 11);
   expect(game.survivors.capacitorCharge).toBe(1);
   const chain = [3, 5.5, 8, 10.5].map((z) => bot(game, primary.x, z));
   run(game, 24);
   for (const unit of [primary, ...chain]) unit.wet = 1;
   game.step(STEP, spray);
   run(game, 4);
-  expect(chain.map((unit) => unit.hp)).toEqual([88, 88, 91, 91]);
+  expect(chain.map((unit) => unit.hp)).toEqual([91, 91, 93, 93]);
   expect(game.survivors.capacitorCharge).toBe(0);
 });
 

@@ -570,7 +570,7 @@ test('Conductor streams one lightning arc per held tick and stops on release or 
     from: { x: 0.5, z: 0.5 },
     at: { x: 3.5, z: 0.5 },
   });
-  expect(bot.hp).toBeCloseTo(98, 8);
+  expect(bot.hp).toBeCloseTo(96.8, 8);
   expect(game.player.water).toBe(water);
   expect(game.liters).toBe(0);
   expect(game.player.capacitor).toBeCloseTo(
@@ -583,7 +583,7 @@ test('Conductor streams one lightning arc per held tick and stops on release or 
   game.events.length = 0;
   game.step(STEP, conductorSpray);
   expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(1);
-  expect(bot.hp).toBeCloseTo(98, 8);
+  expect(bot.hp).toBeCloseTo(96.8, 8);
   expect(game.player.capacitor).toBeLessThan(afterFirst);
   expect(game.player.water).toBe(water);
   const beforeRelease = game.player.capacitor;
@@ -597,7 +597,7 @@ test('Conductor streams one lightning arc per held tick and stops on release or 
   game.step(STEP, conductorSpray);
   expect(game.events.some((event) => event.kind === 'arc')).toBe(false);
   expect(game.player.spraying).toBe(false);
-  expect(bot.hp).toBeCloseTo(98, 8);
+  expect(bot.hp).toBeCloseTo(96.8, 8);
   game.player.water = 0;
   game.player.capacitor = CONDUCTOR_CAPACITOR_MAX;
   game.events.length = 0;
@@ -701,9 +701,9 @@ test('an unsoaked Conductor pulse zaps every peer in its one jump layer', () => 
   const extra = conductorBot(game, 7.5, 0.5);
   const far = conductorBot(game, 13.5, 0.5);
   game.step(STEP, conductorSpray);
-  expect(primary.hp).toBeCloseTo(98, 8);
-  expect(neighbor.hp).toBeCloseTo(98.5, 8);
-  expect(extra.hp).toBeCloseTo(98.5, 8);
+  expect(primary.hp).toBeCloseTo(96.8, 8);
+  expect(neighbor.hp).toBeCloseTo(97.6, 8);
+  expect(extra.hp).toBeCloseTo(97.6, 8);
   expect(far.hp).toBe(100);
   const arcs = game.events.filter((event) => event.kind === 'arc');
   expect(arcs).toHaveLength(3);
@@ -719,9 +719,9 @@ test('an unsoaked Conductor pulse zaps every peer in its one jump layer', () => 
   game.events.length = 0;
   game.step(STEP, conductorSpray);
   expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(3);
-  expect(primary.hp).toBeCloseTo(98, 8);
-  expect(neighbor.hp).toBeCloseTo(98.5, 8);
-  expect(extra.hp).toBeCloseTo(98.5, 8);
+  expect(primary.hp).toBeCloseTo(96.8, 8);
+  expect(neighbor.hp).toBeCloseTo(97.6, 8);
+  expect(extra.hp).toBeCloseTo(97.6, 8);
 });
 
 test('Conductor discharges eight times per second while arcs keep firing every tick', () => {
@@ -730,7 +730,7 @@ test('Conductor discharges eight times per second while arcs keep firing every t
   for (let i = 0; i < 60; i++) game.step(STEP, conductorSpray);
   expect(game.events.filter((event) => event.kind === 'crackle')).toHaveLength(8);
   expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(60);
-  expect(primary.hp).toBeCloseTo(100 - 8 * 2, 8);
+  expect(primary.hp).toBeCloseTo(100 - 8 * 3.2, 8);
   expect(fight.zapCooldown).toBeLessThanOrEqual(ZAP_COOLDOWN_SECONDS);
 });
 
@@ -742,10 +742,10 @@ test('a soaked Conductor pulse zaps every peer in radius, not one chain path', (
   const far = conductorBot(game, 8.5, 4.5);
   for (const bot of [primary, left, right, far]) bot.wet = 1;
   game.step(STEP, conductorSpray);
-  expect(primary.hp).toBeCloseTo(88, 8);
-  expect(left.hp).toBeCloseTo(91, 8);
-  expect(right.hp).toBeCloseTo(91, 8);
-  expect(far.hp).toBeCloseTo(94, 8);
+  expect(primary.hp).toBeCloseTo(92, 8);
+  expect(left.hp).toBeCloseTo(94, 8);
+  expect(right.hp).toBeCloseTo(94, 8);
+  expect(far.hp).toBeCloseTo(96, 8);
   const arcs = game.events.filter((event) => event.kind === 'arc');
   expect(arcs).toHaveLength(4);
   expect(new Set(arcs.map((arc) => `${arc.at.x},${arc.at.z}`)).size).toBe(4);
@@ -758,7 +758,7 @@ test('a soaked primary chains three jumps with linear falloff and distinct targe
   const bots = [2, 6, 10, 14].map((x) => conductorBot(game, x, 0.5));
   for (const bot of bots) bot.wet = 1;
   game.step(STEP, { ...conductorSpray, aim: { x: 12, z: 0.5 } });
-  expect(bots.map((bot) => bot.hp)).toEqual([88, 91, 94, 97]);
+  expect(bots.map((bot) => bot.hp)).toEqual([92, 94, 96, 98]);
   const arcs = game.events.filter((event) => event.kind === 'arc');
   expect(arcs).toHaveLength(4);
   expect(arcs.map((arc) => arc.from)).toEqual([

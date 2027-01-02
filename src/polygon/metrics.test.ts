@@ -213,7 +213,7 @@ test('F1: incremental UI samples, streamed experiment and retained tape agree th
     if (i % 7 === 0) metrics(session);
   }
   const a = metrics(session);
-  expect(a.waterSpent).toBeCloseTo(7.92);
+  expect(a.waterSpent).toBeCloseTo(8.46);
   expect(a.unresolved).toEqual([session.game.enemies[0].id]);
   expect(a.peakDps).toBeGreaterThan(0);
   expect(a).toEqual(collector.summary(session));
@@ -271,7 +271,7 @@ test('F6 real tap and cart reconcile while parked, then stock expires once', () 
   for (let i = 0; i < 570; i++) session.advance(scriptedInput(session));
   const { water } = metrics(session);
   expect(water.cart).toBe(12);
-  expect(water.spent).toBeCloseTo(39.6);
+  expect(water.spent).toBeCloseTo(40);
   expect(water.inflow).toBeCloseTo(water.received.tap);
   expect(40 + water.inflow - water.spent).toBeCloseTo(session.game.player.water + 12);
   for (let i = 0; i < 600; i++) session.advance(scriptedInput(session));

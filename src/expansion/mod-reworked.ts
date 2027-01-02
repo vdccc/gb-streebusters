@@ -13,7 +13,7 @@ export const entries = {
     tuning: {
       spikes: knob(t('Spikes', 'Число шипов'), 'count', 20, 8, 32, 1),
       spikeLength: knob(t('Spike length', 'Длина шипа'), 'tiles', 2.6, 0.5, 6, 0.1),
-      damage: knob(t('Damage', 'Урон'), 'HP', 5, 1, 30, 0.5),
+      damage: knob(t('Damage', 'Урон'), 'HP', 6, 1, 30, 0.5),
     },
     behavior: { create: empty },
   },
@@ -25,9 +25,9 @@ export const entries = {
     ),
     tuning: {
       radius: knob(t('Radius', 'Радиус'), 'tiles', 4.5, 1, 10, 0.1),
-      spikeDamage: knob(t('Spike damage', 'Урон шипов'), 'HP', 3, 0, 30, 0.5),
-      pull: knob(t('Pull force', 'Сила притяжения'), 'tiles/s', 22, 1, 60, 1),
-      collapseDamage: knob(t('Collapse damage', 'Урон схлопывания'), 'HP', 8, 0, 50, 0.5),
+      spikeDamage: knob(t('Spike damage', 'Урон шипов'), 'HP', 9, 0, 30, 0.5),
+      pull: knob(t('Pull force', 'Сила притяжения'), 'tiles/s', 12, 1, 60, 1),
+      collapseDamage: knob(t('Collapse damage', 'Урон схлопывания'), 'HP', 21, 0, 50, 0.5),
       rebound: knob(t('Rebound speed', 'Скорость отскока'), 'tiles/s', 5, 0, 16, 0.5),
     },
     behavior: { create: empty },
@@ -41,7 +41,7 @@ export const entries = {
     tuning: {
       perRing: knob(t('Knives per ring', 'Капель на кольцо'), 'count', 6, 2, 12, 1),
       lifetime: knob(t('Lifetime', 'Время жизни'), 'ticks', 450, 60, 600, 10),
-      damage: knob(t('Damage', 'Урон'), 'HP', 10, 1, 60, 0.5),
+      damage: knob(t('Damage', 'Урон'), 'HP', 7.5, 1, 60, 0.5),
       interval: knob(t('Launch interval', 'Интервал пуска'), 'ticks', 8, 1, 60, 1),
     },
     behavior: { create: empty },
@@ -55,6 +55,7 @@ export const entries = {
     tuning: {
       corrosion: knob(t('Corrosion level', 'Уровень коррозии'), 'level', 1, 0, 3, 1),
       interval: knob(t('Interval', 'Интервал'), 'ticks', 15, 1, 120, 1),
+      slow: knob(t('Slow', 'Замедление'), '%', 30, 0, 100, 1),
     },
     behavior: { create: empty },
   },
@@ -67,7 +68,7 @@ export const entries = {
     tuning: {
       jets: knob(t('Jets', 'Число струй'), 'count', 6, 2, 12, 1),
       spin: knob(t('Spin speed', 'Скорость вращения'), 'rad/s', 2.2, 0.2, 10, 0.1),
-      damage: knob(t('Damage', 'Урон'), 'HP', 12, 1, 60, 0.5),
+      damage: knob(t('Damage', 'Урон'), 'HP', 7, 1, 60, 0.5),
       reach: knob(t('Reach', 'Дальность'), 'tiles', 3.5, 0.5, 10, 0.1),
     },
     behavior: { create: empty },

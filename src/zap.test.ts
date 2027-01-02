@@ -43,12 +43,16 @@ test('an unsoaked primary zaps every peer within jump range and stops after one 
     [1, 1, 2],
     [1, 1, 3],
   ]);
-  expect(pulse.arcs.map((arc) => arc.damage)).toEqual([2, 1.5, 1.5]);
+  expect(pulse.arcs).toHaveLength(3);
+  for (const [index, expected] of [3.2, 2.4, 2.4].entries())
+    expect(pulse.arcs[index].damage).toBeCloseTo(expected, 8);
   expect(pulse.arcs[0].soaked).toBe(false);
   expect(pulse.arcs[0].from).toEqual(ORIGIN);
   expect(pulse.arcs[0].to).toEqual({ x: 1, z: 0 });
   expect(pulse.effects.map((effect) => effect.id)).toEqual([1, 2, 3]);
-  expect(pulse.effects.map((effect) => effect.damage)).toEqual([2, 1.5, 1.5]);
+  expect(pulse.effects).toHaveLength(3);
+  for (const [index, expected] of [3.2, 2.4, 2.4].entries())
+    expect(pulse.effects[index].damage).toBeCloseTo(expected, 8);
   expect(pulse.effects[0].scramble).toEqual({ dx: 1, dz: 0, duration: 0.9, speed: 1.6 });
   expect(pulse.effects[1].scramble).toEqual({ dx: 1, dz: 0, duration: 0.9, speed: 1.6 });
   expect(pulse.arcs.some((arc) => arc.toId === 4)).toBe(false);
@@ -74,9 +78,9 @@ test('a soaked primary chains three jumps with linearly decaying significant dam
   expect(pulse.arcs.map((arc) => arc.jump)).toEqual([0, 1, 2, 3]);
   expect(pulse.arcs.map((arc) => arc.toId)).toEqual([1, 2, 3, 4]);
   expect(pulse.arcs.map((arc) => arc.fromId)).toEqual([null, 1, 2, 3]);
-  expect(pulse.arcs.map((arc) => arc.damage)).toEqual([12, 9, 6, 3]);
+  expect(pulse.arcs.map((arc) => arc.damage)).toEqual([8, 6, 4, 2]);
   expect(pulse.arcs.every((arc) => arc.soaked)).toBe(true);
-  expect(pulse.effects.map((effect) => effect.damage)).toEqual([12, 9, 6, 3]);
+  expect(pulse.effects.map((effect) => effect.damage)).toEqual([8, 6, 4, 2]);
 
   const dry = castZap({
     origin: ORIGIN,
@@ -84,7 +88,7 @@ test('a soaked primary chains three jumps with linearly decaying significant dam
     targets: [bot(1, 2, 0)],
     rng: () => 0,
   });
-  expect(pulse.arcs[0].damage).toBeGreaterThan(dry.arcs[0].damage * 5);
+  expect(pulse.arcs[0].damage / dry.arcs[0].damage).toBeCloseTo(2.5, 8);
 });
 
 test('chain selection chooses the fewest-jump path and breaks ties by distance then id', () => {
@@ -100,10 +104,10 @@ test('chain selection chooses the fewest-jump path and breaks ties by distance t
   // C is directly in range of A (jump 1) even though B is closer to C;
   // D is only reachable through B (jump 2).
   expect(pulse.arcs.map((arc) => [arc.toId, arc.fromId, arc.jump, arc.damage])).toEqual([
-    [1, null, 0, 12],
-    [2, 1, 1, 9],
-    [3, 1, 1, 9],
-    [4, 2, 2, 6],
+    [1, null, 0, 8],
+    [2, 1, 1, 6],
+    [3, 1, 1, 6],
+    [4, 2, 2, 4],
   ]);
 
   const tied = [bot(1, 1, 0, true), bot(7, 3, 2, true), bot(3, 3, -2, true)];
@@ -157,11 +161,11 @@ test('a soaked primary branches to every peer in each layer with linear damage f
     [3, 5, 9],
     [3, 7, 8],
   ]);
-  expect(pulse.arcs.map((arc) => arc.damage)).toEqual([12, 9, 9, 9, 6, 6, 6, 3, 3]);
+  expect(pulse.arcs.map((arc) => arc.damage)).toEqual([8, 6, 6, 6, 4, 4, 4, 2, 2]);
   expect(new Set(pulse.arcs.map((arc) => arc.toId)).size).toBe(9);
   expect(pulse.arcs.some((arc) => arc.toId === 10)).toBe(false);
   expect(pulse.effects).toHaveLength(9);
-  expect(pulse.effects.map((effect) => effect.damage)).toEqual([12, 9, 9, 9, 6, 6, 6, 3, 3]);
+  expect(pulse.effects.map((effect) => effect.damage)).toEqual([8, 6, 6, 6, 4, 4, 4, 2, 2]);
 });
 
 test('a branching graph uses the least-jump path and deterministic parent ties', () => {
@@ -192,7 +196,7 @@ test('a branching graph uses the least-jump path and deterministic parent ties',
     [2, 2, 4],
     [3, 4, 5],
   ]);
-  expect(pulse.arcs.map((arc) => arc.damage)).toEqual([12, 9, 9, 9, 6, 3]);
+  expect(pulse.arcs.map((arc) => arc.damage)).toEqual([8, 6, 6, 6, 4, 2]);
 });
 
 test('no bot is zapped twice in one pulse, including duplicate target entries', () => {
@@ -360,7 +364,7 @@ test('a soaked primary branches to every peer inside the default 4.5-tile radius
     [3, 1],
     [4, 1],
   ]);
-  expect(pulse.arcs.map((arc) => arc.damage)).toEqual([12, 9, 9, 9]);
+  expect(pulse.arcs.map((arc) => arc.damage)).toEqual([8, 6, 6, 6]);
   expect(pulse.effects.map((effect) => effect.id)).toEqual([1, 2, 3, 4]);
 });
 
@@ -433,12 +437,14 @@ test('continuous stream emits a beam every tick and fires damage on the cooldown
   ]);
   expect(quiet.effects).toEqual([]);
 
-  expect(results[0].arcs.map((arc) => arc.damage)).toEqual([2, 1.5]);
+  for (const index of [0, 8, 15]) {
+    expect(results[index].arcs).toHaveLength(2);
+    expect(results[index].arcs[0].damage).toBeCloseTo(3.2, 8);
+    expect(results[index].arcs[1].damage).toBeCloseTo(2.4, 8);
+  }
   expect(results[0].effects.map((effect) => effect.id)).toEqual([1, 2]);
-  expect(results[8].arcs.map((arc) => arc.damage)).toEqual([2, 1.5]);
   expect(results[8].effects).toHaveLength(2);
   expect(results[8].time).toBeCloseTo(8 / 60);
-  expect(results[15].arcs.map((arc) => arc.damage)).toEqual([2, 1.5]);
   expect(results[15].effects).toHaveLength(2);
   expect(results[15].time).toBeCloseTo(0.25);
 });
@@ -460,7 +466,7 @@ test('default discharge cadence fires twice per 0.25 s while arcs stay continuou
     }
   }
   expect(fired).toEqual([0, 8, 15, 23, 30, 38, 45, 53]);
-  expect(damage).toBeCloseTo(16, 8);
+  expect(damage).toBeCloseTo(25.6, 8);
 
   stream.stop();
   expect(stream.cooldown).toBeCloseTo(0.125, 8);

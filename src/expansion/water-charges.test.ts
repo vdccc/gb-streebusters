@@ -5,7 +5,6 @@ import {
   RUST_HOLD,
   RUST_STUN,
   isFullyRusted,
-  rustSlow,
   rustStrength,
 } from '../corrosion';
 import { Game } from '../game';
@@ -165,9 +164,9 @@ test('Crosscut spikes strike enemies on both flanks for little damage', () => {
 
 test('Crosscut basic tuning keeps light spikes on a moderate cadence and cadence costs', () => {
   const tuning = entries.W04.tuning;
-  expect(tuning.cost.shipped).toBe(6);
-  expect(tuning.interval.shipped).toBe(54);
-  expect(tuning.damage.shipped).toBe(4);
+  expect(tuning.cost.shipped).toBe(6.7);
+  expect(tuning.interval.shipped).toBe(48);
+  expect(tuning.damage.shipped).toBe(7.3);
   expect(tuning.spikeInterval.shipped).toBe(7);
   expect(tuning.spikeReach.shipped).toBe(2.1);
   expect(tuning.spikeSpeed.shipped).toBe(22);
@@ -176,8 +175,8 @@ test('Crosscut basic tuning keeps light spikes on a moderate cadence and cadence
 
   const { game, ticks } = lane('W04');
   ticks(120);
-  // Three launches in 2 s at 6 L each prove the 54-tick ball cadence stayed intact.
-  expect(1000 - game.player.water).toBe(18);
+  // Three launches in 2 s at 6.7 L each prove the 48-tick ball cadence stayed intact.
+  expect(1000 - game.player.water).toBeCloseTo(20.1, 5);
 });
 
 test('Crosscut basic kills a close clerk quickly and sustains real damage against heavy hulls', () => {
@@ -190,8 +189,8 @@ test('Crosscut basic kills a close clerk quickly and sustains real damage agains
   const dozer = heavy.bot(2.25, 0, 'dozer', 92);
   heavy.ticks(180);
   const dealt = 92 - dozer.hp;
-  expect(dealt).toBeGreaterThanOrEqual(44);
-  expect(dealt).toBeLessThanOrEqual(60);
+  expect(dealt).toBeGreaterThanOrEqual(78);
+  expect(dealt).toBeLessThanOrEqual(92);
 });
 
 test('Crosscut side spikes cover both close flanks and reach the extended flank', () => {
@@ -200,8 +199,8 @@ test('Crosscut side spikes cover both close flanks and reach the extended flank'
   const right = sustained.bot(2.25, 1.5);
   sustained.ticks(120);
   for (const target of [left, right]) {
-    expect(100 - target.hp).toBeGreaterThanOrEqual(10);
-    expect(100 - target.hp).toBeLessThanOrEqual(16);
+    expect(100 - target.hp).toBeGreaterThanOrEqual(18);
+    expect(100 - target.hp).toBeLessThanOrEqual(26);
   }
 
   const extended = lane('W04');
@@ -210,13 +209,13 @@ test('Crosscut side spikes cover both close flanks and reach the extended flank'
   expect(far.hp).toBeLessThan(100);
 });
 
-test('Crosscut buff leaves Hedge and Blackhole damage unchanged', () => {
+test('Crosscut buff does not scale Hedge or Blackhole mutator damage', () => {
   const hedge = lane('W04');
   hedge.select('M26');
   const target = hedge.spawn('clerk', 3.0, 0.5);
   hedge.ticks(1);
   hedge.ticks(12, false);
-  expect(target.hp).toBeCloseTo(95, 5);
+  expect(target.hp).toBeCloseTo(94, 5);
 
   const blackhole = lane('W04');
   blackhole.select('M27');
@@ -224,7 +223,7 @@ test('Crosscut buff leaves Hedge and Blackhole damage unchanged', () => {
   blackhole.ticks(1);
   blackhole.ticks(1, false);
   blackhole.ticks(120, false);
-  expect(victim.hp).toBeCloseTo(89, 5);
+  expect(victim.hp).toBeCloseTo(70, 5);
 });
 
 test('Return Main launches a toroid of wave projectiles with ring and wave metadata', () => {
@@ -321,19 +320,19 @@ test('Hydrogenic bubbles pass over walls', () => {
   expect(behind.hp).toBeLessThan(100);
 });
 
-test('Hydrogenic tuning ships a dense, tiny-damage stream at the same total water cost', () => {
+test('Hydrogenic tuning ships a dense, tiny-damage stream at 8.5 L/s', () => {
   const tuning = entries.W06.tuning;
   expect(tuning.bubbles.shipped).toBe(10);
-  expect(tuning.cost.shipped).toBeCloseTo(0.08, 10);
+  expect(tuning.cost.shipped).toBeCloseTo(0.085, 10);
   expect(tuning.damage.shipped).toBeCloseTo(0.1, 10);
   expect(tuning.interval.shipped).toBe(6);
   expect(tuning.burst.shipped).toBe(24);
   // 10 bubbles per emission at 10 emissions/s: ~10x the old one-bubble density,
-  // same ~8 L/s total.
-  expect(tuning.bubbles.shipped * tuning.cost.shipped).toBeCloseTo(0.8, 10);
+  // 8.5 L/s total (170 L over 20 s).
+  expect(tuning.bubbles.shipped * tuning.cost.shipped).toBeCloseTo(0.85, 10);
   const perSecond = tuning.bubbles.shipped / (tuning.interval.shipped / 60);
   expect(perSecond).toBeCloseTo(100, 10);
-  expect(perSecond * tuning.cost.shipped).toBeCloseTo(8, 10);
+  expect(perSecond * tuning.cost.shipped).toBeCloseTo(8.5, 10);
 });
 
 test('Hydrogenic blows a dense steady stream while held and stops on release', () => {
@@ -370,8 +369,8 @@ test('Hydrogenic blows a dense steady stream while held and stops on release', (
   for (const ids of emissions.values()) expect(ids.size).toBe(perEmission);
   expect(born.size).toBe(5 * perEmission);
   expect(game.player.water).toBeCloseTo(water - 5 * cost.shipped * perEmission, 6);
-  // Five emissions cost the same as five old single-bubble launches (0.8 L each).
-  expect(water - game.player.water).toBeCloseTo(4, 6);
+  // Five emissions at 0.85 L each.
+  expect(water - game.player.water).toBeCloseTo(4.25, 6);
 
   const count = born.size;
   const held = game.combatTick;
@@ -730,7 +729,7 @@ test('Hedge holds its bubble until release and bursts many long traveling spikes
   const damaged = [front, behind, side, diagonal];
   for (const target of damaged) {
     expect(target.hp).toBeLessThan(100);
-    expect(target.hp).toBeGreaterThanOrEqual(85);
+    expect(target.hp).toBeGreaterThanOrEqual(80);
   }
   expect(far.hp).toBe(100);
   const settled = damaged.map((target) => target.hp);
@@ -749,7 +748,7 @@ test('Hedge explodes at maximum range while fire is held', () => {
   expect(target.hp).toBe(100);
   ticks(4);
   expect(target.hp).toBeLessThan(100);
-  expect(target.hp).toBeGreaterThanOrEqual(85);
+  expect(target.hp).toBeGreaterThanOrEqual(80);
 });
 
 test('Blackhole launches sticky spikes through walls, lumps and rebounds every target in radius', () => {
@@ -775,9 +774,9 @@ test('Blackhole launches sticky spikes through walls, lumps and rebounds every t
   expect(flying.some((m) => m.target === open.id)).toBe(true);
   expect(flying.some((m) => m.target === open2.id)).toBe(true);
   ticks(12, false);
-  expect(behindWall.hp).toBeCloseTo(97, 5);
-  expect(open.hp).toBeCloseTo(97, 5);
-  expect(open2.hp).toBeCloseTo(97, 5);
+  expect(behindWall.hp).toBeCloseTo(91, 5);
+  expect(open.hp).toBeCloseTo(91, 5);
+  expect(open2.hp).toBeCloseTo(91, 5);
   expect(outside.hp).toBe(100);
 
   const center = { x: 0.75, z: 0.5 };
@@ -826,9 +825,9 @@ test('Blackhole launches sticky spikes through walls, lumps and rebounds every t
   }
   expect(sawCluster).toBe(true);
   expect(sawRebound).toBe(true);
-  expect(behindWall.hp).toBeCloseTo(89, 5);
-  expect(open.hp).toBeCloseTo(89, 5);
-  expect(open2.hp).toBeCloseTo(89, 5);
+  expect(behindWall.hp).toBeCloseTo(70, 5);
+  expect(open.hp).toBeCloseTo(70, 5);
+  expect(open2.hp).toBeCloseTo(70, 5);
   expect(outside.hp).toBe(100);
   const rebound = reworked.M27.tuning.rebound.shipped;
   for (const [index, target] of targets.entries()) {
@@ -840,9 +839,9 @@ test('Blackhole launches sticky spikes through walls, lumps and rebounds every t
   }
   expect(Math.hypot(open.x - open2.x, open.z - open2.z)).toBeGreaterThan(0.8);
   ticks(20, false);
-  expect(behindWall.hp).toBeCloseTo(89, 5);
-  expect(open.hp).toBeCloseTo(89, 5);
-  expect(open2.hp).toBeCloseTo(89, 5);
+  expect(behindWall.hp).toBeCloseTo(70, 5);
+  expect(open.hp).toBeCloseTo(70, 5);
+  expect(open2.hp).toBeCloseTo(70, 5);
 });
 
 test('Blackhole spike and collapse damage scale with Water Under Pressure', () => {
@@ -866,11 +865,11 @@ test('Blackhole spike and collapse damage scale with Water Under Pressure', () =
   };
   const base = damage(0);
   const boosted = damage(3);
-  expect(base.spike).toBeCloseTo(3, 5);
-  expect(base.collapse).toBeCloseTo(8, 5);
+  expect(base.spike).toBeCloseTo(9, 5);
+  expect(base.collapse).toBeCloseTo(21, 5);
   const pressure = 1 + 0.19 * 3;
-  expect(boosted.spike).toBeCloseTo(3 * pressure, 5);
-  expect(boosted.collapse).toBeCloseTo(8 * pressure, 5);
+  expect(boosted.spike).toBeCloseTo(9 * pressure, 5);
+  expect(boosted.collapse).toBeCloseTo(21 * pressure, 5);
   expect(boosted.spike / base.spike).toBeCloseTo(pressure, 5);
   expect(boosted.collapse / base.collapse).toBeCloseTo(pressure, 5);
 });
@@ -916,11 +915,11 @@ test('Blackhole spikes and collapses an anchored boss part with pressure scaling
   const boosted = bossDamage(2);
   expect(base.targeted).toBe(true);
   expect(boosted.targeted).toBe(true);
-  expect(base.spike).toBeCloseTo(3, 5);
-  expect(base.collapse).toBeCloseTo(8, 5);
+  expect(base.spike).toBeCloseTo(9, 5);
+  expect(base.collapse).toBeCloseTo(21, 5);
   const pressure = 1 + 0.19 * 2;
-  expect(boosted.spike).toBeCloseTo(3 * pressure, 5);
-  expect(boosted.collapse).toBeCloseTo(8 * pressure, 5);
+  expect(boosted.spike).toBeCloseTo(9 * pressure, 5);
+  expect(boosted.collapse).toBeCloseTo(21 * pressure, 5);
   for (const result of [base, boosted]) {
     expect(result.dx).toBeCloseTo(0, 5);
     expect(result.dz).toBeCloseTo(0, 5);
@@ -967,7 +966,7 @@ test('Blackhole rebound decelerates smoothly and respects walls', () => {
   const walled = run(true);
   for (const result of [open, walled]) {
     expect(result.sawRebound).toBe(true);
-    expect(result.target.hp).toBeCloseTo(89, 5);
+    expect(result.target.hp).toBeCloseTo(70, 5);
     expect(result.minDistance).toBeLessThan(0.8);
     expect(result.maxStep).toBeGreaterThan(0.02);
     expect(result.maxStep).toBeLessThanOrEqual((12 * 1.5) / 60 + 1e-6);
@@ -1035,10 +1034,10 @@ test('Glaves knives die on the first enemy they touch', () => {
   select('M28');
   const target = spawn('clerk', 0.5 + 1.5, 0.5);
   ticks(1);
-  expect(target.hp).toBeCloseTo(90, 5);
+  expect(target.hp).toBeCloseTo(92.5, 5);
   game.effects.length = 0;
   ticks(1, false);
-  expect(target.hp).toBeCloseTo(90, 5);
+  expect(target.hp).toBeCloseTo(92.5, 5);
   expect(
     game.effects.filter((m) => m.source === 'W05' && m.shape === 'line' && extra(m).spike === 'knife'),
   ).toHaveLength(0);
@@ -1099,8 +1098,11 @@ test('Oxygenic applies corrosion level 1 when no corrosion gear is fitted', () =
   if ('rustHold' in target && typeof target.rustHold === 'number')
     expect(target.rustHold).toBeCloseTo(RUST_HOLD + 15 / 60, 6);
   const status = game.combat.status(target);
-  expect(status.slow).toBeCloseTo(rustSlow(1) * rustStrength(target.corrosion), 6);
-  expect(status.slow).toBeGreaterThan(0.3);
+  expect(status.slow).toBeCloseTo(
+    (reworked.M29.tuning.slow.shipped / 100) * rustStrength(target.corrosion),
+    6,
+  );
+  expect(status.slow).toBeGreaterThan(0.1);
   expect(status.slowUntil).toBeGreaterThan(game.combatTick);
 });
 

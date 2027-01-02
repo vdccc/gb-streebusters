@@ -183,7 +183,7 @@ function funded(ctx: CombatContext, shot: Pattern) {
   return !shot.gap && ctx.player.water > 0 && shot.cost <= ctx.player.water;
 }
 
-const cycle = knob(t('Beat interval', 'Период удара'), 'ticks', 29, 1, 120);
+const cycle = knob(t('Beat interval', 'Период удара'), 'ticks', 15, 1, 120);
 const recharge = knob(t('Recharge', 'Перезарядка'), 'ticks', 24, 1, 120);
 const bonus = knob(t('Capacitor bonus', 'Бонус конденсатора'), 'HP', 3, 0, 30);
 const strength = (value: number) => knob(t('Direct strength', 'Сила удара'), '×', value, 0, 2, 0.05);
@@ -200,7 +200,7 @@ export const entries = {
     tuning: {
       strength: strength(0.6),
       delay: knob(t('Second slug', 'Второй залп'), 'ticks', 12, 1, 60),
-      rest: knob(t('Rest after pair', 'Пауза после пары'), 'ticks', 24, 1, 120),
+      rest: knob(t('Rest after pair', 'Пауза после пары'), 'ticks', 16, 1, 120),
     },
     behavior: { create: doubleKnock },
   },
