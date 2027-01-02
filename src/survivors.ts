@@ -4,7 +4,7 @@ import { t } from './i18n';
 import type { EnemyKind, Point } from './model';
 import { hullEntry } from './grid';
 import { RUST_GATES } from './corrosion';
-import { GEAR_IDS, isDrillOnly, type GearId } from './expansion/ids';
+import { GEAR_IDS, type GearId } from './expansion/ids';
 import { entries } from './expansion/registry';
 import { forkGroups, forkRecipes } from './expansion/gear-forks';
 
@@ -83,7 +83,7 @@ export const KIT = {
   capacitor: [
     t('Capacitor Bank', 'Блок конденсаторов'),
     t(
-      'Counterjet stores up to 3 caught bolts. Chain Conductor spends one per discharge for +3 damage to each bot it shocks.',
+      'Counterjet stores up to 3 caught bolts. Chain Conductor spends one per discharge for +3 damage to every bot it zaps.',
       'Контрструя копит до трёх зарядов за перехват снарядов. «Проводник» тратит один заряд за раз: +3 урона каждому боту, которого ударит током.',
     ),
   ],
@@ -379,16 +379,14 @@ export class FieldKit {
     return hand;
   }
   private shuffleGear() {
-    const queue = GEAR_IDS.filter((id) => !(id in recipes));
+    const queue: (GearId | undefined)[] = GEAR_IDS.filter((id) => !(id in recipes));
+    // The spare shuffle slot keeps seeded drafts in the same order.
+    queue.splice(5, 0, undefined);
     for (let i = queue.length - 1; i > 0; i--) {
       const j = Math.floor(this.random() * (i + 1));
       [queue[i], queue[j]] = [queue[j], queue[i]];
     }
-    // Remove drill equipment after shuffling so other seeded drafts keep their order.
-    for (let i = queue.length - 1; i >= 0; i--) {
-      if (isDrillOnly(queue[i])) queue.splice(i, 1);
-    }
-    return queue;
+    return queue.filter((id): id is GearId => id !== undefined);
   }
 
   gearLimit(id: GearId) {

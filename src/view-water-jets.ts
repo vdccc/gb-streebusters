@@ -26,6 +26,12 @@ const material = new T.ShaderMaterial({
   depthWrite: false,
   side: T.DoubleSide,
   forceSinglePass: true,
+  uniforms: {
+    uDeep: { value: new T.Color(0x0a5a8c) },
+    uBody: { value: new T.Color(0x3cc8ee) },
+    uFoam: { value: new T.Color(0xf0fdff) },
+    uGloss: { value: 0.92 },
+  },
   vertexShader: `
     attribute vec4 mouth, tip, stream, style, coil;
     attribute vec4 waist;
@@ -95,6 +101,8 @@ const material = new T.ShaderMaterial({
       gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);
     }`,
   fragmentShader: `
+    uniform vec3 uDeep, uBody, uFoam;
+    uniform float uGloss;
     varying vec3 vNormal,vWorld,vTint;
     varying vec2 vJet;
     varying float vDrive;
@@ -102,19 +110,33 @@ const material = new T.ShaderMaterial({
     void main(){
       vec3 eye=normalize(cameraPosition-vWorld);
       vec3 n=normalize(vNormal);
-      float rim=pow(1.-abs(dot(eye,n)),2.);
-      float flash=pow(max(0.,dot(n,normalize(vec3(-.25,.84,.48)+eye))),12.);
-      vec3 color=mix(vec3(.015,.39,.62),vec3(.69,.98,1.),clamp(.19+rim*.59+flash*.73,0.,1.));
+      float ndv=abs(dot(eye,n));
+      float rim=pow(1.-ndv,2.2);
+      float flow=vTint.x;
+      float along=vJet.x;
+      float ang=vJet.y*6.2831853;
+      // Travelling ripples and broken foam bands along the jet.
+      float ripple=sin(along*23.-flow*17.+sin(ang*2.+flow*2.3)*1.3);
+      float chop=sin(along*41.-flow*29.+ang*3.+sin(along*7.-flow*5.));
+      float foam=smoothstep(.42,.92,ripple*.55+chop*.35+.16*rim);
+      float streak=smoothstep(.55,.95,sin(ang*5.+along*11.-flow*9.)*.5+.5)*(.3+.7*foam);
+      float flash=pow(max(0.,dot(n,normalize(vec3(-.25,.84,.48)+eye))),12.)*uGloss;
+      vec3 water=mix(uDeep,uBody,clamp(.22+ndv*.68+.12*ripple,0.,1.));
+      vec3 color=mix(water,uFoam,clamp(foam*.66+flash*.88+streak*.52+rim*.16,0.,1.));
+      float edge=smoothstep(.02,.3,ndv);
+      float alpha=vTint.y*(.42+ndv*.34+foam*.24+rim*.14)*mix(.58,1.,edge);
       if (vCoil>0.) {
-        color=mix(color,vec3(.025,.25,.72),.58-.31*vCoil);
-        color+=vec3(.06,.21,.17)*vCoil;
-        color*=mix(vec3(.32,.54,.88),vec3(1.),smoothstep(.3,1.35,vCoil));
+        vec3 spiral=mix(uDeep,uBody,clamp(.34+vCoil*.28+ndv*.26,0.,1.));
+        color=mix(color,spiral,.58-.3*vCoil);
+        color+=uFoam*(.12*vCoil+flash*.34);
+        color*=mix(vec3(.36,.58,.88),vec3(1.),smoothstep(.3,1.35,vCoil));
+        alpha*=.92+.12*vCoil;
       } else if (vTint.z<0.) {
         // Two bright shoulders on one water column. Only real hits draw electrical links.
-        float rail=smoothstep(.36,.85,abs(cos(vJet.y*6.2831853)));
-        color=mix(color*vec3(.32,.54,1.),vec3(.55,1.,.92),rail);
+        float rail=smoothstep(.36,.85,abs(cos(ang)));
+        color=mix(color*vec3(.42,.62,1.),mix(uBody,uFoam,.55),rail);
       }
-      gl_FragColor=vec4(color,vTint.y*(.69+.24*rim));
+      gl_FragColor=vec4(color,clamp(alpha,0.,.97));
       if (vDrive>.5) {
         float t=vJet.x;
         float center=pow(abs(dot(eye,n)),1.6);
@@ -122,7 +144,8 @@ const material = new T.ShaderMaterial({
         float core=smoothstep(.22,.62,center-.42*t+cell);
         vec3 plume=mix(vec3(.012,.33,1.),vec3(.11,.9,1.),center);
         if (vTint.z>.5) plume=mix(vec3(.006,.62,.34),vec3(.26,1.,.8),center);
-        gl_FragColor=vec4(mix(plume,vec3(.91,.995,1.),core),vTint.y*(1.-smoothstep(.72,1.,t)));
+        vec3 gloss=mix(plume,mix(uBody,uFoam,.72),core*.55);
+        gl_FragColor=vec4(gloss,vTint.y*(1.-smoothstep(.72,1.,t)));
       }
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

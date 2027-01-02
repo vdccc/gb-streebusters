@@ -128,6 +128,7 @@ export class Splashes {
 
       const unit = hit.target;
       if (!unit || !('kind' in unit) || unit.kind === 'drone') continue;
+      // Droplets only soak; they never deal damage, so the hardness model does not apply.
       ctx.wet(unit, SOAK_BURST_SECONDS);
     }
     this.poses.length = live;

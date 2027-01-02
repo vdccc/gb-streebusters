@@ -2,7 +2,7 @@ import { ABRASION_LEVELS, abrasionBonus } from './abrasion';
 import { BOSS_TACTICS, BUILD, DISTRICTS, IMPACTS, UNITS, UPGRADES } from './content';
 import { GRIND_RAM_SPEED, GRIND_WINDOW, RUST_GATES, RUST_STUN, rustSlow } from './corrosion';
 import { JET_CORE, JET_RANGE } from './counterjet';
-import { isDrillOnly, isExpansionId, type MachineId, type WaterId } from './expansion/ids';
+import { isExpansionId, type MachineId, type ModId, type WaterId } from './expansion/ids';
 import { entries } from './expansion/registry';
 import {
   BURST_LITERS,
@@ -18,6 +18,8 @@ import type { Transport } from './landing';
 import type { BuildKind, District, EnemyKind, UpgradeId } from './model';
 import {
   COAST_REDUCTION,
+  CONDUCTOR_CAPACITOR_CHARGE,
+  CONDUCTOR_CAPACITOR_DRAIN,
   DASH_COOLDOWN,
   DASH_COST,
   DASH_MIN_SPEED,
@@ -33,13 +35,17 @@ import {
 } from './movement';
 import type { NozzlePair } from './nozzle-pair';
 import {
-  BACKSTOP,
   BASE_NOZZLE_ORDER,
   compatible,
+  hasMutators,
   isBaseMutator,
   isWater,
+  NOZZLE_ORDER,
   type BaseMutator,
+  HAMMER_INTERVAL,
+  HAMMER_KICK,
   HAMMER_MODS,
+  HAMMER_SHOT_SHARE,
   MUTATORS,
   NOZZLES,
   CASUAL_NOZZLE_ORDER,
@@ -63,6 +69,16 @@ import {
   type FieldCard,
 } from './survivors';
 import { itemArt, replayArt, type ArtKey } from './upgrade-art';
+import {
+  ZAP_COOLDOWN_SECONDS,
+  ZAP_DAMAGE_DECAY,
+  ZAP_JUMP_RANGE,
+  ZAP_SCRAMBLE_SECONDS,
+  ZAP_SOAKED_DAMAGE,
+  ZAP_SOAKED_JUMPS,
+  ZAP_UNSOAKED_DAMAGE,
+  zapReach,
+} from './zap';
 import { objectiveNames } from './world';
 import './catalogue.css';
 
@@ -79,12 +95,7 @@ const percent = (scale: number) => `${Math.round(scale * 100)}%`;
 
 function waterStats(id: WaterId) {
   const tuning = entries[id].tuning;
-  const reach =
-    'range' in tuning
-      ? tuning.range.shipped
-      : 'reach' in tuning
-        ? tuning.reach.shipped
-        : tuning.count.shipped * tuning.spacing.shipped;
+  const reach = 'range' in tuning ? tuning.range.shipped : tuning.reach.shipped;
   const range = `${decimal(reach)} ${t('m', 'м')}`;
   const damage = decimal(tuning.damage.shipped);
   if (id === 'W08') {
@@ -95,10 +106,36 @@ function waterStats(id: WaterId) {
     );
   }
   if (id === 'W06') {
+    const bubbles = entries.W06.tuning.bubbles.shipped;
     const burst = decimal(entries.W06.tuning.burst.shipped);
     return t(
-      `${range} · ${damage} impact damage + ${burst} burst`,
-      `${range} · Урон при попадании ${damage}, при взрыве ${burst}`,
+      `${range} · ${damage} damage/bubble · ${bubbles}/emission · ${burst} burst`,
+      `${range} · ${damage} урона/пузырь · ${bubbles}/выпуск · ${burst} взрыв`,
+    );
+  }
+  if (id === 'W01') {
+    const { span, thickness, lifetime } = entries.W01.tuning;
+    const life = decimal(lifetime.shipped / 60);
+    return t(
+      `${range} · ${damage} damage · ${decimal(span.shipped)} × ${decimal(thickness.shipped)} m wall for ${life} s`,
+      `${range} · Урон ${damage} · Стена ${decimal(span.shipped)} × ${decimal(thickness.shipped)} м на ${life} с`,
+    );
+  }
+  if (id === 'W03') {
+    const { grow, capture } = entries.W03.tuning;
+    return t(
+      `${range} · ${damage} burst damage · +${decimal(grow.shipped)} m grow · captures ≤${decimal(capture.shipped)} mass`,
+      `${range} · Урон при разрыве ${damage} · Прирост +${decimal(grow.shipped)} м · Захват массы ≤${decimal(capture.shipped)}`,
+    );
+  }
+  if (id === 'W04') {
+    return t(`${range} · ${damage} damage per spike`, `${range} · Урон шипа ${damage}`);
+  }
+  if (id === 'W05') {
+    const limit = entries.W05.tuning.limit.shipped;
+    return t(
+      `${range} · ${damage} damage · up to ${limit} targets`,
+      `${range} · Урон ${damage} · До ${limit} целей`,
     );
   }
   return t(`${range} · ${damage} damage`, `${range} · Урон ${damage}`);
@@ -112,32 +149,73 @@ function nozzle(id: NozzleId): Entry {
     const stats = waterStats(id);
     const supply =
       id === 'W08' ? ` + ${decimal(entries.W08.tuning.flow.shipped)} ${t('L/s', 'л/с')}` : '';
+    const continuous = id === 'W06';
+    const timing =
+      id === 'W08'
+        ? t(
+            `up to ${decimal(entries.W08.tuning.duration.shipped / 60)} s`,
+            `до ${decimal(entries.W08.tuning.duration.shipped / 60)} с`,
+          )
+        : continuous
+          ? t(`${interval} s cadence`, `${interval} с шаг`)
+          : t(`${interval} s between casts`, `${interval} с между выстрелами`);
     return {
       key: `nozzle:${id}`,
       name: label,
       effect: description,
-      spec: t(
-        `${stats} · ${cost} L/cast${supply} · ${interval} s between casts`,
-        `${stats} · ${cost} л за выстрел${supply} · Интервал ${interval} с`,
-      ),
+      spec: continuous
+        ? t(
+            `${stats} · ${cost} L/bubble${supply} · ${timing}`,
+            `${stats} · ${cost} л/пузырь${supply} · ${timing}`,
+          )
+        : t(
+            `${stats} · ${cost} L/cast${supply} · ${timing}`,
+            `${stats} · ${cost} л за выстрел${supply} · ${timing}`,
+          ),
     };
   }
   const part = NOZZLES[id];
   let effect = part.description;
   if (id === 'hammer') {
     effect += t(
-      ' The valve opens for 0.18 s every 0.48 s. While gliding, each powered beat kicks you 1.5 m/s opposite your aim, up to 17 m/s. Aim behind you to accelerate.',
-      ' Клапан открывается на 0,18 с каждые 0,48 с. В скольжении каждый удар под давлением добавляет 1,5 м/с против направления струи до предела в 17 м/с. Целься назад, чтобы разогнаться.',
+      ` Fires a piercing slug every ${decimal(HAMMER_INTERVAL)} s while held, losing damage and shove through each hull. While gliding, each paid slug kicks you ${decimal(HAMMER_KICK)} m/s opposite your aim, up to 17 m/s. Aim behind you to accelerate.`,
+      ` Пока огонь зажат, каждые ${decimal(HAMMER_INTERVAL)} с вылетает пробивающий снаряд: урон и толчок слабеют с каждым пробитым корпусом. В скольжении каждый оплаченный снаряд добавляет ${decimal(HAMMER_KICK)} м/с против направления струи до предела в 17 м/с. Целься назад, чтобы разогнаться.`,
     );
   }
   if (id === 'conductor') {
     effect = t(
-      'Soak a pack with Street Fan. Hit a wet bot under pressure for up to three jumps between wet bots, 8 tiles per jump. The first bot and visible targets within 3 tiles of it take 12 damage each. Farther hits deal 9, 6 or 3 by jump order. Recharge: 0.4 s.',
-      'Намочи группу «Веером». Попади струёй под давлением в мокрого бота. Разряд скачет между мокрыми ботами до трёх раз, на 8 клеток за скачок. Первая цель и видимые цели в трёх клетках от неё получат по 12 урона. Дальше урон зависит от номера скачка: 9, 6 или 3. Перезарядка — 0,4 с.',
+      `Continuous lightning stream powered by a movement-charged capacitor. A wet primary takes ${ZAP_SOAKED_DAMAGE} damage and branches to every bot within ${decimal(ZAP_JUMP_RANGE)} m of the bot just struck through up to ${ZAP_SOAKED_JUMPS} jump layers for ${decimal(ZAP_SOAKED_DAMAGE * (1 - ZAP_DAMAGE_DECAY))}, ${decimal(ZAP_SOAKED_DAMAGE * (1 - 2 * ZAP_DAMAGE_DECAY))} or ${decimal(ZAP_SOAKED_DAMAGE * (1 - 3 * ZAP_DAMAGE_DECAY))} damage. A dry primary takes ${ZAP_UNSOAKED_DAMAGE} and branches one layer for ${decimal(ZAP_UNSOAKED_DAMAGE * (1 - ZAP_DAMAGE_DECAY))}. Each pulse scrambles every zapped bot and recharges in ${decimal(ZAP_COOLDOWN_SECONDS)} s. Holding drains the capacitor (${decimal(CONDUCTOR_CAPACITOR_DRAIN)}%/s, recharged ${decimal(CONDUCTOR_CAPACITOR_CHARGE)}% per tile moved).`,
+      `Непрерывный поток молний от конденсатора, заряжаемого движением. Мокрая первая цель получает ${ZAP_SOAKED_DAMAGE} урона, затем разряд расходится по всем ботам в пределах ${decimal(ZAP_JUMP_RANGE)} м от только что поражённого бота до ${ZAP_SOAKED_JUMPS} слоёв на ${decimal(ZAP_SOAKED_DAMAGE * (1 - ZAP_DAMAGE_DECAY))}, ${decimal(ZAP_SOAKED_DAMAGE * (1 - 2 * ZAP_DAMAGE_DECAY))} или ${decimal(ZAP_SOAKED_DAMAGE * (1 - 3 * ZAP_DAMAGE_DECAY))} урона. Сухая первая цель получает ${ZAP_UNSOAKED_DAMAGE} и расходится на один слой на ${decimal(ZAP_UNSOAKED_DAMAGE * (1 - ZAP_DAMAGE_DECAY))}. Каждый импульс сбивает настройку всех поражённых ботов и перезаряжается за ${decimal(ZAP_COOLDOWN_SECONDS)} с. Удержание тратит конденсатор (${decimal(CONDUCTOR_CAPACITOR_DRAIN)}%/с, заряд ${decimal(CONDUCTOR_CAPACITOR_CHARGE)}% за клетку движения).`,
     );
   }
-  const reach = decimal(7.6 * part.reach, 2);
+  const reach = decimal(id === 'conductor' ? zapReach(7.6 * part.reach) : 7.6 * part.reach, 2);
   const cost = decimal(9 * part.consumption, 2);
+  if (id === 'conductor') {
+    const drain = decimal(CONDUCTOR_CAPACITOR_DRAIN * part.consumption, 1);
+    const recharge = decimal(CONDUCTOR_CAPACITOR_CHARGE, 1);
+    return {
+      key: `nozzle:${id}`,
+      name: part.label,
+      effect,
+      spec: t(
+        `${reach} m · capacitor ${drain}%/s · recharge ${recharge}%/tile moved · ${ZAP_SOAKED_DAMAGE} HP wet + all peers within ${decimal(ZAP_JUMP_RANGE)} m of each struck bot up to ${ZAP_SOAKED_JUMPS} layers · ${ZAP_UNSOAKED_DAMAGE} HP dry · ${decimal(ZAP_SCRAMBLE_SECONDS)} s scramble · ${decimal(ZAP_COOLDOWN_SECONDS)} s recharge`,
+        `${reach} м · конденсатор ${drain}%/с · заряд ${recharge}%/кл. движения · ${ZAP_SOAKED_DAMAGE} ОЗ по мокрым + все соседи в пределах ${decimal(ZAP_JUMP_RANGE)} м от каждого поражённого бота до ${ZAP_SOAKED_JUMPS} слоёв · ${ZAP_UNSOAKED_DAMAGE} ОЗ по сухим · Сбой ${decimal(ZAP_SCRAMBLE_SECONDS)} с · Перезарядка ${decimal(ZAP_COOLDOWN_SECONDS)} с`,
+      ),
+    };
+  }
+  if (id === 'hammer') {
+    const damage = decimal(33 * part.damage * HAMMER_SHOT_SHARE, 2);
+    const shotCost = decimal(9 * part.consumption * HAMMER_SHOT_SHARE, 2);
+    return {
+      key: `nozzle:${id}`,
+      name: part.label,
+      effect,
+      spec: t(
+        `${reach} m · ${shotCost} L/shot every ${decimal(HAMMER_INTERVAL)} s · ${damage} damage/shot · ${percent(part.pressure)} pressure`,
+        `${reach} м · ${shotCost} л/выстрел каждые ${decimal(HAMMER_INTERVAL)} с · ${damage} урона/выстрел · давление ${percent(part.pressure)}`,
+      ),
+    };
+  }
   const damage = decimal(33 * part.damage, 2);
   const pressure = percent(part.pressure);
   const output =
@@ -178,24 +256,31 @@ const modifierEffect = {
   ),
   gau: t('Water Hammer only. ', 'Только для Гидроудара. ') + HAMMER_MODS.gau.description,
   railgun: t('Water Hammer only. ', 'Только для Гидроудара. ') + HAMMER_MODS.railgun.description,
-  backstop:
-    language === 'ru'
-      ? `Только для Гидроудара. Урон до вычета брони выше на ${percent(BACKSTOP.damage - 1)}, если за первым ботом по ходу струи в пределах ${decimal(BACKSTOP.distance)} м есть стена или баррикада. Другие боты, край карты и канал не в счёт.`
-      : `Water Hammer only. Deal ${percent(BACKSTOP.damage - 1)} more damage before armor if a wall or barricade sits within ${BACKSTOP.distance} m behind the first bot along the jet. Other bots, the rim and the canal don’t count.`,
 } satisfies Record<BaseMutator, string>;
+
+function tuningSpec(id: ModId) {
+  return Object.values(entries[id].tuning)
+    .map((knob) => {
+      const value = decimal(knob.shipped);
+      const unit = knob.unit === 'count' || knob.unit === 'level' ? '' : knob.unit;
+      return `${knob.name} ${value}${unit === '×' ? unit : unit ? ` ${unit}` : ''}`;
+    })
+    .join(' · ');
+}
 
 function modifier(id: Mutator): Entry {
   if (!isBaseMutator(id)) {
-    const fittings = BASE_NOZZLE_ORDER.filter((base) => compatible(base, id) === id);
+    const fittings = NOZZLE_ORDER.filter((nozzle) => compatible(nozzle, id) === id);
     const fits =
       fittings.length === BASE_NOZZLE_ORDER.length
         ? t('All six original nozzles', 'Все шесть начальных насадок')
-        : fittings.map((base) => NOZZLES[base].label).join(', ');
+        : fittings.map((nozzle) => NOZZLES[nozzle].label).join(', ');
+    const tuning = tuningSpec(id);
     return {
       key: `mutator:${id}`,
       name: entries[id].label,
       effect: entries[id].description,
-      spec: fits,
+      spec: tuning ? `${fits} · ${tuning}` : fits,
     };
   }
   const part = MUTATORS[id];
@@ -299,8 +384,8 @@ const fieldEffects: Partial<Record<FieldCard, string>> = {
     'Уничтожь машину в радиусе 1,8 м ручным Импульсом. Обломки пустят волну. Каждая новая жертва передаёт дальше 65% урона, до пяти раз. Первые три волны оглушают на 0,3 с. Чем тяжелее обломки и выше ранг, тем мощнее и дальше бьёт волна.',
   ),
   capacitor: t(
-    'Each bolt caught by Counterjet stores one charge, even with Return to Sender. Charges carry between waves. Chain Conductor spends one charge for +3 damage to the first wet bot and each jump.',
-    'Каждый снаряд, пойманный Контрструёй, даёт заряд даже с «Возвратом отправителю». Заряды сохраняются между волнами. «Проводник» тратит один заряд и наносит на 3 урона больше первой мокрой цели и каждому боту в цепи.',
+    'Each bolt caught by Counterjet stores one charge, even with Return to Sender. Charges carry between waves. Chain Conductor spends one charge per shock pulse for +3 damage to every bot it zaps.',
+    'Каждый снаряд, пойманный Контрструёй, даёт заряд даже с «Возвратом отправителю». Заряды сохраняются между волнами. «Проводник» тратит один заряд за импульс и наносит на 3 урона больше каждому боту, которого ударит током.',
   ),
   breakaway: t(
     'When an enemy destroys a planter, its last splash clears hostile bolts within 2.5 m.',
@@ -374,15 +459,12 @@ export function fieldOffer(id: FieldCard, kit: Game['survivors']) {
   return { name: KIT[id][0], kind: offerKind(id, kit), effect: offerEffect(id, kit) };
 }
 
-const drillOnly = t('Test Polygon only', 'Только на полигоне');
-
 function field(id: FieldCard): Entry {
   const [name, description] = KIT[id];
   const effect = fieldEffects[id] ?? description;
   const key = `field:${id}` as const;
   if (!(id in recipes)) {
     if (isGearCard(id)) {
-      if (isDrillOnly(id)) return { key, name, effect, spec: drillOnly };
       const limit = gearMaxRank(id);
       const kind = limit === 1 ? t('Gadget', 'Гаджет') : t(`${limit} ranks`, `Рангов: ${limit}`);
       return { key, name, effect, spec: `${t('Kit', 'Комплект')} ${GEAR_LEVEL}+ · ${kind}` };
@@ -539,8 +621,8 @@ const actions: Record<Action, [string, string, string]> = {
   'action:swap': [
     t('Swap nozzle', 'Смена насадки'),
     t(
-      'Sweep a group with Street Fan. Press Q or tap the nozzle to swap to Chain Conductor. Hit a wet bot to shock it and its wet neighbors. Change your pair at the Fitting Bench during prep.',
-      'Намочи группу «Веером». Нажми Q или коснись насадки, чтобы взять «Проводник». Попади в мокрого бота, и разряд заденет его и мокрых соседей. Сменить пару можно в Мастерской при подготовке.',
+      'Sweep a group with Street Fan. Press Q or tap the nozzle to swap to Chain Conductor. Movement charges its capacitor; hold the trigger to arc to every bot near the target. Change your pair at the Fitting Bench during prep.',
+      'Намочи группу «Веером». Нажми Q или коснись насадки, чтобы взять «Проводник». Движение заряжает его конденсатор; удерживай спуск, чтобы разряд бил по всем ближайшим ботам. Сменить пару можно в Мастерской при подготовке.',
     ),
     t('Two slots · No water cost', 'Два слота · Без расхода воды'),
   ],
@@ -768,9 +850,7 @@ function machine(id: EnemyKind): Entry {
       key: `enemy:${id}`,
       name: entries[id].label,
       effect: entries[id].description,
-      spec: isDrillOnly(id)
-        ? drillOnly
-        : t(`${role} · ${hp} base HP`, `${role} · Базовая прочность: ${hp} ед.`),
+      spec: t(`${role} · ${hp} base HP`, `${role} · Базовая прочность: ${hp} ед.`),
     };
   }
   const impact = IMPACTS[id];
@@ -818,7 +898,9 @@ const transports: Record<Transport, Omit<Entry, 'key'>> = {
 };
 
 const nozzleEntries = CASUAL_NOZZLE_ORDER.map(nozzle);
-const modifiers = keys(MUTATORS).map((id) => ({ id, item: modifier(id) }));
+const modifiers = keys(MUTATORS)
+  .filter((id) => CASUAL_NOZZLE_ORDER.some((nozzle) => compatible(nozzle, id) === id))
+  .map((id) => ({ id, item: modifier(id) }));
 
 const groups: Group[] = [
   {
@@ -1130,7 +1212,10 @@ function catalogue(game: Game | null, pair: NozzlePair) {
   }
 
   function choice(item: Entry, base?: Entry) {
-    const fixed = base?.key.startsWith('nozzle:W') && item.key === 'mutator:standard';
+    const fixed =
+      base?.key.startsWith('nozzle:W') &&
+      item.key === 'mutator:standard' &&
+      !hasMutators(base.key.slice('nozzle:'.length) as NozzleId);
     const label = fixed ? t('Standard only', 'Только «Стандарт»') : item.name;
     const button = control(label);
     if (!fixed) button.prepend(itemArt(item.key, 'mark'));

@@ -5,7 +5,7 @@ import { knob, type Family, type Mechanic } from './behavior';
 import type { CombatContext, Device, Footprint } from './contracts';
 import type { Strip } from './intents';
 
-type Id = 'S01' | 'S02' | 'S03' | 'S04' | 'S05';
+type Id = 'S01' | 'S02' | 'S04' | 'S05';
 const ticks = t('ticks', 'тактов');
 const tiles = t('tiles', 'кл.');
 const tell = (n: number) => knob(t('Warning', 'Предупреждение'), ticks, n, 1, 180);
@@ -292,38 +292,6 @@ function marshal(order: Order) {
   };
 }
 
-function bleed(order: Order) {
-  const { actor, ctx } = order;
-  const bank = ctx.game.valves;
-  if (!bank || ctx.game.receiver) return;
-  const spec = ctx.rules.mechanic.S03;
-  let pad: (typeof bank.pads)[number] | undefined;
-  for (const p of bank.pads) {
-    if (!bank.canDivert(p.id) || p.charge) continue;
-    if (!pad || distance(actor, p) < distance(actor, pad)) pad = p;
-  }
-  if (!pad || !order.reserve(spec.warning, spec.duration)) return;
-  const chosen = pad;
-  const drum = order.device(actor, spec.hp, 0.6);
-  order.mark(chosen, drum, 0.18, order.end);
-  let diverted = false;
-  order.cleanup = () => {
-    if (diverted) chosen.diverted = 0;
-  };
-  order.advance = () => {
-    if (drum.hp <= 0 || chosen.occupied || chosen.charge || bank.candidate === chosen.id) return false;
-    if (!diverted) {
-      if (!bank.canDivert(chosen.id)) return false;
-      if (ctx.tick < order.strike) return true;
-      diverted = bank.divert(chosen.id, spec.duration);
-      if (diverted) ctx.signal('compress', chosen);
-    }
-    return (
-      diverted && chosen.diverted > 0 && bank.pads.some((p) => !p.broken && !p.spent && !p.diverted)
-    );
-  };
-}
-
 function clamp(order: Order) {
   const { actor, ctx, source } = order;
   const patch = source === 'S04';
@@ -398,19 +366,6 @@ export const entries = {
       tolerance: knob(t('Turn tolerance', 'Отклонение от пути'), tiles, 1, 0.25, 4, 0.25),
     },
     behavior: { create: (): Mechanic => support('S02', marshal) },
-  },
-  S03: {
-    label: t('Bleeder', 'Сливщик'),
-    description: t(
-      'Drains an idle valve. Stand on the pad or spray the waste drum to stop it.',
-      'Сбрасывает давление со свободной площадки. Встаньте на неё или облейте сливной бак.',
-    ),
-    tuning: {
-      warning: tell(90),
-      duration: knob(t('Diversion', 'Сброс давления'), ticks, 120, 1, 120),
-      hp: deviceHP,
-    },
-    behavior: { create: (): Mechanic => support('S03', bleed) },
   },
   S04: {
     label: t('Patch Press', 'Ремонтный пресс'),

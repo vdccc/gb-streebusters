@@ -4,7 +4,7 @@ import { Game } from '../game';
 import { cellAt } from '../grid';
 import type { Frame } from './behavior';
 import { clipSegment } from './contacts';
-import { EXCHANGE, Exchange } from './exchange';
+import { EXCHANGE } from './exchange';
 import { buildDistrict } from './layout';
 import { entries } from './support-cover';
 
@@ -137,12 +137,13 @@ test('Tarpaulin clips both directions for 120 ticks and leaves the street walkab
 
 test('folding the curtain on death preserves the car', () => {
   const { game, actor, ctx, through, handler } = yard('S08');
-  const yardCar = new Exchange();
-  yardCar.step(game);
+  const bounds = { minX: -2, maxX: 2, minZ: -1, maxZ: 1 };
+  const yardCar = { id: 9, kind: 'car' as const, previous: bounds, current: bounds };
+  game.covers.push(yardCar);
   through(60);
   expect(game.covers).toHaveLength(2);
   handler.wreck!(ctx, actor, 'needle');
-  expect(game.covers).toEqual([yardCar.car]);
+  expect(game.covers).toEqual([yardCar]);
 });
 
 test('Return Winch reels a wounded light two tiles, without healing or shielding it', () => {
@@ -161,13 +162,14 @@ test('Return Winch reels a wounded light two tiles, without healing or shielding
   expect(ctx.status(healthy).received).toBeFalsy();
 });
 
-test('freight crossing the cable on the dispatch tick cancels the pull', () => {
+test('a freight car crossing the cable on the dispatch tick cancels the pull', () => {
   const { game, clerk, ctx, through } = yard('S09', -5.5, -3.5);
   const wound = clerk(-5.5);
   wound.hp = 10;
   through(59);
   expect(game.intents[0].target).toBe(wound.id);
-  new Exchange().step(game);
+  const bounds = { minX: -7, maxX: -3, minZ: -1, maxZ: 1 };
+  game.covers.push({ id: 9, kind: 'car', previous: bounds, current: bounds });
   through(72);
   expect(wound.z).toBe(4.5);
   expect(ctx.status(wound).received).toBeFalsy();

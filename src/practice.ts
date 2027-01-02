@@ -1,4 +1,5 @@
 import { STEP, type Game } from './game';
+import { CONDUCTOR_CAPACITOR_MAX } from './movement';
 import { decimal, language, t } from './i18n';
 import type { Input } from './model';
 import {
@@ -6,6 +7,7 @@ import {
   compatible,
   HAMMER_MODS,
   isCasualNozzle,
+  hasMutators,
   isWater,
   MUTATORS,
   NOZZLES,
@@ -15,6 +17,7 @@ import {
 import { modifierDescription, performanceLine } from './nozzle-controls';
 import { itemArt, replayArt } from './upgrade-art';
 import type { Streets } from './view';
+import { zapReach } from './zap';
 import { PLATES, PLATE_DISTANCE } from './view-garage';
 
 const duration = 1.44;
@@ -118,7 +121,7 @@ export class Practice {
     this.game.player.nozzle = id;
     this.game.player.mutator = variant;
     this.stop();
-    this.mode.hidden = isWater(id);
+    this.mode.hidden = !hasMutators(id);
     for (const option of this.mode.options) {
       option.hidden = option.disabled = compatible(id, option.value) !== option.value;
     }
@@ -145,9 +148,11 @@ export class Practice {
     this.input.spray = false;
     const { player } = this.game;
     player.water = player.tank;
+    player.capacitor = CONDUCTOR_CAPACITOR_MAX;
     player.railShot = undefined;
     if (player.rounds) player.rounds.length = 0;
     this.input.aim.x = player.x;
+    this.input.aim.z = player.z + 10;
     Object.assign(player.aim, this.input.aim);
     this.game.resetPractice(PLATES, PLATE_DISTANCE);
     this.game.liters = this.reach = 0;
@@ -165,6 +170,7 @@ export class Practice {
     this.remaining = 0;
     this.input.spray = false;
     this.game.player.water = this.game.player.tank;
+    this.game.player.capacitor = CONDUCTOR_CAPACITOR_MAX;
     this.game.stepPractice(0, this.input);
   }
 
@@ -175,11 +181,22 @@ export class Practice {
     if (id === 'W08' && tick > 10) offset = 4 * Math.sin(((tick - 10) * Math.PI) / 30);
     const hold = id === 'W08' ? 70 : id === 'W06' ? 36 : 18;
     this.input.spray = tick < hold;
-    this.input.aim.x = player.x + (offset * (this.input.aim.z - player.z)) / PLATE_DISTANCE;
+    // Standpipe surfaces beyond its reticle and sweeps the needle stream back through it.
+    const distance = id === 'W08' ? PLATE_DISTANCE : this.input.aim.z - player.z;
+    this.input.aim.z = player.z + distance;
+    this.input.aim.x = player.x + (offset * distance) / PLATE_DISTANCE;
   }
 
   private castContacts() {
     const { player, effects, enemies, flights } = this.game;
+    if (player.nozzle === 'conductor' && this.input.spray && player.capacitor > 0) {
+      const fitting = this.game.rules.nozzle.conductor;
+      const mod = this.game.rules.mod[player.mutator];
+      this.reach = Math.max(
+        this.reach,
+        zapReach((7.6 + this.game.levels.reach * 1.5) * fitting.reach * mod.reach),
+      );
+    }
     for (const mark of effects) {
       if (mark.source !== player.nozzle) continue;
       // Return Main's end is a heading guide one tile ahead, not a contact.
@@ -218,7 +235,7 @@ export class Practice {
     player.glideVelocity.x = player.glideVelocity.z = 0;
     if (player.rounds)
       for (const round of player.rounds) {
-        this.reach = Math.max(this.reach, round.travel);
+        this.reach = Math.max(this.reach, round.range);
       }
     if (player.railShot) {
       const { at, from } = player.railShot;
@@ -230,15 +247,23 @@ export class Practice {
       this.remaining = STEP;
       return;
     }
+    const remainingCharge = player.capacitor;
     this.release();
     const hits = this.streets.garageHits;
     const count = (hits & 1) + ((hits >> 1) & 1) + (hits >> 2);
     const reach = decimal(this.reach, 1);
-    const liters = decimal(this.game.liters, 1);
+    const output =
+      player.nozzle === 'conductor'
+        ? language === 'ru'
+          ? `конденсатор ${decimal((100 * remainingCharge) / CONDUCTOR_CAPACITOR_MAX, 1)}%`
+          : `capacitor ${decimal((100 * remainingCharge) / CONDUCTOR_CAPACITOR_MAX, 1)}%`
+        : language === 'ru'
+          ? `${decimal(this.game.liters, 1)} л`
+          : `${decimal(this.game.liters, 1)} L`;
     this.output.textContent =
       language === 'ru'
-        ? `Попадания: ${count}/${PLATES.length} · ${reach} кл. · ${liters} л`
-        : `${count}/${PLATES.length} targets · ${reach} tiles · ${liters} L`;
+        ? `Попадания: ${count}/${PLATES.length} · ${reach} кл. · ${output}`
+        : `${count}/${PLATES.length} targets · ${reach} tiles · ${output}`;
     this.output.setAttribute('aria-busy', 'false');
   }
 }

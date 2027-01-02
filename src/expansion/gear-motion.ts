@@ -4,7 +4,7 @@ import type { Enemy, Point, ThreatBolt } from '../model';
 import { knob, type Family, type Mechanic } from './behavior';
 import type { CombatContext, Footprint } from './contracts';
 
-type MotionId = 'G05' | 'G06' | 'G07' | 'G08' | 'G09' | 'G10';
+type MotionId = 'G05' | 'G07' | 'G08' | 'G09' | 'G10';
 
 function cue(
   ctx: CombatContext,
@@ -92,49 +92,6 @@ function curbRunner(): Mechanic {
       ctx.signal('skid', p);
     },
     endWave: reset,
-  };
-}
-
-function ballastShoes(): Mechanic {
-  let neutral = 0,
-    until = 0,
-    ready = 0;
-  let mark: Footprint | undefined;
-  function release() {
-    neutral = until = 0;
-    if (mark) mark.remaining = 0;
-    mark = undefined;
-  }
-  return {
-    preMove(ctx, { input }) {
-      if (input.x || input.z) return release();
-      if (ctx.tick < until) {
-        ctx.modifiers.drift = 0;
-        return;
-      }
-      const lane = ctx.game.machinery;
-      if (
-        ctx.tick < ready ||
-        input.spray ||
-        input.burst ||
-        input.pulse ||
-        !lane ||
-        !('driftAt' in lane) ||
-        !lane.driftAt(ctx.player)
-      ) {
-        neutral = 0;
-        return;
-      }
-      const r = ctx.rules.mechanic.G06;
-      if (++neutral < r.charge) return;
-      neutral = 0;
-      ctx.modifiers.drift = 0;
-      until = ctx.tick + r.duration;
-      ready = ctx.tick + r.cooldown;
-      mark = cue(ctx, 'G06', r.duration, 0.55);
-      ctx.signal('latch', ctx.player);
-    },
-    endWave: release,
   };
 }
 
@@ -405,19 +362,6 @@ export const entries = {
       steer: knob(t('Steering', 'Поворот'), '×', 2, 1, 5, 0.1),
     },
     behavior: { create: curbRunner },
-  },
-  G06: {
-    label: t('Ballast Shoes', 'Балластные башмаки'),
-    description: t(
-      'Stop steering and firing in a current for 0.5 s. Anchor for 1.5 s or until you steer. Recharge: 6 s.',
-      'В потоке не рули и не стреляй 0,5 с. Течение не сносит тебя 1,5 с или до начала движения. Перезарядка: 6 с.',
-    ),
-    tuning: {
-      charge: knob(t('Neutral time', 'Время без управления'), 'ticks', 30, 1, 300),
-      duration: duration(90),
-      cooldown: cooldown(360),
-    },
-    behavior: { create: ballastShoes },
   },
   G07: {
     label: t('Survey Peg', 'Межевой колышек'),

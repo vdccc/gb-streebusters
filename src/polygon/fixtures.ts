@@ -27,20 +27,11 @@ export const FIXTURE_VARIANTS: Record<Id, readonly string[]> = {
   ],
   F2: ['line', 'heavy', 'offset', 'third', 'wall'],
   F3: ['pack', 'side', 'free', 'sprinkler', 'ranged', 'support'],
-  F4: ['wall', 'open', 'prop', 'car', 'corner', 'riveter'],
+  F4: ['wall', 'open', 'prop', 'corner', 'riveter'],
   F5: ['convoy', 'pack', 'side', 'tow', 'mirror', 'opposite', 'occluded', 'ai'],
   F6: ['refill', 'riveter', 'road', 'cart', 'blocked', 'repeat'],
   F7: BOSS_VARIANTS,
-  F8: ['current', 'rail', 'pad']
-    .flatMap((h) => [
-      h,
-      h + '-off',
-      h + '-support',
-      h + '-support-off',
-      h + '-escorts',
-      h + '-escorts-off',
-    ])
-    .concat(ATTACK_IDS, SUPPORT_IDS),
+  F8: [...ATTACK_IDS, ...SUPPORT_IDS],
   campaign: ['campaign'],
 };
 const labels: Record<string, [string, string]> = {
@@ -68,7 +59,6 @@ const labels: Record<string, [string, string]> = {
   support: ['Support', 'Поддержка'],
   open: ['Open lane', 'Свободный проход'],
   prop: ['Crate', 'Ящик'],
-  car: ['Freight car', 'Вагон'],
   corner: ['Corner glide', 'Скольжение за угол'],
   riveter: ['Riveter', 'Клепальщик'],
   convoy: ['Convoy', 'Колонна'],
@@ -83,11 +73,6 @@ const labels: Record<string, [string, string]> = {
   blocked: ['Blocked return', 'Преграда на пути'],
   repeat: ['Two visits', 'Два подхода'],
   campaign: ['Campaign', 'Кампания'],
-  current: ['Current', 'Течение'],
-  rail: ['Rail', 'Рельсы'],
-  pad: ['Valve', 'Клапан'],
-  off: ['Off', 'Выкл.'],
-  escorts: ['Escorts', 'Сопровождение'],
   permit: ['Permit claim', 'Захват'],
   fund: ['Fund lock', 'Прицел фонда'],
   market: ['Market', 'Рынок'],
@@ -108,7 +93,7 @@ const labels: Record<string, [string, string]> = {
   flame: ['Flame', 'Пламя'],
   windup: ['Windup', 'Замах'],
   recovery: ['Recovery', 'Передышка'],
-  receiver: ['Receiver', 'Приёмник'],
+  receiver: ['Spider Crane', 'Паук-кран'],
   miss: ['Bypass', 'Перепуск'],
   track: ['Tracking', 'Наведение'],
   locked: ['Locked', 'Прицел зафиксирован'],
@@ -298,7 +283,6 @@ function cover(s: Setup) {
   s.spawns.push(fixed('rear', at(0, 6)));
   switch (s.variant) {
     case 'open':
-    case 'car':
       return;
     case 'prop': {
       const p = at(0, 3);
@@ -381,21 +365,19 @@ function boss(s: Setup, options: FixtureOptions) {
 
 const districts: Record<string, District> = { current: 'lockworks', rail: 'exchange', pad: 'spillway' };
 const waves: Partial<Record<District, number>> = { lockworks: 11, exchange: 14, spillway: 17 };
-function hazardLane(variant: string) {
-  if (/^([AS])\d\d$/.test(variant)) {
-    if (['A01', 'A04', 'A05', 'A10', 'A12', 'S01', 'S04', 'S05', 'S06', 'S13'].includes(variant))
-      return 'current';
-    if (['A03', 'A08', 'A11', 'A13', 'A15', 'S03', 'S12', 'S15'].includes(variant)) return 'pad';
-    return 'rail';
-  }
-  return variant.split('-')[0];
+function drillLane(variant: string) {
+  if (['A01', 'A04', 'A05', 'A10', 'A12', 'S01', 'S04', 'S05', 'S06', 'S13'].includes(variant))
+    return 'current';
+  if (['A03', 'A08', 'A11', 'A13', 'A15', 'S12'].includes(variant)) return 'pad';
+  return 'rail';
 }
-function hazards(s: Setup, lane: string) {
+function drills(s: Setup) {
   const v = s.variant;
   const at = (x: number, y: number) => local(s.transform, x, y);
-  const code = lane === 'pad' ? '03' : lane === 'rail' ? '02' : '01';
-  const role = /^[AS]\d\d$/.test(v) ? (v as MachineId) : (`A${code}` as const);
-  s.hazard = { enabled: !v.endsWith('-off'), warningTick: 120 };
+  // Drills exercise each machine on a clean lane; an active tap would protect a
+  // refill strip straight through the Riveter's warning ray and block the mark.
+  s.terrain.taps = [];
+  const role = v as MachineId;
   const laneX = role === 'S08' || role === 'S10' ? 6 : 0;
   const positions: Partial<Record<MachineId, Point>> = {
     A06: at(4, -0.5),
@@ -406,8 +388,7 @@ function hazards(s: Setup, lane: string) {
   const position = positions[role] ?? at(laneX, 8);
   s.player = { ...s.player, aim: position };
   s.spawns.push(spawn('leader', role, position, role === 'A01' ? { commitTick: 210 } : {}));
-  if (v.includes('support')) s.spawns.push(spawn('support', `S${code}`, at(2, 8)));
-  if (!v.includes('support') && !v.includes('escorts') && !v.startsWith('S')) return;
+  if (!v.startsWith('S')) return;
   const injured = role === 'S04' || role === 'S09';
   const spacing = role === 'S09' ? 3 : 1;
   for (const x of [-1, 1])
@@ -431,16 +412,11 @@ export function fixture(id: Id, options: FixtureOptions = {}): TrialSpec {
   if (!FIXTURE_VARIANTS[id].includes(variant)) throw new RangeError(`${id}: ${variant}`);
   const route = options.route ?? 1,
     seed = options.seed ?? 41;
-  const lane = hazardLane(variant);
+  const lane = drillLane(variant);
   const encounters: Record<string, District> = { permit: 'croatia', fund: 'europe' };
   const bossDistrict = variant.startsWith('receiver') ? 'spillway' : (encounters[variant] ?? 'canada');
   const bossMap = id === 'F7' ? bossDistrict : undefined;
-  const district =
-    id === 'F8'
-      ? districts[lane]
-      : id === 'F4' && variant === 'car'
-        ? 'exchange'
-        : (bossMap ?? 'croatia');
+  const district = id === 'F8' ? districts[lane] : (bossMap ?? 'croatia');
   const campaign = id === 'campaign' ? new Game(options.short ?? false, seed, false, route) : undefined;
   const surrounding =
     variant === 'ship'
@@ -460,7 +436,7 @@ export function fixture(id: Id, options: FixtureOptions = {}): TrialSpec {
     A09: { x: 6.5, z: 10.5 },
   };
   const origin = campaign?.map.start ?? lanes[variant] ?? origins[district] ?? { x: 0.5, z: 0.5 };
-  const testStreet = !campaign && !bossMap && id !== 'F8' && variant !== 'car';
+  const testStreet = !campaign && !bossMap && id !== 'F8';
   const transform = { origin, bearing: testStreet ? (options.bearing ?? 'N') : 'N' } as const;
   if (testStreet) street(terrain, origin);
   const bossWaves: Partial<Record<District, number>> = {
@@ -540,7 +516,7 @@ export function fixture(id: Id, options: FixtureOptions = {}): TrialSpec {
       boss(s, options);
       break;
     case 'F8':
-      hazards(s, lane);
+      drills(s);
       break;
   }
   const angle = { N: 0, E: -Math.PI / 2, S: Math.PI, W: Math.PI / 2 }[transform.bearing];

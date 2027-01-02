@@ -17,11 +17,11 @@ const layout: DistrictLayout = {
     { x: 0.5, z: -6.5 },
   ],
   streets: [[-14.5, 3.5, 14.5, 5.5]],
-  solids: [{ bounds: [-9.5, -0.5, 9.5, 0.5], shotTransparent: true }],
+  solids: [{ bounds: [-9.5, -0.5, 9.5, 0.5] }],
   reservations: [[-12.5, -14.5, -10.5, 14.5]],
 };
 
-test('all three lots are solid, only the fence permits shots, both taps have clear aprons', () => {
+test('all three lots are solid, walls reserve their tiles, both taps have clear aprons', () => {
   const map = buildDistrict(layout);
   expect(map.objectives.map((lot) => lot.hp)).toEqual([150, 150, 170]);
   for (const lot of map.objectives) {
@@ -29,11 +29,7 @@ test('all three lots are solid, only the fence permits shots, both taps have cle
     expect(tile.solid).toBe(true);
     expect(tile.shotTransparent).toBeUndefined();
   }
-  expect(map.tiles[cellAt(9.5, -0.5)]).toMatchObject({
-    solid: true,
-    reserved: true,
-    shotTransparent: true,
-  });
+  expect(map.tiles[cellAt(9.5, -0.5)]).toMatchObject({ solid: true, reserved: true });
   expect(map.tiles[cellAt(-10.5, 0.5)]).toMatchObject({ solid: false, reserved: true });
   for (const tap of map.taps) {
     expect(tap.active).toBe(true);
@@ -46,7 +42,7 @@ test('all three lots are solid, only the fence permits shots, both taps have cle
       }
     }
   }
-  expect(map.tiles[cellAt(0.5, 3.5)].ground).toBe('road');
+  expect(map.tiles[cellAt(0.5, 4.5)].ground).toBe('road');
   expect(map.tiles[cellAt(0.5, 2.5)].ground).toBe('paving');
   expect(map.tiles[cellAt(2.5, -14.5)].ground).toBe('road');
 });

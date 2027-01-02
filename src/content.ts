@@ -223,20 +223,20 @@ export const POLICY: Partial<Record<number, string>> = {
     'Надвигается Рынок жилья. Удержи хотя бы один объект до конца волны.',
   ),
   11: t(
-    'Lockworks: refill beside either warehouse. Keep an eye on the Lock House in the center.',
-    'Шлюзы: пополни бак у любого из двух складов. Следи за шлюзовой станцией в центре.',
+    'Lockworks: refill beside either warehouse. Keep both warehouses and the Lock House standing.',
+    'Шлюзы: пополни бак у любого из двух складов. Удержи оба склада и шлюзовую станцию.',
   ),
   14: t(
-    'Exchange Yard: shoot through the fence. To cross the tracks, go around either end.',
-    'Сортировочный парк: стреляй сквозь ограду. Чтобы перейти пути, обойди ограду с любой стороны.',
+    'Exchange Yard: refill at the sorting office tap. Keep the depots and sorting office standing.',
+    'Сортировочный парк: заправься у крана сортировочной станции. Удержи депо и саму станцию.',
   ),
   17: t(
-    'Spillway: follow the ring road around the pump to reach the service houses.',
-    'Водосброс: к служебным домам ведёт кольцевая дорога вокруг насоса.',
+    'Spillway: use the ring road between the service houses and the pump office.',
+    'Водосброс: кольцевая дорога связывает служебные дома и диспетчерскую насосной.',
   ),
   19: t(
-    'The Receiver is next. Your properties carry their damage into the duel. Save points for repairs.',
-    'Впереди бой с Приёмником. Повреждения зданий сохранятся. Оставь очки на ремонт.',
+    'The Spider Crane is next. Your properties carry their damage into the duel. Save points for repairs.',
+    'Впереди бой с Пауком-краном. Повреждения зданий сохранятся. Оставь очки на ремонт.',
   ),
 };
 
@@ -273,8 +273,8 @@ export const CLANKER = [
     art: 'action:clanker',
     question: t('Can I win?', 'А победить можно?'),
     answer: t(
-      'Keep a property standing in each district. Beat Yokai after wave 10, then break all three hatches on the Receiver after wave 19. I can help draft an appeal, but not a lease.',
-      'Сохрани хотя бы одно здание в каждом районе. После десятой волны победи Ёкая, а после девятнадцатой разбей три люка Приёмника. Помогу составить жалобу, но не договор аренды.',
+      'Keep a property standing in each district. Beat Yokai after wave 10, then break all three locks on the Spider Crane after wave 19. I can help draft an appeal, but not a lease.',
+      'Сохрани хотя бы одно здание в каждом районе. После десятой волны победи Ёкая, а после девятнадцатой разбей три замка Паука-крана. Помогу составить жалобу, но не договор аренды.',
     ),
   },
   {

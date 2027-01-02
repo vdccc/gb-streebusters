@@ -39,7 +39,6 @@ export interface Pattern {
   washWidth?: number;
   shapes?: Shapes;
   bendAt?: number;
-  rearScale?: number;
   angles: readonly number[];
   damage: number;
   push: number;

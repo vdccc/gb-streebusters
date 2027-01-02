@@ -1,9 +1,9 @@
 import { t } from '../i18n';
 import type { Enemy, Point } from '../model';
-import { knob, type ContactEvent, type Family, type Mechanic, type Pattern } from './behavior';
+import { knob, type Family, type Mechanic, type Pattern } from './behavior';
 import type { CombatContext } from './contracts';
 
-type Hammer = 'M13' | 'M14' | 'M15';
+type Hammer = 'M13' | 'M14';
 type Conductor = 'M16' | 'M17' | 'M18';
 
 function trace(ctx: CombatContext, source: Hammer | Conductor, from: Point, to: Point, id: number) {
@@ -88,40 +88,25 @@ function doubleKnock(): Mechanic {
   };
 }
 
-function kerbKick(ctx: CombatContext, event: ContactEvent, heading: number) {
-  const bot = event.target;
-  if (bot.kind === 'drone' || ctx.rules.enemy[bot.kind].mass > 1) {
-    event.push = 0;
-    return;
-  }
-  const x = Math.sin(heading);
-  const z = -Math.cos(heading);
-  const offset = (bot.x - event.from.x) * x + (bot.z - event.from.z) * z;
-  const side = offset < -1e-8 ? -1 : 1;
-  event.from = { x: bot.x - x * side, z: bot.z - z * side };
-  trace(ctx, 'M15', bot, { x: bot.x + x * side, z: bot.z + z * side }, bot.id);
-}
-
-function hammer(id: 'M14' | 'M15'): Mechanic {
+function hammer(): Mechanic {
   let ready = 0;
   const targets: Enemy[] = [];
   return {
     pattern(ctx, frame, shot) {
       if (!frame.selected || !frame.held || ctx.tick < ready || !funded(ctx, shot)) return gap(shot);
-      ready = ctx.tick + ctx.rules.mechanic[id].cycle;
+      ready = ctx.tick + ctx.rules.mechanic.M14.cycle;
     },
     impact(ctx, hit) {
       if (hit.secondary || !hit.direct || hit.source !== 'hammer') return;
-      if (hit.modifier !== id || hit.paidSlot === undefined) return;
+      if (hit.modifier !== 'M14' || hit.paidSlot === undefined) return;
       const power = hit.damage;
-      hit.damage *= ctx.rules.mechanic[id].strength;
-      if (id === 'M15') return kerbKick(ctx, hit, hit.heading!);
+      hit.damage *= ctx.rules.mechanic.M14.strength;
 
       const tune = ctx.rules.mechanic.M14;
       neighbors(ctx, hit.target, targets, tune.radius, tune.targets, 'splash');
       for (const unit of targets) {
-        trace(ctx, id, hit.target, unit, unit.id);
-        ctx.hit(unit, power * tune.splash, id, 0, hit.target);
+        trace(ctx, 'M14', hit.target, unit, unit.id);
+        ctx.hit(unit, power * tune.splash, 'M14', 0, hit.target);
       }
       targets.length = 0;
     },
@@ -232,16 +217,7 @@ export const entries = {
       radius: radius(1.5),
       targets: targets(2),
     },
-    behavior: { create: () => hammer('M14') },
-  },
-  M15: {
-    label: t('Kerb Jack', 'Домкрат'),
-    description: t(
-      'Kick one light bot sideways instead of forward. Half damage.',
-      'Сбей одного лёгкого бота вбок вместо толчка вперёд. Урон вдвое меньше.',
-    ),
-    tuning: { cycle, strength: strength(0.5) },
-    behavior: { create: () => hammer('M15') },
+    behavior: { create: hammer },
   },
   M16: {
     label: t('Busbar', 'Шина'),

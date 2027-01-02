@@ -1,5 +1,5 @@
 import { orbitRadius, ROTOR } from './expansion/rotor';
-export { orbitRadius, ROTOR } from './expansion/rotor';
+export { orbitRadius, ROTOR, rotorScale, rotorWidthGain } from './expansion/rotor';
 import { MOD_IDS, WATER_IDS, type ModId, type WaterId } from './expansion/ids';
 import { entries } from './expansion/registry';
 import { t } from './i18n';
@@ -10,9 +10,14 @@ export type BaseNozzleId = (typeof BASE_NOZZLE_ORDER)[number];
 export const NOZZLE_ORDER = [...BASE_NOZZLE_ORDER, ...WATER_IDS] as const;
 export type NozzleId = (typeof NOZZLE_ORDER)[number];
 
-const polygonOnly = { W07: true, W09: true, W10: true, W11: true, W12: true } satisfies Partial<
-  Record<NozzleId, true>
->;
+const polygonOnly = {
+  W02: true,
+  W07: true,
+  W09: true,
+  W10: true,
+  W11: true,
+  W12: true,
+} satisfies Partial<Record<NozzleId, true>>;
 export function isCasualNozzle(id: NozzleId) {
   return !Object.hasOwn(polygonOnly, id);
 }
@@ -39,7 +44,6 @@ export const BASE_MUTATORS = {
   saver: { label: t('Flow Saver', 'Экономия'), reach: 1, consumption: 0.8, push: 0.7 },
   gau: { label: 'GAU', reach: 1.3, consumption: 0.8, push: 0.22 },
   railgun: { label: t('Railgun', 'Рельсотрон'), reach: 2.1, consumption: 18, push: 1.1 },
-  backstop: { label: t('Backstop', 'Упор'), reach: 0.85, consumption: 1, push: 1 },
   quad: { label: t('Quad Rotor', 'Ротор ×4'), reach: 1, consumption: 1, push: 1 },
   octo: { label: t('Octo Rotor', 'Ротор ×8'), reach: 1, consumption: 1, push: 1 },
 };
@@ -69,11 +73,11 @@ export function isWater(id: NozzleId): id is WaterId {
 
 const signature = {
   narrow: ['bank', 'M01', 'M02', 'M03'],
-  triple: ['M04', 'M05', 'M06'],
+  triple: ['M04', 'M05'],
   wide: ['M07', 'M08', 'M09'],
   rotary: ['quad', 'octo', 'M10', 'M11', 'M12'],
-  hammer: ['backstop', 'gau', 'railgun', 'M13', 'M14', 'M15'],
-  conductor: ['M16', 'M17', 'M18'],
+  hammer: ['gau', 'railgun', 'M13', 'M14'],
+  conductor: [],
 } satisfies Record<BaseNozzleId, Mutator[]>;
 
 export function isBaseMutator(value: Mutator): value is BaseMutator {
@@ -103,10 +107,24 @@ export const HAMMER_MODS = {
   },
 };
 
-export const BACKSTOP = { distance: 0.75, damage: 1.4 };
+const waterMutators: Partial<Record<WaterId, readonly ModId[]>> = {
+  W01: ['M22', 'M23', 'M24', 'M25'],
+  W04: ['M26', 'M27'],
+  W05: ['M28'],
+  W06: ['M29'],
+  W08: ['M30'],
+};
+
+export function hasMutators(id: NozzleId): boolean {
+  return isWater(id) ? id in waterMutators : true;
+}
 
 export function compatible(id: NozzleId, value: unknown): Mutator {
-  if (isWater(id)) return 'standard';
+  if (isWater(id)) {
+    return typeof value === 'string' && waterMutators[id]?.includes(value as ModId)
+      ? (value as ModId)
+      : 'standard';
+  }
   if (value === 'M19' || value === 'M20' || value === 'M21') return value;
   for (const mod of signature[id]) if (mod === value) return mod;
   return value === 'saver' ? value : 'standard';
@@ -185,11 +203,10 @@ export const BASE_NOZZLES: Record<BaseNozzleId, Fitting> = {
   hammer: {
     label: t('Water Hammer', 'Гидроудар'),
     description: t(
-      'Heavy pressure slugs knock the lead clanker back.',
-      'Мощные залпы отбрасывают первого бота.',
+      'Holds the valve open to fire big water slugs that carry through up to three hulls in line and knock them back.',
+      'Клапан открыт постоянно: крупные водяные снаряды пробивают до трёх корпусов в линии и отбрасывают их.',
     ),
     reach: 1.25,
-    // A hard impact but only 0.18 / 0.48 duty cycle: 0.675 sustained per jet.
     damage: 1.8,
     pressure: 6.4,
     consumption: 2.45,
@@ -200,10 +217,10 @@ export const BASE_NOZZLES: Record<BaseNozzleId, Fitting> = {
   conductor: {
     label: t('Chain Conductor', 'Проводник'),
     description: t(
-      'Soak a pack with Street Fan, then hit a wet bot. The shock jumps up to 8 tiles between wet bots.',
-      'Намочи толпу «Веером». Попади в мокрого бота. Разряд скачет между мокрыми ботами на 8 клеток.',
+      'Continuous lightning stream powered by a movement-charged capacitor. Arcs to every bot near the target and scrambles their circuits.',
+      'Непрерывный поток молний от конденсатора, заряжаемого движением. Разряд бьёт по всем ближайшим ботам и сбивает их настройку.',
     ),
-    reach: 0.9,
+    reach: 1.24,
     damage: 0.7,
     pressure: 0.35,
     consumption: 1.15,
@@ -225,11 +242,14 @@ export const NOZZLES = {
   })),
 };
 
-/** Time follows a running pump, not render frames. Holding a hammer valve builds a new slug every 0.48s. */
+/** Seconds between Water Hammer slugs while fire is held. */
+export const HAMMER_INTERVAL = 0.16;
+/** Exposure share of one discrete Double Knock or Bell Mouth press. */
 export const HAMMER_OPEN = 0.18;
-export function valveOpen(id: NozzleId, t: number) {
-  return id !== 'hammer' || t % 0.48 < HAMMER_OPEN;
-}
+/** Equivalent seconds of damage, shove and water carried by one continuous slug. */
+export const HAMMER_SHOT_SHARE = 0.06;
+/** Glide recoil per slug, preserving the old 1.5 m/s per 0.48 s beat. */
+export const HAMMER_KICK = 0.5;
 
 const octo = Array.from({ length: 8 }, (_, i) => (Math.PI * i) / 4);
 const quad = octo.filter((_, i) => i % 2 === 0);

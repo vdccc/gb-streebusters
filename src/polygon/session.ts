@@ -85,6 +85,9 @@ class Run implements PlaybackTarget {
   private seat = 0;
   private bosses = 0;
   private preparing = true;
+  private readonly liveFixtures = new Map<string, SpawnSpec>();
+  private readonly pendingRespawns = new Map<string, { spec: SpawnSpec; due: number }>();
+  respawns = 0;
 
   constructor(
     recipe: TrialSpec,
@@ -128,7 +131,7 @@ class Run implements PlaybackTarget {
       if (receiver)
         observe?.emit(
           'receiver',
-          receiver.routed ?? 'receiver',
+          receiver.active?.id ?? 'receiver',
           { kind: 'phase', phase: receiver.phase, wave },
           'receiver',
         );
@@ -238,6 +241,7 @@ class Run implements PlaybackTarget {
         if (!this.due() || this.batch[this.seat]?.id !== command.id) return false;
         const spec = this.batch[this.seat++];
         game.arrival(spec);
+        if (this.respawnsFixture(spec)) this.liveFixtures.set(spec.id, spec);
         if (isBoss(spec)) this.bosses--;
         return true;
       }
@@ -251,6 +255,36 @@ class Run implements PlaybackTarget {
         if (this.phase !== 'prep' || game.survivors.choices.length) return false;
         game.skip();
         return true;
+    }
+  }
+
+  private respawnsFixture(spec: SpawnSpec) {
+    return Boolean(this.spec.respawn && spec.controller === 'dummy' && spec.variant === 'normal');
+  }
+
+  /** Respawn dead practice dummies at their original seats without touching the run. */
+  private reapRespawns() {
+    const delay = this.spec.respawn;
+    if (!delay || this.preparing || this.game.phase !== 'combat') return;
+    const alive = new Set<string>();
+    for (const unit of this.game.enemies) {
+      if (unit.hp > 0 && unit.fixture) alive.add(unit.fixture.id);
+    }
+    for (const [id, spec] of this.liveFixtures) {
+      if (alive.has(id)) continue;
+      this.liveFixtures.delete(id);
+      this.pendingRespawns.set(id, { spec, due: this.combatTick + delay });
+    }
+    for (const [id, entry] of [...this.pendingRespawns]) {
+      if (this.combatTick < entry.due) continue;
+      try {
+        this.game.arrival(entry.spec);
+        this.liveFixtures.set(id, entry.spec);
+        this.pendingRespawns.delete(id);
+        this.respawns++;
+      } catch {
+        entry.due = this.combatTick + 1;
+      }
     }
   }
 
@@ -294,6 +328,7 @@ class Run implements PlaybackTarget {
       return false;
     if (this.recording) this.tape.step(this, input);
     this.game.step(STEP, input);
+    this.reapRespawns();
     this.reason = this.outcome();
     if (this.reason) this.paused = true;
     return true;
@@ -352,6 +387,9 @@ export class TrialSession {
   get cursor() {
     return this.run.cursor?.index;
   }
+  get respawns() {
+    return this.run.respawns;
+  }
   get speed() {
     return this.run.speed;
   }
@@ -370,6 +408,14 @@ export class TrialSession {
 
   takeover() {
     this.run.cursor = undefined;
+  }
+
+  /** Apply a new fitting or mutator to the running session without resetting it. */
+  liveEquip(pair: NozzlePair) {
+    if (this.run.cursor || !validPair(pair) || this.game.survivors.choices.length) return false;
+    this.game.equip(pair);
+    this.run.pair = structuredClone(pair);
+    return true;
   }
 
   action(command: TapeAction) {

@@ -1,10 +1,12 @@
-import { HEADER, VALVES } from '../expansion/valves';
+import { CRANE_ORIGIN, cranePartPoint } from '../spider-crane';
 import type { Game } from '../game';
 import type { Input, Point } from '../model';
+import type { CranePartId } from '../expansion/receiver';
 import type { TrialSpec } from './scenario';
 
 const strikes = ['slash', 'thrust', 'spin', 'flame'];
-const phases = ['track', 'locked', 'discharge', 'return', 'exposed', 'recovery', 'broken'];
+const craneParts: readonly CranePartId[] = [1, 2, 3];
+const cranePhases = ['locked', 'exposed', 'broken'];
 export const BOSS_VARIANTS = [
   'permit',
   'fund',
@@ -21,14 +23,29 @@ export const BOSS_VARIANTS = [
   'yokai-supply',
   ...strikes.flatMap((s) => ['windup', 'recovery'].map((p) => `yokai-${s}-${p}`)),
   'receiver',
-  'receiver-miss',
-  ...VALVES.flatMap((v) => phases.map((p) => `receiver-${v.id}-${p}`)),
+  ...craneParts.flatMap((id) =>
+    cranePhases
+      .filter((phase) => !(id === 3 && phase === 'broken'))
+      .map((phase) => `receiver-${id}-${phase}`),
+  ),
 ];
+
+function craneCheckpoint(id: CranePartId) {
+  const face = cranePartPoint(id);
+  const dx = face.x - CRANE_ORIGIN.x;
+  const dz = face.z - CRANE_ORIGIN.z;
+  const gap = Math.hypot(dx, dz) || 1;
+  return {
+    position: { x: face.x + (dx / gap) * 4, z: face.z + (dz / gap) * 4 },
+    aim: face,
+  };
+}
 
 export function bossPosition(variant: string): { position: Point; aim: Point } {
   if (variant.startsWith('receiver')) {
-    const pad = VALVES[Number(variant.split('-')[1]) - 1];
-    return { position: pad ? { x: pad.x, z: pad.z } : { x: 0.5, z: 8.5 }, aim: { ...HEADER } };
+    const id = Number(variant.split('-')[1]) as CranePartId;
+    if (id >= 1 && id <= 3) return craneCheckpoint(id);
+    return { position: { x: 0.5, z: 8.5 }, aim: cranePartPoint(1) };
   }
   const aim = { x: -0.5, z: -5.5 };
   if (variant.includes('spin')) return { position: { x: -0.5, z: -13.5 }, aim };
@@ -48,31 +65,36 @@ function seek(game: Game, variant: string, input: Input, ready: () => boolean) {
 }
 
 function prepareReceiver(game: Game, spec: TrialSpec, input: Input) {
-  const pump = game.receiver!;
+  const boss = game.receiver!;
   const [, branch, phase] = spec.variant.split('-');
+  const target = Number(branch) as CranePartId;
   for (const [id, hp] of Object.entries(spec.partHp ?? {})) {
-    const face = pump.couplings.find((c) => String(c.id) === id);
-    if (!face || !(hp >= 0 && hp <= face.maxHp)) throw new RangeError(`partHp.${id}`);
-    face.hp = hp;
-    if (!hp) {
-      pump.valves.breakBranch(face.id);
-      pump.breakOrder.push(face.id);
+    const part = boss.couplings.find((c) => String(c.id) === id);
+    if (!part || !(hp >= 0 && hp <= part.maxHp)) throw new RangeError(`partHp.${id}`);
+    part.hp = hp;
+    if (!hp) boss.breakOrder.push(part.id);
+  }
+  if (target === 3 && (phase === 'exposed' || phase === 'broken')) {
+    for (const id of [1, 2] as const) {
+      const part = boss.couplings[id - 1];
+      if (part.hp > 0) {
+        part.hp = 0;
+        boss.breakOrder.push(id);
+      }
     }
   }
-  if (pump.breakOrder.length === 3) throw new RangeError('partHp: no live coupling');
-  if (!branch) return;
+  if (boss.breakOrder.length >= 3) throw new RangeError('partHp: no live coupling');
+  if (!target) return;
   const until = (ready: () => boolean) => seek(game, spec.variant, input, ready);
-  if (branch === 'miss') return until(() => pump.phase === 'bypass');
-  if (phase === 'broken') {
-    until(() => pump.active?.id === Number(branch));
-    input.spray = true;
-    return until(() => pump.breakOrder.includes(Number(branch) as 1 | 2 | 3));
+  if (phase === 'locked') return until(() => boss.phase === 'straightWarn');
+  if (phase === 'exposed') {
+    return until(() => boss.phase === 'exposed' && boss.active?.id === target);
   }
-  const want = phase === 'locked' ? 'lock' : phase;
-  until(
-    () =>
-      pump.phase === want && (want === 'recovery' || (pump.routed ?? pump.candidate) === Number(branch)),
-  );
+  if (phase === 'broken') {
+    until(() => boss.phase === 'exposed' && boss.active?.id === target);
+    input.spray = true;
+    return until(() => boss.breakOrder.includes(target));
+  }
 }
 
 function prepareYokai(game: Game, spec: TrialSpec, input: Input) {

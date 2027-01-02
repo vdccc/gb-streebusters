@@ -18,11 +18,6 @@ export interface IntentLock {
   propertyIndex?: number;
 }
 
-export interface ScheduledMotion {
-  unsafe?(x: number, z: number, radius: number, offset: number): boolean;
-  drift?(x: number, z: number, offset: number): number;
-}
-
 export interface StreetSafety {
   tick: number;
   player: Point;
@@ -32,8 +27,6 @@ export interface StreetSafety {
   blocked(x: number, z: number, radius: number, tick: number): boolean;
   /** Includes the service apron, mandatory crossings and the protected dry route. */
   refill: readonly Strip[];
-  usablePads: readonly Point[];
-  scheduled: readonly (IntentLock | ScheduledMotion)[];
 }
 
 function touches(strip: Strip, x: number, z: number, radius: number) {
@@ -95,7 +88,7 @@ function escape(
   dx: number,
   dz: number,
 ) {
-  const { tick, player, radius, blocked, scheduled } = street;
+  const { tick, player, radius, blocked } = street;
   let { x, z } = player;
   for (let at = tick; at < next.end; at++) {
     if (at > tick && at <= next.strike && (dx || dz)) {
@@ -107,31 +100,12 @@ function escape(
     }
     if (blocked(x, z, radius, at) || unsafe(next, x, z, radius, at)) return false;
     for (const lock of locks) if (unsafe(lock, x, z, radius, at)) return false;
-    for (const hazard of scheduled) {
-      if ('strips' in hazard) {
-        if (unsafe(hazard, x, z, radius, at)) return false;
-        continue;
-      }
-      const offset = at - tick;
-      if (hazard.unsafe?.(x, z, radius, offset)) return false;
-      if (offset && hazard.drift) {
-        const shift = hazard.drift(x, z, offset);
-        if (shift && !blocked(x + shift, z, radius, at)) x += shift;
-        if (unsafe(next, x, z, radius, at)) return false;
-        for (const lock of locks) if (unsafe(lock, x, z, radius, at)) return false;
-      }
-    }
   }
   return true;
 }
 
 function protectedRoute(next: IntentLock, street: StreetSafety) {
-  if (crosses(next.strips, street.refill)) return true;
-  if (next.kind !== 'A03' || !street.usablePads.length) return false;
-  for (const pad of street.usablePads) {
-    if (!next.strips.some((strip) => touches(strip, pad.x, pad.z, 1))) return false;
-  }
-  return true;
+  return crosses(next.strips, street.refill);
 }
 
 export class IntentBoard {
@@ -166,8 +140,6 @@ export class IntentBoard {
     if (next.strike < street.tick || next.end <= next.strike || protectedRoute(next, street))
       return false;
     for (const lock of this.locks) if (incompatible(next, lock)) return false;
-    for (const lock of street.scheduled)
-      if ('strips' in lock && lock.end > street.tick && incompatible(next, lock)) return false;
     if (!this.hasExit(next, street)) return false;
     this.locks.push(next);
     return true;

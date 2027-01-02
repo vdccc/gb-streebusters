@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
-import { Matrix4, Vector3 } from 'three';
+import { type Color, Matrix4, type ShaderMaterial, Vector3 } from 'three';
 import { Game, STEP } from './game';
+import { ArcBatch } from './view-arcs';
 import { Waterworks } from './view-water';
 import type { FlightPose } from './flight';
 import { WaterStreamBank } from './view-water-jets';
@@ -204,7 +205,7 @@ function practice(plates: number[], reduced: boolean) {
 
 for (const reduced of [false, true]) {
   test(`held and released free jets never shed particles or rings (reduced=${reduced})`, () => {
-    for (const nozzle of ['narrow', 'wide', 'rotary', 'hammer', 'conductor'] as const) {
+    for (const nozzle of ['narrow', 'wide', 'rotary'] as const) {
       const { game, water, input, frame } = practice([], reduced);
       game.player.nozzle = nozzle;
       let cosmetics = 0;
@@ -218,6 +219,80 @@ for (const reduced of [false, true]) {
       expect(water['jets'].mesh.visible).toBe(false);
       expect(cosmetics).toBe(0);
     }
+  });
+
+  test(`Water Hammer slugs fly as droplets, not jets, and expire after release (reduced=${reduced})`, () => {
+    const { game, water, input, frame } = practice([], reduced);
+    game.player.nozzle = 'hammer';
+    let cosmetics = 0;
+    let airborne = false;
+    let liveSlug = false;
+    for (let i = 0; i < 140; i++) {
+      input.spray = i < 72;
+      cosmetics += frame() + water['splashes'].mesh.count;
+      airborne ||= water['bullets'].count > 0;
+      liveSlug ||= (game.player.rounds?.length ?? 0) > 0;
+    }
+    expect(liveSlug).toBe(true);
+    expect(airborne).toBe(true);
+    expect(water['bullets'].count).toBe(0);
+    expect(water['jets'].mesh.visible).toBe(false);
+    expect(cosmetics).toBe(0);
+  });
+
+  test(`Conductor draws lightning links, not water jets or droplets (reduced=${reduced})`, () => {
+    const { game, water, input, frame } = practice([0], reduced);
+    game.player.nozzle = 'conductor';
+    let cosmetics = 0;
+    let links = 0;
+    for (let i = 0; i < 60; i++) {
+      input.spray = i < 40;
+      cosmetics += frame() + water['splashes'].mesh.count;
+      links = Math.max(links, water['links'].mesh.count);
+    }
+    expect(links).toBeGreaterThan(0);
+    expect(water['jets'].mesh.visible).toBe(false);
+    expect(cosmetics).toBe(0);
+  });
+
+  test(`lightning uses a pale core inside a soft sky-blue halo (reduced=${reduced})`, () => {
+    const link = new ArcBatch('link');
+    const fork = new ArcBatch('fork');
+    link.add({ x: 2, z: 0 }, { x: 0, z: 0 });
+    fork.add({ x: 3, z: 1 });
+    link.show(STEP, reduced);
+    fork.show(STEP, reduced);
+    expect(link.mesh.count).toBe(1);
+    expect(fork.mesh.count).toBe(1);
+
+    const channels = (color: Color) => {
+      const hex = color.getHex();
+      return { r: (hex >> 16) & 0xff, g: (hex >> 8) & 0xff, b: hex & 0xff };
+    };
+    const gains: number[] = [];
+    for (const batch of [link, fork]) {
+      const material = batch.mesh.material as ShaderMaterial;
+      expect(material.transparent).toBe(true);
+      expect(material.depthTest).toBe(false);
+      expect(material.depthWrite).toBe(false);
+      const uv = batch.mesh.geometry.getAttribute('uv');
+      expect(uv.count).toBe(batch.mesh.geometry.getAttribute('position').count);
+      expect(uv.getX(0)).toBe(0);
+      expect(uv.getX(1)).toBe(1);
+      const core = channels(material.uniforms.coreColor.value as Color);
+      expect(core.r).toBeGreaterThan(200);
+      expect(core.g).toBeGreaterThan(225);
+      expect(core.b).toBeGreaterThan(240);
+      expect(core.b - core.r).toBeLessThanOrEqual(40);
+      const glow = channels(material.uniforms.glowColor.value as Color);
+      expect(glow.r).toBeGreaterThan(130);
+      expect(glow.g).toBeGreaterThan(180);
+      expect(glow.b).toBeGreaterThanOrEqual(glow.g);
+      expect(glow.g).toBeGreaterThan(glow.r);
+      expect(glow.b - glow.r).toBeLessThan(130);
+      gains.push(material.uniforms.gain.value as number);
+    }
+    expect(gains[1]).toBeLessThan(gains[0]);
   });
 }
 

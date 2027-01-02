@@ -126,7 +126,7 @@ class ToolMarks {
       this.put(this.parts, WATER, f.x, 0.48, f.z, r * 2.2, r, r, yaw);
       return;
     }
-    const { x, z } = source === 'G16' ? f.end : source === 'G05' || source === 'G06' ? player : f;
+    const { x, z } = source === 'G16' ? f.end : source === 'G05' ? player : f;
     const color = source === 'G16' || source === 'G17' ? FORK : READY;
     const y = source === 'G16' || source === 'G02' ? 1.04 : 0.105;
     this.put(this.rings, color, x, y, z, r, 1, r);

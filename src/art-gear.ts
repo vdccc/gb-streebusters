@@ -496,16 +496,6 @@ function curb() {
   );
 }
 
-function ballast() {
-  return (
-    trace('M8 21H129L123 15M8 64H129L123 58', 'water') +
-    trace('M8 42H44L38 36M44 42L38 48', 'water') +
-    mech(73, 42) +
-    cue('load', line('M54 31V53H60M92 31V53H86', 'hazard', 4), 370, 300) +
-    trace('M94 42H131', 'ready', 2, 710, 330)
-  );
-}
-
 function peg() {
   return (
     line('M18 61V21M11 21H25V30H11Z', 'hazard', 3, 'inset') +
@@ -653,7 +643,6 @@ export const gearEffects = {
   G03: fourthStroke,
   G04: routeBook,
   G05: curb,
-  G06: ballast,
   G07: peg,
   G08: falseCab,
   G09: shutter,

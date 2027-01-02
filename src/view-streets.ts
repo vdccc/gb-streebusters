@@ -115,7 +115,7 @@ function trench(paint: Sculpt, { x, z }: Point) {
 }
 
 function frame(paint: Sculpt, district: District) {
-  for (const x of [-7.2, -4.4, 4.1, 6.8]) {
+  for (const x of [-11.7, -4.4, 4.1, 6.8]) {
     tree(paint, x, -11.39, 0.87 + noise(x, -11.39, 3) * 0.53, district, x * 2);
     bollard(paint, x + 0.44, -11.36);
   }

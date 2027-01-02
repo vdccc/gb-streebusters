@@ -13,9 +13,15 @@ function range(id: WaterId) {
 test.each(WATER_IDS)('%s delays the dry trickle through a swap and cooldown', (id) => {
   const s = range(id);
   const { player, rules, enemies } = s.game;
-  const { cost, interval } = rules.mechanic[id];
+  const { cost, interval, bubbles } = rules.mechanic[id] as {
+    cost: number;
+    interval: number;
+    bubbles?: number;
+  };
+  // Hydrogenic charges per bubble, so one full emission costs bubbles × bubble price.
+  const emission = id === 'W06' ? cost * Math.max(1, Math.round(bubbles ?? 1)) : cost;
   const input = scriptedInput(s);
-  player.water = cost;
+  player.water = emission;
   s.advance(input);
   expect(player.water).toBe(0);
   expect(s.action({ kind: 'swap', slot: 1 })).toBeTrue();
@@ -25,13 +31,13 @@ test.each(WATER_IDS)('%s delays the dry trickle through a swap and cooldown', (i
     s.advance(input);
     expect(player.streamLanes).toHaveLength(0);
   }
-  player.water = cost / 2;
+  player.water = emission / 2;
   const hp = enemies[0].hp;
   for (let i = 0; i < 20; i++) s.advance(input);
   expect(player.streamLanes).toHaveLength(1);
   expect(enemies[0].hp).toBeLessThan(hp);
-  expect(player.water).toBe(cost / 2);
-  expect(s.game.liters).toBe(cost);
+  expect(player.water).toBe(emission / 2);
+  expect(s.game.liters).toBe(emission);
 });
 
 test('a paid Loom shot landing after a swap earns Cross Thread with the next Needle hit', () => {

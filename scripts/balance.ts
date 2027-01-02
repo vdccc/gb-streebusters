@@ -16,7 +16,7 @@ import {
 } from '../src/expansion/ids';
 import { cellAt } from '../src/grid';
 import { readPair, tune } from '../src/nozzle-pair';
-import { BASE_NOZZLE_ORDER, type NozzleId } from '../src/nozzles';
+import { BASE_NOZZLE_ORDER, compatible, type NozzleId } from '../src/nozzles';
 import { BUILD_ID, canonical } from '../src/polygon/edits';
 import {
   binary,
@@ -123,12 +123,6 @@ function* anchors(seed: number): Generator<Experiment> {
   yield stitch(fixture('F2', { seed }), 'flutter');
   yield stitch(fixture('F1', { seed }));
   yield stitch(fixture('F4', { seed }));
-  for (const variant of ['current', 'current-off'])
-    for (const script of ['strafe', 'still']) {
-      const b = fixture('F8', { seed, variant });
-      const a = change(b, { key: 'mechanic.A01.tracking', kind: 'number', value: 1 });
-      yield probe(`A01-${variant}-${script}`, a, b, 'mechHp', script);
-    }
   for (const branch of [1, 2, 3]) {
     const a = fixture('F7', { seed, variant: `receiver-${branch}-exposed` });
     yield probe(
@@ -142,7 +136,7 @@ function* anchors(seed: number): Generator<Experiment> {
   const boss = fixture('F7', { seed, variant: 'receiver' });
   const dry = { ...boss, control: 'reactive' as const, horizon: 3600 };
   yield probe('B1-refill', dry, { ...dry, player: { ...dry.player, water: 0 } }, 'retained');
-  const shutter = fixture('F7', { seed, variant: 'receiver-miss' });
+  const shutter = fixture('F7', { seed, variant: 'receiver-2-locked' });
   yield probe('B1-shutter', shutter, { ...shutter, kit: ['rotor', 'ring'] }, 'effective');
 }
 
@@ -166,7 +160,6 @@ const modStreets: Record<ModId, Street> = {
   M03: 'F2',
   M04: 'F2',
   M05: 'F1',
-  M06: 'F1',
   M07: 'F3',
   M08: 'F3',
   M09: 'F3',
@@ -175,13 +168,32 @@ const modStreets: Record<ModId, Street> = {
   M12: 'F2',
   M13: 'F1',
   M14: 'F3',
-  M15: 'F3',
   M16: 'F3',
   M17: 'F3',
   M18: 'F6',
   M19: 'F1',
   M20: 'F6',
   M21: 'F3',
+  M22: 'F3',
+  M23: 'F3',
+  M24: 'F3',
+  M25: 'F6',
+  M26: 'F3',
+  M27: 'F3',
+  M28: 'F2',
+  M29: 'F3',
+  M30: 'F4',
+};
+const reworkedBase: Partial<Record<ModId, NozzleId>> = {
+  M22: 'W01',
+  M23: 'W01',
+  M24: 'W01',
+  M25: 'W01',
+  M26: 'W04',
+  M27: 'W04',
+  M28: 'W05',
+  M29: 'W06',
+  M30: 'W08',
 };
 const gearStreets: Record<GearId, Street> = {
   G01: 'F5',
@@ -189,7 +201,6 @@ const gearStreets: Record<GearId, Street> = {
   G03: 'F6',
   G04: 'F5',
   G05: 'F4',
-  G06: 'F8',
   G07: 'F4',
   G08: 'F3',
   G09: 'F6',
@@ -208,7 +219,6 @@ const variants: Partial<Record<ExpansionId, string>> = {
   G02: 'swap',
   G03: 'riveter',
   G05: 'corner',
-  G06: 'current',
   G07: 'corner',
   G08: 'ranged',
   G09: 'riveter',
@@ -216,7 +226,7 @@ const variants: Partial<Record<ExpansionId, string>> = {
   M18: 'riveter',
   W03: 'riveter',
   W07: 'prop',
-  W08: 'car',
+  W08: 'open',
 };
 function gearProbe(id: GearId, seed: number) {
   let a = fitting(fixture(gearStreets[id], { seed, variant: variants[id] }), 'narrow');
@@ -287,6 +297,10 @@ function gearProbe(id: GearId, seed: number) {
           : 'mechHp';
   return probe(id, a, { ...a, kit: [...a.kit, id] }, metric, id);
 }
+export const activeMods = MOD_IDS.filter((id) =>
+  BASE_NOZZLE_ORDER.some((base) => compatible(base, id) === id),
+);
+
 export function* catalogue(seed: number): Generator<Experiment> {
   for (const id of WATER_IDS) {
     const street = fixture(waterStreets[id], { seed, variant: variants[id] });
@@ -307,20 +321,13 @@ export function* catalogue(seed: number): Generator<Experiment> {
       id,
     );
   }
-  for (const [index, id] of MOD_IDS.entries()) {
-    const base = BASE_NOZZLE_ORDER[Math.floor(index / 3)] ?? 'narrow';
+  for (const id of MOD_IDS) {
+    if (!activeMods.includes(id)) continue;
+    const base =
+      reworkedBase[id] ?? BASE_NOZZLE_ORDER.find((nozzle) => compatible(nozzle, id) === id) ?? 'narrow';
     let a = fitting(fixture(modStreets[id], { seed, variant: variants[id] }), base);
     const p = a.player.position;
-    if (id === 'M06')
-      a = {
-        ...a,
-        spawns: [
-          ...a.spawns,
-          { ...a.spawns[0], id: 'behind', controller: 'passive', position: { x: p.x, z: p.z + 2 } },
-        ],
-      };
     if (id === 'M08') a.terrain.tiles[cellAt(p.x, p.z - 3)].dirt = 1;
-    if (id === 'M17') a = { ...a, spawns: a.spawns.map((s) => ({ ...s, status: { wet: 1 } })) };
     const b = { ...a, pair: tune(a.pair, 0, id) };
     yield probe(
       id,
@@ -514,8 +521,6 @@ function contrasts(groups: Map<string, Summary[]>, count: number) {
     ['W01-F5-across', 'W01-F5-beside'],
     ['G01-F5-tow', 'G01-F5-opposite'],
     ['M01-F2-line', 'M01-F2-offset'],
-    ['A01-current-strafe', 'A01-current-still'],
-    ['A01-current-off-strafe', 'A01-current-off-still'],
     ['campaign-short-fixed', 'campaign-short-live'],
     ['campaign-normal-fixed', 'campaign-normal-live'],
   ];

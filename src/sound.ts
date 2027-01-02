@@ -114,7 +114,6 @@ const pitches = {
   A15: 370,
   S01: 440,
   S02: 494,
-  S03: 554,
   S04: 622,
   S05: 698,
   S06: 784,
@@ -126,7 +125,6 @@ const pitches = {
   S12: 1568,
   S13: 1760,
   S14: 1976,
-  S15: 2217,
   dozer: 110,
   roller: 220,
 } satisfies Record<IntentLock['kind'], number>;
@@ -140,55 +138,43 @@ function lockNote(kind: IntentLock['kind'], strike: boolean): Note {
 }
 
 const mechanisms = {
-  warning: 'gate',
-  flow: 'current',
-  idle: undefined,
-  warn: 'freight',
-  travel: 'travel',
-  dwell: 'brake',
-  rise: 'intake',
-  track: 'track',
-  locked: 'lock',
-  lock: 'lock',
+  ready: 'intake',
+  straightWarn: 'relief',
+  straightStrike: 'crash',
+  sweepWarn: 'lock',
+  sweepStrike: 'skid',
   exposed: 'open',
-  blast: 'blast',
-  discharge: undefined,
-  return: undefined,
-  bypass: undefined,
-  recovery: undefined,
-  rest: undefined,
-  clear: undefined,
+  stagger: 'broken',
   shutdown: undefined,
 } as const;
 
 const motorPitch: Partial<Record<keyof typeof mechanisms, number>> = {
-  flow: 83,
-  travel: 109,
-  track: 147,
-  locked: 220,
-  lock: 220,
+  ready: 83,
+  straightWarn: 147,
+  straightStrike: 220,
+  sweepWarn: 170,
+  sweepStrike: 220,
+  exposed: 110,
 };
 
-type Street = Pick<Game, 'locks' | 'combatTick' | 'receiver' | 'machinery'>;
+type Street = Pick<Game, 'locks' | 'combatTick' | 'receiver'>;
 
 /** Audio remembers edges, never advances a simulation timer. Pausing keeps the
  * last sample so that resuming a warning doesn't sound like a second attack. */
 export class StreetCues {
   private street?: Street;
-  private machine?: Game['machinery'] | Game['receiver'];
+  private machine?: Game['receiver'];
   private phase?: keyof typeof mechanisms;
-  private primeMask = 0;
-  private broken = 0;
   private readonly locks = new WeakMap<IntentLock, boolean>();
   readonly notes: Note[] = [];
 
   sample(street?: Street, paused = false) {
     this.notes.length = 0;
-    const machine = street?.receiver ?? street?.machinery;
+    const machine = street?.receiver;
     if (street !== this.street || machine !== this.machine) {
       this.street = street;
       this.machine = machine;
-      this.reset();
+      this.phase = undefined;
     }
     if (!street || paused) return 0;
     this.commitments(street);
@@ -197,29 +183,10 @@ export class StreetCues {
     const phase = machine.phase;
     if (phase !== this.phase) {
       this.phase = phase;
-      const cue = street.receiver && phase === 'warn' ? 'relief' : mechanisms[phase];
+      const cue = mechanisms[phase];
       if (cue) this.notes.push(NOTES[cue]);
-      if (phase === 'discharge') {
-        const routed = 'returned' in machine ? machine.returned : street.receiver?.routed;
-        this.notes.push(routed ? NOTES.returned : NOTES.missed);
-      }
     }
-    if ('valves' in machine) this.valves(machine.valves, street.receiver?.breakOrder.length ?? 0);
     return motorPitch[phase] ?? 0;
-  }
-
-  private reset() {
-    this.phase = undefined;
-    this.primeMask = this.broken = 0;
-  }
-
-  private valves(bank: NonNullable<Game['receiver']>['valves'], broken: number) {
-    let mask = 0;
-    for (const pad of bank.pads) if (pad.primed) mask |= 1 << pad.id;
-    if (mask & ~this.primeMask) this.notes.push(NOTES.prime);
-    if (broken > this.broken) this.notes.push(NOTES.broken);
-    this.primeMask = mask;
-    this.broken = broken;
   }
 
   private commitments(street: Street) {

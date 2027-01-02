@@ -29,6 +29,13 @@ export const DASH_COST = 12;
 export const DASH_COOLDOWN = 1.6;
 export const DASH_MIN_SPEED = GLIDE_RAM_SPEED;
 
+/** Chain Conductor energy reserve, in percent-like units. Movement recharges it. */
+export const CONDUCTOR_CAPACITOR_MAX = 100;
+/** Capacitor units restored per tile travelled by walking, gliding or dashing. */
+export const CONDUCTOR_CAPACITOR_CHARGE = 5;
+/** Capacitor units drained per second at standard Chain Conductor flow. */
+export const CONDUCTOR_CAPACITOR_DRAIN = 24;
+
 export function isSlipstream(tile: Tile) {
   return tile.ground === 'road' && !tile.solid && !tile.claimed && tile.dirt === 0 && tile.wet >= 0.25;
 }

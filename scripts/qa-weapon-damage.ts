@@ -8,8 +8,8 @@ import type { Streets } from '../src/view';
 import {
   CASUAL_NOZZLE_ORDER,
   compatible,
+  hasMutators,
   isCasualNozzle,
-  isWater,
   MUTATORS,
   NOZZLE_ORDER,
   NOZZLES,
@@ -68,7 +68,7 @@ async function prepare(page: Page, id: NozzleId, mod: Mutator, touch: boolean, d
   await press(page, '#open-bench', touch);
   await page.selectOption('#nozzle-a', id);
   await page.selectOption('#nozzle-b', backup);
-  if (!isWater(id)) await page.selectOption('#mutator-a', mod);
+  if (hasMutators(id)) await page.selectOption('#mutator-a', mod);
   await page.selectOption('#mutator-b', 'standard');
   await press(page, '#close-bench', touch);
   await page.evaluate(() => {
@@ -182,7 +182,7 @@ async function fire(page: Page, id: NozzleId, mod: Mutator, mode: Mode) {
   assert.equal(first.nozzle, id);
   assert.equal(first.mutator, mod);
   assert(first.hp > 0);
-  const beat = mod === 'M13' || mod === 'M14' || mod === 'M15';
+  const beat = mod === 'M13' || mod === 'M14';
   const before = await targetInfo(page);
   assert.equal(before.hit, 'street', JSON.stringify(before));
   if (!touch) assert(before.error < 0.25, JSON.stringify(before));
@@ -329,7 +329,7 @@ async function freshPress(page: Page, touch: boolean, held: boolean) {
 }
 
 async function edges(page: Page, touch: boolean) {
-  for (const mod of ['M13', 'M14', 'M15', 'standard'] as const) {
+  for (const mod of ['M13', 'M14', 'standard'] as const) {
     const id = mod === 'standard' ? 'W01' : 'hammer';
     await prepare(page, id, mod, touch, false);
     if (mod === 'M14') await interrupted(page, touch);
@@ -616,19 +616,30 @@ async function campaign(browser: Browser, url: string, touch: boolean) {
 async function polygon(browser: Browser, url: string, reduced: boolean) {
   const page = await open(browser, url, false, reduced);
   await press(page, '#polygon', false);
-  assert.equal(await page.inputValue('#polygon-fixture'), 'F2');
+  await page.clock.fastForward(100);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const ready = await page.evaluate(() => {
+      const { game } = (window as TestWindow).range;
+      return game.trial && game.combatTick > 0 && game.enemies.length === 12;
+    });
+    if (ready) break;
+    await page.clock.fastForward(100);
+  }
   for (const id of NOZZLE_ORDER) {
     if (isCasualNozzle(id) || (reduced && id !== 'W10')) continue;
-    await page.selectOption('#polygon-nozzle-0', id);
-    await press(page, '#polygon-record', false);
-    await page.waitForFunction((expected) => {
+    await page.locator(`.poly-weapon[data-nozzle="${id}"]`).click();
+    await page.clock.fastForward(50);
+    const current = await page.evaluate(() => {
       const range = (window as TestWindow).range;
-      if (range.game.player.nozzle !== expected || !range.game.combatTick) return false;
-      range.target = range.game.enemies[0];
-      return !!range.target;
-    }, id);
+      range.target = range.game.enemies.find((unit) => unit.fixture?.id === 'front')!;
+      return { nozzle: range.game.player.nozzle, hasTarget: !!range.target };
+    });
+    assert.equal(current.nozzle, id);
+    assert(current.hasTarget, `Missing front target for ${id}`);
     await fire(page, id, 'standard', reduced ? 'polygon-reduced' : 'polygon');
     await press(page, '#polygon-reset', false);
+    await press(page, '#polygon-run', false);
+    await page.clock.fastForward(50);
   }
   await page.close();
 }

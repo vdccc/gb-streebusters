@@ -1,5 +1,5 @@
 import {
-  BACKSTOP,
+  HAMMER_INTERVAL,
   HAMMER_MODS,
   isWater,
   MUTATORS,
@@ -26,7 +26,7 @@ import {
   tank,
   trace,
 } from './art-plate';
-import { decimal, t } from './i18n';
+import { t } from './i18n';
 import type { ModId, WaterId } from './expansion/ids';
 
 // Both gauge slots and the swap control leave the first 12 units for the ferrule.
@@ -56,13 +56,11 @@ const modJets: Record<Exclude<Mutator, 'standard' | 'saver' | 'bank'>, string> =
   octo: 'M12 12H16M18 5h1M25 2h1M32 5h1M34 12h1M32 19h1M25 22h1M18 19h1',
   gau: 'M12 9H16M20 9H24M28 9H32M16 15H20M24 15H28',
   railgun: 'M12 12H35M16 7L20 12L16 17M25 7L29 12L25 17',
-  backstop: jets.hammer + 'M34 4V20',
   M01: 'M12 12H20M24 12H33M17 6V18M29 6V18',
   M02: 'M12 7L22 12L12 17M22 12H34M28 6V3M28 18V21',
   M03: 'M12 12H26L22 8M26 12L22 16M30 3L27 9L33 13L29 21',
   M04: 'M12 10L18 4L34 20M12 12H34M12 14L18 20L34 4',
   M05: 'M12 12H34M13 8L18 6M25 4L30 2M13 16L18 18M25 20L30 22',
-  M06: 'M12 9L32 3M12 12H34M26 18H13L17 14M13 18L17 22',
   M07: 'M12 11L31 3V9L27 6M12 13L31 21V15L27 18M12 12H34',
   M08: 'M12 10L34 2M12 11L25 8M12 12H25M12 13L25 16M12 14L34 22',
   M09: 'M12 10L30 5M12 12H25V8M25 12V16M12 14L30 19',
@@ -71,13 +69,21 @@ const modJets: Record<Exclude<Mutator, 'standard' | 'saver' | 'bank'>, string> =
   M12: 'M12 12Q23 0 32 7L27 8M32 7L31 2M34 12Q23 24 14 17L19 16M14 17L15 22',
   M13: 'M13 7H20V17H13ZM26 7H33V17H26Z',
   M14: 'M12 12H23M23 9V15M27 8L32 3M27 16L32 21M28 12H34',
-  M15: 'M12 15H27V3L22 8M27 3L32 8M22 20H32',
   M16: 'M12 12H21L28 4H34M21 12H34M21 12L28 20H34',
   M17: 'M12 12H18L22 6V18L27 12H34M33 8V16',
   M18: 'M12 12H20L23 7V16M27 7L34 17M27 17L34 7',
   M19: 'M12 12H34L30 8M34 12L30 16M18 12L15 5H12M18 12L15 19H12',
   M20: 'M12 12H34M12 7Q21 2 32 5M12 17Q21 22 32 19',
   M21: 'M12 7H22M12 17H22M25 6L30 12L25 18M30 6L35 12L30 18',
+  M22: 'M12 12H22M22 6A6 6 0 1 0 22 18A6 6 0 1 0 22 6',
+  M23: 'M12 12L32 4M12 12H34M12 12L32 20M22 8V16',
+  M24: 'M12 11H34V13H12ZM12 9V15M28 9V15',
+  M25: 'M12 12H20M19 9A3 3 0 1 1 19 15M25 6A6 6 0 1 1 25 18',
+  M26: 'M12 12H20M20 12L30 5M20 12H34M20 12L30 19M25 8L29 5M25 16L29 19',
+  M27: 'M12 12H18M22 4A8 8 0 1 0 22 20A8 8 0 1 0 22 4M18 12L22 12M28 8L22 12M28 16L22 12',
+  M28: 'M12 12H16M22 6A6 6 0 1 0 22 18A6 6 0 1 0 22 6M29 3V7M29 17V21M33 12H29',
+  M29: 'M12 12H19M24 7A5 5 0 1 0 24 17M30 8L33 6M30 16L33 18M28 12H33',
+  M30: 'M12 12H18M22 12H34M18 12L28 4M18 12L28 20M24 12A4 4 0 1 0 32 12A4 4 0 1 0 24 12',
 };
 
 export function jetPath(id: NozzleId, modifier: Mutator = 'standard') {
@@ -191,14 +197,13 @@ function tornado(modifier: Mutator = 'standard') {
 function hammer() {
   const reach = NOZZLES.hammer.reach * 60;
   const jet = `M1-4L${reach}-7v14L1 4Z`;
-  let head =
-    nozzle('hammer') +
-    cue('slug', solid(jet, 'water') + line(`M5 0H${reach - 5}`, 'reading', 3), 0, 1100);
+  let head = nozzle('hammer') + solid(jet, 'water') + line(`M5 0H${reach - 5}`, 'reading', 3);
   let beats = '';
+  const interval = HAMMER_INTERVAL * 1000;
   for (let i = 0; i < 3; i++) {
-    const start = i * 480;
-    head = move(5, 0, head, start, 160);
-    beats += cue('impact', line(`M${22 + i * 25} 24h13`, 'water', 4), start, 160);
+    const start = i * interval;
+    head = move(5, 0, head, start, interval);
+    beats += cue('impact', line(`M${22 + i * 25} 24h13`, 'water', 4), start, interval);
   }
   return (
     head +
@@ -287,20 +292,6 @@ function rebound() {
     hit(75, 21, 'reading', 370, 0.6) +
     bot(124, 51) +
     hit(113, 45, 'ready', 780)
-  );
-}
-
-function backstop() {
-  const wall = 'M118 9H132V75H118ZM118 27L132 13M118 48L132 34M118 69L132 55';
-  return (
-    place(39, 42, nozzle('hammer')) +
-    line(wall, 'secondary', 2, 'line') +
-    trace('M98 20H118M98 16V24M118 16V24', 'reading', 2, 0, 250) +
-    note(90, 12, `≤${decimal(BACKSTOP.distance)} ${t('m', 'м')}`, 'reading') +
-    cue('slug', solid('M40 36H89V48H40Z', 'water'), 245, 900) +
-    move(-8, 0, bot(106, 42, 1.1), 300, 360) +
-    hit(115, 42, 'hazard', 520) +
-    cue('impact', note(81, 74, `+${Math.round((BACKSTOP.damage - 1) * 100)}%`, 'hazard'), 520, 390)
   );
 }
 
@@ -467,14 +458,6 @@ const modArt = {
       )
       .join(''),
   ),
-  'mutator:M06': mod(
-    'M06',
-    'triple',
-    () =>
-      trace('M36 42H127M36 39L115 17') +
-      trace('M36 46L57 62H13L20 56M13 62L20 68', 'ready', 3) +
-      note(86, 71, t('0 damage', '0 урона')),
-  ),
   'mutator:M07': mod(
     'M07',
     'wide',
@@ -545,14 +528,6 @@ const modArt = {
     'hammer',
     () => fork(2) + cue('expand', circle(86, 42, 33, 'water'), 260, 490),
   ),
-  'mutator:M15': mod(
-    'M15',
-    'hammer',
-    () =>
-      trace('M37 42H88', 'water', 6, 0, 280) +
-      move(0, 30, bot(98, 13, 0.75), 280, 400) +
-      trace('M98 44V25L92 31M98 25L104 31', 'ready', 3, 290, 360),
-  ),
   'mutator:M16': mod('M16', 'conductor', () => fork(3)),
   'mutator:M17': mod(
     'M17',
@@ -606,6 +581,122 @@ const modArt = {
       move(-44, 0, mech(98, 66, 0.72), 600, 480) +
       trace('M113 61L120 66L113 71M123 61L130 66L123 71', 'ready', 2, 760, 360),
   ),
+  'mutator:M22': mod(
+    'M22',
+    'W01',
+    () =>
+      trace('M37 42H92', 'water', 3, 0, 280) +
+      cue('expand', circle(100, 42, 26, 'water', 3), 280, 520) +
+      bot(100, 42, 0.8) +
+      bot(117, 30, 0.6) +
+      bot(83, 54, 0.6) +
+      hit(92, 42, 'ready', 300),
+  ),
+  'mutator:M23': mod(
+    'M23',
+    'W01',
+    () =>
+      trace('M37 42H92', 'water', 3, 0, 280) +
+      cue('expand', line('M92 42L128 18Q136 42 128 66Z', 'water', 2, 'water'), 280, 520) +
+      bot(118, 28, 0.62) +
+      bot(118, 56, 0.62) +
+      soakedBot(128, 42, 500),
+  ),
+  'mutator:M24': mod(
+    'M24',
+    'W01',
+    () =>
+      trace('M37 42H88', 'water', 3, 0, 260) +
+      cue('expand', line('M88 35H134V49H88Z', 'water', 2, 'water'), 260, 460) +
+      bot(126, 42, 0.62) +
+      hit(120, 42, 'ready', 560) +
+      trace('M88 29V35M88 55V49', 'reading', 2, 300, 360),
+  ),
+  'mutator:M25': mod(
+    'M25',
+    'W01',
+    () =>
+      trace('M37 42H88', 'water', 2, 0, 260) +
+      cue('expand', circle(98, 42, 9, 'water', 2), 280, 340) +
+      cue('expand', circle(98, 42, 18, 'water', 2), 460, 420) +
+      cue('expand', circle(98, 42, 28, 'reading', 2), 640, 460) +
+      soakedBot(124, 42, 840) +
+      note(62, 72, t('×0.5 → ×2', '×0,5 → ×2'), 'reading'),
+  ),
+  'mutator:M26': mod(
+    'M26',
+    'W04',
+    () =>
+      bot(92, 42, 0.7) +
+      trace('M37 42H76', 'water', 3, 0, 280) +
+      cue('expand', circle(92, 42, 13, 'water', 3), 260, 320) +
+      trace(
+        'M92 26V8M92 58V76M76 42H58M108 42H126M81 31L68 18M103 31L116 18M81 53L68 66M103 53L116 66',
+        'ready',
+        2.5,
+        460,
+        400,
+      ) +
+      hit(92, 42, 'ready', 500, 0.7),
+  ),
+  'mutator:M27': mod(
+    'M27',
+    'W04',
+    () =>
+      bot(96, 26, 0.62) +
+      bot(120, 44, 0.62) +
+      bot(92, 60, 0.62) +
+      trace('M37 42H82', 'water', 3, 0, 260) +
+      cue('expand', circle(100, 42, 32, 'reading', 2), 260, 420) +
+      cue('expand', circle(100, 42, 10, 'damage', 4), 300, 520) +
+      trace('M96 20L99 32M117 38L107 41M92 56L98 50', 'ready', 2.5, 420, 420) +
+      hit(100, 42, 'damage', 620, 0.7),
+  ),
+  'mutator:M28': mod(
+    'M28',
+    'W05',
+    () =>
+      cue(
+        'expand',
+        circle(46, 42, 14, 'water', 2) +
+          circle(46, 42, 25, 'water', 2) +
+          circle(46, 42, 36, 'reading', 2),
+        240,
+        520,
+      ) +
+      trace('M60 42L68 38M46 28L50 20M32 42L24 46M46 56L42 64', 'ready', 3, 320, 500) +
+      bot(112, 42, 0.72) +
+      hit(98, 42, 'ready', 660, 0.7) +
+      note(88, 74, t('3 rings', '3 кольца'), 'reading'),
+  ),
+  'mutator:M29': mod(
+    'M29',
+    'W06',
+    () =>
+      trace('M37 42H78', 'water', 2, 0, 280) +
+      cue('expand', circle(62, 32, 6, 'water', 2), 260, 320) +
+      cue('expand', circle(70, 52, 4, 'water', 2), 360, 320) +
+      soakedBot(104, 42, 420) +
+      cue('expand', solid('M104 30L112 42L104 54L96 42Z', 'hazard'), 500, 420) +
+      trace('M114 32L120 26M115 52L121 58M94 32L88 26M93 52L87 58', 'damage', 2, 520, 380) +
+      hit(104, 42, 'damage', 560, 0.75),
+  ),
+  'mutator:M30': mod(
+    'M30',
+    'W08',
+    () =>
+      trace('M37 42H58', 'secondary', 2, 0, 200) +
+      cue('rise', sprinkler(76, 42, 0.8), 180, 280) +
+      trace(
+        'M76 42H112M76 42L94 73M76 42L58 73M76 42H40M76 42L58 11M76 42L94 11',
+        'water',
+        2.5,
+        360,
+        520,
+      ) +
+      bot(122, 42, 0.72) +
+      hit(112, 42, 'ready', 740, 0.7),
+  ),
 };
 
 export const fittingArt = {
@@ -654,10 +745,6 @@ export const fittingArt = {
       bot(109, 42, 0.86) +
       trace('M40 42H137', 'water', 3, 530, 150) +
       note(78, 73, `1 ${t('s', 'с')} · ${HAMMER_MODS.railgun.damage}`, 'reading'),
-  },
-  'mutator:backstop': {
-    mark: '<path d="M3 11H10V21H3ZM13 16H24M18 10L24 16L18 22M28 5V27"/>',
-    demo: backstop,
   },
   'mutator:saver': {
     mark: '<path d="M11 4Q4 14 4 19A7 7 0 1 0 18 19Q18 14 11 4ZM21 12H29M23 18H27"/>',

@@ -2,7 +2,12 @@ import type { Pattern } from './expansion/behavior';
 import type { Attribution } from './polygon/events';
 import type { Point } from './model';
 import { impulse, type FlightPose } from './flight';
-import { NOZZLES, ROTOR, orbitRadius, type Mutator, type NozzleId } from './nozzles';
+import { NOZZLES, ROTOR, orbitRadius, rotorScale, type Mutator, type NozzleId } from './nozzles';
+
+/** Angular steering rate (rad/s) for Crossroads side jets; finite inertia, not a kink. */
+export const BEND_RATE = 24;
+/** Maximum chord length when sampling a curved lane; keeps the swept hit trace continuous. */
+export const BEND_STEP = 0.125;
 
 export class Strand implements FlightPose {
   readonly from = { x: 0, z: 0 };
@@ -29,6 +34,8 @@ export class Strand implements FlightPose {
   reflected = false;
   turn = Infinity;
   turnAngle = 0;
+  bending = false;
+  remainingTurn = 0;
   stopped = false;
   axis?: 'x' | 'z';
   cells!: Set<number>;
@@ -52,16 +59,47 @@ export class Strand implements FlightPose {
 
     const rotary = cast.source === 'rotary';
     this.phase = rotary ? cast.rotorTime + angle : undefined;
-    this.scale = rotary ? cast.width / NOZZLES.rotary.width : undefined;
+    this.scale = rotary ? rotorScale(cast.width, NOZZLES.rotary.width) : undefined;
     this.waist = cast.pattern?.shapes?.waist;
     this.ux = Math.cos(cast.heading + (rotary ? 0 : angle));
     this.uz = Math.sin(cast.heading + (rotary ? 0 : angle));
     const bend = cast.pattern?.bendAt;
     this.turn = bend && lane ? bend / Math.cos(angle) : Infinity;
     this.turnAngle = cast.heading - angle;
+    this.bending = false;
+    this.remainingTurn = 0;
     const fan = cast.pattern?.shapes?.fan?.(lane);
-    const rear = lane === 2 ? cast.pattern?.rearScale : undefined;
-    this.range = cast.range * (rear ?? fan?.reach ?? 1);
+    this.range = cast.range * (fan?.reach ?? 1);
+  }
+
+  /** Start the smooth Crossroads turn instead of snapping to the inward heading. */
+  beginBend() {
+    if (this.bending) return;
+    const current = Math.atan2(this.uz, this.ux);
+    const delta = Math.atan2(Math.sin(this.turnAngle - current), Math.cos(this.turnAngle - current));
+    this.turn = Infinity;
+    this.remainingTurn = delta;
+    this.bending = Math.abs(delta) > 1e-8;
+  }
+
+  /** Advance one curved chord of arc length `step`; returns the chord length. */
+  curveStep(step: number, out: Point) {
+    const maxTurn = (BEND_RATE * step) / Math.max(this.speed, 1e-6);
+    const turn = Math.max(-maxTurn, Math.min(maxTurn, this.remainingTurn));
+    const heading = Math.atan2(this.uz, this.ux);
+    const arc = Math.abs(turn);
+    const span = arc < 1e-9 ? step : ((2 * step) / arc) * Math.sin(arc / 2);
+    const mid = heading + turn / 2;
+    out.x = Math.cos(mid) * span;
+    out.z = Math.sin(mid) * span;
+    this.ux = Math.cos(heading + turn);
+    this.uz = Math.sin(heading + turn);
+    this.remainingTurn -= turn;
+    if (Math.abs(this.remainingTurn) <= 1e-9) {
+      this.remainingTurn = 0;
+      this.bending = false;
+    }
+    return span;
   }
 
   startSegment() {

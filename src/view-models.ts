@@ -170,13 +170,6 @@ export const machines: Record<EnemyKind, (paint: Sculpt) => void> = {
       p.box(s * 0.52, 1.17, 0, 0.23, 0.21, 0.12, s < 0 ? red : water);
     }
   },
-  S03(p) {
-    cab(p, plum);
-    p.part('tube', 0, 0.93, 0, 0.61, 0.64, 0.61, copper);
-    p.part('tube', 0, 1.19, 0, 0.66, 0.08, 0.66, paper);
-    p.box(0, 1.34, 0, 0.55, 0.11, 0.1, red);
-    barrel(p, 0, 0.9, 0.42, 0.21, 0.44);
-  },
   S04(p) {
     cab(p, steel);
     p.box(0, 0.98, -0.21, 0.26, 0.73, 0.19, ink);
@@ -250,24 +243,6 @@ export const machines: Record<EnemyKind, (paint: Sculpt) => void> = {
     for (const x of [-0.31, 0.31]) {
       p.box(x, 0.89, 0, 0.21, 0.26, 0.63, red);
       p.box(x, 0.89, 0.41, 0.21, 0.26, 0.19, paper);
-    }
-  },
-  S15(p) {
-    cab(p, steel);
-    p.box(0, 0.92, -0.17, 0.08, 0.71, 0.08, ink);
-    for (let i = 0; i < 4; i++) {
-      const diameter = 0.42 - 0.075 * i;
-      p.part(
-        'tube',
-        0,
-        1.16 - i * 0.04,
-        -0.2 + i * 0.19,
-        diameter,
-        0.21,
-        diameter,
-        i % 2 ? paper : amber,
-        1.78,
-      );
     }
   },
   courier(paint) {

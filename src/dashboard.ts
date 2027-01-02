@@ -5,7 +5,7 @@ import { actionArt } from './art-actions';
 import { itemArt, jetPath, upgradePath } from './upgrade-art';
 import { EMERGENCY_TANK } from './game';
 import { PULSE_SECONDS, PULSE_LITERS } from './fight';
-import { DASH_COST, DASH_MIN_SPEED } from './movement';
+import { CONDUCTOR_CAPACITOR_MAX, DASH_COST, DASH_MIN_SPEED } from './movement';
 import type { GameView, Player } from './model';
 import { MUTATORS, NOZZLES } from './nozzles';
 import type { NozzlePair } from './nozzle-pair';
@@ -79,13 +79,17 @@ export class Dashboard {
   private readonly dash = document.createElement('span');
   private readonly dashValue = document.createElement('b');
   private readonly capacitor = document.createElement('span');
+  private readonly capacitorFill = document.createElement('span');
+  private readonly capacitorBank = document.createElement('span');
   private previous = {
     water: -1,
     hp: -1,
     maxHp: -1,
     pulse: -1,
     dashTenths: -1,
-    capacitorCharge: -1,
+    capacitor: -1,
+    capacitorBank: -1,
+    capacitorBankOwned: false,
     points: -1,
     pressure: -1,
     reserves: -1,
@@ -133,9 +137,13 @@ export class Dashboard {
     this.capacitor.hidden = true;
     this.capacitor.setAttribute('role', 'meter');
     this.capacitor.setAttribute('aria-valuemin', '0');
-    this.capacitor.setAttribute('aria-valuemax', '3');
-    this.capacitor.append(itemArt('field:capacitor', 'mark'));
-    for (let i = 0; i < 3; i++) this.capacitor.append(document.createElement('i'));
+    this.capacitor.setAttribute('aria-valuemax', String(CONDUCTOR_CAPACITOR_MAX));
+    this.capacitorFill.className = 'capacitor-fill';
+    this.capacitorFill.append(document.createElement('b'));
+    this.capacitorBank.className = 'capacitor-bank';
+    this.capacitorBank.hidden = true;
+    for (let i = 0; i < 3; i++) this.capacitorBank.append(document.createElement('i'));
+    this.capacitor.append(itemArt('field:capacitor', 'mark'), this.capacitorFill, this.capacitorBank);
     for (const element of this.art.querySelectorAll('[id]')) this.items.set(element.id, element);
     put(this.item('dashboard-title'), t('Breakwater cockpit', 'Кабина Breakwater'));
     put(
@@ -213,7 +221,11 @@ export class Dashboard {
     const slot = pair.slots.indexOf('conductor');
     this.capacitor.dataset.slot = String(slot);
     this.capacitor.dataset.active = String(slot === pair.active);
-    this.drawCapacitor(this.previous.capacitorCharge);
+    this.drawCapacitor(
+      Math.max(0, this.previous.capacitor),
+      Math.max(0, this.previous.capacitorBank),
+      this.previous.capacitorBankOwned,
+    );
     for (const i of [0, 1] as const) {
       const label = NOZZLES[pair.slots[i]].label;
       const mod = pair.mutators[i];
@@ -231,26 +243,39 @@ export class Dashboard {
     }
   }
 
-  private drawCapacitor(charge: number) {
+  private drawCapacitor(charge: number, bank: number, bankOwned: boolean) {
     const meter = this.capacitor;
-    this.previous.capacitorCharge = charge;
-    meter.hidden = charge < 0 || meter.dataset.slot === '-1';
+    this.previous.capacitor = charge;
+    this.previous.capacitorBank = bank;
+    this.previous.capacitorBankOwned = bankOwned;
+    const slot = meter.dataset.slot;
+    meter.hidden = slot === undefined || slot === '-1';
     if (meter.hidden) {
       this.switcher.removeAttribute('aria-describedby');
       return;
     }
 
+    const value = Math.max(0, Math.min(CONDUCTOR_CAPACITOR_MAX, Math.round(charge)));
+    const bankLabel = bankOwned
+      ? language === 'ru'
+        ? `, Блок конденсаторов: зарядов ${bank} из 3`
+        : `, Capacitor Bank: ${bank} of 3 charges`
+      : '';
     attribute(this.switcher, 'aria-describedby', meter.id);
     attribute(
       meter,
       'aria-label',
       language === 'ru'
-        ? `Проводник, Блок конденсаторов: зарядов ${charge} из 3`
-        : `Chain Conductor, Capacitor Bank: ${charge} of 3 charges`,
+        ? `Проводник, конденсатор: ${value}%${bankLabel}`
+        : `Chain Conductor capacitor: ${value}%${bankLabel}`,
     );
-    attribute(meter, 'aria-valuenow', String(charge));
-    for (let i = 1; i < meter.children.length; i++) {
-      attribute(meter.children[i], 'data-filled', String(i <= charge));
+    attribute(meter, 'aria-valuenow', String(value));
+    attribute(meter, 'data-depleted', String(value <= 0));
+    attribute(meter, 'data-bank', String(bankOwned ? bank : 0));
+    meter.style.setProperty('--charge', `${value}%`);
+    this.capacitorBank.hidden = !bankOwned;
+    for (let i = 0; i < this.capacitorBank.children.length; i++) {
+      attribute(this.capacitorBank.children[i], 'data-filled', String(i < bank));
     }
   }
 
@@ -348,8 +373,16 @@ export class Dashboard {
     );
     this.drawWarnings(player, maxHp);
     this.drawDash(game);
-    const charge = game.survivors?.capacitor ? game.survivors.capacitorCharge : -1;
-    if (charge !== this.previous.capacitorCharge) this.drawCapacitor(charge);
+    const charge = Math.max(0, Math.min(CONDUCTOR_CAPACITOR_MAX, Math.round(player.capacitor ?? 0)));
+    const bankOwned = !!game.survivors?.capacitor;
+    const bank = bankOwned ? game.survivors!.capacitorCharge : 0;
+    if (
+      charge !== this.previous.capacitor ||
+      bank !== this.previous.capacitorBank ||
+      bankOwned !== this.previous.capacitorBankOwned
+    ) {
+      this.drawCapacitor(charge, bank, bankOwned);
+    }
     if (this.previousPlayer !== player) this.hitCue?.cancel();
     else if (this.lastHP > hp) {
       const reduced = document.documentElement.dataset.reduced === 'true' || this.reduced.matches;

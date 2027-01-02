@@ -3,7 +3,7 @@ import { Game } from '../game';
 import { cellAt } from '../grid';
 import type { Frame } from './behavior';
 import { buildDistrict } from './layout';
-import { SPILLWAY, Spillway } from './spillway';
+import { SPILLWAY } from './spillway';
 import { entries } from './support-objectives';
 
 function fixture(role: keyof typeof entries) {
@@ -84,7 +84,7 @@ test('Fuse Caddy leaves a direct hit intact and grounds only the first Conductor
   light.wet = lead.wet = 5;
   input.aim = { x: lead.x, z: lead.z };
   input.spray = true;
-  for (let i = 0; i < 12; i++) game.step(1 / 60, input);
+  for (let i = 0; i < 7; i++) game.step(1 / 60, input);
   expect(lead.hp).toBeLessThan(100);
   expect(light.hp).toBe(hp);
   expect(ctx.status(light).arcShield).toBeFalsy();
@@ -162,22 +162,3 @@ test('an unused fuse expires without qualifying that escort for a second interve
   expect(ctx.status(light).arcShield).toBeFalsy();
   expect(ctx.status(light).received).toBe(true);
 });
-
-for (const counter of [false, true])
-  test(`Spill Sock never spends the valve; broken boom: ${counter}`, () => {
-    const { game, ctx, light, seat, through } = fixture('S15');
-    const other = seat('clerk', 10.5, 0.5);
-    through(59);
-    if (counter) ctx.devices[0].hp = 0;
-    through(60);
-    const pump = new Spillway();
-    for (let i = 0; i < 144; i++) {
-      pump.beforeMove(game);
-      pump.step(game);
-    }
-    expect(pump.valves.pads[2].spent).toBe(true);
-    expect(other.x).toBeCloseTo(12.5);
-    expect(light.x).toBeCloseTo(counter ? 10.5 : 8.5);
-    expect(ctx.status(light).floorShield).toBeFalsy();
-    expect(Boolean(ctx.status(light).received)).toBe(!counter);
-  });

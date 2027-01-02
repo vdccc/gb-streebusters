@@ -169,6 +169,39 @@ test('Crossroads rejoins behind a blocked centre lane without stacking hits or k
   expect(wide.hp).toBe(100);
 });
 
+test('Crossroads steers side jets through a sampled curve instead of snapping at the corner', () => {
+  const game = yard('M04');
+  const casts = new Map<
+    number,
+    { travel: number; x: number; z: number; fx: number; fz: number; uz: number }[]
+  >();
+  for (let tick = 0; tick < 8; tick++) {
+    fire(game, 1);
+    for (const p of game.flights) {
+      if (p.source !== 'triple' || p.lane !== 2) continue;
+      const list = casts.get(p.id) ?? [];
+      list.push({ travel: p.travel, x: p.x, z: p.z, fx: p.from.x, fz: p.from.z, uz: p.uz });
+      casts.set(p.id, list);
+    }
+  }
+  const path = [...casts.values()]
+    .map((list) =>
+      list
+        .filter((p, i) => i === 0 || p.travel > list[i - 1].travel + 1e-8)
+        .sort((a, b) => a.travel - b.travel),
+    )
+    .sort((a, b) => b.at(-1)!.travel - a.at(-1)!.travel)[0];
+  const curved = path.filter((p) => p.travel >= 2.1 && p.travel <= 3.5);
+  expect(curved.length).toBeGreaterThan(2);
+  expect(curved.some((p) => Math.abs(p.uz) < 0.2)).toBe(true);
+  for (let i = 1; i < curved.length; i++) {
+    expect(curved[i].uz).toBeLessThan(curved[i - 1].uz);
+    expect(Math.hypot(curved[i].fx - curved[i - 1].x, curved[i].fz - curved[i - 1].z)).toBeLessThan(
+      0.02,
+    );
+  }
+});
+
 test('Ratchet advances one strand per eight paid ticks and does not restart on a swap', () => {
   const ctx = yard('M05').combat;
   const mod = entries.M05.behavior.create();
@@ -182,37 +215,6 @@ test('Ratchet advances one strand per eight paid ticks and does not restart on a
     }
     mod.settle?.(ctx, { ...frame, selected: false, paid: false });
   }
-});
-
-test('Tailpipe shoves only the nearest pursuer, without damage or Rust, retaining two forward strands', () => {
-  const game = yard('M06');
-  game.survivors.rank.rust = 1;
-  const first = plate(game, -1.5, 0, 'passive');
-  const next = plate(game, -3, 0, 'passive');
-  const centre = plate(game, 4);
-  const left = plate(game, 4, -4 * Math.tan(0.31));
-  const right = plate(game, 4, 4 * Math.tan(0.31));
-  fire(game, 9);
-  expect(first.x).toBeLessThan(-1);
-  expect(first.hp).toBe(100);
-  expect(first.corrosion ?? 0).toBe(0);
-  expect(next.x).toBe(-2.5);
-  expect(centre.hp).toBeLessThan(100);
-  expect(left.hp).toBeLessThan(100);
-  expect(right.hp).toBe(100);
-});
-
-test('Tailpipe cannot shove through a rear wall or reach as far as a forward lane', () => {
-  const game = yard('M06');
-  const far = plate(game, -6, 0, 'passive');
-  fire(game, 15);
-  expect(far.x).toBe(-5.5);
-  // Let shots already beyond the future barricade leave the street.
-  for (let i = 0; i < 10; i++) game.step(STEP, { ...input, spray: false });
-  const near = plate(game, -3, 0, 'passive');
-  game.map.tiles[cellAt(-1.5, 0.5)].solid = true;
-  fire(game, 5);
-  expect(near.x).toBe(-2.5);
 });
 
 test('Releasing Stitch in the paid gap cannot restart its burst', () => {

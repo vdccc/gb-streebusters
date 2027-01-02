@@ -6,10 +6,7 @@ import type { Rules } from './rules';
 import type { Device, Status } from './expansion/contracts';
 import type { MachineId } from './expansion/ids';
 import type { ExtraDistrict } from './progression';
-import type { Receiver } from './expansion/receiver';
-import type { Lockworks } from './expansion/lockworks';
-import type { Exchange } from './expansion/exchange';
-import type { Spillway } from './expansion/spillway';
+import type { SpiderCrane } from './spider-crane';
 import type { Footprint } from './expansion/contracts';
 import type { Cover } from './expansion/contacts';
 import type { Berth } from './landing';
@@ -18,7 +15,6 @@ import type { HoseLane, Mutator, NozzleId } from './nozzles';
 export type Point = { x: number; z: number };
 export type Surrounding = 'island' | 'canyon';
 export type District = 'croatia' | 'europe' | 'canada' | ExtraDistrict;
-export type Machinery = Lockworks | Exchange | Spillway;
 export type Phase = 'prep' | 'combat' | 'upgrade' | 'eviction' | 'defeat' | 'summary';
 export type Ground = 'road' | 'paving' | 'garden' | 'rail' | 'construction';
 export type EnemyKind =
@@ -95,6 +91,8 @@ export interface Player extends Point {
   hp: number;
   water: number;
   tank: number;
+  /** Chain Conductor capacitor reserve, 0..CONDUCTOR_CAPACITOR_MAX. Recharged by movement. */
+  capacitor: number;
   pulseCooldown: number;
   perfectFlash: number;
   /** Seconds until Counterjet can fire again. */
@@ -131,6 +129,8 @@ export interface Player extends Point {
     mass: number;
     speed: number;
     pressure: number;
+    /** Pressure buff at launch; flight keeps its own profile through swaps. */
+    force?: number;
     slot: 0 | 1;
     activation?: Attribution;
   })[];
@@ -194,6 +194,13 @@ export interface Enemy extends Point {
   soak?: number;
   /** Last simulation step that applied water exposure; runtime only. */
   soakTick?: number;
+  /** Simulation time (seconds) when Conductor scrambling ends; runtime only. */
+  scrambleUntil?: number;
+  /** Random unit walk direction assigned by the latest zap pulse; runtime only. */
+  scrambleDx?: number;
+  scrambleDz?: number;
+  /** Panic walk speed in tiles/second; runtime only. */
+  scrambleSpeed?: number;
   /** Seconds of direct hose exposure stored by Rust Injector. */
   corrosion?: number;
   stun?: number;
@@ -299,15 +306,13 @@ export interface CallStatus {
 
 export interface GameView {
   readonly splashes: readonly FlightPose[];
-  readonly receiver?: Receiver;
-  readonly machinery?: Machinery;
+  readonly receiver?: SpiderCrane;
   readonly effects?: readonly Footprint[];
   readonly intents?: readonly Footprint[];
   readonly covers?: readonly Cover[];
   readonly statuses?: ReadonlyMap<number, Status>;
   readonly devices?: readonly Device[];
   readonly dispatch?: DispatchPlan;
-  readonly hazardActive?: boolean;
   readonly rules?: Rules;
   readonly yokai?: import('./yokai').Yokai;
   readonly route: number;

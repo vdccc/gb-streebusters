@@ -2,9 +2,9 @@ import { t } from '../i18n';
 import type { Enemy, Point } from '../model';
 import type { Salvage } from '../survivors';
 import { knob, type Family, type Mechanic } from './behavior';
-import type { CombatContext, Device, Footprint } from './contracts';
+import type { CombatContext, Footprint } from './contracts';
 
-type Role = 'S11' | 'S12' | 'S13' | 'S14' | 'S15';
+type Role = 'S11' | 'S12' | 'S13' | 'S14';
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 
 function lotFor(ctx: CombatContext, clerk: Enemy) {
@@ -38,7 +38,6 @@ function intervention(role: Role): Mechanic {
     end = 0,
     property = -1,
     close = 0;
-  let boom: Device | undefined;
   const escorts: Enemy[] = [];
   const parcels: Salvage[] = [];
   const marks: Footprint[] = [];
@@ -52,12 +51,10 @@ function intervention(role: Role): Mechanic {
         status.propertyUntil = undefined;
       } else {
         status.arcShield = false;
-        status.floorShield = false;
         status.shieldUntil = undefined;
       }
     }
     if (phase === 'active') for (const drop of parcels) drop.held = false;
-    if (boom) boom.hp = 0;
     for (const mark of marks) mark.remaining = 0;
     ctx.release(owner.id);
     phase = 'exit';
@@ -100,7 +97,7 @@ function intervention(role: Role): Mechanic {
     const targets = role === 'S14' ? parcels : escorts;
     for (const target of targets) {
       const at = role === 'S11' ? ctx.game.map.objectives[property] : target;
-      const shape = role === 'S11' ? 'box' : role === 'S15' ? 'line' : 'ring';
+      const shape = role === 'S11' ? 'box' : 'ring';
       const mark: Footprint = {
         id: actor.id * 1000 + marks.length + 1,
         source: role,
@@ -124,15 +121,8 @@ function intervention(role: Role): Mechanic {
     for (let i = 0; i < marks.length; i++) {
       const m = marks[i],
         unit = escorts[i];
-      const half = role === 'S15' ? 0.5 : 0;
-      m.x = unit.x - half;
-      m.end.x = unit.x + half;
+      m.x = m.end.x = unit.x;
       m.z = m.end.z = unit.z;
-      if (boom) {
-        boom.x = unit.x;
-        boom.z = unit.z;
-        m.radius = 0.1;
-      }
     }
   }
 
@@ -147,20 +137,6 @@ function intervention(role: Role): Mechanic {
 
     phase = 'warn';
     close = ctx.rules.mechanic.S11.close;
-    if (role === 'S15') {
-      const target = escorts[0];
-      boom = {
-        id: actor.id * 1000 + 1,
-        owner: actor.id,
-        source: role,
-        x: target.x,
-        z: target.z,
-        radius: 0.5,
-        hp: ctx.rules.mechanic.S15.boomHp,
-        remaining: end - ctx.tick,
-      };
-      ctx.devices.push(boom);
-    }
     paint(ctx, actor);
     ctx.signal('latch', actor);
   }
@@ -204,8 +180,7 @@ function intervention(role: Role): Mechanic {
         status.propertyUntil = end;
       } else {
         status.shieldUntil = end;
-        if (role === 'S12') status.arcShield = true;
-        else status.floorShield = true;
+        status.arcShield = true;
       }
     }
     phase = 'active';
@@ -219,14 +194,14 @@ function intervention(role: Role): Mechanic {
     if (escorts[0].hp <= 0) return true;
     if (role === 'S11') return reclaimed(ctx);
     const status = ctx.status(escorts[0]);
-    return role === 'S12' ? !status.arcShield : !status.floorShield;
+    return !status.arcShield;
   }
 
   return {
     intent(ctx, { actor }) {
       if (!actor || phase === 'exit') return;
       owner = actor;
-      if (actor.hp <= 0 || (boom && boom.hp <= 0)) return finish(ctx);
+      if (actor.hp <= 0) return finish(ctx);
       if (phase === 'seek') announce(ctx, actor);
       else if (phase === 'warn' && ctx.tick >= strike) commit(ctx, actor);
       else if (phase === 'active' && spent(ctx)) return finish(ctx);
@@ -301,18 +276,5 @@ export const entries = {
       limit: knob(t('Salvage limit', 'Лимит трофеев'), 'drops', 3, 1, 3),
     },
     behavior: { create: () => intervention('S14') },
-  },
-  S15: {
-    label: t('Spill Sock', 'Боновый заслон'),
-    description: t(
-      'Shields one bot from a single redirected floor jet. Spray the boom first.',
-      'Защищает бота от одной ответной струи из клапана. Сначала сбейте заслон водой.',
-    ),
-    tuning: {
-      ...timing(),
-      duration: duration(),
-      boomHp: knob(t('Boom strength', 'Прочность заслона'), 'HP', 6, 1, 60),
-    },
-    behavior: { create: () => intervention('S15') },
   },
 } satisfies Family<Role>;

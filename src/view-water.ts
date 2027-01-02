@@ -14,6 +14,7 @@ import { WreckEffects } from './view-wreck';
 import { DRIVE, driveHeading } from './view-mech';
 import { GLIDE_EXHAUST_SPEED, GLIDE_MAX_SPEED, LAUNCH_EXHAUST_SPEED } from './movement';
 import { gold, groundRing, paper, rust, water } from './view-craft';
+import { waterDropGeometry, waterDropMaterial } from './view-water-drop';
 
 const tau = Math.PI * 2;
 const PALE = 0xc8f6ff;
@@ -22,7 +23,7 @@ const SPARK = [gold, 0xf3dd94, PALE];
 const CHIPS = [rust, 0xd88764, paper];
 const SLUDGE = [0x9d5a84, 0xcb8caf, 0x613451];
 const SLUDGE_IMPACT = IMPACTS.drone!;
-const dropGeo = new T.OctahedronGeometry(0.5, 0);
+const sludgeGeo = new T.OctahedronGeometry(0.5, 0);
 const up = new T.Vector3(0, 1, 0);
 const rippleGeo = groundRing(0.88, 1, 40);
 const dropletCap = 360;
@@ -43,7 +44,7 @@ interface Drop {
 }
 
 class Droplets {
-  readonly mesh = new T.InstancedMesh(dropGeo, new T.MeshBasicMaterial(), dropletCap);
+  readonly mesh = new T.InstancedMesh(waterDropGeometry, waterDropMaterial(), dropletCap);
   private readonly brush = new T.Object3D();
   private readonly velocity = new T.Vector3();
   private readonly color = new T.Color();
@@ -64,7 +65,10 @@ class Droplets {
   constructor() {
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 7;
     this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    // Establish instanceColor before first draw so the shader always sees droplet tints.
+    this.mesh.setColorAt(0, this.color.setHex(PALE));
   }
 
   add(
@@ -108,7 +112,7 @@ class Droplets {
       if (speed > 0.01)
         this.brush.quaternion.setFromUnitVectors(up, this.velocity.multiplyScalar(1 / speed));
       this.brush.position.set(p.x, p.y, p.z);
-      this.brush.scale.set(size, size * (1.13 + Math.min(speed, 13) * 0.17), size);
+      this.brush.scale.set(size, size * (1 + Math.min(speed, 13) * 0.1), size);
       this.brush.updateMatrix();
       this.mesh.setMatrixAt(n, this.brush.matrix);
       this.mesh.setColorAt(n++, this.color.setHex(p.color));
@@ -127,7 +131,7 @@ class Droplets {
 }
 
 class SludgePackets {
-  readonly mesh = new T.InstancedMesh(dropGeo, new T.MeshBasicMaterial(), MAX_ENEMIES * 3);
+  readonly mesh = new T.InstancedMesh(sludgeGeo, new T.MeshBasicMaterial(), MAX_ENEMIES * 3);
   private readonly brush = new T.Object3D();
   private readonly tint = new T.Color();
 
@@ -197,14 +201,21 @@ class Ripples {
       vertexShader: `
       attribute float strength;
       varying vec4 vColor;
+      varying vec2 vRing;
       void main() {
         vColor = vec4(instanceColor, strength);
+        vRing = position.xz;
         gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position,1.);
       }`,
       fragmentShader: `
       varying vec4 vColor;
+      varying vec2 vRing;
       void main() {
-        gl_FragColor = vColor;
+        float r = length(vRing);
+        float band = smoothstep(.885,.915,r)*(1.-smoothstep(.95,.998,r));
+        float crest = smoothstep(.925,.985,r);
+        vec3 tint = mix(vColor.rgb, vec3(.86,.98,1.), crest*.42);
+        gl_FragColor = vec4(tint, vColor.a*(.4+.6*band));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -330,16 +341,11 @@ export class Waterworks {
   );
   private readonly splashes = new SplashBeads();
   private readonly muzzle = new T.Vector3();
-  private readonly bullets = new T.InstancedMesh(
-    new T.SphereGeometry(1, 10, 6),
-    new T.MeshBasicMaterial({ color: 0xbfffff }),
-    64,
-  );
+  private readonly bullets = new T.InstancedMesh(waterDropGeometry, waterDropMaterial(), 128);
   private readonly bullet = new T.Object3D();
-  private readonly round = new T.Mesh(
-    new T.SphereGeometry(1, 12, 8),
-    new T.MeshBasicMaterial({ color: 0xbfffff, transparent: true }),
-  );
+  private readonly bulletDir = new T.Vector3();
+  private readonly roundMaterial = waterDropMaterial();
+  private readonly round = new T.Mesh(waterDropGeometry, this.roundMaterial);
   private readonly exhaustMouth = new T.Vector3();
   private readonly exhaustTip = { x: 0, z: 0 };
   private exhaustWakeDebt = 0;
@@ -363,6 +369,9 @@ export class Waterworks {
     this.dodge.renderOrder = 8;
     this.dodge.rotation.x = -Math.PI / 4;
     this.bullets.frustumCulled = false;
+    this.bullets.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    this.bullets.count = 0;
+    this.round.visible = false;
     this.group.add(this.packets.mesh, this.dodge, this.round, this.bullets);
   }
 
@@ -388,23 +397,50 @@ export class Waterworks {
     }
   }
 
+  private putBullet(x: number, y: number, z: number, radius: number, stretch: number) {
+    if (this.bullets.count >= this.bullets.instanceMatrix.count) return;
+    const bullet = this.bullet;
+    bullet.position.set(x, y, z);
+    bullet.scale.set(radius * 2, radius * 2 * stretch, radius * 2);
+    bullet.updateMatrix();
+    this.bullets.setMatrixAt(this.bullets.count++, bullet.matrix);
+  }
+
   private hammerRound(p: GameView['player']) {
     const batch = this.bullets;
     batch.count = 0;
     if (p.rounds)
-      for (const { x, z, ux, uz, travel, range } of p.rounds) {
+      for (const { x, z, ux, uz, travel, range, width } of p.rounds) {
         // Blend the offset barrel into the centerline without steering rounds after launch.
         const offset = Math.max(0, 1 - travel / 3);
-        const bullet = this.bullet;
-        bullet.position.set(
-          x + offset * (0.89 * ux - 0.398 * uz),
-          0.87 - 0.77 * (travel / range) ** 2,
-          z + offset * (0.89 * uz + 0.398 * ux),
+        const bx = x + offset * (0.89 * ux - 0.398 * uz);
+        const bz = z + offset * (0.89 * uz + 0.398 * ux);
+        const arc = range > 0 ? travel / range : 0;
+        const y = 0.87 - 0.77 * arc * arc;
+        const slope = range > 0 ? (-1.54 * travel) / (range * range) : 0;
+        const dir = this.bulletDir.set(ux, slope, uz);
+        if (dir.lengthSq() < 1e-8) dir.set(ux, 0, uz);
+        dir.normalize();
+        this.bullet.quaternion.setFromUnitVectors(up, dir);
+        const radius = T.MathUtils.clamp((width || 0.39) * 0.34, 0.075, 0.26);
+        const stretch = 1.35;
+        this.putBullet(bx, y, bz, radius, stretch);
+        // Two smaller droplets trail the main slug and inherit its bearing.
+        const tail = radius * stretch * 2.2;
+        this.putBullet(
+          bx - dir.x * tail,
+          y - dir.y * tail,
+          bz - dir.z * tail,
+          radius * 0.5,
+          stretch * 0.8,
         );
-        bullet.rotation.y = Math.atan2(ux, uz);
-        bullet.scale.set(0.09, 0.09, 0.24);
-        bullet.updateMatrix();
-        batch.setMatrixAt(batch.count++, bullet.matrix);
+        this.putBullet(
+          bx - dir.x * tail * 1.75,
+          y - dir.y * tail * 1.75,
+          bz - dir.z * tail * 1.75,
+          radius * 0.32,
+          stretch * 0.65,
+        );
       }
     if (batch.count) batch.instanceMatrix.needsUpdate = true;
     const mesh = this.round;
@@ -414,9 +450,12 @@ export class Waterworks {
     const { from, at, age } = shot;
     mesh.visible = true;
     mesh.position.set((from.x + at.x) / 2, 0.55, (from.z + at.z) / 2);
-    mesh.lookAt(at.x, 0.1, at.z);
-    mesh.scale.set(0.045, 0.045, Math.hypot(at.x - from.x, at.z - from.z, 0.9) / 2);
-    mesh.material.opacity = 1 - age / 0.16;
+    const dir = this.bulletDir.set(at.x - from.x, -0.45, at.z - from.z);
+    const length = Math.max(dir.length(), 0.001);
+    dir.multiplyScalar(1 / length);
+    mesh.quaternion.setFromUnitVectors(up, dir);
+    mesh.scale.set(0.1, length / 1.375, 0.1);
+    this.roundMaterial.uniforms.uOpacity.value = 1 - age / 0.16;
   }
 
   private stream(game: GameView, dt: number, reduced: boolean) {
@@ -648,7 +687,7 @@ export class Waterworks {
     this.thrusterWake(game, dt, reduced);
     this.stream(game, dt, reduced);
     if (!this.casts && game.effects?.length) this.casts = new CastEffects(this.group);
-    this.casts?.draw(game);
+    this.casts?.draw(game, reduced, this.detail);
     const boss = game.yokai;
     if (boss && boss.parry > 0) {
       const { x, z, dx, dz, length } = boss.deflection;

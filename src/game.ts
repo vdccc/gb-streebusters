@@ -4,13 +4,7 @@ import { TrialRandom } from './polygon/random';
 import { afterDefense, CAMPAIGN_WAVES, YOKAI_AFTER } from './progression';
 import { Mechanics } from './expansion/runtime';
 import { planDispatch, type DispatchPlan } from './expansion/dispatch';
-import { HaulRoutes } from './expansion/routes';
-import { Receiver } from './expansion/receiver';
-import { Lockworks } from './expansion/lockworks';
-import { Exchange } from './expansion/exchange';
-import { Spillway } from './expansion/spillway';
-import { ValveBank } from './expansion/valves';
-import type { Machinery } from './model';
+import { SpiderCrane } from './spider-crane';
 import type { Footprint } from './expansion/contracts';
 import { Observation } from './polygon/observe';
 import type { Cover } from './expansion/contacts';
@@ -25,6 +19,8 @@ import { Fight } from './fight';
 import { language, t } from './i18n';
 import {
   approachVelocity,
+  CONDUCTOR_CAPACITOR_CHARGE,
+  CONDUCTOR_CAPACITOR_MAX,
   DASH_MIN_SPEED,
   GLIDE_MIN_SPEED,
   isSlipstream,
@@ -163,7 +159,6 @@ export class Game implements GameView {
   private housingCheck = new Flow();
   private placementKey = NO_CELL;
   private placementValid = false;
-  private haulRoutes?: HaulRoutes;
   layoutRevision = 0;
 
   private invalidatePlacement() {
@@ -207,7 +202,7 @@ export class Game implements GameView {
     readonly seed = 0x53425553,
     oneCall = false,
     readonly route = 1 + ((seed >>> 0) % 6),
-    readonly start: 'campaign' | 'yokai' = 'campaign',
+    readonly start: 'campaign' | 'yokai' | 'crane' = 'campaign',
     options: GameOptions = {},
   ) {
     this.rules = options.rules ?? DEFAULT_RULES;
@@ -215,12 +210,21 @@ export class Game implements GameView {
     this.variationSeed = options.variationSeed ?? seed;
     this.observer = options.observer;
     if (options.observer) this.observe = new Observation(options.observer, () => this.combatTick);
-    const district = start === 'yokai' ? districtFor(YOKAI_AFTER) : districtFor(1);
+    const district =
+      start === 'yokai'
+        ? districtFor(YOKAI_AFTER)
+        : start === 'crane'
+          ? districtFor(CAMPAIGN_WAVES)
+          : districtFor(1);
     this.map = makeMap(district, surroundingFor(district, route));
     this.scoring = scoreFootprint(this.map);
     this.player = this.newPlayer();
     this.rng = seed || 1;
-    this.survivors = new FieldKit(seed, start === 'yokai' ? YOKAI_AFTER : 0, this.rules);
+    this.survivors = new FieldKit(
+      seed,
+      start === 'yokai' ? YOKAI_AFTER : start === 'crane' ? CAMPAIGN_WAVES : 0,
+      this.rules,
+    );
     const timings = oneCall ? CALL_TIMINGS : TIMINGS;
     this.durations = short ? timings.short : timings.normal;
     this.timer = this.durations[0];
@@ -229,6 +233,13 @@ export class Game implements GameView {
       this.wave = YOKAI_AFTER;
       claimConstructionYard(this.map);
       this.startFinale();
+      return;
+    }
+    if (start === 'crane') {
+      this.wave = CAMPAIGN_WAVES;
+      claimConstructionYard(this.map);
+      this.survivors.startWave();
+      this.startCraneFinale();
       return;
     }
     this.survivors.startWave();
@@ -254,20 +265,10 @@ export class Game implements GameView {
     }
   }
 
-  scheduledMotion() {
-    if (!this.machinery || this.receiver) return [];
-    return [this.machinery.forecast(this, Math.max(0, this.warningTick - this.combatTick))];
-  }
-
-  get hazardActive() {
-    return !!this.machinery && (this.phase !== 'combat' || this.combatTick > this.warningTick);
-  }
-
   selectedSlot: 0 | 1 = 0;
   readonly effects: Footprint[] = [];
   readonly intents: Footprint[] = [];
-  machinery?: Machinery;
-  receiver?: Receiver;
+  receiver?: SpiderCrane;
 
   get cleared() {
     return this.fight.cleared;
@@ -279,7 +280,6 @@ export class Game implements GameView {
   }
 
   trialRandom?: TrialRandom;
-  private warningTick = 0;
   get locks() {
     return this.fight.locks;
   }
@@ -315,9 +315,7 @@ export class Game implements GameView {
     this.emergencyTanks = spec.reserves;
     this.pressure = spec.pressure;
     this.scenery.restore(spec.props);
-    this.machinery = this.practiceMachinery(spec);
-    this.warningTick = this.machinery ? (spec.hazard?.warningTick ?? 0) : 0;
-    if (spec.encounter === 'receiver') this.receiver = new Receiver(this, new ValveBank());
+    if (spec.encounter === 'receiver') this.receiver = new SpiderCrane(this);
     if (spec.encounter === 'yokai') this.yokai = new Yokai(this);
 
     const { position, velocity, aim, ...stats } = spec.player;
@@ -346,10 +344,6 @@ export class Game implements GameView {
       this.fight.begin(this.timer, BOSSES[this.wave]);
   }
 
-  get valves() {
-    return this.machinery instanceof Spillway ? this.machinery.valves : this.receiver?.valves;
-  }
-
   private prepareDispatch() {
     if (this.call || this.wave <= 10) return;
     this.dispatch = planDispatch({
@@ -365,20 +359,6 @@ export class Game implements GameView {
       circuit: this.deployables.some((d) => d.kind === 'cabinet'),
       salvage: this.survivors.drops.length > 0,
     });
-  }
-
-  private practiceMachinery(spec: TrialSpec): Machinery | undefined {
-    if (!this.trial || spec.terminal === 'campaign' || spec.hazard?.enabled === false) return;
-    if (spec.fixture === 'F4' && spec.variant === 'car') return new Exchange();
-    if (spec.fixture !== 'F8') return;
-    switch (this.map.district) {
-      case 'lockworks':
-        return new Lockworks();
-      case 'exchange':
-        return new Exchange();
-      case 'spillway':
-        return new Spillway();
-    }
   }
 
   damageMech(damage: number, source: string) {
@@ -488,8 +468,8 @@ export class Game implements GameView {
           );
     if (this.receiver)
       return t(
-        'Stand on a numbered pad until it charges. Wait for the solid line, step aside, then shoot the open hatch.',
-        'Заряди площадку с номером. Дождись сплошной линии, отойди в сторону и стреляй в открытый люк.',
+        'Keep clear of the boom: dodge the straight slam and the sweep, then shoot the exposed winch, hinge or core.',
+        'Не стой на пути стрелы: уклоняйся от прямого удара и размаха, затем стреляй в открытую лебёдку, шарнир или сердечник.',
       );
     const shift =
       this.phase === 'prep'
@@ -552,13 +532,10 @@ export class Game implements GameView {
       }
       this.mechanics?.preMove(input);
       if (this.receiver) this.receiver.beforeMove();
-      else if (this.machinery instanceof Spillway && this.combatTick >= this.warningTick)
-        this.machinery.beforeMove(this);
     }
     this.movePlayer(dt, input);
     if (this.phase === 'combat') {
       if (this.receiver) this.receiver.step();
-      else if (this.combatTick >= this.warningTick) this.machinery?.step(this);
       this.mechanics?.run('postMove');
       this.streak.step(dt);
       this.fight.step(dt, input);
@@ -588,6 +565,7 @@ export class Game implements GameView {
     if (this.phase === 'combat') {
       this.fight.stepGear(dt);
       this.mechanics?.settle();
+      this.fight.settle();
       this.combatTick++;
       if (this.yokai) {
         this.timer = this.yokai.age;
@@ -612,7 +590,7 @@ export class Game implements GameView {
       if (this.receiver) {
         this.timer = this.receiver.ageTicks / 60;
         if (this.receiver.done) {
-          this.wreck(this.receiver.couplings[0], 30);
+          this.wreck(this.receiver, 30);
           this.defenseScore += 500;
           this.finish(true);
         }
@@ -1092,6 +1070,7 @@ export class Game implements GameView {
       hp: this.rules.player.mech.hp,
       water: this.rules.player.mech.tank,
       tank: this.rules.player.mech.tank,
+      capacitor: CONDUCTOR_CAPACITOR_MAX,
       pulseCooldown: 0,
       perfectFlash: 0,
       burstCooldown: 0,
@@ -1169,16 +1148,8 @@ export class Game implements GameView {
         return this.finish(true);
       case 'yokai':
         return this.startFinale();
-      case 'receiver': {
-        if (this.map.district !== 'spillway') throw new Error('Receiver requires Spillway');
-        this.dispatch = undefined;
-        this.receiver = new Receiver(this, new ValveBank());
-        this.phase = 'prep';
-        this.timer = this.durations[0];
-        this.notice = null;
-        this.choices = [];
-        return;
-      }
+      case 'receiver':
+        return this.startCraneFinale();
     }
 
     // Apply the existing free recovery before quoting optional paid repairs.
@@ -1249,6 +1220,16 @@ export class Game implements GameView {
     this.signal('hoist', this.yokai);
   }
 
+  private startCraneFinale() {
+    if (this.map.district !== 'spillway') throw new Error('Spider Crane requires Spillway');
+    this.dispatch = undefined;
+    this.receiver = new SpiderCrane(this);
+    this.phase = 'prep';
+    this.timer = this.durations[0];
+    this.notice = null;
+    this.choices = [];
+  }
+
   private nextWave() {
     this.wave++;
     // Redeem banked picks in prep using this wave’s single reroll.
@@ -1295,6 +1276,7 @@ export class Game implements GameView {
 
   private finish(evicted: boolean) {
     this.yokai = undefined;
+    this.receiver = undefined;
     this.mechanics?.clear();
     this.dispatch = undefined;
     this.fight.cancelAirdrops();
@@ -1358,13 +1340,6 @@ export class Game implements GameView {
     const key = index * this.map.tiles.length + playerCell;
     if (key === this.placementKey) return this.placementValid;
     this.placementKey = key;
-    const { district } = this.map;
-    const chapterTwo = district === 'lockworks' || district === 'exchange' || district === 'spillway';
-    if (chapterTwo) {
-      this.haulRoutes ??= new HaulRoutes();
-      if (!this.haulRoutes.allows(this.map, this.blocked, this.layoutRevision, index))
-        return (this.placementValid = false);
-    }
     const routes = this.housingCheck;
     this.buildFlow(routes, index);
     if (gates.some((g) => routes.distance[cellAt(g.x, g.z)] < 0)) return (this.placementValid = false);
@@ -1373,7 +1348,6 @@ export class Game implements GameView {
     routes.fill(this.blocked, index);
     const reachable = (at: Point) => routes.distance[cellAt(at.x, at.z)] >= 0;
     this.placementValid =
-      (!chapterTwo || (reachable(this.map.start) && gates.every(reachable))) &&
       (!taps.length || reachable(taps[0])) &&
       reachable(helper) &&
       objectives.every(
@@ -1631,7 +1605,11 @@ export class Game implements GameView {
     if (!p.gliding || !p.dashCooldown) p.dashChain = 0;
     if (water > 0 && !p.water && this.phase === 'combat') this.fight.lastDrop();
 
+    const moved = Math.hypot(p.x - x, p.z - z);
     p.moving = Math.abs(p.x - x) + Math.abs(p.z - z) > 0.001;
+    if (moved > 0.001 && p.capacitor < CONDUCTOR_CAPACITOR_MAX) {
+      p.capacitor = Math.min(CONDUCTOR_CAPACITOR_MAX, p.capacitor + moved * CONDUCTOR_CAPACITOR_CHARGE);
+    }
     p.aim.x = input.aim.x;
     p.aim.z = input.aim.z;
     p.pulseCooldown = Math.max(0, p.pulseCooldown - dt);

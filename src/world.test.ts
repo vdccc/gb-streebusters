@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
-import type { DistrictMap, Point } from './model';
+import { UNITS } from './content';
+import { Game, STEP } from './game';
+import type { DistrictMap, Input, Point } from './model';
 import { BEARINGS } from './landing';
 import {
   cellAt,
@@ -196,4 +198,125 @@ test('two four-lane crossings link the rail apron and the Canadian yard has a cl
   const mill = makeMap('canada');
   for (const z of [12.5, 18.5]) expect(mill.tiles[cellAt(10.5, z)].solid).toBe(true);
   for (let x = 5.5; x < 17; x++) expect(mill.tiles[cellAt(x, 15.5)].solid).toBe(false);
+});
+
+const idle: Input = {
+  x: 0,
+  z: 0,
+  aim: { x: -7.5, z: -8.5 },
+  spray: false,
+  refill: false,
+  burst: false,
+  pulse: false,
+};
+
+test('adjacent building footprints leave at least a two-tile walkable gap in every district', () => {
+  const bounds = (lot: { x: number; z: number; w: number; d: number }) => ({
+    left: lot.x - lot.w / 2,
+    right: lot.x + lot.w / 2,
+    top: lot.z - lot.d / 2,
+    bottom: lot.z + lot.d / 2,
+  });
+  for (const district of ['croatia', 'europe', 'canada', 'lockworks', 'exchange', 'spillway'] as const) {
+    for (const surrounding of ['island', 'canyon'] as const) {
+      const map = makeMap(district, surrounding);
+      const lots = [...map.buildings, ...map.objectives].filter(
+        (lot, index, all) =>
+          all.findIndex(
+            (other) => other.x === lot.x && other.z === lot.z && other.w === lot.w && other.d === lot.d,
+          ) === index,
+      );
+      for (const [index, a] of lots.entries()) {
+        const first = bounds(a);
+        for (const b of lots.slice(index + 1)) {
+          const second = bounds(b);
+          const overlapZ = Math.min(first.bottom, second.bottom) - Math.max(first.top, second.top);
+          if (overlapZ > 0) {
+            const gap = Math.max(first.left, second.left) - Math.min(first.right, second.right);
+            if (gap > 0) expect(gap).toBeGreaterThanOrEqual(2);
+          }
+          const overlapX = Math.min(first.right, second.right) - Math.max(first.left, second.left);
+          if (overlapX > 0) {
+            const gap = Math.max(first.top, second.top) - Math.min(first.bottom, second.bottom);
+            if (gap > 0) expect(gap).toBeGreaterThanOrEqual(2);
+          }
+        }
+      }
+    }
+  }
+});
+
+test('Croatian northern terrace corridor clears the widest hull and every street prop', () => {
+  const clearance = Math.max(...Object.values(UNITS).map((unit) => unit.radius));
+  for (const surrounding of ['island', 'canyon'] as const) {
+    const map = makeMap('croatia', surrounding);
+    const terrace = map.buildings
+      .filter(({ x, z, w }) => x < 0 && z < -8 && w > 2)
+      .sort((a, b) => a.x - b.x);
+    expect(terrace).toHaveLength(2);
+    const [west, east] = terrace;
+    expect(east.x - east.w / 2 - (west.x + west.w / 2)).toBeGreaterThanOrEqual(3);
+    for (const z of [-10.5, -9.5])
+      for (const x of [-8.5, -7.5, -6.5]) expect(map.tiles[cellAt(x, z)].solid).toBe(false);
+    for (let z = -12.25; z <= -8.25; z += 0.25) {
+      for (const dx of [-1, 1])
+        for (const dz of [-1, 1])
+          expect(map.tiles[cellAt(-7.5 + dx * clearance, z + dz * clearance)].solid).toBe(false);
+    }
+  }
+  const game = new Game(true, 1);
+  expect(game.map.district).toBe('croatia');
+  for (const z of [-11.5, -10.5, -9.5, -8.5])
+    for (const x of [-8.5, -7.5, -6.5]) expect(game.blocked(cellAt(x, z))).toBe(false);
+  expect(game.scenery.props.some(({ x, z }) => x >= -9 && x <= -6 && z >= -11 && z <= -8)).toBe(false);
+});
+
+test('Croatian corridor routes and moves a parallel bot pack through without deadlock', () => {
+  const positions: readonly (readonly [number, number])[] = [
+    [-8.5, -12.5],
+    [-7.5, -12.5],
+    [-6.5, -12.5],
+    [-8.5, -13.6],
+    [-7.5, -13.6],
+    [-6.5, -13.6],
+  ];
+  for (const route of [1, 2]) {
+    const game = new Game(true, 1, false, route, 'campaign', { trial: true });
+    game.phase = 'combat';
+    game.scenery.restore([]);
+    Object.assign(game.player, { x: -7.5, z: -5.5, hp: 1000 });
+    const flow = new Flow();
+    flow.clear();
+    flow.seed(cellAt(game.player.x, game.player.z));
+    flow.fill((index) => game.map.tiles[index].solid);
+    const corridor = new Set([-8.5, -7.5, -6.5].flatMap((x) => [-10.5, -9.5].map((z) => cellAt(x, z))));
+    for (const [x, z] of positions) {
+      let cell = cellAt(x, z);
+      expect(flow.distance[cell]).toBeGreaterThanOrEqual(0);
+      let crossed = false;
+      for (let guard = 0; flow.distance[cell] > 0 && guard < 100; guard++) {
+        expect(game.map.tiles[cell].solid).toBe(false);
+        crossed ||= corridor.has(cell);
+        cell = flow.next(cell);
+      }
+      expect(crossed).toBe(true);
+      expect(cell).toBe(cellAt(game.player.x, game.player.z));
+    }
+    const fight = game['fight'];
+    const units = positions.map(([x, z], index) =>
+      fight.spawnFixture({
+        id: `corridor-${index}`,
+        kind: 'clerk',
+        variant: 'normal',
+        position: { x, z },
+        facing: 0,
+        tick: 0,
+        count: 1,
+        spacing: 0,
+        controller: 'ai',
+      }),
+    );
+    for (let tick = 0; tick < 5 / STEP; tick++) fight.step(STEP, idle);
+    for (const unit of units) expect(unit.z).toBeGreaterThan(-8.5);
+  }
 });

@@ -14,7 +14,6 @@ function defense(wave: 10 | 11 | 14 | 17 | 19, short: boolean) {
     ...spec,
     wave,
     terrain,
-    hazard: { enabled: true, warningTick: 0 },
     player: { ...spec.player, position: terrain.start },
   });
   game.skip();
@@ -38,9 +37,8 @@ for (const short of [false, true]) {
       expect(game.player.x).toBe(x);
       expect(game.player.z).toBe(z);
       expect(game.covers.some((cover) => cover.kind === 'car')).toBe(false);
-      expect(game.scheduledMotion()).toEqual([]);
-      expect(game.valves).toBeUndefined();
-      expect(game.hazardActive).toBe(false);
+      expect(game.map.tiles.every((tile) => !tile.shotTransparent && tile.ground !== 'rail')).toBe(true);
+      expect(game.phase).toBe('combat');
     });
   }
 
@@ -72,7 +70,6 @@ for (const short of [false, true]) {
     expect(game.map.taps.every((t) => t.active)).toBe(true);
     expect(game.yokai).toBeUndefined();
     expect(game.dispatch?.wave).toBe(11);
-    expect(game.machinery).toBeUndefined();
     game.step(STEP, idle);
     expect(game.points - cp).toBe(30);
   });
@@ -87,8 +84,6 @@ for (const short of [false, true]) {
     expect(game.phase).toBe('prep');
     expect(game.map).toBe(map);
     expect(game.receiver).toBeDefined();
-    expect(game.machinery).toBeUndefined();
-    expect(game.valves).toBe(game.receiver!.valves);
     expect(game.player.hp).toBe(48);
     expect(game.player.water).toBe(51);
     expect(map.objectives[0].hp).toBe(21);

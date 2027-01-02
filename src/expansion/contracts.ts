@@ -130,7 +130,6 @@ export interface Status {
   received?: boolean;
   shieldUntil?: number;
   arcShield?: boolean;
-  floorShield?: boolean;
   markedUntil?: number;
   lure?: Point;
   lureUntil?: number;

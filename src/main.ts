@@ -523,7 +523,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
 
   function recordEnding(run: Game) {
     endingRecorded = true;
-    if (run.start === 'yokai') return;
+    if (run.start === 'yokai' || run.start === 'crane') return;
     const mode = run.short ? 'short' : 'normal';
     const total = run.score.total;
     if (total > best[mode]) {
@@ -876,6 +876,8 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
 
   const short = query.get('short') === '1';
   if (query.get('yokai') === '1') begin(short, fixedRoute, 'yokai');
+  else if (query.get('crane') === '1' || query.get('spider-crane') === '1')
+    begin(short, fixedRoute, 'crane');
   else if (short) begin(true);
   requestAnimationFrame(update);
 }

@@ -17,7 +17,13 @@ export class CounterjetFan {
       depthWrite: false,
       side: T.DoubleSide,
       forceSinglePass: true,
-      uniforms: { fade: this.fade, front: this.front },
+      uniforms: {
+        fade: this.fade,
+        front: this.front,
+        uDeep: { value: new T.Color(0x0a5a8c) },
+        uBody: { value: new T.Color(0x3cc8ee) },
+        uFoam: { value: new T.Color(0xf0fdff) },
+      },
       vertexShader: `
         varying vec2 offset;
         void main() {
@@ -27,14 +33,20 @@ export class CounterjetFan {
       fragmentShader: `
         varying vec2 offset;
         uniform float fade, front;
+        uniform vec3 uDeep, uBody, uFoam;
         void main() {
           float d = length(offset);
           if (d>front) discard;
+          float angle = atan(offset.y, offset.x);
           float core = 1. - smoothstep(${JET_CORE.toFixed(1)} - .33, ${JET_CORE.toFixed(1)}, d);
           float crest = 1. - smoothstep(.02, .16, abs(d - ${JET_CORE.toFixed(1)} + .1));
           float edge = smoothstep(front-.25,front,d);
-          vec3 blue = mix(vec3(.015,.39,.66), vec3(.55,.96,1.), crest + edge);
-          gl_FragColor = vec4(blue, fade * (.16 + .28*core + .46*crest + .54*edge));
+          float ripple = .5 + .5 * sin(d * 26. - front * 9. + sin(angle * 5. + d * 7.));
+          float foam = smoothstep(.5, .92, ripple * .7 + crest * .55 + edge * .3);
+          vec3 water = mix(uDeep, uBody, clamp(.18 + core * .5 + ripple * .28 + edge * .22, 0., 1.));
+          vec3 color = mix(water, uFoam, clamp(foam * .72 + crest * .3, 0., 1.));
+          float alpha = fade * (.14 + .26*core + .42*crest + .52*edge) * (.72 + .28*foam);
+          gl_FragColor = vec4(color, alpha);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,

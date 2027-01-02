@@ -65,7 +65,13 @@
   color: var(--ready);
   font-weight: 750;
 }
-#receiver-hud:is([data-phase='lock'], [data-phase='warn'], [data-phase='bypass']) strong {
+#receiver-hud:is(
+    [data-phase='straightWarn'],
+    [data-phase='straightStrike'],
+    [data-phase='sweepWarn'],
+    [data-phase='sweepStrike']
+  )
+  strong {
   color: var(--damage);
 }
 @media (max-width: 680px) {

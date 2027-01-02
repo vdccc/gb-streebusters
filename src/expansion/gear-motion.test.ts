@@ -4,7 +4,6 @@ import { cellAt } from '../grid';
 import { threatPattern } from '../threats';
 import { type Frame } from './behavior';
 import { entries } from './gear-motion';
-import { Lockworks } from './lockworks';
 
 function street(id: keyof typeof entries) {
   const game = new Game(false, 41, false, 1, 'campaign', { trial: true });
@@ -76,31 +75,6 @@ test('F4 Curb Runner: approach head-on earns nothing, then one 36-tick steering 
     step();
     expect(ctx.modifiers.steer).toBe(1);
   }
-});
-
-test('F8 Ballast qualifies while drifting, resists only current, releases on input and cannot immediately recharge', () => {
-  const { game, ctx, p, step, frame } = street('G06');
-  const current = (game.machinery = new Lockworks());
-  for (let i = 0; i < 91; i++) current.step(game);
-  for (let i = 0; i < 29; i++) {
-    step();
-    expect(ctx.modifiers.drift).toBe(1);
-    current.step(game);
-  }
-  expect(p.x).toBeGreaterThan(0.9);
-  step();
-  expect(ctx.modifiers.drift).toBe(0);
-  frame.input.spray = true;
-  step();
-  expect(ctx.modifiers.drift).toBe(0);
-  expect(ctx.modifiers.guard).toBe(0);
-  frame.input.x = 1;
-  step();
-  expect(ctx.modifiers.drift).toBe(1);
-  frame.input.x = 0;
-  frame.input.spray = false;
-  for (let i = 0; i < 31; i++) step();
-  expect(ctx.modifiers.drift).toBe(1);
 });
 
 function dashOut() {

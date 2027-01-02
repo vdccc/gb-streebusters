@@ -460,10 +460,6 @@ function probeInput(s: TrialSession, script?: string) {
       frame.pulse = false;
       frame.spray = false;
       break;
-    case 'G06':
-      frame.z = t < 45 ? -1 : 0;
-      frame.spray = t >= 100 && t < 200;
-      break;
     case 'G07':
       frame.glide = t < 48;
       frame.dash = t === 8;
@@ -504,7 +500,6 @@ function probeInput(s: TrialSession, script?: string) {
       frame.x = t < 45 ? 1 : 0;
       break;
     case 'M14':
-    case 'M15':
     case 'M16':
     case 'M17':
     case 'M21':

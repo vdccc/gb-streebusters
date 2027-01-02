@@ -10,6 +10,34 @@ import type { CombatContext } from './contracts';
 type Id = 'W07' | 'W08' | 'W09';
 type Tuning = CombatContext['rules']['mechanic'];
 const EPS = 1e-6;
+const TAU = Math.PI * 2;
+// Stock Needle: 7.6-tile hose reach × 1.24 Needle reach multiplier.
+const NEEDLE_REACH = Math.round(7.6 * 1.24 * 10) / 10;
+// The pipe surfaces half-way and its stream covers the other half, so
+// launch + jet match stock Needle reach from the player.
+const LANDING = NEEDLE_REACH / 2;
+const JET = NEEDLE_REACH - LANDING;
+
+const SPRINKLER = 'M30';
+const SPRINKLER_HIT_COOLDOWN = 12;
+interface FanTune {
+  jets: number;
+  spin: number;
+  damage: number;
+  reach: number;
+}
+const FAN_FALLBACK: FanTune = { jets: 6, spin: 2.2, damage: 12, reach: 3.5 };
+function fanTune(ctx: CombatContext): FanTune {
+  // M30 may be registered after this nozzle ships; fall back to shipped defaults.
+  const table = ctx.rules.mechanic as unknown as Record<string, Partial<FanTune> | undefined>;
+  const tune = table[SPRINKLER];
+  return {
+    jets: Math.max(2, Math.round(tune?.jets ?? FAN_FALLBACK.jets)),
+    spin: tune?.spin ?? FAN_FALLBACK.spin,
+    damage: tune?.damage ?? FAN_FALLBACK.damage,
+    reach: tune?.reach ?? FAN_FALLBACK.reach,
+  };
+}
 
 function launch(cost: number, interval: number, range = 4) {
   return {
@@ -39,7 +67,12 @@ function line(ctx: CombatContext, source: Id, id: number, at: Point, end: Point,
 }
 
 // A front's origin, heading and tune belong to its launch, not the current slot.
-class Front implements Point {
+interface StreamHead extends Point {
+  readonly source: Id;
+  readonly tune: Tuning;
+  readonly mass: number;
+}
+class Front implements StreamHead {
   x: number;
   z: number;
   dir: Point;
@@ -55,11 +88,17 @@ class Front implements Point {
     this.z = ctx.player.z;
     this.dir = { ...frame.aim };
     this.left = tune[source].range;
-    this.mass = projectileMass(source === 'W08' ? 11 / 60 : 2, 44);
+    this.mass = projectileMass(2, 44);
   }
 }
 
-function impact(ctx: CombatContext, front: Front, target: WaterTarget, damage: number, from: Point) {
+function impact(
+  ctx: CombatContext,
+  front: StreamHead,
+  target: WaterTarget,
+  damage: number,
+  from: Point,
+) {
   const force = 1 + 0.19 * ctx.game.levels.force;
   const rule = front.tune[front.source];
   const transfer = rule.push / (front.source === 'W08' ? 11 : 2);
@@ -84,7 +123,7 @@ function fly(ctx: CombatContext, front: Front) {
 abstract class Launcher implements Mechanic {
   private ready = 0;
   constructor(readonly source: Id) {}
-  protected launch(ctx: CombatContext, frame: Frame) {
+  protected pay(ctx: CombatContext, frame: Frame) {
     if (!frame.selected || !frame.held || ctx.tick < this.ready) return;
     const tune = ctx.rules.mechanic;
     const rule = tune[this.source];
@@ -92,7 +131,11 @@ abstract class Launcher implements Mechanic {
     this.ready = ctx.tick + rule.interval;
     frame.paid = true;
     ctx.signal('spray', ctx.player);
-    return new Front(ctx, frame, this.source, tune);
+    return tune;
+  }
+  protected launch(ctx: CombatContext, frame: Frame) {
+    const tune = this.pay(ctx, frame);
+    return tune && new Front(ctx, frame, this.source, tune);
   }
   endWave() {
     this.ready = 0;
@@ -187,7 +230,7 @@ class Runner extends Launcher {
 }
 
 interface Jet extends Point {
-  head: Front;
+  head: StreamHead;
   dx: number;
   dz: number;
   left: number;
@@ -199,7 +242,7 @@ class JetStream {
   private readonly packets: Jet[] = [];
   private live = 0;
 
-  launch(head: Front, dir: Point, left: number, damage: number) {
+  launch(head: StreamHead, dir: Point, left: number, damage: number) {
     const index = this.live++;
     const packet = this.packets[index];
     if (!packet) {
@@ -240,61 +283,177 @@ class JetStream {
   }
 }
 
+// The pipe tunnels under everything and surfaces at the nearest open ground to its range.
+function risepoint(ctx: CombatContext, from: Point, dir: Point, distance: number) {
+  for (let d = distance; d > EPS; d -= 0.1) {
+    const at = point(from, dir, d);
+    if (!ctx.game.shotBlocked(cellAt(at.x, at.z))) return at;
+  }
+  return { x: from.x, z: from.z };
+}
+
+interface Tunnel {
+  readonly from: Point;
+  readonly dir: Point;
+  readonly landing: Point;
+  left: number;
+  readonly tune: Tuning;
+}
+
 class Standpipe extends Launcher {
   private readonly jets = new JetStream();
-  private head?: Front;
+  private readonly fanCooldown = new Map<WaterTarget, number>();
+  private tunnel?: Tunnel;
+  private pipe?: StreamHead;
+  private rising = 0;
   private age = 0;
+  private angle = 0;
+  private pipeAt(at: Point, tune: Tuning): StreamHead {
+    return { x: at.x, z: at.z, source: 'W08', tune, mass: projectileMass(11 / 60, 44) };
+  }
+  private steer(ctx: CombatContext, frame: Frame, pipe: Point) {
+    const px = ctx.player.x,
+      pz = ctx.player.z;
+    const reach = Math.hypot(frame.input.aim.x - px, frame.input.aim.z - pz);
+    // Live frames already face the reticle. A test frame that only turns frame.aim
+    // still steers toward the same reticle distance in its new heading.
+    const aim =
+      reach > EPS
+        ? { x: px + frame.aim.x * reach, z: pz + frame.aim.z * reach }
+        : { x: pipe.x + frame.aim.x, z: pipe.z + frame.aim.z };
+    const dx = aim.x - pipe.x,
+      dz = aim.z - pipe.z;
+    const length = Math.hypot(dx, dz);
+    return length > EPS ? { x: dx / length, z: dz / length } : { x: frame.aim.x, z: frame.aim.z };
+  }
+  private bury(ctx: CombatContext, frame: Frame, tune: Tuning) {
+    const rule = tune.W08;
+    const dir = { x: frame.aim.x, z: frame.aim.z };
+    const from = { x: ctx.player.x, z: ctx.player.z };
+    this.tunnel = {
+      from,
+      dir,
+      landing: risepoint(ctx, from, dir, rule.range),
+      left: rule.range,
+      tune,
+    };
+    this.pipe = undefined;
+    this.rising = 0;
+    this.age = 0;
+    this.angle = 0;
+    this.fanCooldown.clear();
+  }
+  private travel(ctx: CombatContext) {
+    const tunnel = this.tunnel!;
+    const rule = tunnel.tune.W08;
+    const step = Math.min(rule.burrow / 60, tunnel.left);
+    tunnel.left -= step;
+    if (tunnel.left > EPS) {
+      line(ctx, 'W08', 0, ctx.player, point(tunnel.from, tunnel.dir, rule.range - tunnel.left), 0.04);
+      return false;
+    }
+    this.tunnel = undefined;
+    const pipe = (this.pipe = this.pipeAt(tunnel.landing, tunnel.tune));
+    this.age = 0;
+    this.rising = rule.rise;
+    line(ctx, 'W08', 0, ctx.player, pipe, 0.04);
+    ctx.signal('latch', pipe);
+    return this.rising > 0;
+  }
+  private charge(ctx: CombatContext, pipe: StreamHead) {
+    const live = ctx.rules.mechanic.W08;
+    const flow = price(ctx, live.flow / 60);
+    if (ctx.spend(flow, 'W08')) return true;
+    line(ctx, 'W08', -1, ctx.player, pipe, 0.04);
+    ctx.signal('clack', pipe);
+    this.retract();
+    return false;
+  }
+  private fanHit(ctx: CombatContext, pipe: StreamHead, target: WaterTarget, damage: number) {
+    const ready = this.fanCooldown.get(target) ?? -Infinity;
+    if (ctx.tick < ready) return;
+    this.fanCooldown.set(target, ctx.tick + SPRINKLER_HIT_COOLDOWN);
+    impact(ctx, pipe, target, damage, pipe);
+  }
+  private rotate(ctx: CombatContext, pipe: StreamHead) {
+    const fan = fanTune(ctx);
+    const rule = pipe.tune.W08;
+    // M30 still ships reach 3.5 from the old single-stage range; keep W08's
+    // jet reach as the floor so the fan + landing matches stock Needle reach,
+    // while a larger M30 reach knob still extends it.
+    const reach = Math.max(rule.jet, fan.reach);
+    for (let i = 0; i < fan.jets; i++) {
+      const angle = this.angle + (i * TAU) / fan.jets;
+      const hit = sweepWater(ctx, pipe, Math.cos(angle), Math.sin(angle), reach, rule.width, 1);
+      line(ctx, 'W08', 2, pipe, hit.end, rule.width);
+      if (hit.target) this.fanHit(ctx, pipe, hit.target, fan.damage);
+    }
+    this.angle = (this.angle + fan.spin / 60) % TAU;
+  }
+  private emit(ctx: CombatContext, frame: Frame, pipe: StreamHead) {
+    const rule = pipe.tune.W08;
+    const mutator: string = ctx.player.mutator;
+    this.age++;
+    if (mutator === SPRINKLER) this.rotate(ctx, pipe);
+    else
+      this.jets.launch(pipe, this.steer(ctx, frame, pipe), rule.jet, ctx.rules.mechanic.W08.damage / 60);
+    line(ctx, 'W08', 1, ctx.player, pipe, 0.04);
+    if (this.age >= rule.duration) this.retract();
+  }
+  private retract() {
+    this.pipe = undefined;
+    this.rising = 0;
+    this.age = 0;
+    this.angle = 0;
+    this.fanCooldown.clear();
+  }
+  private clear() {
+    this.tunnel = undefined;
+    this.retract();
+    this.jets.clear();
+  }
   fire(ctx: CombatContext, frame: Frame) {
-    this.jets.advance(ctx);
     if (!frame.held || !frame.selected) {
-      this.head = undefined;
+      this.clear();
       return;
     }
-    if (!this.head) {
-      this.head = this.launch(ctx, frame);
-      this.age = 0;
+    // Charge the active stream before advancing packets: its hits are this tick's paid hits.
+    if (this.pipe && this.rising === 0) {
+      const pipe = this.pipe;
+      if (this.charge(ctx, pipe)) {
+        this.jets.advance(ctx);
+        if (this.pipe === pipe) this.emit(ctx, frame, pipe);
+      } else this.jets.advance(ctx);
+      return;
     }
-    const head = this.head;
-    if (!head) return;
-    if (head.left > EPS) {
-      const hit = fly(ctx, head);
-      if (hit.blocked) {
-        ctx.signal('splash', head);
-        this.head = undefined;
+    this.jets.advance(ctx);
+    if (!this.pipe && !this.tunnel) {
+      const tune = this.pay(ctx, frame);
+      if (!tune) return;
+      this.bury(ctx, frame, tune);
+    }
+    if (this.tunnel) {
+      const wait = this.travel(ctx);
+      if (this.tunnel || wait) return;
+      if (this.pipe) {
+        const pipe = this.pipe;
+        if (this.charge(ctx, pipe)) this.emit(ctx, frame, pipe);
+      }
+      return;
+    }
+    if (this.pipe) {
+      this.rising--;
+      if (this.rising > 0) {
+        line(ctx, 'W08', 0, ctx.player, this.pipe, 0.04);
         return;
       }
-      if (hit.target) {
-        // Keep a visible cutting jet between the fixed head and its first contact.
-        head.x -= head.dir.x * hit.distance;
-        head.z -= head.dir.z * hit.distance;
-        head.left = 0;
-      } else if (head.left > EPS) return;
+      const pipe = this.pipe;
+      if (this.charge(ctx, pipe)) this.emit(ctx, frame, pipe);
     }
-    const rule = head.tune.W08;
-    const length = Math.hypot(head.x - ctx.player.x, head.z - ctx.player.z);
-    const d = ctx.clip(ctx.player, head);
-    const feed = d + EPS >= length && ctx.visible(ctx.player, head);
-    const flow = price(ctx, ctx.rules.mechanic.W08.flow / 60);
-    if (!feed || !ctx.spend(flow, 'W08')) {
-      const stop = point(
-        ctx.player,
-        { x: head.x - ctx.player.x, z: head.z - ctx.player.z },
-        length ? d / length : 0,
-      );
-      line(ctx, 'W08', -1, ctx.player, stop, 0.04);
-      ctx.signal('clack', stop);
-      this.head = undefined;
-      return;
-    }
-    this.age++;
-    this.jets.launch(head, frame.aim, rule.jet, ctx.rules.mechanic.W08.damage / 60);
-    line(ctx, 'W08', 1, ctx.player, { x: head.x, z: head.z }, 0.04);
-    if (this.age >= rule.duration) this.head = undefined;
   }
   override endWave() {
     super.endWave();
-    this.head = undefined;
-    this.jets.clear();
+    this.clear();
   }
 }
 
@@ -449,12 +608,16 @@ export const entries = {
   W08: {
     label: t('Swivel Standpipe', 'Поворотная колонка'),
     description: t(
-      'Hold to plant at the first target or in open space. Steer the jet with your aim. Blocked supply cuts flow; keep holding to replant.',
-      'Удерживайте огонь, чтобы поставить колонку у первой цели или на свободном месте. Ведите струю прицелом. Преграда перекроет подачу, но при зажатой кнопке колонка встанет заново.',
+      'Hold to tunnel a pipe underground. It surfaces part-way and fires a needle stream you steer with your aim; landing plus jet reach matches the Needle.',
+      'Удерживайте огонь, чтобы пустить трубу под землёй. Она поднимется на полпути и выпустит струю-иглу, которую вы ведёте прицелом; подъём и струя вместе дают дальность «Иглы».',
     ),
     tuning: {
-      ...launch(3, 30),
-      jet: length(t('Jet reach', 'Дальность струи'), 4.5),
+      ...launch(3, 30, LANDING),
+      range: knob(t('Landing range', 'Дальность подъёма'), 'tiles', LANDING, 0.5, 12, 0.1),
+      speed: knob(t('Jet speed', 'Скорость струи'), 'tiles/s', 60, 5, 90),
+      burrow: knob(t('Burrow speed', 'Скорость под землёй'), 'tiles/s', 120, 5, 300),
+      jet: length(t('Jet reach', 'Дальность струи'), JET),
+      rise: knob(t('Rise delay', 'Задержка подъёма'), 'ticks', 4, 0, 30),
       duration: duration(90),
       flow: knob(t('Supply rate', 'Расход воды'), 'L/s', 8, 0, 60, 0.1, 'live'),
       damage: knob(t('Cutting damage', 'Урон струи'), 'HP/s', 37, 0, 300, 0.1, 'live'),

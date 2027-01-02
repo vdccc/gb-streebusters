@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { canal, rimDistance } from '../island';
 import type { Enemy, Point } from '../model';
 import { knob, type Family, type Mechanic } from './behavior';
-import type { CombatContext, Device, Footprint } from './contracts';
+import type { CombatContext, Device, Footprint, Status } from './contracts';
 import type { Strip } from './intents';
 
 type Kind = 'A06' | 'A07' | 'A08' | 'A09' | 'A10';
@@ -84,10 +84,32 @@ function attack(kind: Kind, start: Start) {
       let started = 0,
         ready = 0,
         recovery = 0;
+      let owner: Enemy | undefined;
+      let status: Status | undefined;
+      function stop(ctx: CombatContext) {
+        run = undefined;
+        ready = 0;
+        if (!owner) return;
+        for (const device of ctx.devices) {
+          if (device.owner !== owner.id) continue;
+          device.hp = 0;
+          device.remaining = 0;
+        }
+        ctx.release(owner.id);
+        if (!status) return;
+        status.attacking = false;
+        status.phase = 'recovery';
+        status.remaining = 0;
+      }
       return {
         intent(ctx, { actor }) {
-          if (!actor || actor.hp <= 0) return;
-          const status = ctx.status(actor);
+          if (!actor) return;
+          owner = actor;
+          status = ctx.status(actor);
+          if (actor.hp <= 0) {
+            stop(ctx);
+            return;
+          }
           if (!run && ctx.tick >= ready) {
             status.attacking = false;
             status.phase = undefined;
@@ -111,6 +133,12 @@ function attack(kind: Kind, start: Start) {
           }
           status.phase = 'recovery';
           status.remaining = ready - ctx.tick;
+        },
+        wreck(ctx, unit) {
+          if (owner === unit) stop(ctx);
+        },
+        endWave(ctx) {
+          stop(ctx);
         },
       };
     },

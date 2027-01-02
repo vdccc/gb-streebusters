@@ -18,7 +18,6 @@ export const MOD_IDS = Object.freeze([
   'M03',
   'M04',
   'M05',
-  'M06',
   'M07',
   'M08',
   'M09',
@@ -27,13 +26,21 @@ export const MOD_IDS = Object.freeze([
   'M12',
   'M13',
   'M14',
-  'M15',
   'M16',
   'M17',
   'M18',
   'M19',
   'M20',
   'M21',
+  'M22',
+  'M23',
+  'M24',
+  'M25',
+  'M26',
+  'M27',
+  'M28',
+  'M29',
+  'M30',
 ] as const);
 export const GEAR_IDS = Object.freeze([
   'G01',
@@ -41,7 +48,6 @@ export const GEAR_IDS = Object.freeze([
   'G03',
   'G04',
   'G05',
-  'G06',
   'G07',
   'G08',
   'G09',
@@ -75,7 +81,6 @@ export const ATTACK_IDS = Object.freeze([
 export const SUPPORT_IDS = Object.freeze([
   'S01',
   'S02',
-  'S03',
   'S04',
   'S05',
   'S06',
@@ -87,7 +92,6 @@ export const SUPPORT_IDS = Object.freeze([
   'S12',
   'S13',
   'S14',
-  'S15',
 ] as const);
 
 export type WaterId = (typeof WATER_IDS)[number];
@@ -97,10 +101,6 @@ export type AttackId = (typeof ATTACK_IDS)[number];
 export type SupportId = (typeof SUPPORT_IDS)[number];
 export type MachineId = AttackId | SupportId;
 export type ExpansionId = WaterId | ModId | GearId | MachineId;
-
-export function isDrillOnly(id: string) {
-  return id === 'G06' || id === 'S03' || id === 'S15';
-}
 
 const families: readonly (readonly string[])[] = [WATER_IDS, MOD_IDS, GEAR_IDS, ATTACK_IDS, SUPPORT_IDS];
 

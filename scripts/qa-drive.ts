@@ -1,9 +1,9 @@
 import { BUILD, IMPACTS, UNITS } from '../src/content';
 import { Game, STEP } from '../src/game';
-import { VALVES } from '../src/expansion/valves';
 import type { Input, Point, UpgradeId } from '../src/model';
 import { cellAt, distance, Flow } from '../src/world';
 import { GUARD_ANGLE } from '../src/yokai';
+import { STRAIGHT_REACH, SWEEP_REACH } from '../src/spider-crane';
 
 export const idle: Input = {
   x: 0,
@@ -275,7 +275,6 @@ function steer(player: Point, at: Point) {
 
 export class CampaignPilot {
   private patrol = 0;
-  private missed = false;
   private readonly route = new Flow();
   private destination = -1;
   private revision = -1;
@@ -343,21 +342,40 @@ export class CampaignPilot {
 
   private intake(game: Game): Input {
     const boss = game.receiver!;
-    // Let the first intake bypass while sheltered behind the pressure baffle.
-    if (boss.phase === 'bypass') this.missed = true;
-    if (!this.missed) return idle;
-    const pad = [VALVES[1], VALVES[0], VALVES[2]].find(({ id }) => !boss.breakOrder.includes(id))!;
-    const sidestep = boss.phase === 'lock' || boss.phase === 'discharge';
-    const target = sidestep
-      ? { x: pad.x + (pad.id === 1 ? 2 : 0), z: pad.z + (pad.id === 1 ? 0 : 2) }
-      : pad;
+    const { player } = game;
+    if (player.water < 24) game.useEmergencyTank();
+    const dx = player.x - boss.x;
+    const dz = player.z - boss.z;
+    const gap = Math.hypot(dx, dz) || 1;
+    if (boss.phase === 'straightWarn' || boss.phase === 'straightStrike') {
+      const along = dx * boss.heading.x + dz * boss.heading.z;
+      const lateral = dx * boss.heading.z - dz * boss.heading.x;
+      if (along > 0 && along < STRAIGHT_REACH + 1.5 && Math.abs(lateral) < 2.4) {
+        const side = lateral >= 0 ? 1 : -1;
+        return {
+          ...idle,
+          x: boss.heading.z * side,
+          z: -boss.heading.x * side,
+          aim: boss.active ?? { x: boss.x, z: boss.z },
+        };
+      }
+      return idle;
+    }
+    if (boss.phase === 'sweepWarn' || boss.phase === 'sweepStrike') {
+      if (gap < SWEEP_REACH + 2) {
+        return { ...idle, x: dx / gap, z: dz / gap, aim: { x: boss.x, z: boss.z } };
+      }
+      return idle;
+    }
     const face = boss.active;
-    return {
-      ...idle,
-      ...this.walkTo(game, target),
-      aim: face ?? pad,
-      spray: !!face,
-    };
+    if (boss.phase !== 'exposed' || !face) {
+      return { ...idle, aim: face ?? { x: boss.x, z: boss.z + 1.65 } };
+    }
+    const sx = face.x - player.x;
+    const sz = face.z - player.z;
+    const range = Math.hypot(sx, sz) || 1;
+    if (range > 4.2) return { ...idle, ...this.walkTo(game, face), aim: face };
+    return { ...idle, aim: face, spray: true, pulse: range < 2.4 };
   }
 
   input(game: Game): Input {

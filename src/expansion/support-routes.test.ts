@@ -4,24 +4,22 @@ import type { Frame } from './behavior';
 import { EXCHANGE } from './exchange';
 import { buildDistrict } from './layout';
 import { LOCKWORKS } from './lockworks';
-import { Spillway, SPILLWAY } from './spillway';
 import { entries } from './support-routes';
 
 function scene(kind: keyof typeof entries) {
   const game = new Game(false, 41, false, 1, 'campaign', { trial: true });
-  const layout = kind === 'S03' ? SPILLWAY : kind === 'S02' ? EXCHANGE : LOCKWORKS;
+  const layout = kind === 'S02' ? EXCHANGE : LOCKWORKS;
   game.map = buildDistrict(layout);
   game.scenery.restore([]);
   game.phase = 'combat';
-  game.wave = kind === 'S03' ? 18 : kind === 'S02' ? 15 : 12;
-  if (kind === 'S03') game.machinery = new Spillway();
+  game.wave = kind === 'S02' ? 15 : 12;
   Object.assign(game.player, layout.start);
   const ctx = game.combat;
   const actor = game.spawnFixture({
     id: 'lead',
     kind,
     variant: 'normal',
-    position: { x: 8.5, z: kind === 'S03' ? 5.5 : kind === 'S02' ? 4.5 : 3.5 },
+    position: { x: 8.5, z: kind === 'S02' ? 4.5 : 3.5 },
     tick: 0,
     facing: 0,
     count: 1,
@@ -151,44 +149,6 @@ test('S02: a committed Clerk keeps its strike, not a new order', () => {
   at(72);
   expect(clerk.windup).toBe(0.25);
   expect(ctx.status(clerk).route).toBeUndefined();
-});
-
-test('S03: a pad occupied on dispatch wins and retains its first charge tick', () => {
-  const { game, ctx, at, actor } = scene('S03');
-  const bank = game.valves!;
-  at(0);
-  at(89);
-  bank.occupy(bank.pads[2]);
-  at(90);
-  expect(bank.pads[2]).toMatchObject({ charge: 1, diverted: 0 });
-  expect(ctx.status(actor).exit).toBe(true);
-});
-
-test('S03: a locked pad survives; spray the drum to restore a different diverted pad', () => {
-  const { game, ctx, at } = scene('S03');
-  const bank = game.valves!;
-  bank.lock({ x: 0.5, z: 0.5 }, bank.pads[2]);
-  at(0);
-  at(90);
-  expect(bank.candidate).toBe(3);
-  expect(bank.pads[2].diverted).toBe(0);
-  expect(bank.pads.filter((p) => p.diverted === 120)).toHaveLength(1);
-  ctx.devices[0].hp = 0;
-  at(91);
-  expect(bank.pads.every((p) => !p.diverted)).toBe(true);
-  expect(bank.candidate).toBe(3);
-});
-
-test('S03: no all-pad lockout if the last alternative disappears', () => {
-  const { game, ctx, at, actor } = scene('S03');
-  const bank = game.valves!;
-  at(0);
-  at(90);
-  expect(bank.pads[2].diverted).toBe(120);
-  bank.pads[0].broken = bank.pads[1].broken = true;
-  at(91);
-  expect(bank.pads[2].diverted).toBe(0);
-  expect(ctx.status(actor).exit).toBe(true);
 });
 
 test('S04: repair caps at six and does not roll back or repeat on death', () => {

@@ -47,8 +47,8 @@ function property(
 
 const blocks = {
   croatia: () => [
-    structure(-10.5, -9.5, 5, 3, 0),
-    structure(-5, -10, 4, 2, 1),
+    structure(-11.5, -9.5, 5, 3, 0),
+    structure(-4, -10, 4, 2, 1),
     structure(10.5, -9.5, 5, 3, 2),
     structure(-10, 8.5, 2, 3, 2),
     structure(-11.5, 10.5, 3, 1, 1),

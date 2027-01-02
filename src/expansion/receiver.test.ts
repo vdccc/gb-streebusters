@@ -1,258 +1,236 @@
 import { expect, test } from 'bun:test';
-import { Game } from '../game';
-import type { Point } from '../model';
-import { applyEdits } from '../rules';
+import { idle } from '../../scripts/qa-drive';
+import { Game, STEP } from '../game';
+import type { Input } from '../model';
+import {
+  CRANE_PART_RADIUS,
+  SpiderCrane,
+  STRAIGHT_HALF_WIDTH,
+  SWEEP_PUSH,
+  SWEEP_REACH,
+  type SpiderCranePhase,
+} from '../spider-crane';
 import { makeMap } from '../world';
-import { applyHit } from './effects';
-import { Receiver } from './receiver';
-import { HEADER, VALVES, ValveBank, type ValveId } from './valves';
 
-const apron = { x: 0.5, z: 10.5 };
-const west = VALVES[1];
-const exit = { x: west.x, z: west.z + 2 };
-
-function duel(short = false) {
-  const game = new Game(short);
+function duel() {
+  const game = new Game(false);
   game.wave = 19;
   game.map = makeMap('spillway');
-  game.player.water = 0;
-  const valves = new ValveBank();
-  valves.divert(1, 120);
-  const boss = new Receiver(game, valves);
-  function run(ticks: number, position: Point) {
-    for (let i = 0; i < ticks; i++) {
-      boss.beforeMove();
-      game.player.x = position.x;
-      game.player.z = position.z;
-      boss.step();
-    }
-  }
-  return { boss, valves, game, run, player: game.player, lots: game.map.objectives };
+  game.phase = 'combat';
+  Object.assign(game.player, { x: 0.5, z: 7.5, hp: 100, water: 100, tank: 100 });
+  const boss = new SpiderCrane(game);
+  game.receiver = boss;
+  return { game, boss };
 }
 
-test('dry west return locks before movement and accepts exactly 120 close Needle contacts', () => {
-  const { boss, run, player, valves, lots } = duel();
-  const face = boss.couplings[1];
-  expect(face.x).toBeCloseTo(HEADER.x - 1.65);
-  expect(face.z).toBe(HEADER.z);
-  expect(face.radius).toBe(0.65);
-  expect(valves.pads[0].diverted).toBe(0);
-  const hp = lots.map((lot) => lot.hp);
-  run(126, apron);
-  run(24, west);
-  expect(boss.phase).toBe('track');
-  run(60, exit);
-  expect(boss.phase).toBe('lock');
-  expect(boss.heading).toEqual({ x: -1, z: 0 });
-  expect(boss.candidate).toBe(2);
-  run(1, exit);
-  expect(boss.routed).toBe(2);
-  expect(boss.length).toBe(7);
-  expect(valves.pads[1].primed).toBe(false);
-  run(41, exit);
-  expect(boss.phase).toBe('return');
-  expect(boss.damage(face, 100)).toBe(0);
-
-  const hit = () =>
-    applyHit(
-      {
-        kind: 'coupling',
-        id: 2,
-        poolId: 2,
-        owner: face,
-        geometry: face,
-        damage: (amount) => boss.damage(face, amount),
-      },
-      { amount: (33 * 1.1) / 60, source: 'needle', direct: true },
-    );
-  for (let i = 0; i < 119; i++) {
-    run(1, exit);
-    hit();
+function advance(boss: SpiderCrane, ticks: number) {
+  for (let i = 0; i < ticks; i++) {
+    boss.beforeMove();
+    boss.step();
   }
-  expect(boss.ageTicks).toBe(371);
-  expect(face.hp).toBeCloseTo(0.605);
-  run(1, exit);
-  expect(hit().killed).toBe(true);
+}
+
+function until(boss: SpiderCrane, phase: SpiderCranePhase, limit = 2000) {
+  for (let i = 0; i < limit; i++) {
+    if (boss.phase === phase) return;
+    boss.beforeMove();
+    boss.step();
+  }
+  throw new Error(`unreachable ${phase} at tick ${boss.ageTicks}`);
+}
+
+function untilActive(boss: SpiderCrane, id: 1 | 2 | 3, limit = 2000) {
+  for (let i = 0; i < limit; i++) {
+    if (boss.phase === 'exposed' && boss.active?.id === id) return;
+    boss.beforeMove();
+    boss.step();
+  }
+  throw new Error(`part ${id} never exposed at tick ${boss.ageTicks}`);
+}
+
+// Avoid the opening straight slam so later phases start from full health.
+function passStraight(game: Game, boss: SpiderCrane) {
+  until(boss, 'straightWarn');
+  game.player.x = 4.5;
+  game.player.z = 6.5;
+  until(boss, 'exposed');
+}
+
+function passExposed(boss: SpiderCrane) {
+  advance(boss, 210);
+}
+
+function toSweep(game: Game, boss: SpiderCrane) {
+  passStraight(game, boss);
+  Object.assign(game.player, { x: 0.5, z: 4.5 });
+  passExposed(boss);
+  until(boss, 'sweepWarn');
+}
+
+test('spawns a three-part spider crane over the spillway junction', () => {
+  const { game, boss } = duel();
+  expect(boss.phase).toBe('ready');
+  expect(boss.done).toBe(false);
+  expect(boss.couplings).toHaveLength(3);
+  expect(boss.couplings.map((part) => part.id)).toEqual([1, 2, 3]);
+  for (const part of boss.couplings) {
+    expect(part.radius).toBe(CRANE_PART_RADIUS);
+    expect(part.hp).toBe(72.6);
+    expect(part.maxHp).toBe(72.6);
+  }
+  expect(boss.couplings[0]).toMatchObject({ x: 0.5, z: 2.15 });
+  expect(boss.couplings[1]).toMatchObject({ x: -1.15, z: 0.5 });
+  expect(boss.couplings[2]).toMatchObject({ x: 2.15, z: 0.5 });
+  expect(game.receiver).toBe(boss);
+});
+
+test('direct crane jump starts the spillway encounter in prep', () => {
+  const game = new Game(false, undefined, false, 1, 'crane');
+  expect(game.wave).toBe(19);
+  expect(game.map.district).toBe('spillway');
+  expect(game.phase).toBe('prep');
+  expect(game.timer).toBe(20);
+  expect(game.dispatch).toBeUndefined();
+  expect(game.yokai).toBeUndefined();
+  expect(game.player).toMatchObject({
+    x: game.map.start.x,
+    z: game.map.start.z,
+    hp: game.rules.player.mech.hp,
+    water: game.rules.player.mech.tank,
+    tank: game.rules.player.mech.tank,
+  });
+  expect(game.receiver).toBeInstanceOf(SpiderCrane);
+  const boss = game.receiver!;
+  expect(boss.phase).toBe('ready');
+  expect(boss.done).toBe(false);
+  expect(boss.couplings).toHaveLength(3);
+  game.skip();
+  expect(game.phase).toBe('combat');
+  game.step(STEP, idle as Input);
+  expect(game.receiver).toBe(boss);
+  expect(boss.ageTicks).toBe(1);
+});
+
+test('straight slam telegraphs and locks its lane before striking', () => {
+  const { game, boss } = duel();
+  until(boss, 'straightWarn');
+  expect(boss.heading).toEqual({ x: 0, z: 1 });
+  expect(boss.winding).toBe(true);
   expect(boss.active).toBeUndefined();
-  expect(boss.damage(face, 1)).toBe(0);
-  expect(boss.remaining).toBe(90);
-  expect(player.water).toBe(0);
-  expect(lots.map((lot) => lot.hp)).toEqual(hp);
-  run(90, exit);
-  expect(boss.phase).toBe('exposed');
-  run(90, exit);
-  expect(boss.phase).toBe('recovery');
-  expect(boss.ageTicks).toBe(552);
-});
-
-const orders: ValveId[][] = [
-  [1, 2, 3],
-  [1, 3, 2],
-  [2, 1, 3],
-  [2, 3, 1],
-  [3, 1, 2],
-  [3, 2, 1],
-];
-for (const short of [false, true]) {
-  for (const order of orders) {
-    test(`break ${order.join(' → ')} with unchanged deadlines (short=${short})`, () => {
-      const { boss, valves, run, player } = duel(short);
-      for (let i = 0; i < order.length; i++) {
-        if (i) {
-          run(299, apron);
-          expect(boss.ageTicks).toBe(552 * i + 120 * (i - 1));
-          run(72, apron);
-          expect(boss.phase).toBe('warn');
-          expect(boss.relief).toBe(order[0]);
-          run(48, apron);
-        }
-        const id = order[i];
-        run(150, VALVES[id - 1]);
-        run(103, apron);
-        const face = boss.couplings[id - 1];
-        expect(boss.active).toBe(face);
-        expect(boss.damage(boss.couplings[id % 3], 500)).toBe(0);
-        expect(boss.damage(face, 500)).toBeCloseTo(72.6);
-        expect(valves.pads[id - 1].broken).toBe(true);
-        expect(boss.done).toBe(i === 2);
-        expect(boss.active).toBeUndefined();
-      }
-      const age = boss.ageTicks;
-      run(500, west);
-      expect(boss.ageTicks).toBe(age);
-      expect(boss.breakOrder).toEqual(order);
-      expect(player.hp).toBe(100);
-    });
-  }
-}
-
-test('exposure includes its last tick, closes through recovery and remembers partial damage', () => {
-  const { boss, run } = duel();
-  run(150, west);
-  run(312, exit);
-  const face = boss.couplings[1];
-  expect(boss.active).toBe(face);
-  expect(boss.damage(face, 12)).toBe(12);
-  run(1, exit);
-  expect(boss.damage(face, 80)).toBe(0);
-  run(89, exit);
-  run(150, west);
-  run(103, exit);
-  expect(boss.active?.hp).toBeCloseTo(60.6);
-});
-
-test('a held prime routes once and hurts; a routed strip stops at the far pad edge', () => {
-  const { boss, run, player, valves } = duel();
-  run(211, west);
-  expect(player.hp).toBe(100);
-  expect(boss.routed).toBe(2);
-  run(1, west);
-  expect(player.hp).toBe(84);
-  run(10, west);
-  expect(player.hp).toBe(84);
-  expect(boss.routed).toBe(2);
-  run(540, west);
-  expect(valves.pads[1].spent).toBe(true);
-  expect(boss.candidate).toBeUndefined();
-  run(1, west);
-  expect(boss.routed).toBeUndefined();
-
-  const beyond = duel();
-  beyond.run(150, west);
-  beyond.run(72, { x: west.x - 1.01, z: west.z });
-  expect(beyond.player.hp).toBe(100);
-});
-
-test('late entry into a locked one-tile half-width strip is hit during discharge', () => {
-  const { run, player } = duel();
-  run(150, west);
-  run(71, { x: west.x, z: west.z + 1.01 });
-  expect(player.hp).toBe(100);
-  run(1, { x: west.x, z: west.z + 1 });
-  expect(player.hp).toBe(84);
-});
-
-test.each([90, 91])('sample at off-tick %i even if a different pad is full', (off) => {
-  const { boss, valves, run } = duel();
-  run(211 - off, west);
-  run(off - 61, { x: west.x - 2, z: west.z });
-  run(61, VALVES[0]);
-  expect(boss.routed).toBe(off === 90 ? 2 : undefined);
-  expect(valves.pads[0].primed).toBe(true);
-});
-
-test('late prime cannot rescue a miss or spend a charge after the sample', () => {
-  const { boss, run, valves } = duel();
-  run(149, apron);
-  run(1, west);
-  run(38, exit);
-  run(34, west);
-  expect(boss.routed).toBeUndefined();
-  expect(valves.pads[1].primed).toBe(true);
-  run(1, exit);
-  expect(boss.phase).toBe('bypass');
-});
-
-test('baffle clips forecast and lock, but bypass still charges the original tied lot once', () => {
-  const { boss, run, player, lots } = duel();
-  for (const lot of lots) lot.hp = 80;
-  run(150, apron);
-  expect(boss.length).toBe(5.5);
-  expect(boss.propertyIndex).toBe(0);
-  lots[1].hp = 99;
-  run(161, apron);
-  expect(boss.phase).toBe('bypass');
-  expect(boss.length).toBe(5.5);
-  expect(player.hp).toBe(100);
-  expect(lots[0].hp).toBe(80);
-  run(1, apron);
-  expect(lots[0].hp).toBe(75);
-  run(91, apron);
-  expect(lots[0].hp).toBe(75);
-  expect(boss.propertyIndex).toBe(1);
-  lots[1].hp = 0;
-  run(311, apron);
-  expect(lots.map((lot) => lot.hp)).toEqual([75, 0, 80]);
-});
-
-test('relief strikes the spent floor disk once and alternates by break order after misses', () => {
-  const { boss, run, player } = duel();
-  for (const id of [3, 1]) {
-    run(150, VALVES[id - 1]);
-    run(103, apron);
-    boss.damage(boss.active!, 100);
-    run(299, apron);
-    run(72, apron);
-    expect(boss.relief).toBe(3);
-    run(12, id === 1 ? { x: 8.5, z: 0.5 } : apron);
-    run(36, apron);
-  }
-  expect(player.hp).toBe(90);
-  run(402, apron);
-  run(72, apron);
-  expect(boss.relief).toBe(1);
-  run(48 + 402 + 1, apron);
-  expect(boss.relief).toBe(3);
-});
-
-test('a tuning edit cannot move an announced lock; next intake latches the new schedule', () => {
-  const { game, boss, run } = duel();
-  run(100, apron);
-  game.rules = applyEdits(game.rules, [{ kind: 'number', key: 'boss.receiver.lock', value: 30 }]);
-  run(110, apron);
-  expect(boss.phase).toBe('lock');
-  run(192 + 181, apron);
-  expect(boss.phase).toBe('discharge');
-});
-
-test('a short discharge cannot spend an unreachable prime or expose its hatch', () => {
-  const { game, boss, run, valves } = duel();
-  game.rules = applyEdits(game.rules, [{ kind: 'number', key: 'boss.receiver.discharge', value: 1 }]);
-  run(210, west);
-  expect(boss.candidate).toBeUndefined();
-  expect(boss.length).toBeLessThan(HEADER.x - west.x - 1);
-  run(2, west);
-  expect(valves.pads[1].primed).toBe(true);
-  expect(boss.phase).toBe('bypass');
+  advance(boss, 47);
+  expect(boss.phase).toBe('straightWarn');
   expect(game.player.hp).toBe(100);
+  advance(boss, 1);
+  expect(boss.phase).toBe('straightStrike');
+  expect(game.player.hp).toBe(82);
+});
+
+test('stepping out of the straight lane during the telegraph dodges the slam', () => {
+  const { game, boss } = duel();
+  until(boss, 'straightWarn');
+  game.player.x = 0.5 + STRAIGHT_HALF_WIDTH + 0.8;
+  until(boss, 'straightStrike');
+  expect(game.player.hp).toBe(100);
+  until(boss, 'exposed');
+  expect(boss.active?.id).toBe(1);
+});
+
+test('straight slam damages the mech, defenses and property in its lane, then exposes the winch', () => {
+  const { game, boss } = duel();
+  const lot = { x: 0.5, z: 6.5, w: 3, d: 3, style: 0, name: 'Lane house', hp: 150, capacity: 150 };
+  game.map.objectives.push(lot);
+  game.deployables.push({ x: 0.5, z: 4.5, kind: 'barrier', hp: 100, capacity: 100 });
+  until(boss, 'straightStrike');
+  expect(game.player.hp).toBe(82);
+  expect(lot.hp).toBe(142);
+  expect(game.deployables[0].hp).toBe(45);
+  until(boss, 'exposed');
+  const face = boss.active;
+  expect(face?.id).toBe(1);
+  expect(face && Math.hypot(face.x - 0.5, face.z - 2.15)).toBeCloseTo(0);
+  expect(boss.damage(face!, 100)).toBeCloseTo(72.6);
+  expect(boss.breakOrder).toEqual([1]);
+  expect(boss.phase).toBe('stagger');
+});
+
+test('sweep telegraphs a wide arc and damages plus knocks back targets in it', () => {
+  const { game, boss } = duel();
+  toSweep(game, boss);
+  expect(boss.heading).toEqual({ x: 0, z: 1 });
+  expect(boss.active).toBeUndefined();
+  const lot = { x: 0.5, z: 5.5, w: 3, d: 3, style: 0, name: 'Arc house', hp: 150, capacity: 150 };
+  game.map.objectives.push(lot);
+  game.deployables.push({ x: 2.5, z: 2.5, kind: 'barrier', hp: 100, capacity: 100 });
+  const before = { x: game.player.x, z: game.player.z };
+  until(boss, 'sweepStrike');
+  advance(boss, 24);
+  expect(game.player.hp).toBe(86);
+  expect(game.player.z).toBeGreaterThan(before.z + SWEEP_PUSH * 0.5);
+  expect(lot.hp).toBe(144);
+  expect(game.deployables[0].hp).toBe(60);
+  until(boss, 'exposed');
+  expect(boss.active?.id).toBe(2);
+});
+
+test('retreating beyond the sweep radius during the telegraph dodges it', () => {
+  const { game, boss } = duel();
+  toSweep(game, boss);
+  Object.assign(game.player, { x: 0.5, z: 0.5 + SWEEP_REACH + 2 });
+  until(boss, 'sweepStrike');
+  advance(boss, 24);
+  expect(game.player.hp).toBe(100);
+  until(boss, 'exposed');
+  expect(boss.active?.id).toBe(2);
+});
+
+test('breaks alternate cargo, boom and core parts, then shuts down cleanly', () => {
+  const { game, boss } = duel();
+  until(boss, 'exposed');
+  expect(boss.active?.id).toBe(1);
+  expect(boss.damage(boss.couplings[1], 100)).toBe(0);
+  expect(boss.damage(boss.active!, 100)).toBeCloseTo(72.6);
+  expect(boss.breakOrder).toEqual([1]);
+  expect(boss.phase).toBe('stagger');
+  expect(boss.done).toBe(false);
+  untilActive(boss, 2);
+  expect(boss.phase).toBe('exposed');
+  expect(boss.damage(boss.active!, 100)).toBeCloseTo(72.6);
+  expect(boss.breakOrder).toEqual([1, 2]);
+  untilActive(boss, 3);
+  expect(boss.active?.id).toBe(3);
+  expect(boss.damage(boss.active!, 100)).toBeCloseTo(72.6);
+  expect(boss.breakOrder).toEqual([1, 2, 3]);
+  expect(boss.done).toBe(true);
+  expect(boss.phase).toBe('shutdown');
+  expect(boss.active).toBeUndefined();
+  expect(boss.damage(boss.couplings[2], 100)).toBe(0);
+  expect(game.player.hp).toBeLessThanOrEqual(100);
+});
+
+test('shutdown clears the campaign encounter for eviction without a softlock', () => {
+  const game = new Game(true);
+  game.wave = 19;
+  game.map = makeMap('spillway');
+  game.phase = 'combat';
+  game.timer = 0;
+  game.player.x = 0.5;
+  game.player.z = 10.5;
+  game.receiver = new SpiderCrane(game);
+  let guard = 0;
+  while (game.phase === 'combat' && guard++ < 4000) {
+    const boss = game.receiver!;
+    if (boss.active) boss.damage(boss.active, 1000);
+    game.step(STEP, idle as Input);
+  }
+  expect(guard).toBeLessThan(4000);
+  const endPhase: string = game.phase;
+  expect(endPhase).toBe('eviction');
+  expect(game.evicted).toBe(true);
+  expect(game.receiver).toBeUndefined();
+  expect(game.disabled).toBe(1);
+  expect(game.score.defense).toBeGreaterThanOrEqual(500);
+  // The post-boss timer is a presentation window, never a blocked combat loop.
+  for (let i = 0; i < 300; i++) game.step(STEP, idle as Input);
+  const summaryPhase: string = game.phase;
+  expect(summaryPhase).toBe('summary');
 });

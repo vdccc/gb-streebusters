@@ -1,8 +1,8 @@
-import { VALVES } from '../expansion/valves';
 import type { Game } from '../game';
 import { cellAt, Flow } from '../grid';
 import type { Input, Point } from '../model';
 import type { NozzlePair } from '../nozzle-pair';
+import { SWEEP_REACH, STRAIGHT_REACH } from '../spider-crane';
 import { streamSeed } from './random';
 import type { TrialSession } from './session';
 
@@ -72,15 +72,34 @@ function pickTarget(game: Game) {
   return target;
 }
 
-function valveGoal(game: Game) {
+function craneGoal(game: Game) {
   const boss = game.receiver!;
-  const face = boss.active ?? closest(boss.couplings, game.player, (c) => c.hp > 0);
-  if (!face) return;
-  const pad = VALVES[face.id - 1];
-  if (boss.phase === 'lock' || boss.phase === 'discharge') {
-    return { x: pad.x + 2 * boss.heading.z, z: pad.z - 2 * boss.heading.x };
+  const p = game.player;
+  const dx = p.x - boss.x;
+  const dz = p.z - boss.z;
+  const gap = Math.hypot(dx, dz) || 1;
+  if (boss.phase === 'straightWarn' || boss.phase === 'straightStrike') {
+    const along = dx * boss.heading.x + dz * boss.heading.z;
+    const lateral = dx * boss.heading.z - dz * boss.heading.x;
+    if (along > 0 && along < STRAIGHT_REACH && Math.abs(lateral) < 2.5) {
+      const side = lateral >= 0 ? 1 : -1;
+      return {
+        x: p.x + boss.heading.z * side * 3,
+        z: p.z - boss.heading.x * side * 3,
+      };
+    }
+    return undefined;
   }
-  return pad;
+  if (boss.phase === 'sweepWarn' || boss.phase === 'sweepStrike') {
+    if (gap < SWEEP_REACH + 2) {
+      return {
+        x: boss.x + (dx / gap) * (SWEEP_REACH + 2.5),
+        z: boss.z + (dz / gap) * (SWEEP_REACH + 2.5),
+      };
+    }
+    return undefined;
+  }
+  return boss.phase === 'exposed' ? boss.active : undefined;
 }
 
 function prepare(session: TrialSession, latePair?: NozzlePair) {
@@ -162,7 +181,7 @@ export class ReactivePolicy {
     const input = idle(target ?? p.aim);
     const d = target ? distance(p, target) : Infinity;
     const stop = this.optimized && p.nozzle === 'wide' ? 2.4 : 4;
-    let goal: Point | undefined = game.receiver ? valveGoal(game) : d > stop ? target : undefined;
+    let goal: Point | undefined = game.receiver ? craneGoal(game) : d > stop ? target : undefined;
     const threshold = this.optimized && p.nozzle === 'hammer' ? 45 : 20;
     this.refilling = game.phase === 'prep' || p.water < (this.refilling ? p.tank - 2 : threshold);
     if (this.refilling) {

@@ -2,9 +2,15 @@ import { expect, test } from 'bun:test';
 import { IMPACTS } from './content';
 import { Fight } from './fight';
 import { Game, STEP } from './game';
+import {
+  CONDUCTOR_CAPACITOR_CHARGE,
+  CONDUCTOR_CAPACITOR_DRAIN,
+  CONDUCTOR_CAPACITOR_MAX,
+} from './movement';
 import type { BuildKind, EnemyKind, Input, Point } from './model';
-import { WET_SECONDS } from './soak';
+import { applyEdits, DEFAULT_RULES } from './rules';
 import { cellAt, distance, NO_CELL } from './world';
+import { ZAP_COOLDOWN_SECONDS, zapReach } from './zap';
 
 const idle: Input = {
   x: 0,
@@ -95,9 +101,9 @@ test('a clerk files the final claim instead of converting the lot into construct
 
 test('a drone crosses solid ground without a trail and drops sludge at its original aim point', () => {
   // From here the direct approach to the west property passes over a building.
-  const start = { x: -8.5, z: -10.5 };
+  const start = { x: -10.5, z: -10.5 };
   const { game, fight, unit } = encounter('drone', start);
-  const roofIndex = cellAt(-8.5, -9.5);
+  const roofIndex = cellAt(-10.5, -9.5);
   const roof = game.map.tiles[roofIndex];
   expect(roof.solid).toBe(true);
 
@@ -262,6 +268,50 @@ test('Counterjet alone will not stop a fresh filing, but follow-up damage interr
   tick(fight, IMPACTS.permit!.windup);
   expect(game.player.hp).toBe(hp);
   expect(game.map.objectives[2].hp).toBe(game.map.objectives[2].capacity);
+});
+
+test('Pulse and Counterjet respect hull hardness while light hulls take full damage', () => {
+  function hit(kind: EnemyKind, pulse: boolean) {
+    const { game, fight, unit } = encounter(kind);
+    Object.assign(game.player, { x: 0.5, z: 5.5, aim: squareFront });
+    Object.assign(unit, { x: 0.5, z: 4.5, hp: 1000, capacity: 1000, open: true, stun: 5 });
+    if (pulse) fight.step(STEP, { ...idle, pulse: true });
+    else counterjetHit(fight, unit);
+    return 1000 - unit.hp;
+  }
+  const lightJet = hit('clerk', false);
+  const marketJet = hit('market', false);
+  expect(lightJet).toBeGreaterThan(marketJet * 1.4);
+  const lightPulse = hit('clerk', true);
+  const marketPulse = hit('market', true);
+  expect(lightPulse).toBeGreaterThan(marketPulse * 1.8);
+});
+
+test('splash droplets wet a hardened hull without dealing damage', () => {
+  const game = new Game(true, 1);
+  game.skip();
+  const fight = game['fight'];
+  fight.landings.clear();
+  fight['local'].clear();
+  fight.airdrops.length = 0;
+  game.enemies.length = 0;
+  for (const tile of game.map.tiles) tile.solid = false;
+  game.scenery.impact({ x: 0, z: 0 }, 64, 250);
+  const aim = { x: -7, z: 0.5 };
+  Object.assign(game.player, { x: 0.5, z: 0.5, aim });
+  const add = (z: number) => {
+    fight['spawn']('market', { x: -2.5, z });
+    const unit = game.enemies.at(-1)!;
+    Object.assign(unit, { hp: 1000, capacity: 1000, open: true, stun: 5, cooldown: 100 });
+    return unit;
+  };
+  const primary = add(0.5);
+  const neighbor = add(2.9);
+  for (let i = 0; i < 80 && !neighbor.wet && !(neighbor.soak ?? 0); i++)
+    game.step(STEP, { ...idle, aim, spray: true });
+  expect(primary.hp).toBeLessThan(1000);
+  expect(neighbor.hp).toBe(1000);
+  expect((neighbor.soak ?? 0) > 0 || neighbor.wet > 0).toBe(true);
 });
 
 test('the Property Fund buyout can be baited away from objectives', () => {
@@ -477,172 +527,370 @@ test('a Switchbox chooses three targets by depth then ID and shares the trunk ar
   expect(game.events.filter((e) => e.kind === 'crackle')).toHaveLength(1);
 });
 
-const conduct = { ...idle, spray: true, aim: { x: 8.5, z: 0.5 } };
+const conductorSpray = { ...idle, spray: true, aim: { x: 12, z: 0.5 } };
 
-function chainLane() {
+function conductorLane() {
   const game = new Game(true, 23);
   game.skip();
-  Object.assign(game.player, { x: 0.5, z: 0.5, nozzle: 'conductor' });
-  function hull(x: number, z: number, kind: EnemyKind = 'clerk') {
-    game['fight']['spawn'](kind, { x, z });
-    const unit = game.enemies.at(-1)!;
-    Object.assign(unit, { stun: 2, wet: 1, hp: 100 });
-    return unit;
-  }
-  const primary = hull(1.3, 0.5);
-  return { game, primary, hull, kit: game.survivors };
+  const fight = game['fight'];
+  fight.landings.clear();
+  fight['local'].clear();
+  fight['airdropClock'] = Infinity;
+  game.scenery.impact({ x: 0, z: 0 }, 64, 250);
+  for (const tile of game.map.tiles) tile.solid = false;
+  Object.assign(game.player, { x: 0.5, z: 0.5, nozzle: 'conductor', water: 100, tank: 100 });
+  return { game, fight };
 }
 
-test.each([false, true])(
-  'lethal wet contact conducts once by distance then ID (reverse=%s)',
-  (reverse) => {
-    const { game, primary, hull, kit } = chainLane();
-    kit.rank.rust = 1;
-    kit.rank.echo = 3;
-    primary.hp = 0.1;
-    const first = hull(1.3, 2);
-    const tied = hull(1.3, -1);
-    const second = hull(1.3, 3.5, 'market');
-    const third = hull(1.3, 6.5);
-    const extra = hull(1.3, 7.5);
-    for (const unit of [first, second, third]) unit.wet = 0.5;
-    if (reverse) game.enemies.reverse();
-    game.step(STEP, conduct);
-    expect(game.disabled).toBe(1);
-    expect(game.enemies).not.toContain(primary);
-    expect(first.hp).toBe(88);
-    expect(second.hp).toBeCloseTo(100 - 12 * 0.45);
-    expect([third.hp, tied.hp, extra.hp]).toEqual([97, 100, 100]);
-    for (const unit of [first, second, third]) {
-      expect(unit.directHit).toBeUndefined();
-      expect(unit.corrosion).toBeUndefined();
-      expect([unit.vx, unit.vz]).toEqual([0, 0]);
-      expect(unit.wet).toBeCloseTo(0.5 - STEP / WET_SECONDS);
-    }
-    expect(game.events.some((e) => e.kind === 'echo')).toBe(false);
-  },
-);
+function conductorBot(game: Game, x: number, z: number, kind: EnemyKind = 'clerk') {
+  game['fight']['spawn'](kind, { x, z });
+  const unit = game.enemies.at(-1)!;
+  Object.assign(unit, { stun: 5, hp: 100, capacity: 100 });
+  return unit;
+}
 
-test('a wet primary relays only to wet hulls while drops toward dry neighbors are airborne', () => {
-  const { game, primary, hull } = chainLane();
-  primary.wet = 0;
-  primary.soak = 0.98;
-  const dry = hull(1.3, -0.5);
-  dry.wet = 0;
-  const drone = hull(1.3, 1.5, 'drone');
-  const hidden = hull(3.3, 0.5);
-  game.map.tiles[cellAt(2.3, 0.5)].solid = true;
-  const open = hull(1.3, 3.4);
-  const outside = hull(1.3, 11.401);
-  game.step(STEP, conduct);
-  expect(primary.wet).toBeGreaterThan(0);
-  expect(open.hp).toBe(100);
-  const dead = hull(1.3, -0.25);
-  dead.hp = 0;
-  game.step(STEP, conduct);
-  expect(open.hp).toBe(88);
-  expect(dry.hp).toBe(100);
-  expect(dry.wet).toBe(0);
-  expect([drone.hp, hidden.hp, outside.hp]).toEqual([100, 100, 100]);
-  expect(game.events.filter((e) => e.kind === 'arc')).toHaveLength(2);
-});
+function fixedRandom(game: Game, value: number) {
+  Object.defineProperty(game, 'random', {
+    configurable: true,
+    writable: true,
+    value: () => value,
+  });
+}
 
-test('a trickle, screened primary and miss preserve charge until a paid hit on a wet hull', () => {
-  const { game, primary, hull, kit } = chainLane();
-  kit.capacitor = true;
-  kit.capacitorCharge = 1;
-  const other = hull(1.3, 2);
-  game.player.water = 0;
-  game.step(STEP, conduct);
-  expect(other.hp).toBe(100);
-  const dryHit = primary.hp;
-  expect(dryHit).toBeLessThan(100);
-
-  game.player.water = 30;
-  primary.x = 2.5;
-  const wall = game.map.tiles[cellAt(1.5, 0.5)];
-  wall.solid = true;
-  for (let i = 0; i < 4; i++) game.step(STEP, conduct);
-  expect(primary.hp).toBe(dryHit);
-  wall.solid = false;
-  game.stopHose();
-  game.step(STEP, { ...conduct, aim: { x: -5, z: 0.5 } });
-  game.stopHose();
-
-  expect(kit.capacitorCharge).toBe(1);
-  expect(game.events.some((e) => e.kind === 'arc')).toBe(false);
-  other.wet = 0;
-  const before = primary.hp;
-  for (let i = 0; i < 4; i++) game.step(STEP, conduct);
-  expect(primary.hp).toBeLessThan(before);
-  expect(game.events.filter((e) => e.kind === 'arc')).toHaveLength(1);
-  expect(other.hp).toBe(100);
-  expect(kit.capacitorCharge).toBe(0);
-});
-
-test.each([false, true])(
-  'draft, release and swaps cannot shorten the 24-step recharge (rewet=%s)',
-  (rewet) => {
-    const { game, hull, kit } = chainLane();
-    kit.capacitor = true;
-    kit.capacitorCharge = 3;
-    kit.xp = kit.goal;
-    const other = hull(1.3, 2);
-    other.wet = 0.8;
-    game.step(STEP, conduct);
-    expect(other.hp).toBe(85);
-    expect(game.openFieldDraft()).toBe(true);
-    const time = game.timer;
-    for (let i = 0; i < 30; i++) game.step(STEP, conduct);
-    expect(game.timer).toBe(time);
-    expect(kit.capacitorCharge).toBe(2);
-    expect(game.closeFieldDraft()).toBe(true);
-
-    game.player.nozzle = 'wide';
-    game.step(STEP, idle);
-    game.stopHose();
-    game.player.nozzle = 'conductor';
-    const fresh = hull(1.3, -0.5);
-    for (let i = 2; i <= 23; i++) game.step(STEP, conduct);
-    expect(fresh.hp).toBe(100);
-    expect(other.hp).toBe(85);
-    expect(kit.capacitorCharge).toBe(2);
-    // The initial jump must not refresh an already wet target. Only a new application
-    // of water makes the distant hull eligible again at the end of recharge.
-    expect(other.wet).toBeLessThan(0.8);
-    expect(other.wet).toBeGreaterThan(0);
-    other.wet = rewet ? 0.8 : 0;
-    game.step(STEP, conduct);
-    expect(fresh.hp).toBe(85);
-    expect(other.hp).toBe(rewet ? 70 : 85);
-    expect(kit.capacitorCharge).toBe(1);
-  },
-);
-
-test('a new wave clears arc recovery but retains Bank charge; a restart clears both', () => {
-  const { game, hull, kit } = chainLane();
-  kit.capacitor = true;
-  kit.capacitorCharge = 2;
-  const previous = hull(1.3, 2);
-  game.step(STEP, conduct);
-  expect(previous.hp).toBe(85);
-
-  game.timer = STEP;
+test('Conductor streams one lightning arc per held tick and stops on release or an empty capacitor', () => {
+  const { game, fight } = conductorLane();
+  const bot = conductorBot(game, 3.5, 0.5);
+  const water = game.player.water;
+  game.step(STEP, conductorSpray);
+  expect(game.player.spraying).toBe(true);
+  expect(game.player.streamLanes).toHaveLength(0);
+  const arcs = game.events.filter((event) => event.kind === 'arc');
+  expect(arcs).toHaveLength(1);
+  expect(arcs[0]).toMatchObject({
+    from: { x: 0.5, z: 0.5 },
+    at: { x: 3.5, z: 0.5 },
+  });
+  expect(bot.hp).toBeCloseTo(98, 8);
+  expect(game.player.water).toBe(water);
+  expect(game.liters).toBe(0);
+  expect(game.player.capacitor).toBeCloseTo(
+    CONDUCTOR_CAPACITOR_MAX - STEP * CONDUCTOR_CAPACITOR_DRAIN * game.rules.nozzle.conductor.consumption,
+    8,
+  );
+  const afterFirst = game.player.capacitor;
+  expect(fight.zapCooldown).toBeGreaterThan(0);
+  expect(fight.zapCooldown).toBeLessThanOrEqual(ZAP_COOLDOWN_SECONDS);
+  game.events.length = 0;
+  game.step(STEP, conductorSpray);
+  expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(1);
+  expect(bot.hp).toBeCloseTo(98, 8);
+  expect(game.player.capacitor).toBeLessThan(afterFirst);
+  expect(game.player.water).toBe(water);
+  const beforeRelease = game.player.capacitor;
+  game.events.length = 0;
   game.step(STEP, idle);
-  expect(game.splashes).toHaveLength(0);
-  expect(game.buyUpgrade(game.choices[0])).toBe(true);
-  game.skip();
-  expect(kit.capacitorCharge).toBe(1);
-  expect(kit.capacitor).toBe(true);
-  const restart = new Game(true, 23);
-  expect(restart.survivors.capacitor).toBe(false);
-  expect(restart.survivors.capacitorCharge).toBe(0);
+  expect(game.events.some((event) => event.kind === 'arc')).toBe(false);
+  expect(game.player.spraying).toBe(false);
+  expect(game.player.capacitor).toBe(beforeRelease);
+  game.player.capacitor = 0;
+  game.events.length = 0;
+  game.step(STEP, conductorSpray);
+  expect(game.events.some((event) => event.kind === 'arc')).toBe(false);
+  expect(game.player.spraying).toBe(false);
+  expect(bot.hp).toBeCloseTo(98, 8);
+  game.player.water = 0;
+  game.player.capacitor = CONDUCTOR_CAPACITOR_MAX;
+  game.events.length = 0;
+  game.step(STEP, conductorSpray);
+  expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(1);
+  expect(game.player.spraying).toBe(true);
+  expect(game.player.water).toBe(0);
+});
 
-  hull(1.3, 0.5);
-  const next = hull(1.3, 2);
-  game.step(STEP, conduct);
-  expect(next.hp).toBe(85);
-  expect(kit.capacitorCharge).toBe(0);
+test('Conductor fires empty-air arcs along aim until blocked or depleted', () => {
+  const { game } = conductorLane();
+  conductorBot(game, 60, 60);
+  const aim = { x: 0.5, z: 12 };
+  const input = { ...idle, spray: true, aim };
+  const water = game.player.water;
+  game.timer = 60;
+  game.step(STEP, input);
+  const arcs = game.events.filter((event) => event.kind === 'arc');
+  expect(arcs).toHaveLength(1);
+  expect(arcs[0]).toMatchObject({ from: { x: 0.5, z: 0.5 } });
+  const range = zapReach(
+    (7.6 + game.levels.reach * 1.5) * game.rules.nozzle.conductor.reach * game.rules.mod.standard.reach,
+  );
+  expect(arcs[0].at.x).toBeCloseTo(0.5, 8);
+  expect(arcs[0].at.z).toBeCloseTo(0.5 + range, 8);
+  expect(game.player.spraying).toBe(true);
+  expect(game.player.water).toBe(water);
+  expect(game.liters).toBe(0);
+  expect(game.player.capacitor).toBeLessThan(CONDUCTOR_CAPACITOR_MAX);
+  expect(game.events.some((event) => event.kind === 'crackle')).toBe(false);
+  game.events.length = 0;
+  game.step(STEP, input);
+  expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(1);
+  game.events.length = 0;
+  game.step(STEP, idle);
+  expect(game.events.some((event) => event.kind === 'arc')).toBe(false);
+  expect(game.player.spraying).toBe(false);
+
+  game.map.tiles[cellAt(0.5, 3.5)].solid = true;
+  game.events.length = 0;
+  game.step(STEP, input);
+  const clipped = game.events.filter((event) => event.kind === 'arc');
+  expect(clipped).toHaveLength(1);
+  expect(clipped[0].at.x).toBeCloseTo(0.5, 8);
+  expect(clipped[0].at.z).toBeGreaterThan(2.9);
+  expect(clipped[0].at.z).toBeLessThan(4.1);
+  game.map.tiles[cellAt(0.5, 3.5)].solid = false;
+
+  game.player.capacitor = 0;
+  game.events.length = 0;
+  game.step(STEP, input);
+  expect(game.events.some((event) => event.kind === 'arc')).toBe(false);
+  expect(game.player.spraying).toBe(false);
+});
+
+test('Conductor capacitor recharges from movement, not standing still, and resumes the stream', () => {
+  const { game } = conductorLane();
+  conductorBot(game, 60, 60);
+  game.timer = 60;
+  const p = game.player;
+  p.capacitor = 0;
+  for (let i = 0; i < 10; i++) game.step(STEP, idle);
+  expect(p.capacitor).toBe(0);
+  const startX = p.x;
+  const startZ = p.z;
+  const water = p.water;
+  for (let i = 0; i < 20; i++) game.step(STEP, { ...idle, x: 1, z: 0 });
+  const moved = Math.hypot(p.x - startX, p.z - startZ);
+  expect(moved).toBeGreaterThan(0.5);
+  expect(p.capacitor).toBeCloseTo(
+    Math.min(CONDUCTOR_CAPACITOR_MAX, moved * CONDUCTOR_CAPACITOR_CHARGE),
+    6,
+  );
+  expect(p.capacitor).toBeGreaterThan(0);
+  expect(p.water).toBe(water);
+  const beforeHold = p.capacitor;
+  game.events.length = 0;
+  game.step(STEP, { ...idle, spray: true, aim: { x: p.x + 5, z: p.z } });
+  expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(1);
+  expect(p.spraying).toBe(true);
+  expect(p.capacitor).toBeLessThan(beforeHold);
+});
+
+test('Conductor capacitor also charges from movement during prep', () => {
+  const game = new Game(true, 23);
+  game.scenery.impact({ x: 0, z: 0 }, 64, 250);
+  for (const tile of game.map.tiles) tile.solid = false;
+  Object.assign(game.player, { x: 0.5, z: 0.5, capacitor: 0 });
+  expect(game.phase).toBe('prep');
+  const water = game.player.water;
+  for (let i = 0; i < 20; i++) game.step(STEP, { ...idle, x: 1, z: 0 });
+  expect(game.player.moving).toBe(true);
+  expect(game.player.capacitor).toBeGreaterThan(0);
+  expect(game.player.water).toBe(water);
+});
+
+test('an unsoaked Conductor pulse zaps every peer in its one jump layer', () => {
+  const { game } = conductorLane();
+  const primary = conductorBot(game, 3.5, 0.5);
+  const neighbor = conductorBot(game, 5.5, 0.5);
+  const extra = conductorBot(game, 7.5, 0.5);
+  const far = conductorBot(game, 13.5, 0.5);
+  game.step(STEP, conductorSpray);
+  expect(primary.hp).toBeCloseTo(98, 8);
+  expect(neighbor.hp).toBeCloseTo(98.5, 8);
+  expect(extra.hp).toBeCloseTo(98.5, 8);
+  expect(far.hp).toBe(100);
+  const arcs = game.events.filter((event) => event.kind === 'arc');
+  expect(arcs).toHaveLength(3);
+  expect(arcs[0]).toMatchObject({ from: { x: 0.5, z: 0.5 }, at: { x: 3.5, z: 0.5 } });
+  expect(arcs[1]).toMatchObject({ from: { x: 3.5, z: 0.5 }, at: { x: 5.5, z: 0.5 } });
+  expect(arcs[2]).toMatchObject({ from: { x: 3.5, z: 0.5 }, at: { x: 7.5, z: 0.5 } });
+  expect(game.events.filter((event) => event.kind === 'crackle')).toHaveLength(1);
+  expect(primary.scrambleUntil).toBeGreaterThan(0);
+  expect(neighbor.scrambleUntil).toBeGreaterThan(0);
+  expect(extra.scrambleUntil).toBeGreaterThan(0);
+  expect(far.scrambleUntil).toBeUndefined();
+  expect(Math.hypot(primary.scrambleDx!, primary.scrambleDz!)).toBeCloseTo(1, 8);
+  game.events.length = 0;
+  game.step(STEP, conductorSpray);
+  expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(3);
+  expect(primary.hp).toBeCloseTo(98, 8);
+  expect(neighbor.hp).toBeCloseTo(98.5, 8);
+  expect(extra.hp).toBeCloseTo(98.5, 8);
+});
+
+test('Conductor discharges eight times per second while arcs keep firing every tick', () => {
+  const { game, fight } = conductorLane();
+  const primary = conductorBot(game, 3.5, 0.5);
+  for (let i = 0; i < 60; i++) game.step(STEP, conductorSpray);
+  expect(game.events.filter((event) => event.kind === 'crackle')).toHaveLength(8);
+  expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(60);
+  expect(primary.hp).toBeCloseTo(100 - 8 * 2, 8);
+  expect(fight.zapCooldown).toBeLessThanOrEqual(ZAP_COOLDOWN_SECONDS);
+});
+
+test('a soaked Conductor pulse zaps every peer in radius, not one chain path', () => {
+  const { game } = conductorLane();
+  const primary = conductorBot(game, 2.5, 0.5);
+  const left = conductorBot(game, 5.5, 2.5);
+  const right = conductorBot(game, 5.5, -1.5);
+  const far = conductorBot(game, 8.5, 4.5);
+  for (const bot of [primary, left, right, far]) bot.wet = 1;
+  game.step(STEP, conductorSpray);
+  expect(primary.hp).toBeCloseTo(88, 8);
+  expect(left.hp).toBeCloseTo(91, 8);
+  expect(right.hp).toBeCloseTo(91, 8);
+  expect(far.hp).toBeCloseTo(94, 8);
+  const arcs = game.events.filter((event) => event.kind === 'arc');
+  expect(arcs).toHaveLength(4);
+  expect(new Set(arcs.map((arc) => `${arc.at.x},${arc.at.z}`)).size).toBe(4);
+  expect(game.events.filter((event) => event.kind === 'crackle')).toHaveLength(1);
+  for (const bot of [primary, left, right, far]) expect(bot.scrambleUntil).toBeGreaterThan(0);
+});
+
+test('a soaked primary chains three jumps with linear falloff and distinct targets', () => {
+  const { game } = conductorLane();
+  const bots = [2, 6, 10, 14].map((x) => conductorBot(game, x, 0.5));
+  for (const bot of bots) bot.wet = 1;
+  game.step(STEP, { ...conductorSpray, aim: { x: 12, z: 0.5 } });
+  expect(bots.map((bot) => bot.hp)).toEqual([88, 91, 94, 97]);
+  const arcs = game.events.filter((event) => event.kind === 'arc');
+  expect(arcs).toHaveLength(4);
+  expect(arcs.map((arc) => arc.from)).toEqual([
+    { x: 0.5, z: 0.5 },
+    { x: 2, z: 0.5 },
+    { x: 6, z: 0.5 },
+    { x: 10, z: 0.5 },
+  ]);
+  expect(arcs.map((arc) => arc.at)).toEqual([
+    { x: 2, z: 0.5 },
+    { x: 6, z: 0.5 },
+    { x: 10, z: 0.5 },
+    { x: 14, z: 0.5 },
+  ]);
+  expect(game.events.filter((event) => event.kind === 'crackle')).toHaveLength(1);
+  expect(new Set(arcs.map((arc) => arc.at.x)).size).toBe(4);
+});
+
+test('zapped bots scramble along the random direction and resume hunting after the pulse', () => {
+  const { game } = conductorLane();
+  fixedRandom(game, 0);
+  const bot = conductorBot(game, 6.5, 0.5);
+  bot.stun = 0;
+  for (let i = 0; i < 3; i++) game.step(STEP, idle);
+  const beforeZap = bot.x;
+  expect(beforeZap).toBeLessThan(6.5);
+  game.step(STEP, conductorSpray);
+  expect(bot.scrambleDx).toBeCloseTo(1, 8);
+  expect(bot.scrambleDz).toBeCloseTo(0, 8);
+  expect(bot.scrambleUntil).toBeGreaterThan(0);
+  expect(bot.x).toBeGreaterThan(beforeZap);
+  const wander = bot.x;
+  for (let i = 0; i < 20; i++) game.step(STEP, idle);
+  expect(bot.x).toBeGreaterThan(wander);
+  expect(bot.scrambleUntil).toBeGreaterThan(0);
+  for (let i = 0; i < 40; i++) game.step(STEP, idle);
+  expect(bot.scrambleUntil).toBeUndefined();
+  const turned = bot.x;
+  for (let i = 0; i < 12; i++) game.step(STEP, idle);
+  expect(bot.x).toBeLessThan(turned);
+});
+
+test('a scrambled bot slides on walls instead of tunneling through them', () => {
+  const { game } = conductorLane();
+  fixedRandom(game, 0);
+  const bot = conductorBot(game, 2.5, 0.5);
+  bot.stun = 0;
+  game.map.tiles[cellAt(3.5, 0.5)].solid = true;
+  game.step(STEP, { ...conductorSpray, aim: { x: 5, z: 0.5 } });
+  expect(bot.scrambleDx).toBeCloseTo(1, 8);
+  const start = bot.x;
+  for (let i = 0; i < 20; i++) game.step(STEP, idle);
+  expect(bot.x).toBeGreaterThan(start);
+  expect(bot.x).toBeLessThan(3);
+  expect(game.map.tiles[cellAt(bot.x, bot.z)].solid).toBe(false);
+});
+
+function hydrogenicLane() {
+  const rules = applyEdits(DEFAULT_RULES, [
+    { kind: 'number', key: 'mechanic.W06.missChance', value: 0 },
+  ]);
+  const game = new Game(false, 41, false, 1, 'campaign', { trial: true, rules });
+  for (const tile of game.map.tiles) tile.solid = false;
+  game.scenery.impact({ x: 0, z: 0 }, 64, 250);
+  Object.assign(game.player, {
+    x: 0.5,
+    z: 0.5,
+    water: 1000,
+    tank: 1000,
+    nozzle: 'W06',
+    aim: { x: 12, z: 0.5 },
+  });
+  game.skip();
+  const fixture = (id: string, x: number) =>
+    game.spawnFixture({
+      id,
+      kind: 'clerk',
+      hp: 1000,
+      position: { x, z: 0.5 },
+      variant: 'normal',
+      controller: 'fixed',
+      facing: 0,
+      count: 1,
+      tick: 0,
+      spacing: 0,
+    });
+  return { game, first: fixture('first', 2.5), second: fixture('second', 4.5) };
+}
+
+test('Pulse and Counterjet detonate Hydrogenic bubbles selected or not', () => {
+  for (const source of ['pulse', 'counterjet'] as const) {
+    for (const selected of [false, true]) {
+      const { game, first, second } = hydrogenicLane();
+      const aim = { x: 12, z: 0.5 };
+      const rule = game.rules.mechanic.W06;
+      const bubbles = new Set<number>();
+      game.events.length = 0;
+      const hold = rule.interval * 20;
+      for (let tick = 0; tick < hold; tick++) {
+        game.step(STEP, { ...idle, aim, spray: true });
+        for (const mark of game.effects) {
+          const extra = mark as unknown as Record<string, unknown>;
+          if (mark.source === 'W06' && extra.bubble === true && typeof extra.bubbleId === 'number')
+            bubbles.add(extra.bubbleId);
+        }
+      }
+      for (let i = 0; i < 40; i++) game.step(STEP, { ...idle, aim });
+      expect(bubbles.size).toBe(20 * rule.bubbles);
+      expect(game.events.filter((event) => event.kind === 'latch').length).toBeGreaterThanOrEqual(2);
+      expect(first.hp).toBeLessThan(1000);
+      expect(second.hp).toBeLessThan(1000);
+      if (!selected) game.player.nozzle = 'narrow';
+      game.step(STEP, { ...idle, aim });
+      const before = [first.hp, second.hp];
+      game.events.length = 0;
+      game.step(STEP, {
+        ...idle,
+        aim,
+        pulse: source === 'pulse',
+        burst: source === 'counterjet',
+      });
+      const burst = game.rules.mechanic.W06.burst;
+      const bursts = game.events.filter(
+        (event) =>
+          event.kind === 'burst' &&
+          (distance(event.at, first) < 0.1 || distance(event.at, second) < 0.1),
+      );
+      expect(bursts).toHaveLength(2);
+      expect(second.hp).toBeCloseTo(before[1] - 2 * burst, 4);
+      expect(first.hp).toBeLessThanOrEqual(before[0] - 2 * burst + 1e-8);
+    }
+  }
 });
 
 test.each(['sprinkler', 'cabinet'] as const)('clankers dismantle an unattended %s', (kind) => {

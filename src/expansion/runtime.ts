@@ -114,11 +114,10 @@ export class Mechanics {
       if (unit.hp <= 0 || !isExpansionId(unit.kind)) continue;
       if (!this.actors.has(unit.id)) this.actors.set(unit.id, this.create(unit.kind, unit));
     }
-    for (const [id, { handler, frame }] of this.actors) {
+    for (const { handler, frame } of this.actors.values()) {
       const actor = frame.actor!;
       if (actor.hp <= 0 && !this.pending(actor)) {
-        handler.endWave?.(ctx);
-        this.actors.delete(id);
+        this.dismiss(actor);
         continue;
       }
       frame.input = this.input;
@@ -133,10 +132,14 @@ export class Mechanics {
     this.ctx.release(unit.id);
     if (!this.pending(unit)) this.dismiss(unit);
   }
+  /** True while a dispatched hostile still owns an active attack or device. */
+  get engaged() {
+    return this.actors.size > 0;
+  }
   private pending(actor: Enemy) {
     const state = this.ctx.statuses.get(actor.id);
     return (
-      (actor.kind[0] === 'A' && state?.attacking && state.phase !== 'recovery') ||
+      (actor.hp > 0 && actor.kind[0] === 'A' && state?.attacking && state.phase !== 'recovery') ||
       this.ctx.devices.some((d) => d.owner === actor.id)
     );
   }
@@ -151,6 +154,14 @@ export class Mechanics {
     let keep = 0;
     for (const device of devices) if (device.hp > 0 && --device.remaining > 0) devices[keep++] = device;
     devices.length = keep;
+    for (const [id, { frame }] of this.actors) {
+      const actor = frame.actor;
+      if (!actor) {
+        this.actors.delete(id);
+        continue;
+      }
+      if (actor.hp <= 0 && !this.pending(actor)) this.dismiss(actor);
+    }
   }
   clear() {
     for (const { handler } of this.mounted.values()) handler.endWave?.(this.ctx);

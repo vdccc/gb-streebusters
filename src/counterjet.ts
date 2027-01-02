@@ -2,7 +2,8 @@
 export const JET_RANGE = 5;
 export const JET_CORE = 3;
 export const JET_HALF_ANGLE = (43.2 * Math.PI) / 180;
-const HALF_MOUTH = 1;
+export const JET_WIDTH = 2;
+const HALF_MOUTH = JET_WIDTH / 2;
 const SLOPE = Math.tan(JET_HALF_ANGLE);
 
 export function inCounterjet(forward: number, lateral: number) {

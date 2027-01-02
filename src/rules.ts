@@ -2,10 +2,7 @@ import { entries } from './expansion/registry';
 import { settings } from './expansion/behavior';
 import { GEAR_IDS } from './expansion/ids';
 import { DISPATCH_RULES } from './expansion/dispatch';
-import { LOCKWORKS_RULES } from './expansion/lockworks';
-import { EXCHANGE_RULES } from './expansion/exchange';
-import { SPILLWAY_RULES } from './expansion/spillway';
-import { RECEIVER_RULES } from './expansion/receiver';
+import { SPIDER_CRANE_RULES } from './spider-crane';
 import { ABRASION_LEVELS } from './abrasion';
 import { BUILD, TANK_CAPACITY, UNITS } from './content';
 import { RUST_GATES } from './corrosion';
@@ -102,8 +99,7 @@ const speed = (value: number, timing: RuleTiming) =>
 const schema = {
   dispatch: DISPATCH_RULES,
   mechanic: settings(entries),
-  hazard: { lockworks: LOCKWORKS_RULES, exchange: EXCHANGE_RULES, spillway: SPILLWAY_RULES },
-  boss: { receiver: RECEIVER_RULES },
+  boss: { crane: SPIDER_CRANE_RULES },
   economy: {
     tap: { flow: bounded(t('Base tap flow', 'Подача крана'), 'L/s', 48, 0, 500, 0.1, 'live') },
     shift: { grant: bounded(t('Defense grant', 'Выплата за защиту'), 'CP', 6, 0, 100, 1, 'live') },

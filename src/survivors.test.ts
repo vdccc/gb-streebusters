@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { GEAR_IDS, isDrillOnly } from './expansion/ids';
+import { GEAR_IDS } from './expansion/ids';
 import { FieldKit, isGearCard, recipes, recipeStatus, SALVAGE_CAP, type FieldCard } from './survivors';
 import { Game, STEP } from './game';
 import { defenseInput, idle } from '../scripts/qa-drive';
@@ -538,7 +538,7 @@ describe('extension gear', () => {
     kit.pickup(0, p);
     let offers = 0;
     const pending = new Map<FieldCard, number>();
-    const passives = GEAR_IDS.filter((id) => !isDrillOnly(id) && !(id in recipes));
+    const passives = GEAR_IDS.filter((id) => !(id in recipes));
     const total = passives.reduce((sum, id) => sum + kit.gearLimit(id), 0);
     while (offers < total && kit.pending) {
       kit.openDraft();
@@ -555,7 +555,6 @@ describe('extension gear', () => {
       if (kit.gear[id]! < kit.gearLimit(id)) pending.set(id, offers);
       offers++;
     }
-    expect(kit.gear.G06).toBeUndefined();
     expect(new Set(Object.keys(kit.gear))).toEqual(new Set(passives));
     for (const id of ['G11', 'G12', 'G13', 'G14'] as const) expect(kit.gear[id]).toBe(3);
     kit.openDraft();

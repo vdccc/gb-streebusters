@@ -5,18 +5,29 @@ import { ATTACK_IDS, GEAR_IDS, MOD_IDS, SUPPORT_IDS, WATER_IDS } from '../src/ex
 import { entries as expansion } from '../src/expansion/registry';
 import { CASUAL_NOZZLE_ORDER, compatible, MUTATORS, NOZZLE_ORDER, NOZZLES } from '../src/nozzles';
 import { DEFAULT_RULES } from '../src/rules';
+import { zapReach } from '../src/zap';
 import { assertModalFits } from './qa-modal';
 
-const polygonOnly: Record<string, true> = { W07: true, W09: true, W10: true, W11: true, W12: true };
+const polygonOnly: Record<string, true> = {
+  W02: true,
+  W07: true,
+  W09: true,
+  W10: true,
+  W11: true,
+  W12: true,
+};
 const casualWater = WATER_IDS.filter((id) => !(id in polygonOnly));
 assert.deepEqual(
   CASUAL_NOZZLE_ORDER,
   NOZZLE_ORDER.filter((id) => !(id in polygonOnly)),
 );
 
+const activeMods = MOD_IDS.filter((id) =>
+  CASUAL_NOZZLE_ORDER.some((base) => compatible(base, id) === id),
+);
 const additions = new Map<string, { label: string; description: string }>([
   ...casualWater.map((id) => [`nozzle:${id}`, expansion[id]] as const),
-  ...MOD_IDS.map((id) => [`mutator:${id}`, expansion[id]] as const),
+  ...activeMods.map((id) => [`mutator:${id}`, expansion[id]] as const),
   ...GEAR_IDS.map((id) => [`field:${id}`, expansion[id]] as const),
   ...[...ATTACK_IDS, ...SUPPORT_IDS].map((id) => [`enemy:${id}`, expansion[id]] as const),
 ] as const);
@@ -96,7 +107,7 @@ async function checkFittings(dialog: Locator, touch: boolean) {
       mods: Array.from(row.querySelectorAll('td button'), (el) => el.getAttribute('data-entry')),
     })),
   );
-  assert.equal(actual.length, 13);
+  assert.equal(actual.length, CASUAL_NOZZLE_ORDER.length);
   const expected = CASUAL_NOZZLE_ORDER.map((id) => ({
     nozzle: `nozzle:${id}`,
     mods: Object.keys(MUTATORS)
@@ -177,12 +188,17 @@ async function catalogue(page: Page, touch: boolean) {
         assert.equal(await detail.locator('h3').textContent(), title, key);
         const spec = await detail.locator('.catalogue-spec').innerText();
         assert(spec && !/undefined|NaN/.test(spec), `Missing specifications for ${key}`);
-        if (['field:G06', 'enemy:S03', 'enemy:S15'].includes(artKey))
-          assert.match(spec, /Test Polygon only/);
         if (artKey.startsWith('nozzle:')) {
           assert.match(spec, /damage/);
           assert.match(spec, / m /);
-          assert.match(spec, / L\/cast/);
+          if (artKey === 'nozzle:W06') {
+            assert.match(spec, / L\/bubble/);
+            assert.match(spec, /\/emission/);
+            assert.match(spec, / s cadence/);
+            assert.doesNotMatch(spec, /L\/cast|between casts|л за выстрел|между выстрелами/i);
+          } else {
+            assert.match(spec, / L\/cast/);
+          }
         }
         const effect = await detail.locator('.catalogue-spec + p').textContent();
         assert(effect?.includes(addition.description), `Wrong effect for ${key}`);
@@ -236,16 +252,49 @@ async function previewCasts(page: Page, trigger: 'tap' | 'click') {
   const result = page.locator('#test-readout[aria-busy=false]');
   for (const id of casualWater) {
     await fire(page, id, trigger);
-    assert(await modifier.isHidden());
+    const expected = Object.entries(MUTATORS).filter(([mod]) => compatible(id, mod) === mod);
+    if (expected.length > 1) {
+      assert(await modifier.isVisible(), `${id} must expose its mutators`);
+      const available = await modifier.locator('option:enabled').allTextContents();
+      assert.deepEqual(
+        available,
+        expected.map(([, mod]) => mod.label),
+        `${id} mutator options`,
+      );
+    } else {
+      assert(await modifier.isHidden(), `${id} has only Standard`);
+    }
     assert.equal(await page.locator('#test-name').textContent(), NOZZLES[id].label);
     await result.waitFor();
     const report = await result.innerText();
     const match = report.match(/^([0-3])[/]3 targets · ([0-9.]+) tiles · ([0-9.]+) L$/);
     assert(match && Number(match[2]) > 0, `${id}: ${report}`);
     const price = DEFAULT_RULES.mechanic[id].cost;
-    if (id === 'W08') assert(Number(match[3]) > price, `Missing standpipe supply: ${report}`);
+    if (id === 'W06') {
+      // Practice.aimCast holds Hydrogenic for 36 ticks; each emission releases a dense bubble fan.
+      const { interval, bubbles, cost } = DEFAULT_RULES.mechanic.W06;
+      const perEmission = Math.max(1, Math.round(bubbles));
+      const emissions = Math.ceil(36 / interval);
+      const accumulated = emissions * perEmission * cost;
+      const liters = Number(match[3]);
+      assert(
+        liters > cost * perEmission,
+        `Missing continuous dense bubble emission (${perEmission} bubbles): ${report}`,
+      );
+      assert(
+        Math.abs(liters - accumulated) < 0.06,
+        `Hydrogenic preview must accumulate ${emissions} emissions × ${perEmission} bubbles (${accumulated.toFixed(1)} L): ${report}`,
+      );
+    } else if (id === 'W08') assert(Number(match[3]) > price, `Missing standpipe supply: ${report}`);
     else assert.equal(Number(match[3]), price, id);
   }
+  await fire(page, 'W01', trigger);
+  await modifier.selectOption('M22');
+  await page.locator('#test-readout[aria-busy=true]').waitFor();
+  await result.waitFor();
+  const round = await result.innerText();
+  assert(round.match(/^([0-3])[/]3 targets · ([0-9.]+) tiles · ([0-9.]+) L$/), round);
+  assert.match(await page.locator('#test-effect').innerText(), /round patch/i);
   await fire(page, 'narrow', trigger);
   assert.equal(await modifier.inputValue(), 'M01');
   await result.waitFor();
@@ -269,7 +318,8 @@ async function garageBench(page: Page) {
   await page.locator('#close-bench').click();
   await page.reload();
   await page.locator('[data-fitting=W08][aria-pressed=true]').waitFor();
-  assert(await page.locator('#test-mutator').isHidden());
+  assert(await page.locator('#test-mutator').isVisible());
+  assert.equal(await page.locator('#test-mutator').inputValue(), 'standard');
   await fire(page, 'narrow', 'click');
   assert.equal(await page.locator('#test-mutator').inputValue(), 'M01');
   const saved = await page.evaluate((key) => localStorage.getItem(key), pairKey);
@@ -279,10 +329,10 @@ async function garageBench(page: Page) {
     active: 0,
   });
   await page.locator('#polygon').click();
-  const polygonOptions = page.locator('#polygon-nozzle-0 option');
-  await polygonOptions.first().waitFor({ state: 'attached' });
-  const ids = await polygonOptions.evaluateAll((nodes) =>
-    nodes.map((node) => (node as HTMLOptionElement).value),
+  const polygonWeapons = page.locator('#polygon-setup .poly-weapon');
+  await polygonWeapons.first().waitFor();
+  const ids = await polygonWeapons.evaluateAll((nodes) =>
+    nodes.map((node) => (node as HTMLElement).dataset.nozzle),
   );
   assert.deepEqual(ids, [...NOZZLE_ORDER]);
   await page.locator('#polygon-exit').click();
@@ -299,8 +349,8 @@ async function calibrate(page: Page, touch: boolean) {
     ['narrow', 1, '11.4'],
     ['triple', 3, '13.2'],
     ['rotary', 3, '12.6'],
-    ['hammer', 1, '12.1'],
-    ['conductor', 1, '14.9'],
+    ['hammer', 1, '11.9'],
+    ['conductor', 3, ''],
   ] as const) {
     if (id === 'narrow') await fire(page, 'rotary', trigger);
     await fire(page, id, trigger);
@@ -315,8 +365,17 @@ async function calibrate(page: Page, touch: boolean) {
     const result = page.locator('#test-readout[aria-busy=false]');
     await result.waitFor();
     const report = await result.innerText();
-    const reach = 7.6 * NOZZLES[id].reach;
-    assert.equal(report, `${count}/3 targets · ${reach.toFixed(1)} tiles · ${liters} L`, id);
+    const raw = 7.6 * NOZZLES[id].reach;
+    const reach = id === 'conductor' ? zapReach(raw) : raw;
+    if (id === 'conductor') {
+      assert.match(
+        report,
+        new RegExp(`^${count}/3 targets · ${reach.toFixed(1)} tiles · capacitor [0-9.]+%$`),
+        id,
+      );
+    } else {
+      assert.equal(report, `${count}/3 targets · ${reach.toFixed(1)} tiles · ${liters} L`, id);
+    }
     if (id === 'wide') assert(!idle.equals(await page.screenshot({ clip })), 'empty live bay');
 
     await fire(page, id, touch ? 'tap' : id === 'rotary' ? 'Space' : 'Enter');

@@ -35,7 +35,7 @@ test('changing a mixed fleet to a packed street grows only the occupied chassis 
   const last = new Matrix4();
   crowd.getMatrixAt(MAX_ENEMIES - 1, last);
   expect(last.elements[12]).toBe((MAX_ENEMIES - 1) % 16);
-  expect((actors.group.getObjectByName('machine-S15') as InstancedMesh).count).toBe(0);
+  expect((actors.group.getObjectByName('machine-S14') as InstancedMesh).count).toBe(0);
   actors.draw(new Game(), 0, true);
   expect(crowd.count).toBe(0);
 });

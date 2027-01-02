@@ -1,8 +1,9 @@
 import { BottleFlights } from './bottle-flights';
-import { FULL_RUST, RUST_HOLD } from './corrosion';
+import { FULL_RUST, RUST_HOLD, rustSlow, rustStrength } from './corrosion';
 import { clipDistance } from './expansion/contacts';
 import { HOSE_SPEED, projectileMass, type FlightPose } from './flight';
 import type { Game } from './game';
+import { CORROSION_SOFTEN } from './hardness';
 import type { Point } from './model';
 import { MASK_FLAME, openDistance, type ThreatRack } from './threats';
 import { cellAt, distance, Flow, WIDTH } from './world';
@@ -43,6 +44,8 @@ const BERSERK_CLOSE: readonly Attack[] = ['flame', 'slash', 'thrust'];
 const MID: readonly Attack[] = ['thrust', 'slash'];
 type Action = Attack | 'hunt' | 'guard' | 'draw' | 'recover';
 
+const RUST_RANKS = 4;
+
 function part(id: number, side: number, forward: number, radius: number, hp: number) {
   return {
     id,
@@ -55,6 +58,11 @@ function part(id: number, side: number, forward: number, radius: number, hp: num
     z: 0,
     flash: 0,
     wet: 0,
+    corrosion: 0,
+    rustHold: 0,
+    rustStunned: false,
+    rustRank: 0,
+    stun: 0,
   };
 }
 export type YokaiPart = ReturnType<typeof part>;
@@ -76,7 +84,6 @@ export class Yokai {
   winding = false;
   progress = 0;
   parry = 0;
-  rust = 0;
   drop?: Point & { yaw: number; age: number };
   readonly deflection = { x: 0, z: 0, dx: 0, dz: 0, length: 0, mass: 0, speed: 0 };
   // Attack warnings and collision share this locked heading and clipped travel.
@@ -92,11 +99,39 @@ export class Yokai {
     return 1.8 * (this.swordLift - this.crawlPull);
   }
 
+  /** Normalized oxidation of the breakaway case, driving its visible crust. */
+  get rust() {
+    return Math.min(1, this.parts.body.corrosion / FULL_RUST);
+  }
+
+  set rust(value: number) {
+    this.parts.body.corrosion = Math.min(1, Math.max(0, value)) * FULL_RUST;
+  }
+
+  /** Strongest active corrosion slow among the live parts, 0..0.48. */
+  get actionSlow() {
+    let slow = 0;
+    for (const item of Object.values(this.parts)) {
+      if (item.hp <= 0) continue;
+      const strength = Math.min(1, Math.max(0, rustStrength(item.corrosion)));
+      if (strength <= 0) continue;
+      const rank = Math.min(
+        RUST_RANKS,
+        Math.max(1, Math.floor(item.rustRank || this.game.survivors.rank.rust || 1)),
+      );
+      slow = Math.max(slow, rustSlow(rank) * strength);
+    }
+    return slow;
+  }
+
+  get stunned() {
+    return Object.values(this.parts).some((item) => item.hp > 0 && item.stun > 0);
+  }
+
   private advanceBy = 0;
   private travelled = 0;
   private elapsed = 0;
   private duration = 1.15;
-  private rustHold = 0;
   private hit = false;
   private spinTurn = 0;
   private comboCut = 0;
@@ -251,10 +286,16 @@ export class Yokai {
     if (!this.berserk && (target === this.parts.core || target === this.parts.mask)) return;
     target.flash = 0.1;
     target.wet = 1;
-    if (target === this.parts.body && exposure > 0) {
-      this.rust = Math.min(1, this.rust + exposure / FULL_RUST);
-      this.rustHold = RUST_HOLD;
-      if (this.rust >= 1 - 1e-8) amount = target.hp;
+    if (exposure > 0) {
+      target.corrosion = Math.min(FULL_RUST, target.corrosion + exposure);
+      target.rustHold = RUST_HOLD;
+      target.rustRank = Math.min(
+        RUST_RANKS,
+        Math.max(1, Math.floor(this.game.survivors.rank.rust || 1)),
+      );
+      if (target === this.parts.body && target.corrosion >= FULL_RUST - 1e-8) amount = target.hp;
+    } else if (target.corrosion > 0) {
+      amount *= 1 + CORROSION_SOFTEN * Math.min(1, Math.max(0, rustStrength(target.corrosion)));
     }
     const before = target.hp;
     target.hp = Math.max(0, target.hp - amount);
@@ -576,14 +617,30 @@ export class Yokai {
     this.countering = true;
   }
 
+  private tickStatus(dt: number) {
+    let stunned = false;
+    for (const item of Object.values(this.parts)) {
+      if (item.hp <= 0) {
+        item.stun = 0;
+        continue;
+      }
+      if (item.stun > 0) {
+        stunned = true;
+        item.stun = item.stun <= dt + 1e-6 ? 0 : item.stun - dt;
+      }
+      if (item.rustHold > 0) item.rustHold = Math.max(0, item.rustHold - dt);
+      else if (item.corrosion > 0 && !(item === this.parts.body && this.berserk)) {
+        item.corrosion = Math.max(0, item.corrosion - dt);
+        if (!item.corrosion) item.rustStunned = false;
+      }
+    }
+    return stunned;
+  }
+
   step(dt: number, threats: ThreatRack, hurt: (damage: number) => void, spraying: boolean) {
     this.age += dt;
     this.supplies.step(this.game, this, dt);
-    // The mask jet and sword exchange share real-time clocks with their effects.
-    const realtime = this.action === 'draw' || (this.action === 'flame' && !this.winding);
-    const combatDt = realtime ? dt : dt * COMBAT_SPEED;
-    this.elapsed += combatDt;
-    this.progress = Math.min(1, (this.elapsed + 1e-8) / this.duration);
+    const stunned = this.tickStatus(dt);
     this.reroute -= dt;
     this.parry = Math.max(0, this.parry - dt);
     if (this.parry > 0) {
@@ -594,18 +651,28 @@ export class Yokai {
       out.length = Math.min(open, cover);
     }
     if (this.drop) this.drop.age += dt;
-    this.rustHold -= dt;
-    if (this.rustHold <= 0 && !this.berserk) this.rust = Math.max(0, this.rust - dt / FULL_RUST);
     for (const part of this.targets) {
       part.flash = Math.max(0, part.flash - dt);
       part.wet = Math.max(0, part.wet - dt);
     }
+    if (stunned) {
+      this.counterCharge = 0;
+      this.guardContact = false;
+      this.pose();
+      return;
+    }
+    // The mask jet and sword exchange share real-time clocks with their effects.
+    const actionDt = dt * (1 - this.actionSlow);
+    const realtime = this.action === 'draw' || (this.action === 'flame' && !this.winding);
+    const combatDt = realtime ? actionDt : actionDt * COMBAT_SPEED;
+    this.elapsed += combatDt;
+    this.progress = Math.min(1, (this.elapsed + 1e-8) / this.duration);
     const { player } = this.game;
     // A closed hammer valve isn't a release of the trigger. Keep the guard
     // steady between beats and let the player actually flank the blade.
     const betweenBeats = spraying && player.nozzle === 'hammer' && !player.spraying;
     const holding = this.guardContact || this.parry > 0 || betweenBeats;
-    if (this.action === 'guard' && holding) this.counter(dt, threats);
+    if (this.action === 'guard' && holding) this.counter(actionDt, threats);
     else if (this.action === 'guard' && this.strainedGuard) this.enter('recover', 0.8);
     else {
       this.counterCharge = 0;

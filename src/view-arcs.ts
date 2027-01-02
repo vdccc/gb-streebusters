@@ -5,15 +5,21 @@ import type { Point } from './model';
 const LIFE = 0.16;
 const LINKS = 3 * MAX_ENEMIES + 3;
 
-// A bright filament inside a cobalt sleeve stays legible on both asphalt and snow.
+// An icy near-white filament inside a soft sky-blue halo keeps lightning legible
+// on dark asphalt and cyan targets without reverting to saturated royal blue.
+const PALETTE = {
+  link: { core: 0xeaf7ff, glow: 0xa8dcff, gain: 1 },
+  fork: { core: 0xe3f4ff, glow: 0x93d2fb, gain: 0.88 },
+};
+const WIDTH = { link: 0.18, fork: 0.13 };
+
 // Bake the bends into a unit ribbon; each instance spans one actual path edge.
+// The shader turns the cross-section into a bright core plus a smooth halo.
 function ribbon(fork: boolean) {
   const positions: number[] = [];
-  const colors: number[] = [];
+  const uvs: number[] = [];
   const indices: number[] = [];
-  const blue = new T.Color(0x1446ca);
-  const ice = new T.Color(0xc9faff);
-  const offsets = [-0.1, -0.048, -0.03, 0.03, 0.048, 0.1];
+  const half = fork ? WIDTH.fork : WIDTH.link;
   const bends = fork ? [0.46, 0.16, 0.29, 0.075, 0.19] : [0, 0.105, -0.09, 0.065, 0];
 
   for (const side of fork ? [-1, 1] : [1]) {
@@ -21,30 +27,61 @@ function ribbon(fork: boolean) {
       const t = i / (bends.length - 1);
       const y = fork ? 0.85 + (1 - t) * 0.62 : 0.24;
       const z = fork ? (t - 1) * 0.33 : t;
-      for (const offset of offsets) {
-        const n = positions.length / 3;
-        positions.push(side * bends[i] + offset, y, z);
-        const color = Math.abs(offset) <= 0.03 ? ice : blue;
-        colors.push(color.r, color.g, color.b);
-        if (!i || offset === offsets[0]) continue;
-        const prev = n - offsets.length;
-        indices.push(prev - 1, n - 1, n, prev - 1, n, prev);
+      const base = positions.length / 3;
+      for (const cross of [-1, 1]) {
+        positions.push(side * bends[i] + cross * half, y, z);
+        uvs.push(cross < 0 ? 0 : 1, t);
       }
+      if (!i) continue;
+      const a = base - 2,
+        b = base - 1,
+        c = base,
+        d = base + 1;
+      indices.push(a, b, d, a, d, c);
     }
   }
   const geometry = new T.BufferGeometry();
   geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   return geometry;
 }
 
-const insulation = new T.MeshBasicMaterial({
-  vertexColors: true,
-  transparent: true,
-  depthTest: false,
-  depthWrite: false,
-});
+function arcMaterial(kind: 'link' | 'fork') {
+  const palette = PALETTE[kind];
+  return new T.ShaderMaterial({
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    side: T.DoubleSide,
+    uniforms: {
+      coreColor: { value: new T.Color(palette.core) },
+      glowColor: { value: new T.Color(palette.glow) },
+      gain: { value: palette.gain },
+    },
+    vertexShader: `
+      varying float vAcross;
+      void main() {
+        vAcross = uv.x;
+        vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.);
+        gl_Position = projectionMatrix * mvPosition;
+      }`,
+    fragmentShader: `
+      uniform vec3 coreColor, glowColor;
+      uniform float gain;
+      varying float vAcross;
+      void main() {
+        float edge = clamp(abs(vAcross * 2. - 1.), 0., 1.);
+        float core = 1. - smoothstep(.12, .36, edge);
+        float halo = pow(1. - edge, 1.7);
+        float alpha = clamp(core * .98 + halo * .62, 0., 1.) * gain;
+        vec3 color = mix(glowColor, coreColor, smoothstep(.42, .92, core));
+        gl_FragColor = vec4(color, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
 
 /** Head flashes have their own budget, never displacing a cabinet or nozzle link. */
 export class ArcBatch {
@@ -65,7 +102,7 @@ export class ArcBatch {
       width: 0,
       life: 0,
     }));
-    this.mesh = new T.InstancedMesh(ribbon(fork), insulation, capacity);
+    this.mesh = new T.InstancedMesh(ribbon(fork), arcMaterial(kind), capacity);
     this.mesh.name = fork ? 'switchbox-forks' : 'electrical-links';
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;

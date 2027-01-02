@@ -205,17 +205,3 @@
   white-space: normal;
   line-height: 1;
 }
-.hud[data-dashboard='compact']
-  #field-upgrades:not([hidden])
-  ~ #dashboard-switch-home
-  [data-mutator='backstop'] {
-  grid-template-columns: 19px minmax(0, 1fr);
-}
-.hud[data-dashboard='compact']
-  #field-upgrades:not([hidden])
-  ~ #dashboard-switch-home
-  [data-mutator='backstop']
-  > svg {
-  display: block;
-  width: 19px;
-}

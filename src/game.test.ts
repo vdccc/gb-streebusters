@@ -243,9 +243,9 @@ describe('street shift', () => {
     const machines = game.disabled;
     const health = game.map.objectives.reduce((sum, lot) => sum + lot.hp, 0);
     runWave(game, pilot);
-    expect(receiver.breakOrder).toEqual([2, 1, 3]);
+    expect(receiver.breakOrder).toEqual([1, 2, 3]);
     expect(game.disabled).toBe(machines + 1);
-    expect(game.map.objectives.reduce((sum, lot) => sum + lot.hp, 0)).toBe(health - 5);
+    expect(game.map.objectives.reduce((sum, lot) => sum + lot.hp, 0)).toBe(health);
     expect(game.phase).toBe('eviction');
     expect(game.evicted).toBe(true);
     expect(game.completed).toBe(19);

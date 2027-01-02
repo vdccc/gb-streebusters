@@ -176,16 +176,6 @@ const terrain = object({
   objectives: list(object({ ...building, name: text, hp, capacity: hp, construction: flag }), 3),
   taps: list(object({ ...xy, active: bool }), 16),
   gates: list(point, 12),
-  hazards: optional(
-    list(
-      object({
-        kind: one('current', 'freight', 'header'),
-        bounds: list(coord, 4, 4),
-        direction: optional(one(-1, 1)),
-      }),
-      2,
-    ),
-  ),
   berths: list(berth, 8),
   helper: point,
   start: point,
@@ -280,7 +270,6 @@ const spec = object({
   control: text,
   sandbox: bool,
   transform: optional(object({ origin: point, bearing: one('N', 'W', 'S', 'E') })),
-  hazard: optional(object({ enabled: bool, warningTick: tick })),
   partHp,
 });
 const archive = object({

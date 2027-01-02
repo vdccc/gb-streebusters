@@ -46,7 +46,6 @@ export type Cue =
   | 'rise'
   | 'load'
   | 'turn'
-  | 'slug'
   | 'move'
   | 'pivot'
   | 'orbit'

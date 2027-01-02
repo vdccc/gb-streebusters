@@ -608,7 +608,7 @@ async function checkCompletion(page: Page, short: boolean) {
     await pickUpgrade(page, wave, next ? 'click' : undefined);
     if (next) await checkNewDistrict(page, wave + 1, next);
   }
-  await checkText(page, '#wave-number', 'Receiver');
+  await checkText(page, '#wave-number', 'Spider Crane');
   await checkText(page, '#summary-title', 'YOU HAVE BEEN EVICTED');
   await checkText(page, '#record-waves', '19');
   const phases: string[] = await page.evaluate(() =>
@@ -616,20 +616,16 @@ async function checkCompletion(page: Page, short: boolean) {
   );
   for (const phase of [
     'prep',
-    'rise',
-    'track',
-    'lock',
-    'discharge',
-    'bypass',
-    'recovery',
-    'return',
+    'ready',
+    'straightWarn',
+    'straightStrike',
     'exposed',
     'break',
-    'warn',
-    'blast',
-    'clear',
+    'stagger',
+    'sweepWarn',
+    'sweepStrike',
   ])
-    assert(phases.includes(phase), `Receiver never presented ${phase}`);
+    assert(phases.includes(phase), `Spider Crane never presented ${phase}`);
   if (short) {
     const [center, top] = await page.evaluate(() =>
       JSON.parse(sessionStorage.getItem('qa-streak') || '[]'),

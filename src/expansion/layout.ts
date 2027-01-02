@@ -12,7 +12,7 @@ type Lot = Point & { name: string };
 export interface DistrictLayout<D extends ExtraDistrict = ExtraDistrict> {
   district: D;
   properties: readonly [Lot, Lot, Lot];
-  solids: readonly { bounds: Rect; shotTransparent?: true }[];
+  solids: readonly { bounds: Rect }[];
   taps: readonly [Point, Point];
   start: Point;
   helper: Point;
@@ -20,7 +20,7 @@ export interface DistrictLayout<D extends ExtraDistrict = ExtraDistrict> {
   reservations: readonly Region[];
 }
 
-export type DistrictTile = Tile & { reserved?: true; shotTransparent?: true };
+export type DistrictTile = Tile & { reserved?: true };
 export type BuiltDistrict<D extends ExtraDistrict = ExtraDistrict> = Omit<
   DistrictMap,
   'district' | 'tiles'
@@ -54,10 +54,6 @@ function terrain(layout: DistrictLayout, index: number): DistrictTile {
   const wall = layout.solids.find(({ bounds }) => contains(bounds, x, z));
   tile.solid =
     !!wall || layout.properties.some((lot) => Math.abs(x - lot.x) <= 1 && Math.abs(z - lot.z) <= 1);
-  if (wall?.shotTransparent) {
-    tile.shotTransparent = true;
-    tile.ground = 'rail';
-  }
   if (wall || layout.reservations.some((area) => contains(area, x, z))) tile.reserved = true;
   return tile;
 }

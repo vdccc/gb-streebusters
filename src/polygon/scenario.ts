@@ -22,7 +22,7 @@ export interface SpawnSpec {
   readonly count: number;
   /** Combat ticks between bodies from the same ramp. */
   readonly spacing: number;
-  readonly controller: 'fixed' | 'passive' | 'approach' | 'recorded' | 'ai';
+  readonly controller: 'fixed' | 'passive' | 'dummy' | 'approach' | 'recorded' | 'ai';
   readonly hp?: number;
   readonly commands?: readonly Readonly<{ tick: number; x: number; z: number }>[];
   readonly capacity?: number;
@@ -43,7 +43,6 @@ export interface TrialSpec {
   readonly variant: string;
   readonly start: 'campaign' | 'yokai';
   readonly transform?: Readonly<{ origin: Point; bearing: 'N' | 'E' | 'S' | 'W' }>;
-  readonly hazard?: Readonly<{ enabled: boolean; warningTick: number }>;
   readonly partHp?: Readonly<Record<string, number>>;
   readonly route: number;
   readonly wave: number;
@@ -81,6 +80,8 @@ export interface TrialSpec {
   readonly director: 'fixed' | 'live';
   readonly control: 'manual' | 'scripted' | 'reactive' | 'optimized';
   readonly sandbox: boolean;
+  /** Respawn dead fixture dummies after this many combat ticks. */
+  readonly respawn?: number;
 }
 
 const MECH_RADIUS = 0.25;
@@ -104,7 +105,6 @@ const machineRadius: Record<MachineId, number> = {
   A15: 0.55,
   S01: 0.42,
   S02: 0.42,
-  S03: 0.55,
   S04: 0.42,
   S05: 0.42,
   S06: 0.42,
@@ -116,7 +116,6 @@ const machineRadius: Record<MachineId, number> = {
   S12: 0.39,
   S13: 0.39,
   S14: 0.39,
-  S15: 0.42,
 };
 
 function radius(kind: SpawnSpec['kind'], rules?: Rules) {
@@ -149,11 +148,9 @@ function obstructed(p: Point, r: number, blocked: (index: number) => boolean) {
 function checkSettings(spec: TrialSpec, errors: string[], rules?: Rules) {
   if (spec.version !== 1 || !spec.build || !spec.rulesFingerprint)
     errors.push('Invalid version or fingerprint');
-  const { transform, hazard } = spec;
+  const { transform } = spec;
   if (transform && (!inside(transform.origin) || !['N', 'E', 'S', 'W'].includes(transform.bearing)))
     errors.push('Invalid transform');
-  if (hazard && (typeof hazard.enabled !== 'boolean' || !integer(hazard.warningTick, 0, MAX_TICKS)))
-    errors.push('Invalid hazard');
   if (spec.partHp && (!spec.encounter || spec.fixture !== 'F7'))
     errors.push('Missing multipart encounter');
   if (!integer(spec.wave, 1, CAMPAIGN_WAVES)) errors.push('Invalid wave');
@@ -164,6 +161,7 @@ function checkSettings(spec: TrialSpec, errors: string[], rules?: Rules) {
   }
   if (!bounded(spec.pressure, 0, 100000)) errors.push('Invalid pressure');
   if (spec.phase !== 'prep' && spec.phase !== 'combat') errors.push('Invalid phase');
+  if (spec.respawn !== undefined && !integer(spec.respawn, 1, MAX_TICKS)) errors.push('Invalid respawn');
   if (!['campaign', 'yokai'].includes(spec.start)) errors.push('Invalid start');
   if (!['fixed', 'live'].includes(spec.director)) errors.push('Invalid director');
   if (!['manual', 'scripted', 'reactive', 'optimized'].includes(spec.control))
@@ -281,7 +279,7 @@ function checkSpawn(s: SpawnSpec, horizon: number, errors: string[]) {
   if (!s.id.trim() || s.id === 'mech' || s.id.startsWith('property:')) fail('invalid id');
   if (!Object.hasOwn(UNITS, s.kind) && !Object.hasOwn(machineRadius, s.kind)) fail('invalid kind');
   if (!['normal', 'roller', 'escort', 'airdrop', 'landed'].includes(s.variant)) fail('invalid variant');
-  if (!['fixed', 'passive', 'approach', 'recorded', 'ai'].includes(s.controller))
+  if (!['fixed', 'passive', 'dummy', 'approach', 'recorded', 'ai'].includes(s.controller))
     fail('invalid controller');
   if (s.variant === 'roller' && s.kind !== 'dozer') fail('Roller requires Dozer');
   if (s.variant === 'airdrop' && s.kind !== 'courier') fail('airdrop requires Courier');
@@ -338,7 +336,7 @@ function checkDependencies(s: SpawnSpec, spec: TrialSpec, map: DistrictMap, erro
   const allies = spec.spawns.filter((a) => a.variant === 'escort' && light.includes(a.kind));
   const clerks = allies.some((a) => a.kind === 'clerk');
   if (['S02', 'S04', 'S10', 'S11'].includes(s.kind) && !clerks) fail('missing Clerk');
-  if (['S01', 'S05', 'S06', 'S09', 'S12', 'S13', 'S15'].includes(s.kind) && !allies.length)
+  if (['S01', 'S05', 'S06', 'S09', 'S12', 'S13'].includes(s.kind) && !allies.length)
     fail('missing light escort');
   if (
     ['S04', 'S09'].includes(s.kind) &&
@@ -352,8 +350,6 @@ function checkDependencies(s: SpawnSpec, spec: TrialSpec, map: DistrictMap, erro
   )
     fail('missing injured escort');
   if (s.kind === 'S13' && !allies.some((a) => (a.status?.wet ?? 0) > 0)) fail('missing wet escort');
-  if (['S03', 'S15'].includes(s.kind) && map.district.toString() !== 'spillway')
-    fail('missing valve pads');
   if (s.kind === 'S07' && !spec.deployables.some((d) => d.kind === 'cabinet')) fail('missing circuit');
   if (s.kind === 'S11' && lots < 2) fail('needs two properties');
   if (

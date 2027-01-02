@@ -76,14 +76,31 @@ function machine(source: Kind, prepare: (cast: Cast) => Sequence | undefined): M
   let active: Sequence | undefined;
   let start = 0;
   let ready = 0;
+  let owner: Enemy | undefined;
+  let state: Status | undefined;
+  function stop(ctx: CombatContext) {
+    active?.finish?.();
+    active = undefined;
+    ready = 0;
+    if (!owner) return;
+    for (const device of ctx.devices) {
+      if (device.owner !== owner.id) continue;
+      device.hp = 0;
+      device.remaining = 0;
+    }
+    ctx.release(owner.id);
+    if (!state) return;
+    state.attacking = false;
+    state.phase = 'recovery';
+    state.remaining = 0;
+  }
   return {
     intent(ctx, frame) {
       const actor = frame.actor!;
-      const status = ctx.status(actor);
+      owner = actor;
+      state = ctx.status(actor);
       if (actor.hp <= 0) {
-        active?.finish?.();
-        ctx.release(actor.id);
-        active = undefined;
+        stop(ctx);
         return;
       }
       if (active && ctx.tick >= start + active.duration) {
@@ -91,22 +108,22 @@ function machine(source: Kind, prepare: (cast: Cast) => Sequence | undefined): M
         active = undefined;
       }
       if (!active && ctx.tick < ready) {
-        status.phase = 'recovery';
-        status.attacking = true;
-        status.remaining = ready - ctx.tick;
+        state.phase = 'recovery';
+        state.attacking = true;
+        state.remaining = ready - ctx.tick;
         return;
       }
       if (!active) {
-        status.attacking = false;
-        status.phase = 'seek';
-        if (ctx.tick < (status.commitTick ?? 0)) {
-          status.attacking = true;
+        state.attacking = false;
+        state.phase = 'seek';
+        if (ctx.tick < (state.commitTick ?? 0)) {
+          state.attacking = true;
           return;
         }
         if ((actor.stun ?? 0) > 0) return;
-        const target = status.aim ?? ctx.player;
+        const target = state.aim ?? ctx.player;
         const distance = gap(actor, target);
-        if (!status.aim && distance > ctx.rules.mechanic[source].reach) return;
+        if (!state.aim && distance > ctx.rules.mechanic[source].reach) return;
         const axis = distance
           ? { x: (target.x - actor.x) / distance, z: (target.z - actor.z) / distance }
           : { x: Math.sin(actor.facing), z: Math.cos(actor.facing) };
@@ -115,23 +132,29 @@ function machine(source: Kind, prepare: (cast: Cast) => Sequence | undefined): M
         active = prepare({
           ctx,
           actor,
-          status,
+          status: state,
           source,
           start,
           origin: copy(actor),
           axis,
           damage,
-          scripted: !!status.aim,
+          scripted: !!state.aim,
           distance,
         });
         if (!active) return;
-        status.aim = undefined;
-        status.commitTick = undefined;
+        state.aim = undefined;
+        state.commitTick = undefined;
         ready = start + active.duration + ctx.rules.mechanic[source].recovery;
       }
-      status.attacking = true;
-      status.remaining = active.duration - (ctx.tick - start);
+      state.attacking = true;
+      state.remaining = active.duration - (ctx.tick - start);
       active.step(ctx.tick - start);
+    },
+    wreck(ctx, unit) {
+      if (owner === unit) stop(ctx);
+    },
+    endWave(ctx) {
+      stop(ctx);
     },
   };
 }

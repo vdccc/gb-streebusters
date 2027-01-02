@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import { catalogue } from '../../scripts/balance';
-import { ATTACK_IDS, GEAR_IDS, MOD_IDS, SUPPORT_IDS, WATER_IDS } from '../expansion/ids';
+import { activeMods, catalogue } from '../../scripts/balance';
+import { ATTACK_IDS, GEAR_IDS, SUPPORT_IDS, WATER_IDS } from '../expansion/ids';
 import { tune } from '../nozzle-pair';
 import { scriptedInput } from './controllers';
 import {
@@ -137,7 +137,7 @@ test('reject mismatched seeds, bound an injury-ended trial, and begin a real cam
   const pair = experiment({ ...base, arms: [{ spec }, { spec }] }, 'paired');
   expect(pair.results[0]).toMatchObject({ tick: 12, wave: 1, outcome: 'censored' });
   expect(pair.results[0].cpSpent).toBeGreaterThan(0);
-  const fatal = fixture('F8', { variant: 'current' });
+  const fatal = fixture('F8', { variant: 'A03' });
   const fragile = { ...fatal, player: { ...fatal.player, hp: 1 }, horizon: 360 };
   const defeat = experiment(
     { ...plan(fragile), arms: [{ spec: fragile }, { spec: { ...fatal, horizon: 360 } }] },
@@ -147,7 +147,7 @@ test('reject mismatched seeds, bound an injury-ended trial, and begin a real cam
   expect(defeat.results[0].tick).toBeLessThan(360);
 });
 
-test('all 81 catalogue probes install legal equipment or place the intended role with dependencies', () => {
+test('all 82 catalogue probes install legal equipment or place the intended role with dependencies', () => {
   const covered = new Set<string>();
   for (const entry of catalogue(41)) {
     const [a, b] = entry.arms.map((arm) => arm.spec);
@@ -163,6 +163,6 @@ test('all 81 catalogue probes install legal equipment or place the intended role
     covered.add(entry.name);
   }
   expect(covered).toEqual(
-    new Set([...WATER_IDS, ...MOD_IDS, ...GEAR_IDS, ...ATTACK_IDS, ...SUPPORT_IDS]),
+    new Set([...WATER_IDS, ...activeMods, ...GEAR_IDS, ...ATTACK_IDS, ...SUPPORT_IDS]),
   );
 });

@@ -1,16 +1,4 @@
-import { valveOpen } from './nozzles';
 import type { Cue } from './art-plate';
-
-function hammerPulses() {
-  const frames: Keyframe[] = [];
-  for (let tick = 0; tick <= 110; tick++) {
-    const opacity = Number(valveOpen('hammer', tick / 100));
-    if (opacity !== frames.at(-1)?.opacity) {
-      frames.push({ opacity, offset: tick / 110, easing: 'steps(1, end)' });
-    }
-  }
-  return frames;
-}
 
 const frames: Record<Exclude<Cue, 'move'>, Keyframe[]> = {
   retarget: [{ opacity: 0 }, { opacity: 1, offset: 0.42 }, { opacity: 1, offset: 0.65 }, { opacity: 0 }],
@@ -30,7 +18,6 @@ const frames: Record<Exclude<Cue, 'move'>, Keyframe[]> = {
   rise: [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }],
   load: [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }],
   turn: [{ transform: 'rotate(-110deg)' }, { transform: 'rotate(0)' }],
-  slug: hammerPulses(),
   pivot: [{ transform: 'rotate(-82deg)' }, { transform: 'rotate(0)' }],
   orbit: [{ transform: 'rotate(-138deg)' }, { transform: 'rotate(0)' }],
   accelerate: [
@@ -53,7 +40,7 @@ const frames: Record<Exclude<Cue, 'move'>, Keyframe[]> = {
   }),
 };
 
-const linearCues: readonly Cue[] = ['slug', 'kick', 'accelerate', 'lob'];
+const linearCues: readonly Cue[] = ['kick', 'accelerate', 'lob'];
 
 function play(layer: SVGGElement) {
   const { cue, start, duration, from } = layer.dataset;

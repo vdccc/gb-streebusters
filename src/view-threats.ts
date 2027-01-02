@@ -457,7 +457,6 @@ export class MachineWarnings {
         this.rails.put(x, 1, z, 2 * r + 0.13, 0.18, gold, 0, 0.15);
         break;
       case 'S01':
-      case 'S15':
         this.rails.put(x, 0.24, z, r * 1.95, r * 1.95, tint, 0, 0.36);
         this.rails.put(x, 0.44, z, r * 1.95, 0.11, ink);
         break;

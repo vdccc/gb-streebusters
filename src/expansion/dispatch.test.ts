@@ -1,7 +1,7 @@
 import { MACHINE_COST } from './machine-stats';
 import { expect, test } from 'bun:test';
 import { BEARINGS } from '../landing';
-import { ATTACK_IDS, SUPPORT_IDS, isDrillOnly, type MachineId } from './ids';
+import { ATTACK_IDS, SUPPORT_IDS, type MachineId } from './ids';
 import { planDispatch, LocalQueue, type DispatchPlan, type DispatchOptions } from './dispatch';
 
 const base: DispatchOptions = {
@@ -58,7 +58,7 @@ test('seeded offers cover every district role including constrained supports, wi
       previous = plan;
     }
   }
-  expect(reached).toEqual(new Set([...ATTACK_IDS, ...SUPPORT_IDS].filter((id) => !isDrillOnly(id))));
+  expect(reached).toEqual(new Set([...ATTACK_IDS, ...SUPPORT_IDS]));
 });
 
 test('disabled dependencies do not buy a machine or reroll neighboring draws', () => {

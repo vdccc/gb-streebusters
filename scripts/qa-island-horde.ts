@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
-import { compatible, MUTATORS, CASUAL_NOZZLE_ORDER, NOZZLES, isWater } from '../src/nozzles';
+import { compatible, hasMutators, MUTATORS, CASUAL_NOZZLE_ORDER, NOZZLES } from '../src/nozzles';
 import { MOD_IDS } from '../src/expansion/ids';
 
 const server = await preview({
@@ -101,8 +101,8 @@ try {
         choices,
         id,
       );
-      assert.equal(await mod.isDisabled(), isWater(id));
-      if (!isWater(id)) {
+      assert.equal(await mod.isDisabled(), !hasMutators(id));
+      if (hasMutators(id)) {
         for (const value of choices) {
           await mod.selectOption(value);
           assert.equal(await swap.getAttribute('data-mutator'), value, `${id}: ${value}`);

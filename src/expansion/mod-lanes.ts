@@ -116,18 +116,6 @@ function ratchet(): Mechanic {
   };
 }
 
-function tailpipe(): Mechanic {
-  const angles = [0, 0, Math.PI];
-  return {
-    pattern(ctx, _, shot) {
-      angles[0] = shot.angles[0];
-      angles[1] = shot.angles[1];
-      shot.angles = angles;
-      shot.rearScale = ctx.rules.mechanic.M06.reach;
-    },
-  };
-}
-
 export const entries = {
   M01: {
     label: t('Needle Stitch', 'Стежок'),
@@ -172,8 +160,8 @@ export const entries = {
   M04: {
     label: t('Crossroads', 'Перекрёсток'),
     description: t(
-      'Side jets turn inward at two tiles and cross at four. One hit per hull, less coverage on the flanks.',
-      'Боковые струи поворачивают внутрь через две клетки и пересекаются через четыре. Одна цель получает один удар. Фланги прикрыты хуже.',
+      'Side jets curve inward from two tiles and cross at four. One hit per hull, less coverage on the flanks.',
+      'Боковые струи плавно поворачивают внутрь через две клетки и пересекаются через четыре. Одна цель получает один удар. Фланги прикрыты хуже.',
     ),
     tuning: { bend: knob(t('Bend depth', 'До поворота'), 'tiles', 2, 0.5, 5, 0.1) },
     behavior: { create: crossroads },
@@ -190,13 +178,4 @@ export const entries = {
     },
     behavior: { create: ratchet },
   },
-  M06: {
-    label: t('Tailpipe', 'Выхлоп'),
-    description: t(
-      'The right jet points back at half range. Shove one pursuer without damage or Rust.',
-      'Правая струя бьёт назад на половину дальности. Отталкивает одного преследователя без урона и ржавчины.',
-    ),
-    tuning: { reach: knob(t('Rear reach', 'Дальность назад'), '×', 0.5, 0.05, 1, 0.05) },
-    behavior: { create: tailpipe },
-  },
-} satisfies Family<'M01' | 'M02' | 'M03' | 'M04' | 'M05' | 'M06'>;
+} satisfies Family<'M01' | 'M02' | 'M03' | 'M04' | 'M05'>;

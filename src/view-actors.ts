@@ -11,6 +11,7 @@ import { wetTint } from './soak';
 import { Ejection, showEjection } from './view-ejection';
 import { cabHeading, RescueMech } from './view-mech';
 import { oxideNoise } from './view-oxide';
+import { XRay } from './view-xray';
 import { cellAt, DEPTH, Flow, WIDTH } from './world';
 import {
   clay,
@@ -62,10 +63,11 @@ const METERS: Partial<Record<Enemy['kind'], number>> = {
   developer: 3.13,
 };
 
-function instancedSculpt(recipe: ((paint: Sculpt) => void) | SculptMesh, capacity: number) {
+function instancedSculpt(recipe: ((paint: Sculpt) => void) | SculptMesh, capacity: number, name = '') {
   const { geometry, material } = typeof recipe === 'function' ? sculpt(recipe) : recipe;
   const mesh = new T.InstancedMesh(geometry, material, capacity);
   mesh.count = 0;
+  mesh.name = name;
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
   mesh.frustumCulled = false;
   return mesh;
@@ -74,11 +76,11 @@ function instancedSculpt(recipe: ((paint: Sculpt) => void) | SculptMesh, capacit
 function fleet<K extends string>(recipes: Record<K, (paint: Sculpt) => void>, capacity: number) {
   const keys = Object.keys(recipes) as K[];
   const indexed = {} as Record<K, T.InstancedMesh>;
-  for (const kind of keys) indexed[kind] = instancedSculpt(recipes[kind], capacity);
+  for (const kind of keys) indexed[kind] = instancedSculpt(recipes[kind], capacity, `equipment-${kind}`);
   return indexed;
 }
 
-function corrodingFleet() {
+function corrodingFleet(xray: XRay) {
   const bodies: Partial<Record<Enemy['kind'], T.InstancedMesh>> = {};
   const clerk = sculpt(machines.clerk);
   const material = clerk.material.clone();
@@ -128,6 +130,7 @@ function corrodingFleet() {
     const old = bodies[kind];
     if (old && count <= old.instanceMatrix.count) return;
     if (old) {
+      xray.forget(old);
       group.remove(old);
       old.dispose();
       old.geometry.dispose();
@@ -153,7 +156,13 @@ function corrodingFleet() {
       demand[kind] = 0;
     }
   }
-  return { bodies, visible, prepare };
+  function sync() {
+    for (const kind in bodies) {
+      const body = bodies[kind as Enemy['kind']];
+      if (body) xray.sync(body);
+    }
+  }
+  return { bodies, visible, prepare, sync };
 }
 
 function finisherBadge() {
@@ -392,12 +401,12 @@ class Telegraphs {
 }
 
 class MachineTools {
-  private readonly permit = instancedSculpt(permitStamp, MAX_UNITS);
-  private readonly fund = instancedSculpt(fundVault, MAX_UNITS);
-  private readonly market = instancedSculpt(marketStamp, MAX_UNITS);
-  private readonly boom = instancedSculpt(developerBoom, MAX_UNITS);
-  private readonly cable = instancedSculpt(craneCable, MAX_UNITS);
-  private readonly hook = instancedSculpt(craneHook, MAX_UNITS);
+  private readonly permit = instancedSculpt(permitStamp, MAX_UNITS, 'tool-permit');
+  private readonly fund = instancedSculpt(fundVault, MAX_UNITS, 'tool-fund');
+  private readonly market = instancedSculpt(marketStamp, MAX_UNITS, 'tool-market');
+  private readonly boom = instancedSculpt(developerBoom, MAX_UNITS, 'tool-boom');
+  private readonly cable = instancedSculpt(craneCable, MAX_UNITS, 'tool-cable');
+  private readonly hook = instancedSculpt(craneHook, MAX_UNITS, 'tool-hook');
   readonly meshes = [this.permit, this.fund, this.market, this.boom, this.cable, this.hook];
   private readonly joint = new T.Object3D();
 
@@ -628,6 +637,7 @@ class MovingVan {
 
 export class Actors {
   readonly group = new T.Group();
+  private readonly xray = new XRay();
   private readonly rig = new RescueMech();
   private readonly worker = this.rig.group;
   private readonly badge: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
@@ -663,17 +673,25 @@ export class Actors {
       p.box(0, 0.045, -0.41, 0.64, 0.12, 0.12, 0x434955);
     }, SCRAP_LIMIT),
   ];
-  private readonly enemies = corrodingFleet();
+  private readonly enemies = corrodingFleet(this.xray);
   // Bolt-on salvage fittings share geometry across the entire crowd (at most two extra draws).
-  private readonly mast = instancedSculpt((p) => {
-    p.box(0, 0.1, 0, 0.046, 0.32, 0.046, ink);
-    p.part('bevel', 0, 0.29, 0, 0.18, 0.13, 0.18, gold);
-  }, MAX_UNITS);
-  private readonly fins = instancedSculpt((p) => {
-    for (const sign of [-1, 1])
-      p.part('box', sign * 0.14, 0.055, 0, 0.075, 0.25, 0.22, 0xa2e0d6, -0.32, 0, sign * -0.22);
-  }, MAX_UNITS);
-  private readonly drum = instancedSculpt(rollerDrum, MAX_UNITS);
+  private readonly mast = instancedSculpt(
+    (p) => {
+      p.box(0, 0.1, 0, 0.046, 0.32, 0.046, ink);
+      p.part('bevel', 0, 0.29, 0, 0.18, 0.13, 0.18, gold);
+    },
+    MAX_UNITS,
+    'enemy-mast',
+  );
+  private readonly fins = instancedSculpt(
+    (p) => {
+      for (const sign of [-1, 1])
+        p.part('box', sign * 0.14, 0.055, 0, 0.075, 0.25, 0.22, 0xa2e0d6, -0.32, 0, sign * -0.22);
+    },
+    MAX_UNITS,
+    'enemy-fins',
+  );
+  private readonly drum = instancedSculpt(rollerDrum, MAX_UNITS, 'road-roller-drum');
   private readonly warnings = new MachineWarnings();
   private readonly defenses = fleet(equipment, WIDTH * DEPTH);
   private readonly instances = [...Object.values(this.defenses), this.mast, this.fins, this.drum];
@@ -706,10 +724,14 @@ export class Actors {
     this.circuit.mesh.name = 'switchbox-footprint';
     this.group.add(this.circuit.mesh);
     this.group.add(this.warnings.group);
-    this.drum.name = 'road-roller-drum';
     this.danger.marks.mesh.name = 'enemy-telegraph-marks';
     this.group.add(this.danger.rings.mesh, this.danger.marks.mesh);
     this.group.add(...this.instances, ...this.tools.meshes, ...this.scrap);
+    this.perfume.name = 'gear-pickup';
+    this.xray.mirror(this.perfume);
+    this.xray.mirrorTree(this.worker);
+    for (const mesh of this.instances) this.xray.mirror(mesh);
+    for (const mesh of this.tools.meshes) this.xray.mirror(mesh);
   }
 
   clearRide() {
@@ -877,6 +899,9 @@ export class Actors {
       if (prop.hp < prop.capacity)
         this.bars.put(prop.x, 1.0, prop.z, 0.83, prop.hp / prop.capacity, 0x8dffe7);
     }
+    this.enemies.sync();
+    for (const mesh of this.instances) this.xray.sync(mesh);
+    for (const mesh of this.tools.meshes) this.xray.sync(mesh);
     this.bars.show();
     this.uploadFleet(this.enemies.visible);
     for (const body of this.enemies.visible)
@@ -999,6 +1024,7 @@ export class Actors {
 
   draw(game: GameView, time: number, reduced: boolean, guide?: BuildFeedback) {
     this.animateWorker(game, time, reduced);
+    if (this.worker.visible) this.xray.mirrorTree(this.worker);
     this.drawFleet(game, time, reduced);
     for (const mesh of this.scrap) mesh.count = 0;
     for (const p of game.scrap?.parts ?? []) {

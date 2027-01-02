@@ -191,7 +191,7 @@ async function chainFixture(page: Page, bank: boolean) {
         const fight = this.fight;
         for (const [x, z] of [[4.5,-0.5], [4.4,-1.5], [4.8,0.66], [3.8,1.6]]) {
           fight.spawn('clerk', { x, z });
-          this.enemies.at(-1).stun = 0.8;
+          Object.assign(this.enemies.at(-1), { stun: 5, hp: 100, capacity: 100 });
         }
         fight.spawn('dozer', { x: 0.5, z: 3.5 });
         const shooter = this.enemies.at(-1);
@@ -212,7 +212,9 @@ async function chainFixture(page: Page, bank: boolean) {
 function chainState(page: Page) {
   return page.evaluate(() => {
     const { chainGame: game, chainView: view } = window as ChainWindow;
-    const links = view['scene'].getObjectByName('electrical-links');
+    const links = view['scene'].getObjectByName('electrical-links') as
+      | { visible?: boolean; count?: number }
+      | undefined;
     const targets = game.enemies.slice(0, 4);
     return {
       time: game.timer,
@@ -220,13 +222,14 @@ function chainState(page: Page) {
       aim: game.player.aim,
       lanes: game.player.streamLanes.map((lane) => lane.at),
       hulls: targets.map(({ x, z }) => [x, z]),
-      cooldown: game['fight']['arcCooldown'],
+      cooldown: game['fight']['zapCooldown'],
       water: game.player.water,
+      capacitor: game.player.capacitor,
       charge: game.survivors.capacitorCharge,
       incoming: game.threats.length,
       hp: targets.map((unit) => unit.hp),
       wet: targets.map((unit) => unit.wet),
-      links: links?.visible && 'count' in links ? links.count : 0,
+      links: links?.visible ? (links.count ?? 0) : 0,
     };
   });
 }
@@ -240,13 +243,17 @@ async function tapButton(page: Page, selector: string) {
 async function pips(page: Page, count: number, active: boolean) {
   const meter = page.locator('#dash-capacitor');
   assert(await meter.isVisible());
-  assert.equal(await meter.getAttribute('aria-valuenow'), String(count));
+  assert.equal(await meter.getAttribute('data-bank'), String(count));
   assert.equal(await meter.getAttribute('data-slot'), '1');
   assert.equal(await meter.getAttribute('data-active'), String(active));
-  assert.equal(await meter.locator('i[data-filled=true]').count(), count);
+  assert.equal(await meter.locator('.capacitor-bank i[data-filled=true]').count(), count);
+  const energy = Number(await meter.getAttribute('aria-valuenow'));
+  assert(Number.isFinite(energy) && energy >= 0 && energy <= 100, 'capacitor meter reads 0..100');
+  return energy;
 }
 
 async function checkChainFreeze(page: Page, touch: boolean) {
+  let checkedCooldown = false;
   for (const [key, open, close] of [
     ['f', '#field-upgrades', '#field-later'],
     ['Escape', '#pause-game', '#resume-game'],
@@ -254,7 +261,10 @@ async function checkChainFreeze(page: Page, touch: boolean) {
     if (touch) await tapButton(page, open);
     else await page.keyboard.press(key);
     await page.clock.fastForward(50);
-    assert(await page.locator(close).isVisible());
+    assert(
+      await page.locator(close).isVisible(),
+      `${touch ? 'touch' : 'desktop'} ${key}: ${open} did not open ${close}`,
+    );
     if (touch)
       await assertModalFits(
         page,
@@ -262,17 +272,23 @@ async function checkChainFreeze(page: Page, touch: boolean) {
         open === '#field-upgrades' ? 'field kit draft' : 'pause menu',
       );
     const frozen = await chainState(page);
-    assert(frozen.cooldown > 0);
     await page.clock.fastForward(1000);
     const held = await chainState(page);
-    assert.equal(held.cooldown, frozen.cooldown);
     assert.equal(held.time, frozen.time);
-    assert.equal(held.charge, 2);
+    assert.equal(held.capacitor, frozen.capacitor);
+    assert.equal(held.charge, 1);
+    if (frozen.cooldown > 0) {
+      assert.equal(held.cooldown, frozen.cooldown);
+      checkedCooldown = true;
+    }
     if (touch) await tapButton(page, close);
     else await page.keyboard.press('Escape');
     await page.clock.fastForward(50);
-    assert((await chainState(page)).cooldown < held.cooldown);
+    const resumed = await chainState(page);
+    assert(resumed.time < held.time);
+    if (frozen.cooldown > 0) assert.notEqual(resumed.cooldown, held.cooldown);
   }
+  assert(checkedCooldown, 'the first frozen cooldown window must be observed');
 }
 
 async function checkChain(page: Page, url: string, touch: boolean, bank: boolean) {
@@ -291,6 +307,7 @@ async function checkChain(page: Page, url: string, touch: boolean, bank: boolean
   await page.locator('#close-bench').click();
   await page.locator('#hud[data-phase=prep]:not([inert])').waitFor();
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+  assert(await page.locator('#dash-capacitor').isVisible(), 'conductor capacitor meter visible');
   if (bank) await pips(page, 0, false);
 
   const project = (x: number, z: number) =>
@@ -324,23 +341,42 @@ async function checkChain(page: Page, url: string, touch: boolean, bank: boolean
   await capture('guard');
 
   const cdp = await page.context().newCDPSession(page);
-  async function spray() {
-    const [x, z] = (await chainState(page)).hulls[0];
+  async function spray(duration = 200, settle = 0) {
+    const state = await chainState(page);
+    const [x, z] = state.hulls[0];
     const aim = await project(x, z);
-    if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [aim] });
-    else {
+    if (touch) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [aim] });
+      // A fixed direct-touch anchor drifts as the follow camera tracks the aim;
+      // a short drag locks aim to the hull's world direction instead.
+      const origin = await project(state.position[0], state.position[1]);
+      const dx = aim.x - origin.x;
+      const dz = aim.y - origin.y;
+      const length = Math.hypot(dx, dz);
+      if (length > 0) {
+        const dragged = { x: aim.x + (dx / length) * 16, y: aim.y + (dz / length) * 16 };
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [dragged] });
+      }
+    } else {
       await page.mouse.move(aim.x, aim.y);
       await page.mouse.down();
     }
-    await page.clock.fastForward(100);
-    // Reach even the far Fan hull, but capture before the 160 ms link lifetime expires.
-    await page.clock.fastForward(34);
+    // Fan needs sustained contact to soak; a 200 ms Conductor hold covers two
+    // 0.125 s discharges (~12 ticks) and stays beneath the third pulse.
+    // The game clamps a frame to 100 ms, so advance in whole frames.
+    for (let elapsed = 0; elapsed < duration; elapsed += 100) {
+      await page.clock.fastForward(Math.min(100, duration - elapsed));
+    }
     if (touch) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     else await page.mouse.up();
+    for (let elapsed = 0; elapsed < settle; elapsed += 100) {
+      await page.clock.fastForward(Math.min(100, settle - elapsed));
+    }
     return chainState(page);
   }
-  const soaked = await spray();
+  const soaked = await spray(800, 300);
   assert(soaked.water < caught.water);
+  assert.equal(soaked.capacitor, caught.capacitor);
   assert(
     soaked.wet.every((wet) => wet > 0),
     JSON.stringify(soaked),
@@ -353,14 +389,20 @@ async function checkChain(page: Page, url: string, touch: boolean, bank: boolean
   else await page.keyboard.press('q');
   const hit = await spray();
   assert.equal(await page.locator('#swap-nozzle').getAttribute('data-nozzle'), 'conductor');
-  assert(hit.water < soaked.water && hit.hp[0] < soaked.hp[0], JSON.stringify({ soaked, hit }));
+  assert(
+    hit.water === soaked.water && hit.capacitor < soaked.capacitor && hit.hp[0] < soaked.hp[0],
+    JSON.stringify({ soaked, hit }),
+  );
   const damage = hit.hp.slice(1).map((hp, i) => soaked.hp[i + 1] - hp);
-  assert.deepEqual(damage, bank ? [15, 15, 15] : [12, 12, 12]);
-  assert.equal(hit.charge, bank ? 2 : 0);
-  assert.equal(hit.links, 4);
+  assert.deepEqual(damage, bank ? [24, 24, 24] : [18, 18, 18], JSON.stringify({ soaked, hit }));
+  assert.equal(hit.charge, bank ? 1 : 0);
+  assert(hit.links >= 4, JSON.stringify(hit));
+  const meter = page.locator('#dash-capacitor');
+  assert(await meter.isVisible());
+  assert.equal(await meter.getAttribute('aria-valuenow'), String(Math.round(hit.capacitor)));
   await capture('chain');
   if (bank) {
-    await pips(page, 2, true);
+    await pips(page, 1, true);
     await checkChainFreeze(page, touch);
   }
   console.log(

@@ -11,6 +11,7 @@ import { BOSSES, BOSS_TACTICS, BUILD, CLANKER, DISTRICTS, POLICY, UPGRADES } fro
 import { decimal, language, t } from './i18n';
 import { bearingLabel } from './landing';
 import { approach, receiverAction, threatenedLot } from './expansion/hud';
+import { cranePartName } from './spider-crane';
 import { CAMPAIGN_WAVES, EXTRA_DISTRICTS } from './progression';
 import { CALL_ORDER } from './calls';
 import './expansion/hud.css';
@@ -266,7 +267,9 @@ class ReceiverHud {
   );
   private branches = [1, 2, 3].map((id) => {
     const bar = el<HTMLProgressElement>(`receiver-${id}`);
-    bar.setAttribute('aria-label', t(`Hatch ${id}`, `Люк ${id}`));
+    const name = cranePartName(id as 1 | 2 | 3);
+    bar.setAttribute('aria-label', name);
+    bar.title = name;
     return bar;
   });
 
@@ -276,7 +279,7 @@ class ReceiverHud {
     const prep = phase === 'prep';
     const state = prep ? 'prep' : receiver.phase;
     if (this.panel.dataset.phase !== state) this.panel.dataset.phase = state;
-    this.action(prep ? t('Break 3 hatches', 'Разбей 3 люка') : receiverAction(receiver));
+    this.action(prep ? t('Break 3 crane locks', 'Разбей 3 замка крана') : receiverAction(receiver));
     this.time(prep ? -1 : Math.ceil(receiver.remaining / 6));
     const index = threatenedLot(receiver);
     const lot = SHORT_PROPERTY.spillway[index];
@@ -373,7 +376,7 @@ class FieldHud {
     }
     this.districtName(district.site);
     this.phase(elapsed ? t('Elapsed', 'Прошло') : PHASE[phase]);
-    const duelLabel = yokai ? t('Yokai', 'Ёкай') : receiver ? t('Receiver', 'Приёмник') : null;
+    const duelLabel = yokai ? t('Yokai', 'Ёкай') : receiver ? t('Spider Crane', 'Паук-кран') : null;
     const limit = duel ? 0 : game.call ? CALL_ORDER.length : CAMPAIGN_WAVES;
     this.wave(duelLabel ?? game.wave);
     this.waveLimit(limit);

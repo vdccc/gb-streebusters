@@ -148,23 +148,6 @@ test('Bell Mouth clips splash, caps it at two and ignores secondary and terrain 
   expect(a.hp).toBe(94);
 });
 
-test('Kerb Jack replaces forward push with a single lateral shove; ties go left and heavies stay put', () => {
-  const { game, shoot, bot, contact } = yard('M15');
-  const light = bot(3, 0);
-  const heavy = bot(4, 0);
-  heavy.kind = 'dozer';
-  shoot(0);
-  const hit = contact(light);
-  game.combat.hit(light, hit.damage, 'M15', hit.push, hit.from, true);
-  expect([light.hp, light.vx, light.vz]).toEqual([90, 0, -4]);
-  expect(contact(heavy, true).from).toBe(game.player);
-  shoot(29);
-  expect(contact(heavy).push).toBe(0);
-  light.z = 0.2;
-  shoot(58);
-  expect(contact(light).from.z).toBeLessThan(light.z);
-});
-
 test('Busbar needs a wet starter, forks by distance then stable ID and spends once per 24 ticks', () => {
   const { game, shoot, bot, contact } = yard('M16');
   game.survivors.capacitorCharge = 2;

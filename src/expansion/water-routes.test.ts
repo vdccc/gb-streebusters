@@ -6,8 +6,7 @@ import type { TrialEvent } from '../polygon/events';
 import { applyEdits } from '../rules';
 import { makeMap } from '../world';
 import type { Frame } from './behavior';
-import { Receiver } from './receiver';
-import { ValveBank, VALVES } from './valves';
+import { SpiderCrane } from '../spider-crane';
 import { entries } from './water-routes';
 
 const south = { x: 0, z: 1 };
@@ -337,11 +336,11 @@ test('Rebate Reel: moving freight spills the pouch; a dry shot creates none', ()
   expect(dry.player.water).toBe(9);
 });
 
-test.each(['W10', 'W11', 'W12'] as const)('F7: %s only damages an exposed coupling', (id) => {
+test.each(['W10', 'W11', 'W12'] as const)('F7: %s only damages an exposed crane part', (id) => {
   const { game, player, tick, run } = rig(id);
   game.map = makeMap('spillway');
-  const boss = (game.receiver = new Receiver(game, new ValveBank()));
-  Object.assign(player, { x: VALVES[1].x, z: VALVES[1].z });
+  const boss = (game.receiver = new SpiderCrane(game));
+  Object.assign(player, { x: -5.5, z: 0.5 });
   const east = { x: 1, z: 0 };
   tick(east);
   run(10);
@@ -349,7 +348,8 @@ test.each(['W10', 'W11', 'W12'] as const)('F7: %s only damages an exposed coupli
   expect(face.hp).toBe(face.maxHp);
   expect(game.effects.some((mark) => mark.shape === 'disk')).toBe(false);
   run(37);
-  for (let i = 0; i < 253; i++) {
+  let guard = 0;
+  while (boss.active?.id !== 2 && guard++ < 2000) {
     boss.beforeMove();
     boss.step();
   }

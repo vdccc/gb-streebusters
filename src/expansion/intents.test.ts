@@ -9,8 +9,6 @@ const street: StreetSafety = {
   radius: 0.4,
   blocked: () => false,
   refill: [],
-  scheduled: [],
-  usablePads: [],
 };
 const attack: IntentLock = { actorId: 7, kind: 'A01', strike: 48, end: 78, strips: [lane] };
 
@@ -18,26 +16,19 @@ test('dry walking exit must clear the full hull before impact and stay open', ()
   const board = new IntentBoard();
   expect(board.reserve({ ...attack, strike: 13 }, street)).toBe(false);
   expect(board.reserve(attack, { ...street, blocked: (_x, z) => Math.abs(z) > 0.8 })).toBe(false);
-  const scheduled: IntentLock[] = [
-    { ...attack, actorId: 21, kind: 'A04', strips: [{ ...lane, radius: 4 }] },
-  ];
-  expect(board.reserve(attack, { ...street, scheduled })).toBe(false);
   expect(board.reserve(attack, street)).toBe(true);
   expect(board.reserve({ ...attack, kind: 'S01', actorId: 3 }, street)).toBe(false);
   board.release(attack.actorId);
   expect(board.reserve({ ...attack, kind: 'S01', actorId: 3 }, street)).toBe(true);
 });
 
-test('separate crossing, refill and last pad reservations survive same-tick contenders', () => {
+test('separate crossing, refill and committed reservations survive same-tick contenders', () => {
   const board = new IntentBoard();
   const cross = { from: { x: 0, z: -5 }, to: { x: 0, z: 5 }, radius: 0.1 };
-  const roller: IntentLock = { ...attack, actorId: 8, kind: 'roller', strips: [cross] };
-  expect(board.reserve({ ...attack, kind: 'A02' }, { ...street, scheduled: [roller] })).toBe(false);
   for (const kind of ['A10', 'A12'] as const)
     expect(board.reserve({ ...attack, kind }, { ...street, refill: [cross] })).toBe(false);
   const pile: IntentLock = { ...attack, kind: 'A03' };
-  expect(board.reserve(pile, { ...street, usablePads: [street.player] })).toBe(false);
-  expect(board.reserve(pile, { ...street, usablePads: [street.player, cross.to] })).toBe(true);
+  expect(board.reserve(pile, street)).toBe(true);
 });
 
 test('stable priority protects a siege commitment until cancellation or expiry', () => {

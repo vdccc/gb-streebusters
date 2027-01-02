@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { Game, STEP } from './game';
+import { CONDUCTOR_CAPACITOR_MAX } from './movement';
 import type { Input } from './model';
 import { readPair } from './nozzle-pair';
 import { NOZZLE_ORDER, type Mutator, type NozzleId } from './nozzles';
@@ -42,23 +43,73 @@ function launch(game: Game) {
   return { primary, neighbor };
 }
 
-for (const nozzle of NOZZLE_ORDER) {
+for (const nozzle of NOZZLE_ORDER.filter((id) => id !== 'conductor' && id !== 'W03')) {
   test(`${nozzle} direct impact launches real drops, never on a dry trigger`, () => {
+    const standpipe = nozzle === 'W08';
+    const distance = standpipe ? 8.5 : 3.5;
+    const aim = standpipe ? { x: distance, z: 0.5 } : spray.aim;
+    const input = { ...spray, aim };
     const game = yard(nozzle);
-    const primary = bot(game, 3.5, 0.5);
-    const neighbor = bot(game, 3.5, 2.9);
+    game.player.aim = { ...aim };
+    const primary = bot(game, distance, 0.5);
+    // Hydrogenic's random fan reaches wider than the fixed splash neighbors;
+    // keep its neighbor clear of the cone arc plus the bubble collision radius.
+    const neighbor = bot(game, distance, nozzle === 'W06' ? 3.5 : 2.9);
     game.player.water = 0;
-    run(game, 10, spray);
+    for (let i = 0; i < 10; i++) game.step(STEP, input);
     expect(game.splashes).toHaveLength(0);
     expect(game.events.some((event) => event.kind === 'waterHit')).toBe(false);
     game.player.water = game.player.tank;
-    for (let i = 0; i < 45 && !game.splashes.length; i++) game.step(STEP, spray);
+    for (let i = 0; i < 45 && !game.splashes.length; i++) game.step(STEP, input);
     expect(primary.hp).toBeLessThan(100);
     expect(game.splashes.some((drop) => drop.source === nozzle)).toBe(true);
     expect(neighbor.wet).toBe(0);
     expect(neighbor.hp).toBe(100);
   });
 }
+
+test('W03 Baller launches drops only on its range-limit burst, never on a dry trigger', () => {
+  const input = { ...spray, aim: { x: 10, z: 0.5 } };
+  const game = yard('W03');
+  game.player.aim = { ...input.aim };
+  const primary = bot(game, 3.5, 0.5);
+  const neighbor = bot(game, 10.5, 4.5);
+  game.player.water = 0;
+  for (let i = 0; i < 10; i++) game.step(STEP, input);
+  expect(game.splashes).toHaveLength(0);
+  expect(game.events.some((event) => event.kind === 'waterHit')).toBe(false);
+  // Let the weak dry-trickle packets clear before testing the paid Baller.
+  run(game, 16);
+  game.player.water = game.player.tank;
+  primary.hp = primary.capacity;
+  // The ball rolls for ~24 ticks before its burst at 9.5 tiles; no drops land before then.
+  for (let i = 0; i < 20; i++) game.step(STEP, input);
+  expect(primary.hp).toBe(primary.capacity);
+  expect(game.splashes).toHaveLength(0);
+  let burst = false;
+  for (let i = 0; i < 25 && !burst; i++) {
+    game.events.length = 0;
+    game.step(STEP, input);
+    burst = game.events.some((event) => event.kind === 'burst');
+  }
+  expect(burst).toBeTrue();
+  expect(primary.hp).toBeLessThan(100);
+  expect(game.splashes.some((drop) => drop.source === 'W03')).toBeTrue();
+  expect(neighbor.hp).toBe(100);
+});
+
+test('Conductor arcs a target for a little damage without launching water drops', () => {
+  const game = yard('conductor');
+  const primary = bot(game, 3.5, 0.5);
+  game.step(STEP, spray);
+  expect(primary.hp).toBeCloseTo(98, 8);
+  expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(1);
+  expect(game.splashes).toHaveLength(0);
+  expect(primary.wet).toBe(0);
+  expect(game.player.water).toBe(game.player.tank);
+  expect(game.liters).toBe(0);
+  expect(game.player.capacitor).toBeLessThan(CONDUCTOR_CAPACITOR_MAX);
+});
 
 test.each(['gau', 'railgun'] as const)('Hammer %s splashes only from a paid impact', (mod) => {
   const game = yard('hammer', mod);
@@ -102,9 +153,10 @@ test('a paid hit launches finite droplets that only wet, after release and a rea
   neighbor.wet = 1;
   game.step(STEP, spray);
   run(game, 5);
-  expect(neighbor.hp).toBe(88);
+  expect(neighbor.hp).toBe(91);
   expect(untouched.wet).toBe(0);
-  expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(2);
+  expect(untouched.hp).toBeCloseTo(98.5, 8);
+  expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(3);
 });
 
 test.each(['wall', 'screen', 'intercept', 'dodge'] as const)(
@@ -132,7 +184,7 @@ test.each(['wall', 'screen', 'intercept', 'dodge'] as const)(
   },
 );
 
-test('a ranged drop adds soak at impact after release; sustained Conductor soaks its starter and jumps', () => {
+test('a ranged drop adds soak at impact after release and Conductor then jumps to a soaked hull', () => {
   const game = yard();
   const pair = readPair({ slots: ['narrow', 'conductor'] });
   game.equip(pair);
@@ -141,6 +193,7 @@ test('a ranged drop adds soak at impact after release; sustained Conductor soaks
   primary.stun = neighbor.stun = 0;
   const shielded = bot(game, 3.5, -6.5);
   game.map.tiles[cellAt(3.5, -3.5)].solid = true;
+  game.map.tiles[cellAt(4.5, -3.5)].solid = true;
   game.step(STEP, spray);
   for (let i = 0; i < 10 && !game.splashes.length; i++) game.step(STEP, idle);
   expect(game.splashes).toHaveLength(1);
@@ -159,14 +212,14 @@ test('a ranged drop adds soak at impact after release; sustained Conductor soaks
   expect(shielded.soak ?? 0).toBe(0);
   expect(shielded.wet).toBe(0);
   expect(game.splashes).toHaveLength(0);
+  Object.assign(primary, { x: 3.5, z: 0.5, stun: 5, wet: 1 });
+  Object.assign(neighbor, { x: 6.5, z: 0.5, stun: 5, wet: 1 });
   game.events.length = 0;
-  for (let i = 0; i < 100 && neighbor.hp === 100; i++) {
-    game.events.length = 0;
-    game.step(STEP, spray);
-  }
+  game.step(STEP, spray);
   expect(neighbor.hp).toBe(91);
   expect(shielded.hp).toBe(100);
   expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(2);
+  expect(game.events.filter((event) => event.kind === 'crackle')).toHaveLength(1);
 });
 
 test('a wall raised during a seven-tile flight catches the water before the target', () => {
@@ -199,9 +252,10 @@ test('a queue behind a near hull cannot monopolize the three launch lanes', () =
   expect(hidden.map((unit) => unit.wet)).toEqual([0, 0]);
 });
 
-test.each(['M16', 'M17', 'M18'] as const)('%s uses actual splash wetness after swapping', (mod) => {
+test.each(['M16', 'M17', 'M18'] as const)('%s falls back to a standard Conductor stream', (mod) => {
   const game = yard();
   const pair = readPair({ slots: ['narrow', 'conductor'], mutators: ['standard', mod] });
+  expect(pair.mutators).toEqual(['standard', 'standard']);
   game.equip(pair);
   const primary = bot(game, 3.5, 0.5);
   const pack = [bot(game, 3.5, 1.6), bot(game, 3.5, -0.9), bot(game, 5, 2)];
@@ -222,10 +276,9 @@ test.each(['M16', 'M17', 'M18'] as const)('%s uses actual splash wetness after s
     pass: 'new',
   });
   run(game, 8, spray);
-  const expected = { M16: [92, 92, 92], M17: [100, 100, 85], M18: [100, 100, 100] };
-  expect(pack.map((unit) => unit.hp)).toEqual(expected[mod]);
+  expect(pack.map((unit) => unit.hp)).toEqual([88, 88, 88]);
   expect(game.survivors.capacitorCharge).toBe(1);
-  expect(game.threats).toHaveLength(mod === 'M18' ? 0 : 1);
+  expect(game.threats).toHaveLength(1);
 });
 
 test('Storm Grate emits drops on its wet flank but not from damaging dry lanes', () => {
@@ -247,16 +300,23 @@ test('Storm Grate emits drops on its wet flank but not from damaging dry lanes',
   expect(side.hp).toBe(100);
 });
 
-test('spraying into empty space cannot wet an off-axis bot or spend a charge', () => {
+test('aiming outside the Conductor cone shoots empty air without zapping or spending a Bank charge', () => {
   const game = yard('conductor');
-  const neighbor = bot(game, 3.5, 1.8);
+  const neighbor = bot(game, 0.5, 5.5);
   game.survivors.capacitorCharge = 2;
+  const water = game.player.water;
   run(game, 35, spray);
   expect(game.splashes).toHaveLength(0);
+  expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(35);
   expect(game.events.some((event) => event.kind === 'waterHit')).toBe(false);
+  expect(game.events.some((event) => event.kind === 'crackle')).toBe(false);
   expect(neighbor.wet).toBe(0);
   expect(neighbor.hp).toBe(100);
   expect(game.survivors.capacitorCharge).toBe(2);
+  expect(game.player.water).toBe(water);
+  expect(game.liters).toBe(0);
+  expect(game.player.capacitor).toBeLessThan(CONDUCTOR_CAPACITOR_MAX);
+  expect(game.player.spraying).toBe(true);
 });
 
 test.each(['narrow', 'wide', 'rotary'] as const)(
@@ -370,24 +430,6 @@ test.each(['wall', 'range'])('GAU %s expiry is not a water hit or a splash', (mo
   expect(game.splashes).toHaveLength(0);
 });
 
-test('Cistern latch is a contact; fuse rupture is not another volley', () => {
-  const game = yard('W06');
-  const primary = bot(game, 3.5, 0.5);
-  run(game, 20, spray);
-  expect(game.events.filter((event) => event.kind === 'waterHit')).toHaveLength(1);
-  const neighbor = bot(game, 3.5, 3.5);
-  const before = primary.hp;
-  run(game, 50, spray);
-  expect(game.liters).toBe(game.rules.mechanic.W06.cost);
-  expect(primary.hp).toBeLessThan(before);
-  expect(game.events.filter((event) => event.kind === 'waterHit')).toHaveLength(1);
-  expect(game.splashes).toHaveLength(0);
-  expect(neighbor.wet).toBe(0);
-  run(game, 6, spray);
-  expect(game.liters).toBe(2 * game.rules.mechanic.W06.cost);
-  expect(game.splashes).toHaveLength(1);
-});
-
 test('draft pauses airborne drops; practice reset abandons the previous volley', () => {
   const game = yard();
   game.survivors.xp = game.survivors.goal;
@@ -451,21 +493,21 @@ test('only neighbors at or inside eight tiles receive a droplet; zero time canno
   expect(game.enemies[2].wet).toBe(0);
 });
 
-test('a solo wet starter discharges without a jump and a separated chain falls off after close contact', () => {
+test('a solo wet starter discharges without a jump and a soaked pulse branches to every peer layer', () => {
   const game = yard('conductor');
   const primary = bot(game, 2, 0.5);
   primary.wet = 1;
   game.survivors.capacitorCharge = 2;
   game.step(STEP, spray);
   run(game, 4);
-  expect(primary.hp).toBeCloseTo(100 - 15 - 33 * STEP * 0.7);
+  expect(primary.hp).toBeCloseTo(100 - 15);
   expect(game.survivors.capacitorCharge).toBe(1);
   const chain = [3, 5.5, 8, 10.5].map((z) => bot(game, primary.x, z));
   run(game, 24);
   for (const unit of [primary, ...chain]) unit.wet = 1;
   game.step(STEP, spray);
   run(game, 4);
-  expect(chain.map((unit) => unit.hp)).toEqual([85, 91, 94, 100]);
+  expect(chain.map((unit) => unit.hp)).toEqual([88, 88, 91, 91]);
   expect(game.survivors.capacitorCharge).toBe(0);
 });
 

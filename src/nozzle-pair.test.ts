@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { MOD_IDS, WATER_IDS } from './expansion/ids';
+import { MOD_IDS, WATER_IDS, type ModId } from './expansion/ids';
 import { Game } from './game';
 import { casualPair, equip, readPair, tune, type NozzlePair } from './nozzle-pair';
 import { BASE_NOZZLE_ORDER, compatible, MUTATORS, NOZZLE_ORDER } from './nozzles';
@@ -64,9 +64,18 @@ test('a saved cast fitting drops incompatible mods without losing the other slot
   }
 });
 
-test('every base accepts its own three signatures and the three shared mods; casts take only Standard', () => {
-  for (const [i, id] of BASE_NOZZLE_ORDER.entries()) {
-    const allowed = [...MOD_IDS.slice(i * 3, i * 3 + 3), ...MOD_IDS.slice(18)];
+test('every base accepts its own signatures and shared mods; water fittings accept only their listed mutators', () => {
+  const signatures: Record<(typeof BASE_NOZZLE_ORDER)[number], ModId[]> = {
+    narrow: ['M01', 'M02', 'M03'],
+    triple: ['M04', 'M05'],
+    wide: ['M07', 'M08', 'M09'],
+    rotary: ['M10', 'M11', 'M12'],
+    hammer: ['M13', 'M14'],
+    conductor: [],
+  };
+  const shared: ModId[] = ['M19', 'M20', 'M21'];
+  for (const id of BASE_NOZZLE_ORDER) {
+    const allowed = [...signatures[id], ...shared];
     expect(MOD_IDS.filter((mod) => compatible(id, mod) === mod)).toEqual(allowed);
     for (const mod of allowed) {
       const pair = tune(equip(readPair(null), 0, id), 0, mod);
@@ -75,9 +84,41 @@ test('every base accepts its own three signatures and the three shared mods; cas
       expect(readPair(exchanged)).toEqual(exchanged);
     }
   }
+  const water: Partial<Record<(typeof WATER_IDS)[number], ModId[]>> = {
+    W01: ['M22', 'M23', 'M24', 'M25'],
+    W04: ['M26', 'M27'],
+    W05: ['M28'],
+    W06: ['M29'],
+    W08: ['M30'],
+  };
   for (const id of WATER_IDS) {
-    for (const mod of Object.keys(MUTATORS)) expect(compatible(id, mod)).toBe('standard');
+    const allowed = water[id] ?? [];
+    expect(MOD_IDS.filter((mod) => compatible(id, mod) === mod)).toEqual(allowed);
+    for (const mod of MOD_IDS)
+      expect(compatible(id, mod)).toBe(allowed.includes(mod) ? mod : 'standard');
+    for (const mod of Object.keys(MUTATORS))
+      expect(compatible(id, mod)).toBe(allowed.includes(mod as ModId) ? (mod as ModId) : 'standard');
   }
+});
+
+test('reworked water fittings keep their mutators through saves and exchanges', () => {
+  const water = {
+    W01: ['M22', 'M23', 'M24', 'M25'],
+    W04: ['M26', 'M27'],
+    W05: ['M28'],
+    W06: ['M29'],
+    W08: ['M30'],
+  } as const;
+  for (const [id, mods] of Object.entries(water) as [keyof typeof water, readonly ModId[]][])
+    for (const mod of mods) {
+      const pair = tune(readPair({ slots: [id, 'narrow'] }), 0, mod);
+      expect(pair.mutators).toEqual([mod, 'standard']);
+      expect(readPair(JSON.parse(JSON.stringify(pair)))).toEqual(pair);
+      const swapped = equip(pair, 1, id);
+      expect(swapped).toEqual({ slots: ['narrow', id], mutators: ['standard', mod], active: 0 });
+      expect(readPair(JSON.parse(JSON.stringify(swapped)))).toEqual(swapped);
+      expect(equip(readPair({ slots: [id, 'W03'] }), 1, 'W03').mutators[1]).toBe('standard');
+    }
 });
 
 test('both slots can equip all 18 nozzles, exchange without duplicates and restore the active slot', () => {
@@ -104,7 +145,7 @@ test('Fan and Conductor exchange with Flow Saver but neither accepts a specializ
   expect(swapped).toEqual({ slots: ['conductor', 'wide'], mutators: ['saver', 'standard'], active: 1 });
   expect(readPair(JSON.parse(JSON.stringify(swapped)))).toEqual(swapped);
   expect(equip(swapped, 1, 'conductor')).toEqual(saved);
-  for (const modifier of ['bank', 'backstop'] as const) {
+  for (const modifier of ['bank', 'gau'] as const) {
     expect(tune(pair, 1, modifier)).toEqual(pair);
     expect(readPair({ ...pair, mutators: [modifier, modifier] })).toEqual(pair);
   }
@@ -121,24 +162,24 @@ test('mutators migrate safely, exchange with their fittings and reject unknown o
   expect(tune(pair, 1, 'bank')).toEqual(pair);
 });
 
-test('Backstop follows Hammer through exchanges and reloads without replacing Bank Shot', () => {
+test('Railgun follows Hammer through exchanges and reloads without replacing Bank Shot', () => {
   const pair = readPair({ slots: ['hammer', 'narrow'], active: 1 });
-  const tuned = tune(tune(pair, 1, 'bank'), 0, 'backstop');
+  const tuned = tune(tune(pair, 1, 'bank'), 0, 'railgun');
   const swapped = equip(tuned, 1, 'hammer');
-  expect(swapped).toEqual({ slots: ['narrow', 'hammer'], mutators: ['bank', 'backstop'], active: 1 });
+  expect(swapped).toEqual({ slots: ['narrow', 'hammer'], mutators: ['bank', 'railgun'], active: 1 });
   expect(readPair(JSON.parse(JSON.stringify(swapped)))).toEqual(swapped);
   expect(equip(swapped, 0, 'hammer')).toEqual(tuned);
 });
 
-test('incompatible Backstop resets to Standard on replacement, selection and import', () => {
-  const tuned = tune(readPair({ slots: ['hammer', 'wide'] }), 0, 'backstop');
+test('incompatible Railgun resets to Standard on replacement, selection and import', () => {
+  const tuned = tune(readPair({ slots: ['hammer', 'wide'] }), 0, 'railgun');
   for (const nozzle of NOZZLE_ORDER) {
     if (nozzle === 'hammer') continue;
     const pair = equip(tuned, 0, nozzle);
     expect(pair.mutators[0]).toBe('standard');
-    expect(tune(pair, 0, 'backstop')).toEqual(pair);
-    expect(readPair({ ...pair, mutators: ['backstop', pair.mutators[1]] })).toEqual(pair);
+    expect(tune(pair, 0, 'railgun')).toEqual(pair);
+    expect(readPair({ ...pair, mutators: ['railgun', pair.mutators[1]] })).toEqual(pair);
   }
-  const saved = { slots: ['hammer', 'wide'], mutators: ['backstop', 'backstop'] };
-  expect(readPair(saved).mutators).toEqual(['backstop', 'standard']);
+  const saved = { slots: ['hammer', 'wide'], mutators: ['railgun', 'railgun'] };
+  expect(readPair(saved).mutators).toEqual(['railgun', 'standard']);
 });

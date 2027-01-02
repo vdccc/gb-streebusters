@@ -9,7 +9,6 @@ async function checkFittings(page: Page, touch: boolean) {
   const modA = a.getByRole('combobox', { name: 'Mutator A' });
   const modB = b.getByRole('combobox', { name: 'Mutator B' });
   const bank = modA.locator('option[value=bank]');
-  const backstop = modA.locator('option[value=backstop]');
   const illustrations = new Set<string>();
 
   async function checkDemo(part: typeof a, key: string) {
@@ -33,7 +32,6 @@ async function checkFittings(page: Page, touch: boolean) {
     assert.equal(await selected.innerText(), label);
     assert.equal(await selected.locator('.item-mark').count(), 1);
     assert.equal(await bank.isEnabled(), id === 'narrow');
-    assert.equal(await backstop.isEnabled(), id === 'hammer');
     await checkDemo(a, `nozzle:${id}`);
     if (id === 'rotary') {
       for (const variant of ['quad', 'octo']) {
@@ -42,20 +40,24 @@ async function checkFittings(page: Page, touch: boolean) {
       }
     }
     if (id === 'hammer') {
+      assert.equal(await modA.inputValue(), 'standard');
+      assert.match(await a.locator('output').innerText(), /L\/shot/);
+      assert.match(await a.locator('output').innerText(), /0\.16 s/);
       for (const variant of ['gau', 'railgun']) {
         await modA.selectOption(variant);
         await checkDemo(a, 'mutator:' + variant);
         assert.match(await a.locator('output').innerText(), /L\/shot/);
       }
-      await modA.selectOption('backstop');
-      await checkDemo(a, 'mutator:backstop');
-      assert.match(await a.locator('output').innerText(), /Reach 106%.*Pressure 640%.*Flow 245%/);
+      await modA.selectOption('standard');
     }
     if (id === 'conductor') {
       assert.equal(await modA.inputValue(), 'standard');
-      assert.match(await a.locator('output').innerText(), /Reach 90%.*Pressure 35%.*Flow 115%/);
+      assert.match(
+        await a.locator('output').innerText(),
+        /Reach 6\.60 m.*Capacitor 27\.6%\/s.*within 4\.5 m of each struck bot/,
+      );
       await modA.selectOption('saver');
-      assert.match(await a.locator('output').innerText(), /Flow 92%/);
+      assert.match(await a.locator('output').innerText(), /Capacitor 22\.1%\/s/);
       await modA.selectOption('standard');
     }
   }
@@ -65,7 +67,7 @@ async function checkFittings(page: Page, touch: boolean) {
   await modB.selectOption('saver');
   await checkDemo(a, 'mutator:bank');
   await checkDemo(b, 'mutator:saver');
-  assert.equal(illustrations.size, 14, 'Each nozzle and mutator has a different illustration');
+  assert.equal(illustrations.size, 13, 'Each nozzle and mutator has a different illustration');
   assert.match(await a.locator('output').innerText(), /Reach 105%.*Flow 101%/);
 
   const fan = a.getByRole('button', { name: 'Street Fan' });
@@ -80,47 +82,6 @@ async function checkFittings(page: Page, touch: boolean) {
   await nozzle.selectOption('narrow');
   assert.equal(await modA.inputValue(), 'bank');
   assert.equal(await modB.inputValue(), 'saver');
-}
-
-async function checkBackstop(page: Page, touch: boolean, press: (selector: string) => Promise<void>) {
-  const option = (slot: string) => page.locator(`#mutator-${slot} option[value=backstop]`);
-  const switcher = page.locator('#swap-nozzle');
-  await page.locator('#nozzle-a').selectOption('hammer');
-  const standard = await page.locator('#dash-jet-0').getAttribute('d');
-  await page.locator('#mutator-a').selectOption('backstop');
-  const pinned = await page.locator('#dash-jet-0').getAttribute('d');
-  assert(pinned && pinned !== standard, 'Backstop must change the Hammer mark');
-  await page.locator('#nozzle-b').selectOption('hammer');
-  assert(await option('b').isEnabled());
-  assert(await option('a').isDisabled());
-  assert.equal(await page.locator('#mutator-b').inputValue(), 'backstop');
-  assert.equal(await page.locator('#dash-jet-1').getAttribute('d'), pinned);
-  await page.locator('#nozzle-a').selectOption('hammer');
-  assert(await option('b').isDisabled());
-  assert(await option('a').isEnabled());
-
-  await press('#close-bench');
-  assert.match((await switcher.getAttribute('aria-label'))!, /Switch to Water Hammer · Backstop/);
-  if (touch) {
-    assert.equal(await switcher.locator('.swap-symbol').count(), 2);
-    assert.equal(await switcher.locator('.swap-symbol.is-active').count(), 1);
-    assert.equal(
-      await switcher.locator('.swap-symbol:not(.is-active)').getAttribute('data-nozzle'),
-      'hammer',
-      'standby pill symbol previews the incoming nozzle',
-    );
-    await switcher.tap();
-  } else await page.keyboard.press('q');
-  const active = page.locator('#swap-nozzle[data-nozzle=hammer][data-mutator=backstop]');
-  await active.waitFor();
-  if (touch)
-    assert.equal(await switcher.locator('.swap-symbol.is-active').getAttribute('data-nozzle'), 'hammer');
-  assert.equal(await page.locator('#nozzle-jet').getAttribute('d'), pinned);
-  assert.equal(await switcher.locator('small [data-art="mutator:backstop"]').count(), 0);
-  await page.reload();
-  await press('#start-run');
-  await active.waitFor();
-  assert.match((await switcher.getAttribute('aria-label'))!, /Switch to Street Fan · Flow Saver/);
 }
 
 async function checkConductor(page: Page, touch: boolean, press: (selector: string) => Promise<void>) {
@@ -141,7 +102,10 @@ async function checkConductor(page: Page, touch: boolean, press: (selector: stri
   if (touch) await press('#swap-nozzle');
   else await page.keyboard.press('q');
   await active.waitFor();
-  assert(await page.locator('#dash-capacitor').isHidden(), 'no free Bank with the nozzle');
+  const meter = page.locator('#dash-capacitor');
+  assert(await meter.isVisible(), 'conductor capacitor meter visible without Bank');
+  assert.equal(await meter.getAttribute('data-slot'), '1');
+  assert.equal(await meter.getAttribute('data-bank'), '0');
   await page.reload();
   await page.locator('[data-fitting=conductor][aria-pressed=true]').waitFor();
   await press('#start-run');
@@ -256,7 +220,6 @@ try {
         assert.equal(await page.locator('#nozzle-b').inputValue(), 'wide');
         const activeSlot = page.getByRole('group', { name: 'Slot B', exact: true });
         assert(await activeSlot.getByText('Active', { exact: true }).isVisible());
-        await checkBackstop(page, touch, press);
         await checkConductor(page, touch, press);
         console.log(
           `PASS ${touch ? 'touch' : 'desktop'}: centered dedicated Bench, persistent fittings, radial Pulse, combat edit lock`,

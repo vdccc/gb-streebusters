@@ -1,7 +1,6 @@
 import type { BuildFeedback } from './build-guide';
 import * as T from 'three';
 import type { GameView, Point } from './model';
-import { HEADER, VALVES } from './expansion/valves';
 import { groundRing } from './view-craft';
 import { YokaiView } from './view-yokai';
 import { YokaiTells } from './view-yokai-tells';
@@ -20,6 +19,7 @@ import { RustStains } from './view-rust';
 import { StreetImpact } from './view-impact';
 import { DestructionView } from './view-destruction';
 import { FieldKitView } from './view-survivors';
+import { XRay } from './view-xray';
 import { GraphicsQuality, graphicsProfiles, pixelDensity, type GraphicsMode } from './graphics';
 
 const HALF_HEIGHT = 11.9;
@@ -66,6 +66,9 @@ export class Streets {
   private readonly motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly debris = new DestructionView();
   private readonly fieldKit = new FieldKitView();
+  private readonly yokaiXray = new XRay();
+  private readonly districtXray = new XRay();
+  private craneRoot?: T.Object3D | null;
   private readonly selection = new T.Mesh(
     groundRing(0.86, 1),
     new T.MeshBasicMaterial({ color: 0xfff18c, transparent: true, depthTest: false }),
@@ -220,6 +223,8 @@ export class Streets {
 
   private releaseDistrict() {
     if (!this.district) return;
+    this.districtXray.clear();
+    this.craneRoot = undefined;
     this.scene.remove(this.district.group);
     this.district.dispose();
     this.actors.clearRide();
@@ -295,29 +300,21 @@ export class Streets {
       this.projection();
       this.canvas.dataset.camera = mode;
     }
-    const { player, yokai } = game;
+    const { player, yokai, receiver } = game;
     if (mode === 'district') {
       this.focus.x = this.focus.z = 0;
-    } else if (game.receiver) {
-      const { routed, candidate, relief } = game.receiver;
-      const id = routed ?? candidate ?? relief;
-      const goal = id ? VALVES[id - 1] : HEADER;
-      const dx = this.camera.right * 0.72;
-      const dz = (this.camera.top * 0.65) / GROUND_SCALE;
-      this.focus.x = T.MathUtils.clamp((goal.x + HEADER.x) / 2, player.x - dx, player.x + dx);
-      this.focus.z = T.MathUtils.clamp((goal.z + HEADER.z) / 2, player.z - dz, player.z + dz);
     } else {
       // Do not move the build grid underneath a stationary pointer in prep.
       const aim = game.phase === 'combat' ? player.aim : player;
       const destroyed = showEjection(game);
-      const anchor = yokai ?? (mode === 'follow' || destroyed ? player : null);
+      const anchor = yokai ?? receiver ?? (mode === 'follow' || destroyed ? player : null);
       const ease = switched || this.tracked !== player || reduced ? 1 : -Math.expm1(-12 * dt);
       this.focus.x = trackAxis(this.focus.x, player.x, anchor?.x ?? 0, aim.x, this.camera.right, ease);
       this.focus.z = trackAxis(
         this.focus.z,
         player.z,
-        // Leave headroom for the raised arm and the scabbards in the opening pose.
-        yokai ? yokai.z - 1.25 : (anchor?.z ?? 0),
+        // Leave headroom for the raised arms and the crane boom in their opening poses.
+        yokai ? yokai.z - 1.25 : receiver ? receiver.z - 1 : (anchor?.z ?? 0),
         aim.z,
         this.camera.top / GROUND_SCALE,
         ease,
@@ -339,6 +336,11 @@ export class Streets {
     this.time += dt;
     const detail = graphicsProfiles[this.quality.tier].effects;
     this.district.update(game, this.time, reduced, detail);
+    if (game.receiver && this.district) {
+      if (this.craneRoot === undefined)
+        this.craneRoot = this.district.group.getObjectByName('Spider Crane') ?? null;
+      if (this.craneRoot) this.districtXray.mirrorTree(this.craneRoot);
+    }
     this.actors.draw(game, this.time, reduced, placement);
     const combat = game.phase === 'combat';
     if (yokai) {
@@ -349,6 +351,7 @@ export class Streets {
       }
       this.yokai.group.visible = true;
       this.yokai.draw(yokai, reduced);
+      this.yokaiXray.mirrorTree(this.yokai.group);
       this.tells!.group.visible = combat;
       if (combat) this.tells!.draw(yokai);
     } else if (this.yokai) {

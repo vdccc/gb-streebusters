@@ -18,7 +18,6 @@ export const MACHINE_COST = Object.freeze({
   A15: 4,
   S01: 3,
   S02: 3,
-  S03: 4,
   S04: 3,
   S05: 3,
   S06: 3,
@@ -30,7 +29,6 @@ export const MACHINE_COST = Object.freeze({
   S12: 2,
   S13: 2,
   S14: 2,
-  S15: 3,
 } satisfies Record<MachineId, 2 | 3 | 4>);
 
 const chassis = {

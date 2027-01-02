@@ -231,6 +231,56 @@ test('walk to the final Bell wreck during prep and spend the resulting pick once
   expect(game.phase).toBe('prep');
 });
 
+function emptyStreet(wave = 1) {
+  const game = new Game(true, 19);
+  const fight = game['fight'];
+  game.skip();
+  fight.landings.clear();
+  fight['local'].clear();
+  fight.airdrops.length = 0;
+  fight['airdropClock'] = Infinity;
+  game.enemies.length = 0;
+  game.wave = wave;
+  return { game, fight };
+}
+
+test('the last expansion attacker cannot clear the wave while its volley is in flight', () => {
+  const { game, fight } = emptyStreet();
+  Object.assign(game.player, { x: 4.5, z: 0.5 });
+  fight['spawn']('A02', { x: 0.5, z: 0.5 });
+  const [attacker] = game.enemies;
+  for (let i = 0; i < 200 && game.threats.length === 0; i++) game.step(STEP, idle);
+  expect(game.phase).toBe('combat');
+  expect(game.threats.length).toBeGreaterThan(0);
+
+  attacker.hp = 0;
+  game.step(STEP, idle);
+  expect(game.enemies).toEqual([]);
+  expect(game.phase).toBe('combat');
+  expect(game.cleared).toBe(false);
+  expect(game.threats.length).toBeGreaterThan(0);
+
+  for (let i = 0; i < 120 && game.phase === 'combat'; i++) game.step(STEP, idle);
+  expect(game.phase).toBe('upgrade');
+  expect(game.completed).toBe(1);
+});
+
+test('the last support machine is not dismissed while it is still active', () => {
+  const { game, fight } = emptyStreet(11);
+  Object.assign(game.player, { x: 4.5, z: 3.5 });
+  fight['spawn']('S01', { x: 0.5, z: 0.5 });
+  const [support] = game.enemies;
+  game.step(STEP, idle);
+  expect(game.phase).toBe('combat');
+  expect(game.enemies).toEqual([support]);
+  expect(support.hp).toBeGreaterThan(0);
+
+  support.hp = 0;
+  game.step(STEP, idle);
+  expect(game.phase).toBe('upgrade');
+  expect(game.completed).toBe(1);
+});
+
 test('Salvage Reel and cache attraction work in untimed prep without activating gear', () => {
   const game = new Game(true, 19, true);
   const kit = game.survivors;

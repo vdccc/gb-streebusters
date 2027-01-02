@@ -189,7 +189,6 @@ const chassis: Record<EnemyKind, string> = {
   A15: 'M4 5L10 22H26M12 17A8 8 0 1 0 28 17A8 8 0 1 0 12 17M20 12V22M15 17H25',
   S01: 'M4 9H28V15H4ZM6 15V26H10V15M14 15V26H18V15M22 15V26H26V15M11 5H21',
   S02: 'M9 15H23V26H9ZM12 20H20M9 17L4 5H10L12 10H6M23 17L28 5H22L20 10H26',
-  S03: 'M6 10H24V27H6ZM10 4H20M15 4V10M6 15H24M24 18H29V23M11 22H18',
   S04: 'M25 25H6V5H25V10H12V20H25ZM17 10V15H23V10M15 15H25',
   S05: 'M4 10H28M8 5V22M24 5V22M3 22H13V27H3ZM19 22H29V27H19ZM12 14H20V18H12Z',
   S06: 'M5 14H27V26H5ZM5 17L11 24L16 17L21 24L27 17M5 4L20 13M27 4L12 13',
@@ -201,7 +200,6 @@ const chassis: Record<EnemyKind, string> = {
   S12: 'M5 10H12V26H5ZM20 10H27V26H20ZM8 10V5H24V10M5 15H12M20 15H27',
   S13: 'M3 21H29V26H3ZM5 16H27V21H5ZM9 5H23V10H9ZM13 10V16H19V10',
   S14: 'M5 5H12V17Q16 24 20 17V5H27V19Q16 36 5 19ZM5 12H12M20 12H27',
-  S15: 'M6 28V5L29 12V18L6 15M13 7V16M20 10V17M3 28H14',
   clerk: 'M8 7H24V15H8ZM12 11H20M10 15V25H22V15M13 20H19M11 25V29M21 25V29M12 7V3',
   courier: 'M4 23L8 16H23L28 23ZM9 24V27M23 24V27M13 16L10 4L3 7L11 10M13 20H21',
   sludge: 'M6 17V9L10 6H22L26 9V17ZM11 7V17M21 7V17M4 21H28V26H4ZM12 21H20',
@@ -395,7 +393,6 @@ const diagrams: Record<MachineId, [string, string]> = {
   A15: ['M43 42H108M65 42A11 11 0 1 0 87 42A11 11 0 1 0 65 42', 'M91 26V58H101V26Z'],
   S01: ['M65 13V73M60 18H70M60 42H70M60 66H70', 'M104 43H57M59 37L70 48'],
   S02: ['M44 42H56V16H103V40L98 34M103 40L108 34', 'M80 10V26M72 18H88'],
-  S03: ['M104 42H44L52 36M44 42L52 48', 'M87 42A17 17 0 1 0 121 42A17 17 0 1 0 87 42'],
   S04: ['M45 43H101M78 13V33M68 23H88', 'M69 62L84 34M61 55L88 43'],
   S05: ['M47 42H98M89 25V63H127V25', 'M107 9V33L102 27M107 33L112 27'],
   S06: [
@@ -413,13 +410,12 @@ const diagrams: Record<MachineId, [string, string]> = {
     'M46 42L85 17M46 42H85M46 42L85 67M80 12H90V22H80ZM80 37H90V47H80ZM80 62H90V72H80Z',
     'M110 42H39',
   ],
-  S15: ['M45 42H92M88 53Q111 71 131 53', 'M50 62H84M121 16L108 42'],
 };
 
 function encounter(kind: MachineId) {
   return enemy(kind, () => {
     const [tell, counter] = diagrams[kind];
-    const escort = kind[0] === 'S' && !['S03', 'S07', 'S08', 'S14'].includes(kind);
+    const escort = kind[0] === 'S' && !['S07', 'S08', 'S14'].includes(kind);
     return (
       machine(kind, 24, 42, 1.35) +
       (escort ? machine('clerk', 113, 43, 0.88) : mech(118, 43)) +
@@ -447,7 +443,6 @@ export const machineArt = {
   'enemy:A15': encounter('A15'),
   'enemy:S01': encounter('S01'),
   'enemy:S02': encounter('S02'),
-  'enemy:S03': encounter('S03'),
   'enemy:S04': encounter('S04'),
   'enemy:S05': encounter('S05'),
   'enemy:S06': encounter('S06'),
@@ -459,7 +454,6 @@ export const machineArt = {
   'enemy:S12': encounter('S12'),
   'enemy:S13': encounter('S13'),
   'enemy:S14': encounter('S14'),
-  'enemy:S15': encounter('S15'),
   'enemy:clerk': enemy('clerk', () => strike('clerk')),
   'enemy:courier': enemy('courier', () => strike('courier')),
   'enemy:sludge': enemy('sludge', hauler),

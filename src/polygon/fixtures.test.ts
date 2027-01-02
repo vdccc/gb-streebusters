@@ -91,12 +91,18 @@ test('F3/F5 one Loom activation spans both outer lanes before steering left', ()
     const s = new TrialSession(fixture(id, { variant: 'pack' }));
     run(s, 12);
     const line = s.game.effects.find((e) => e.source === 'W01' && e.shape === 'line')!;
-    expect([line.x, line.end.x].sort((a, b) => a - b)).toEqual([-1.5, 2.5]);
-    expect(line.z).toBeCloseTo(-4.5);
+    expect(line.end.x - line.x).toBeGreaterThan(0);
+    expect(line.end.x - line.x).toBeLessThan(s.game.rules.mechanic.W01.span);
+    // The bubble bursts on the nearest row at x = 0.5, just in front of its hulls.
+    expect(line.z).toBeGreaterThan(-5.5);
+    expect(line.z).toBeLessThan(-4.5);
+    expect(line.radius * 2).toBeCloseTo(s.game.rules.mechanic.W01.thickness, 5);
     expect(s.game.player.water).toBeCloseTo(s.spec.player.water - s.game.rules.mechanic.W01.cost);
-    run(s, 100);
+    run(s, 32);
+    expect([line.x, line.end.x].sort((a, b) => a - b)).toEqual([-5.5, 6.5]);
+    run(s, 68);
     expect(s.game.player.x).toBeCloseTo(-3.5, 0);
-    expect(s.game.enemies.some((e) => e.z > -4.5)).toBeTrue();
+    expect(s.game.enemies.some((e) => e.z > line.z)).toBeTrue();
   }
 });
 
@@ -132,23 +138,22 @@ test('F6 walks to the tap and back, freezing consumption but not the combat cloc
   expect(scriptedInput(s).spray).toBeTrue();
 });
 
-test('F7 Receiver checkpoint replays the next discharge, branch loss and remaining duration', () => {
+test('F7 Spider Crane checkpoint replays the next exposed part and contact', () => {
   for (const branch of [1, 2, 3] as const) {
-    const s = new TrialSession(fixture('F7', { variant: `receiver-${branch}-locked` }));
+    const s = new TrialSession(fixture('F7', { variant: `receiver-${branch}-exposed` }));
     expect(s.combatTick).toBe(0);
-    expect(s.game.receiver!.candidate).toBe(branch);
-    const advance = () => {
-      for (let i = 0; i < 102; i++) s.advance({ ...scriptedInput(s), spray: false });
-      expect(s.game.receiver!.active?.id).toBe(branch);
-      expect(s.game.player.hp).toBe(84);
-      for (let i = 0; i < 130; i++) s.advance({ ...scriptedInput(s), spray: true });
-      const pump = s.game.receiver!;
-      expect(pump.breakOrder).toEqual([branch]);
-      return [pump.ageTicks, pump.remaining, s.game.player.water];
+    expect(s.game.receiver!.phase).toBe('exposed');
+    expect(s.game.receiver!.active?.id).toBe(branch);
+    const play = () => {
+      const before = s.game.receiver!.couplings[branch - 1].hp;
+      for (let i = 0; i < 60; i++) s.advance({ ...scriptedInput(s), spray: true });
+      const boss = s.game.receiver!;
+      expect(boss.couplings[branch - 1].hp).toBeLessThan(before);
+      return [boss.ageTicks, boss.remaining, boss.couplings[branch - 1].hp, s.game.player.water];
     };
-    const result = advance();
+    const result = play();
     s.reset();
-    expect(advance()).toEqual(result);
+    expect(play()).toEqual(result);
   }
 });
 
@@ -177,36 +182,18 @@ test('F7 every selectable checkpoint starts paused at the requested live phase',
     expect(s.paused).toBeTrue();
     expect(s.combatTick).toBe(0);
     if (variant.endsWith('windup')) expect(s.game.yokai?.winding).toBeTrue();
-    if (variant.endsWith('recovery'))
-      expect(s.game.yokai?.action ?? s.game.receiver?.phase).toMatch(/^recover/);
-    if (variant.endsWith('exposed'))
+    if (variant.endsWith('recovery')) expect(s.game.yokai?.action).toMatch(/^recover/);
+    if (variant.startsWith('receiver-') && variant.endsWith('exposed'))
       expect(String(s.game.receiver?.active?.id)).toBe(variant.split('-')[1]);
+    if (variant.startsWith('receiver-') && variant.endsWith('locked')) {
+      expect(s.game.receiver?.winding).toBeTrue();
+      expect(s.game.receiver?.active).toBeUndefined();
+    }
+    if (variant.startsWith('receiver-') && variant.endsWith('broken'))
+      expect(s.game.receiver?.breakOrder.length).toBeGreaterThan(0);
     if (variant === 'yokai-counter') expect(s.game.yokai?.countering).toBeTrue();
     if (variant === 'market-open') expect(s.game.enemies[0].open).toBeTrue();
     if (variant === 'permit' || variant === 'fund') expect(s.game.enemies[0].windup).toBeGreaterThan(0);
-  }
-});
-
-test('F4 freight and F8 rail drills still move cover, while the control lane stays open', () => {
-  for (const [id, variant] of [
-    ['F4', 'car'],
-    ['F8', 'rail'],
-    ['F8', 'rail-off'],
-  ] as const) {
-    const s = new TrialSession(fixture(id, { variant }));
-    run(s, (s.spec.hazard?.warningTick ?? 0) + 90);
-    const car = s.game.covers.find((cover) => cover.kind === 'car');
-    if (variant === 'rail-off') expect(car).toBeUndefined();
-    else expect(car!.current.minX).toBeGreaterThan(car!.previous.minX);
-  }
-});
-
-test('F8 pad drill tracks and locks, while its control lane has no valves', () => {
-  for (const variant of ['pad', 'pad-off']) {
-    const s = new TrialSession(fixture('F8', { variant }));
-    run(s, s.spec.hazard!.warningTick + 75);
-    if (variant === 'pad-off') expect(s.game.valves).toBeUndefined();
-    else expect(s.game.machinery?.phase).toBe('locked');
   }
 });
 
@@ -233,18 +220,6 @@ test('F8 every support has the real prerequisites to announce its intervention',
       variant,
       expect.stringMatching(/^(announce|warn)$/),
     ]);
-  }
-});
-
-test('F8 aligned current and no-current runs retain identical initial attack timing', () => {
-  for (const variant of ['current', 'current-off']) {
-    const s = new TrialSession(fixture('F8', { variant }));
-    run(s, 210);
-    const state = s.game.combat.status(s.game.enemies[0]);
-    expect(state.phase).toBe('seek');
-    run(s, 1);
-    expect(state.phase).toBe('rails');
-    expect(s.game.machinery?.phase === 'flow').toBe(variant === 'current');
   }
 });
 
