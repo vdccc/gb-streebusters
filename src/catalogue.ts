@@ -4,6 +4,7 @@ import { GRIND_RAM_SPEED, GRIND_WINDOW, RUST_GATES, RUST_STUN, rustSlow } from '
 import { JET_CORE, JET_RANGE } from './counterjet';
 import { isExpansionId, type MachineId, type ModId, type WaterId } from './expansion/ids';
 import { entries } from './expansion/registry';
+import { hydrogenicBurstDamage } from './expansion/water-charges';
 import {
   BURST_LITERS,
   BURST_COOLDOWN,
@@ -107,11 +108,13 @@ function waterStats(id: WaterId) {
     );
   }
   if (id === 'W06') {
-    const bubbles = entries.W06.tuning.bubbles.shipped;
-    const burst = decimal(entries.W06.tuning.burst.shipped);
+    const tuning = entries.W06.tuning;
+    const bubbles = tuning.bubbles.shipped;
+    const minBurst = decimal(hydrogenicBurstDamage(1, tuning.burst.shipped));
+    const maxBurst = decimal(hydrogenicBurstDamage(tuning.capacityMax.shipped, tuning.burst.shipped));
     return t(
-      `${range} · ${damage} damage/bubble · ${bubbles}/emission · ${burst} burst`,
-      `${range} · ${damage} урона/пузырь · ${bubbles}/выпуск · ${burst} взрыв`,
+      `${range} · ${damage} damage/bubble · ${bubbles}/emission · ${minBurst}–${maxBurst} burst`,
+      `${range} · ${damage} урона/пузырь · ${bubbles}/выпуск · ${minBurst}–${maxBurst} взрыв`,
     );
   }
   if (id === 'W01') {
@@ -185,8 +188,8 @@ function nozzle(id: NozzleId): Entry {
   }
   if (id === 'conductor') {
     effect = t(
-      `Continuous lightning stream powered by a movement-charged capacitor. A wet primary takes ${ZAP_SOAKED_DAMAGE} damage and branches to every bot within ${decimal(ZAP_JUMP_RANGE)} m of the bot just struck through up to ${ZAP_SOAKED_JUMPS} jump layers for ${decimal(ZAP_SOAKED_DAMAGE * (1 - ZAP_DAMAGE_DECAY))}, ${decimal(ZAP_SOAKED_DAMAGE * (1 - 2 * ZAP_DAMAGE_DECAY))} or ${decimal(ZAP_SOAKED_DAMAGE * (1 - 3 * ZAP_DAMAGE_DECAY))} damage. A dry primary takes ${ZAP_UNSOAKED_DAMAGE} and branches one layer for ${decimal(ZAP_UNSOAKED_DAMAGE * (1 - ZAP_DAMAGE_DECAY))}. Each pulse scrambles every zapped bot and recharges in ${decimal(ZAP_COOLDOWN_SECONDS)} s. Holding drains the capacitor (${decimal(CONDUCTOR_CAPACITOR_DRAIN)}%/s, recharged ${decimal(CONDUCTOR_CAPACITOR_CHARGE)}% per tile moved).`,
-      `Непрерывный поток молний от конденсатора, заряжаемого движением. Мокрая первая цель получает ${ZAP_SOAKED_DAMAGE} урона, затем разряд расходится по всем ботам в пределах ${decimal(ZAP_JUMP_RANGE)} м от только что поражённого бота до ${ZAP_SOAKED_JUMPS} слоёв на ${decimal(ZAP_SOAKED_DAMAGE * (1 - ZAP_DAMAGE_DECAY))}, ${decimal(ZAP_SOAKED_DAMAGE * (1 - 2 * ZAP_DAMAGE_DECAY))} или ${decimal(ZAP_SOAKED_DAMAGE * (1 - 3 * ZAP_DAMAGE_DECAY))} урона. Сухая первая цель получает ${ZAP_UNSOAKED_DAMAGE} и расходится на один слой на ${decimal(ZAP_UNSOAKED_DAMAGE * (1 - ZAP_DAMAGE_DECAY))}. Каждый импульс сбивает настройку всех поражённых ботов и перезаряжается за ${decimal(ZAP_COOLDOWN_SECONDS)} с. Удержание тратит конденсатор (${decimal(CONDUCTOR_CAPACITOR_DRAIN)}%/с, заряд ${decimal(CONDUCTOR_CAPACITOR_CHARGE)}% за клетку движения).`,
+      `Continuous lightning stream powered by a movement-charged capacitor. A wet primary takes ${ZAP_SOAKED_DAMAGE} damage and branches to every bot within ${decimal(ZAP_JUMP_RANGE)} m of the bot just struck through up to ${ZAP_SOAKED_JUMPS} jump layers for ${decimal(ZAP_SOAKED_DAMAGE * (1 - ZAP_DAMAGE_DECAY))}, ${decimal(ZAP_SOAKED_DAMAGE * (1 - 2 * ZAP_DAMAGE_DECAY))} or ${decimal(ZAP_SOAKED_DAMAGE * (1 - 3 * ZAP_DAMAGE_DECAY))} damage. A dry primary takes ${ZAP_UNSOAKED_DAMAGE} and branches one layer for ${decimal(ZAP_UNSOAKED_DAMAGE * (1 - ZAP_DAMAGE_DECAY))}. Each pulse scrambles every zapped bot and recharges in ${decimal(ZAP_COOLDOWN_SECONDS)} s. Holding drains the capacitor (${decimal(CONDUCTOR_CAPACITOR_DRAIN * NOZZLES.conductor.consumption)}%/s, recharged ${decimal(CONDUCTOR_CAPACITOR_CHARGE)}% per tile moved while not firing).`,
+      `Непрерывный поток молний от конденсатора, заряжаемого движением. Мокрая первая цель получает ${ZAP_SOAKED_DAMAGE} урона, затем разряд расходится по всем ботам в пределах ${decimal(ZAP_JUMP_RANGE)} м от только что поражённого бота до ${ZAP_SOAKED_JUMPS} слоёв на ${decimal(ZAP_SOAKED_DAMAGE * (1 - ZAP_DAMAGE_DECAY))}, ${decimal(ZAP_SOAKED_DAMAGE * (1 - 2 * ZAP_DAMAGE_DECAY))} или ${decimal(ZAP_SOAKED_DAMAGE * (1 - 3 * ZAP_DAMAGE_DECAY))} урона. Сухая первая цель получает ${ZAP_UNSOAKED_DAMAGE} и расходится на один слой на ${decimal(ZAP_UNSOAKED_DAMAGE * (1 - ZAP_DAMAGE_DECAY))}. Каждый импульс сбивает настройку всех поражённых ботов и перезаряжается за ${decimal(ZAP_COOLDOWN_SECONDS)} с. Удержание тратит конденсатор (${decimal(CONDUCTOR_CAPACITOR_DRAIN * NOZZLES.conductor.consumption)}%/с, заряд ${decimal(CONDUCTOR_CAPACITOR_CHARGE)}% за клетку движения, пока не идёт огонь).`,
     );
   }
   const reach = decimal(id === 'conductor' ? zapReach(7.6 * part.reach) : 7.6 * part.reach, 2);
@@ -199,8 +202,8 @@ function nozzle(id: NozzleId): Entry {
       name: part.label,
       effect,
       spec: t(
-        `${reach} m · capacitor ${drain}%/s · recharge ${recharge}%/tile moved · ${ZAP_SOAKED_DAMAGE} HP wet + all peers within ${decimal(ZAP_JUMP_RANGE)} m of each struck bot up to ${ZAP_SOAKED_JUMPS} layers · ${ZAP_UNSOAKED_DAMAGE} HP dry · ${decimal(ZAP_SCRAMBLE_SECONDS)} s scramble · ${decimal(ZAP_COOLDOWN_SECONDS)} s recharge`,
-        `${reach} м · конденсатор ${drain}%/с · заряд ${recharge}%/кл. движения · ${ZAP_SOAKED_DAMAGE} ОЗ по мокрым + все соседи в пределах ${decimal(ZAP_JUMP_RANGE)} м от каждого поражённого бота до ${ZAP_SOAKED_JUMPS} слоёв · ${ZAP_UNSOAKED_DAMAGE} ОЗ по сухим · Сбой ${decimal(ZAP_SCRAMBLE_SECONDS)} с · Перезарядка ${decimal(ZAP_COOLDOWN_SECONDS)} с`,
+        `${reach} m · capacitor ${drain}%/s · recharge ${recharge}%/tile moved while not firing · ${ZAP_SOAKED_DAMAGE} HP wet + all peers within ${decimal(ZAP_JUMP_RANGE)} m of each struck bot up to ${ZAP_SOAKED_JUMPS} layers · ${ZAP_UNSOAKED_DAMAGE} HP dry · ${decimal(ZAP_SCRAMBLE_SECONDS)} s scramble · ${decimal(ZAP_COOLDOWN_SECONDS)} s recharge`,
+        `${reach} м · конденсатор ${drain}%/с · заряд ${recharge}%/кл. движения вне огня · ${ZAP_SOAKED_DAMAGE} ОЗ по мокрым + все соседи в пределах ${decimal(ZAP_JUMP_RANGE)} м от каждого поражённого бота до ${ZAP_SOAKED_JUMPS} слоёв · ${ZAP_UNSOAKED_DAMAGE} ОЗ по сухим · Сбой ${decimal(ZAP_SCRAMBLE_SECONDS)} с · Перезарядка ${decimal(ZAP_COOLDOWN_SECONDS)} с`,
       ),
     };
   }
@@ -252,8 +255,8 @@ const modifierEffect = {
     'Струя один раз отскакивает от твёрдой стены. Машина по-прежнему останавливает струю. Только для Иглы.',
   ),
   saver: t(
-    'Use less water at the expense of knockback. Fits the six original nozzles.',
-    'Снижает расход воды, но ослабляет отталкивание. Подходит для шести начальных насадок.',
+    'Use less water at the expense of knockback. Fits the five original nozzles; Chain Conductor runs on its capacitor.',
+    'Снижает расход воды, но ослабляет отталкивание. Подходит для пяти начальных насадок; «Проводник» работает от конденсатора.',
   ),
   gau: t('Water Hammer only. ', 'Только для Гидроудара. ') + HAMMER_MODS.gau.description,
   railgun: t('Water Hammer only. ', 'Только для Гидроудара. ') + HAMMER_MODS.railgun.description,

@@ -9,8 +9,9 @@ import {
 } from './movement';
 import type { BuildKind, EnemyKind, Input, Point } from './model';
 import { applyEdits, DEFAULT_RULES } from './rules';
+import { hydrogenicBurstDamage } from './expansion/water-charges';
 import { cellAt, distance, NO_CELL } from './world';
-import { ZAP_COOLDOWN_SECONDS, zapReach } from './zap';
+import { ZAP_COOLDOWN_SECONDS, ZAP_UNSOAKED_SLOW, ZAP_UNSOAKED_SLOW_SECONDS, zapReach } from './zap';
 
 const idle: Input = {
   x: 0,
@@ -570,7 +571,7 @@ test('Conductor streams one lightning arc per held tick and stops on release or 
     from: { x: 0.5, z: 0.5 },
     at: { x: 3.5, z: 0.5 },
   });
-  expect(bot.hp).toBeCloseTo(96.8, 8);
+  expect(bot.hp).toBeCloseTo(99.68, 8);
   expect(game.player.water).toBe(water);
   expect(game.liters).toBe(0);
   expect(game.player.capacitor).toBeCloseTo(
@@ -583,7 +584,7 @@ test('Conductor streams one lightning arc per held tick and stops on release or 
   game.events.length = 0;
   game.step(STEP, conductorSpray);
   expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(1);
-  expect(bot.hp).toBeCloseTo(96.8, 8);
+  expect(bot.hp).toBeCloseTo(99.68, 8);
   expect(game.player.capacitor).toBeLessThan(afterFirst);
   expect(game.player.water).toBe(water);
   const beforeRelease = game.player.capacitor;
@@ -597,7 +598,7 @@ test('Conductor streams one lightning arc per held tick and stops on release or 
   game.step(STEP, conductorSpray);
   expect(game.events.some((event) => event.kind === 'arc')).toBe(false);
   expect(game.player.spraying).toBe(false);
-  expect(bot.hp).toBeCloseTo(96.8, 8);
+  expect(bot.hp).toBeCloseTo(99.68, 8);
   game.player.water = 0;
   game.player.capacitor = CONDUCTOR_CAPACITOR_MAX;
   game.events.length = 0;
@@ -694,16 +695,73 @@ test('Conductor capacitor also charges from movement during prep', () => {
   expect(game.player.water).toBe(water);
 });
 
+test('Conductor drains to zero while firing whether moving or using a stale Flow Saver, and only recharges after release', () => {
+  for (const moving of [false, true]) {
+    for (const mutator of ['standard', 'saver'] as const) {
+      const { game } = conductorLane();
+      conductorBot(game, 60, 60);
+      game.timer = 60;
+      const p = game.player;
+      p.mutator = mutator;
+      const water = p.water;
+      const flow = game.rules.nozzle.conductor.consumption;
+      game.events.length = 0;
+      for (let i = 0; i < 30; i++) {
+        const dir = moving ? (Math.floor(i / 10) % 2 === 0 ? 1 : -1) : 0;
+        game.step(STEP, {
+          ...idle,
+          x: dir,
+          spray: true,
+          aim: { x: p.x + 5, z: p.z },
+        });
+      }
+      expect(p.capacitor).toBeCloseTo(
+        CONDUCTOR_CAPACITOR_MAX - 30 * STEP * CONDUCTOR_CAPACITOR_DRAIN * flow,
+        6,
+      );
+      expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(30);
+      expect(p.water).toBe(water);
+      p.capacitor = 0.5;
+      for (let i = 0; i < 10 && p.capacitor > 0; i++) {
+        game.step(STEP, { ...idle, x: moving ? -1 : 0, spray: true, aim: { x: p.x - 5, z: p.z } });
+      }
+      expect(p.capacitor).toBe(0);
+      game.events.length = 0;
+      for (let i = 0; i < 20; i++) {
+        game.step(STEP, { ...idle, x: moving ? 1 : 0, spray: true, aim: { x: p.x + 5, z: p.z } });
+      }
+      expect(game.events.some((event) => event.kind === 'arc')).toBe(false);
+      expect(p.spraying).toBe(false);
+      expect(p.capacitor).toBe(0);
+      expect(p.water).toBe(water);
+      let x = p.x;
+      let moved = 0;
+      for (let i = 0; i < 20; i++) {
+        game.step(STEP, { ...idle, x: moving ? -1 : 0 });
+        moved += Math.abs(p.x - x);
+        x = p.x;
+      }
+      if (moving) {
+        expect(moved).toBeGreaterThan(0.01);
+        expect(p.capacitor).toBeCloseTo(moved * CONDUCTOR_CAPACITOR_CHARGE, 6);
+      } else {
+        expect(p.capacitor).toBe(0);
+      }
+      expect(p.water).toBe(water);
+    }
+  }
+});
+
 test('an unsoaked Conductor pulse zaps every peer in its one jump layer', () => {
-  const { game } = conductorLane();
+  const { game, fight } = conductorLane();
   const primary = conductorBot(game, 3.5, 0.5);
   const neighbor = conductorBot(game, 5.5, 0.5);
   const extra = conductorBot(game, 7.5, 0.5);
   const far = conductorBot(game, 13.5, 0.5);
   game.step(STEP, conductorSpray);
-  expect(primary.hp).toBeCloseTo(96.8, 8);
-  expect(neighbor.hp).toBeCloseTo(97.6, 8);
-  expect(extra.hp).toBeCloseTo(97.6, 8);
+  expect(primary.hp).toBeCloseTo(99.68, 8);
+  expect(neighbor.hp).toBeCloseTo(99.76, 8);
+  expect(extra.hp).toBeCloseTo(99.76, 8);
   expect(far.hp).toBe(100);
   const arcs = game.events.filter((event) => event.kind === 'arc');
   expect(arcs).toHaveLength(3);
@@ -716,12 +774,23 @@ test('an unsoaked Conductor pulse zaps every peer in its one jump layer', () => 
   expect(extra.scrambleUntil).toBeGreaterThan(0);
   expect(far.scrambleUntil).toBeUndefined();
   expect(Math.hypot(primary.scrambleDx!, primary.scrambleDz!)).toBeCloseTo(1, 8);
+  const status = fight.context.statuses.get(primary.id);
+  expect(status?.slow).toBe(ZAP_UNSOAKED_SLOW);
+  expect(status?.slowUntil).toBeGreaterThan(game.combatTick);
+  for (const bot of [neighbor, extra]) {
+    const hit = fight.context.statuses.get(bot.id);
+    expect(hit?.slow).toBe(ZAP_UNSOAKED_SLOW);
+    expect(hit?.slowUntil).toBeGreaterThan(game.combatTick);
+  }
+  expect(fight.context.statuses.get(far.id)).toBeUndefined();
+  const slowUntil = status?.slowUntil;
   game.events.length = 0;
   game.step(STEP, conductorSpray);
   expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(3);
-  expect(primary.hp).toBeCloseTo(96.8, 8);
-  expect(neighbor.hp).toBeCloseTo(97.6, 8);
-  expect(extra.hp).toBeCloseTo(97.6, 8);
+  expect(primary.hp).toBeCloseTo(99.68, 8);
+  expect(neighbor.hp).toBeCloseTo(99.76, 8);
+  expect(extra.hp).toBeCloseTo(99.76, 8);
+  expect(fight.context.statuses.get(primary.id)?.slowUntil).toBe(slowUntil);
 });
 
 test('Conductor discharges eight times per second while arcs keep firing every tick', () => {
@@ -730,12 +799,13 @@ test('Conductor discharges eight times per second while arcs keep firing every t
   for (let i = 0; i < 60; i++) game.step(STEP, conductorSpray);
   expect(game.events.filter((event) => event.kind === 'crackle')).toHaveLength(8);
   expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(60);
-  expect(primary.hp).toBeCloseTo(100 - 8 * 3.2, 8);
+  expect(primary.hp).toBeCloseTo(100 - 8 * 0.32, 8);
+  expect(primary.hp).toBeGreaterThan(97);
   expect(fight.zapCooldown).toBeLessThanOrEqual(ZAP_COOLDOWN_SECONDS);
 });
 
 test('a soaked Conductor pulse zaps every peer in radius, not one chain path', () => {
-  const { game } = conductorLane();
+  const { game, fight } = conductorLane();
   const primary = conductorBot(game, 2.5, 0.5);
   const left = conductorBot(game, 5.5, 2.5);
   const right = conductorBot(game, 5.5, -1.5);
@@ -750,7 +820,10 @@ test('a soaked Conductor pulse zaps every peer in radius, not one chain path', (
   expect(arcs).toHaveLength(4);
   expect(new Set(arcs.map((arc) => `${arc.at.x},${arc.at.z}`)).size).toBe(4);
   expect(game.events.filter((event) => event.kind === 'crackle')).toHaveLength(1);
-  for (const bot of [primary, left, right, far]) expect(bot.scrambleUntil).toBeGreaterThan(0);
+  for (const bot of [primary, left, right, far]) {
+    expect(bot.scrambleUntil).toBeGreaterThan(0);
+    expect(fight.context.statuses.get(bot.id)?.slowUntil).toBeUndefined();
+  }
 });
 
 test('a soaked primary chains three jumps with linear falloff and distinct targets', () => {
@@ -799,6 +872,81 @@ test('zapped bots scramble along the random direction and resume hunting after t
   const turned = bot.x;
   for (let i = 0; i < 12; i++) game.step(STEP, idle);
   expect(bot.x).toBeLessThan(turned);
+});
+
+test('an unsoaked Conductor stream mostly debuffs while a soaked clerk takes heavy damage', () => {
+  const dryLane = conductorLane();
+  const dry = conductorBot(dryLane.game, 3.5, 0.5);
+  const wetLane = conductorLane();
+  const wet = conductorBot(wetLane.game, 3.5, 0.5);
+  wet.wet = 1;
+  for (let i = 0; i < 60; i++) {
+    dryLane.game.step(STEP, conductorSpray);
+    wetLane.game.step(STEP, conductorSpray);
+  }
+  expect(dry.hp).toBeCloseTo(100 - 8 * 0.32, 8);
+  expect(dry.hp).toBeGreaterThan(97);
+  expect(dry.scrambleUntil).toBeGreaterThan(0);
+  expect(dryLane.fight.context.statuses.get(dry.id)?.slow).toBe(ZAP_UNSOAKED_SLOW);
+  expect(dryLane.fight.context.statuses.get(dry.id)?.slowUntil).toBeGreaterThan(dryLane.game.combatTick);
+  expect(wet.hp).toBeCloseTo(100 - 8 * 8, 8);
+  expect(wet.hp).toBe(36);
+  expect(wet.scrambleUntil).toBeGreaterThan(0);
+  expect(wetLane.fight.context.statuses.get(wet.id)?.slowUntil).toBeUndefined();
+});
+
+test('the unsoaked slow cuts scramble speed, refreshes on reapply and expires', () => {
+  const dryLane = conductorLane();
+  fixedRandom(dryLane.game, 0);
+  const dry = conductorBot(dryLane.game, 6.5, 0.5);
+  dry.stun = 0;
+  const wetLane = conductorLane();
+  fixedRandom(wetLane.game, 0);
+  const wet = conductorBot(wetLane.game, 6.5, 0.5);
+  wet.stun = 0;
+  wet.wet = 1;
+
+  dryLane.game.step(STEP, conductorSpray);
+  wetLane.game.step(STEP, conductorSpray);
+  const dryStart = dry.x;
+  const wetStart = wet.x;
+  for (let i = 0; i < 24; i++) {
+    dryLane.game.step(STEP, idle);
+    wetLane.game.step(STEP, idle);
+  }
+  const dryMoved = dry.x - dryStart;
+  const wetMoved = wet.x - wetStart;
+  expect(dryMoved).toBeGreaterThan(0);
+  expect(wetMoved).toBeGreaterThan(dryMoved);
+  expect(dryMoved / wetMoved).toBeCloseTo(1 - ZAP_UNSOAKED_SLOW, 2);
+
+  const status = dryLane.fight.context.statuses.get(dry.id)!;
+  const zapTick = dryLane.game.combatTick - 25;
+  expect(status.slow).toBe(ZAP_UNSOAKED_SLOW);
+  expect(status.slowUntil).toBe(zapTick + Math.round(ZAP_UNSOAKED_SLOW_SECONDS / STEP));
+  const firstUntil = status.slowUntil!;
+
+  const beforeReapply = dryLane.game.combatTick;
+  dryLane.game.step(STEP, conductorSpray);
+  expect(status.slow).toBe(ZAP_UNSOAKED_SLOW);
+  expect(status.slowUntil).toBe(beforeReapply + Math.round(ZAP_UNSOAKED_SLOW_SECONDS / STEP));
+  expect(status.slowUntil).toBeGreaterThan(firstUntil);
+
+  for (let i = 0; i < Math.round(ZAP_UNSOAKED_SLOW_SECONDS / STEP); i++) dryLane.game.step(STEP, idle);
+  expect(status.slowUntil).toBeLessThanOrEqual(dryLane.game.combatTick);
+  const expiredX = dry.x;
+  for (let i = 0; i < 20; i++) dryLane.game.step(STEP, idle);
+  expect(dry.x).toBeLessThan(expiredX);
+
+  const strongLane = conductorLane();
+  const strong = conductorBot(strongLane.game, 3.5, 0.5);
+  const strongStatus = strongLane.fight.context.status(strong);
+  strongStatus.slow = 0.6;
+  strongStatus.slowUntil = strongLane.game.combatTick + 5;
+  const strongUntil = strongStatus.slowUntil;
+  strongLane.game.step(STEP, conductorSpray);
+  expect(strongStatus.slow).toBe(0.6);
+  expect(strongStatus.slowUntil).toBe(strongUntil);
 });
 
 test('a scrambled bot slides on walls instead of tunneling through them', () => {
@@ -880,7 +1028,7 @@ test('Pulse and Counterjet detonate Hydrogenic bubbles selected or not', () => {
         pulse: source === 'pulse',
         burst: source === 'counterjet',
       });
-      const burst = game.rules.mechanic.W06.burst;
+      const burst = hydrogenicBurstDamage(15, game.rules.mechanic.W06.burst);
       const bursts = game.events.filter(
         (event) =>
           event.kind === 'burst' &&
@@ -889,6 +1037,90 @@ test('Pulse and Counterjet detonate Hydrogenic bubbles selected or not', () => {
       expect(bursts).toHaveLength(2);
       expect(second.hp).toBeCloseTo(before[1] - 2 * burst, 4);
       expect(first.hp).toBeLessThanOrEqual(before[0] - 2 * burst + 1e-8);
+      expect(first.wet).toBeGreaterThan(0);
+      expect(second.wet).toBeGreaterThan(0);
+    }
+  }
+});
+
+function hydrogenicAttached(game: Game, id: number) {
+  let count = 0;
+  for (let i = game.effects.length - 1; i >= 0; i--) {
+    const mark = game.effects[i] as unknown as Record<string, unknown>;
+    if (mark.source === 'W06' && mark.shape === 'disk' && mark.bubble !== true && mark.target === id) {
+      count = Number(mark.bubbles ?? 0);
+      break;
+    }
+  }
+  return count;
+}
+
+test('Conductor electric discharge bursts and soaks Hydrogenic bubbles, Oxygenic suppresses it', () => {
+  for (const mutator of ['standard', 'M29'] as const) {
+    const { game } = conductorLane();
+    Object.assign(game.player, { nozzle: 'W06', mutator, water: 1000, tank: 1000 });
+    const unit = conductorBot(game, 3.5, 0.5);
+    Object.assign(unit, { hp: 1000, capacity: 1000 });
+    const aim = { x: unit.x, z: unit.z };
+    for (let i = 0; i < 120; i++) game.step(STEP, { ...idle, aim, spray: true });
+    const count = hydrogenicAttached(game, unit.id);
+    expect(count).toBe(15);
+    expect(unit.hp).toBeLessThan(1000);
+    expect(unit.wet).toBe(0);
+    expect(unit.soak ?? 0).toBe(0);
+    if (mutator === 'M29') expect(unit.corrosion ?? 0).toBeGreaterThan(0);
+    const burst = hydrogenicBurstDamage(count, game.rules.mechanic.W06.burst);
+    game.player.nozzle = 'conductor';
+    game.player.capacitor = CONDUCTOR_CAPACITOR_MAX;
+    game.player.aim = aim;
+    game.events.length = 0;
+    const before = unit.hp;
+    game.step(STEP, { ...idle, aim, spray: true });
+    expect(game.events.some((event) => event.kind === 'arc')).toBe(true);
+    if (mutator === 'standard') {
+      expect(game.events.filter((event) => event.kind === 'burst')).toHaveLength(1);
+      expect(before - unit.hp).toBeCloseTo(burst + 0.32, 4);
+      expect(unit.wet).toBeGreaterThan(0);
+      expect(unit.soak).toBeCloseTo(1, 5);
+    } else {
+      expect(game.events.filter((event) => event.kind === 'burst')).toHaveLength(0);
+      expect(before - unit.hp).toBeCloseTo(0.32, 4);
+      expect(unit.wet).toBe(0);
+      expect(unit.soak ?? 0).toBe(0);
+    }
+  }
+});
+
+test('Switchbox electric arcs burst and soak Hydrogenic bubbles, Oxygenic suppresses it', () => {
+  for (const mutator of ['standard', 'M29'] as const) {
+    const { game } = conductorLane();
+    Object.assign(game.player, { nozzle: 'W06', mutator, water: 1000, tank: 1000 });
+    const unit = conductorBot(game, 3.5, 0.5);
+    Object.assign(unit, { hp: 1000, capacity: 1000 });
+    const aim = { x: unit.x, z: unit.z };
+    for (let i = 0; i < 120; i++) game.step(STEP, { ...idle, aim, spray: true });
+    const count = hydrogenicAttached(game, unit.id);
+    expect(count).toBe(15);
+    expect(unit.wet).toBe(0);
+    game.deployables.push({ x: 2.5, z: 0.5, kind: 'cabinet', hp: 24, capacity: 24 });
+    for (const x of [2.5, 3.5]) game.map.tiles[cellAt(x, 0.5)].wet = 0.8;
+    game.events.length = 0;
+    const before = unit.hp;
+    for (let i = 0; i < 15 && !game.events.some((event) => event.kind === 'arc'); i++)
+      game.step(STEP, idle);
+    expect(game.events.some((event) => event.kind === 'arc')).toBe(true);
+    const burst = hydrogenicBurstDamage(count, game.rules.mechanic.W06.burst);
+    if (mutator === 'standard') {
+      expect(game.events.filter((event) => event.kind === 'burst')).toHaveLength(1);
+      expect(before - unit.hp).toBeCloseTo(burst + 8, 4);
+      expect(unit.wet).toBeGreaterThan(0);
+      expect(unit.soak).toBeCloseTo(1, 5);
+    } else {
+      expect(game.events.filter((event) => event.kind === 'burst')).toHaveLength(0);
+      expect(before - unit.hp).toBeCloseTo(8, 4);
+      expect(unit.wet).toBe(0);
+      expect(unit.soak ?? 0).toBe(0);
+      expect(unit.corrosion ?? 0).toBeGreaterThan(0);
     }
   }
 });

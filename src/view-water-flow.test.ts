@@ -248,7 +248,7 @@ for (const reduced of [false, true]) {
     for (let i = 0; i < 60; i++) {
       input.spray = i < 40;
       cosmetics += frame() + water['splashes'].mesh.count;
-      links = Math.max(links, water['links'].mesh.count);
+      links = Math.max(links, water['links'].count);
     }
     expect(links).toBeGreaterThan(0);
     expect(water['jets'].mesh.visible).toBe(false);
@@ -262,8 +262,8 @@ for (const reduced of [false, true]) {
     fork.add({ x: 3, z: 1 });
     link.show(STEP, reduced);
     fork.show(STEP, reduced);
-    expect(link.mesh.count).toBe(1);
-    expect(fork.mesh.count).toBe(1);
+    expect(link.count).toBe(1);
+    expect(fork.count).toBe(1);
 
     const channels = (color: Color) => {
       const hex = color.getHex();

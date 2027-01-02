@@ -34,6 +34,8 @@ uniform float opacity;
 uniform float froth;
 uniform float soap;
 uniform float rich;
+uniform float accent;
+uniform vec3 accentColor;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec3 vTint;
@@ -82,6 +84,18 @@ void main() {
   color += vec3(0.10, 0.30, 0.45) * rich * fres * fres;
   color = mix(color, vec3(0.92, 0.995, 1.0), foam * 0.72);
 
+  if (accent > 0.0) {
+    float pulse = 0.82 + 0.18 * sin(time * 5.2 + vWorld.y * 4.0 + vWorld.x * 1.7);
+    float rim = pow(1.0 - facing, 1.9);
+    float tip = smoothstep(0.04, 0.44, vLocal.y);
+    float outer = smoothstep(0.31, 0.48, length(vLocal));
+    float spark = pow(max(dot(n, halfDir), 0.0), 12.0);
+    float lit = clamp(rim * 0.9 + max(tip, outer) * 0.55 + spark * 0.55, 0.0, 1.0);
+    lit *= accent * pulse;
+    color = mix(color, accentColor, clamp(lit * 0.55, 0.0, 0.8));
+    color += accentColor * lit * 0.55;
+  }
+
   float alpha = opacity * (0.64 + fres * 0.46) + spec * 0.65 + foam * 0.34;
   if (soap > 0.5) {
     vec3 irid = 0.5 + 0.5 * cos(
@@ -105,6 +119,8 @@ export type WaterStyle = {
   froth?: number;
   soap?: number;
   rich?: number;
+  accent?: number;
+  accentColor?: number;
   depthWrite?: boolean;
 };
 
@@ -120,6 +136,8 @@ export function waterMaterial(style: WaterStyle = {}) {
       froth: { value: style.froth ?? 0.32 },
       soap: { value: style.soap ?? 0 },
       rich: { value: style.rich ?? 0 },
+      accent: { value: style.accent ?? 0 },
+      accentColor: { value: new T.Color(style.accentColor ?? 0x9fe8ff) },
     },
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
@@ -127,7 +145,12 @@ export function waterMaterial(style: WaterStyle = {}) {
 }
 
 export const waterMat = waterMaterial({ opacity: 0.88, froth: 0.28 });
-export const crosscutMat = waterMaterial({ opacity: 0.97, froth: 0.14, rich: 1 });
+export const crosscutMat = waterMaterial({
+  opacity: 0.88,
+  froth: 0.28,
+  accent: 1,
+  accentColor: 0x4ad6ff,
+});
 export const groundWaterMat = waterMaterial({ opacity: 0.34, froth: 0.06 });
 export const foamBubbleMat = waterMaterial({ opacity: 0.82, froth: 0.22 });
 export const foamShellMat = waterMaterial({ opacity: 0.62, froth: 0.18, soap: 1 });

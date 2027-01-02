@@ -16,6 +16,7 @@ import {
   type NozzleId,
 } from './nozzles';
 import { entries } from './expansion/registry';
+import { hydrogenicBurstDamage } from './expansion/water-charges';
 import { equip, tune, type NozzlePair } from './nozzle-pair';
 import { itemArt, jetPath, replayArt, type ArtKey } from './upgrade-art';
 import { decimal, language, t } from './i18n';
@@ -162,12 +163,13 @@ export function performanceLine(fitting: NozzleId, modifier: Mutator, game?: Gam
     if (fitting === 'W06') {
       const rule = rules.mechanic.W06;
       const damage = decimal(rule.damage * force, 1);
-      const burst = decimal(rule.burst * force, 1);
+      const burstMin = decimal(hydrogenicBurstDamage(1, rule.burst) * force, 1);
+      const burstMax = decimal(hydrogenicBurstDamage(rule.capacityMax, rule.burst) * force, 1);
       const label = rule.bubbles === 1 ? 'bubble' : 'bubbles';
       return withMod(
         t(
-          `${rule.bubbles} ${label}/emission · ${damage} HP/bubble · ${burst} HP burst · ${cost} L/bubble · ${interval} s cadence`,
-          `${rule.bubbles} пузырей/выпуск · ${damage} ОЗ/пузырь · ${burst} ОЗ взрыв · ${cost} л/пузырь · ${interval} с шаг`,
+          `${rule.bubbles} ${label}/emission · ${damage} HP/bubble · ${burstMin}–${burstMax} HP burst · ${cost} L/bubble · ${interval} s cadence`,
+          `${rule.bubbles} пузырей/выпуск · ${damage} ОЗ/пузырь · ${burstMin}–${burstMax} ОЗ взрыв · ${cost} л/пузырь · ${interval} с шаг`,
         ),
       );
     }
@@ -198,7 +200,7 @@ export function performanceLine(fitting: NozzleId, modifier: Mutator, game?: Gam
       zapReach((7.6 + (game?.levels.reach ?? 0) * 1.5) * nozzle.reach * mod.reach),
       2,
     );
-    const drain = decimal(CONDUCTOR_CAPACITOR_DRAIN * flow, 1);
+    const drain = decimal(CONDUCTOR_CAPACITOR_DRAIN * nozzle.consumption, 1);
     const recharge = decimal(CONDUCTOR_CAPACITOR_CHARGE, 1);
     return language === 'ru'
       ? `Дальность ${metres} м · Конденсатор ${drain}%/с (заряд ${recharge}%/кл. движения) · ${ZAP_SOAKED_DAMAGE} ОЗ по мокрым + все соседи в пределах ${decimal(ZAP_JUMP_RANGE)} м от каждого поражённого бота до ${ZAP_SOAKED_JUMPS} слоёв · ${ZAP_UNSOAKED_DAMAGE} ОЗ по сухим · Сбой ${decimal(ZAP_SCRAMBLE_SECONDS)} с · Перезарядка ${decimal(ZAP_COOLDOWN_SECONDS)} с`

@@ -64,5 +64,9 @@ export function equip(pair: NozzlePair, slot: 0 | 1, fitting: string): NozzlePai
     mutators.reverse();
   } else mutators[slot] = compatible(fitting, mutators[slot]);
   slots[slot] = fitting;
-  return { slots, mutators, active: pair.active };
+  return {
+    slots,
+    mutators: [compatible(slots[0], mutators[0]), compatible(slots[1], mutators[1])],
+    active: pair.active,
+  };
 }

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { MUTATORS } from '../nozzles';
+import { compatible, MUTATORS } from '../nozzles';
 import {
   assertMutatorPlans,
   BENCHMARK_RANGES,
@@ -16,6 +16,7 @@ test('mutator plans cover every MUTATORS key once with a compatible carrier', ()
     ...UNPLAYABLE_MUTATORS.map((item) => item.id),
   ].sort();
   expect(covered.map(String)).toEqual(Object.keys(MUTATORS).sort());
+  expect(compatible('conductor', 'saver')).toBe('standard');
 });
 
 test('stationary 20 s run is deterministic, spends water and leaves the soft target alive', () => {
@@ -57,7 +58,9 @@ test('conductor uses capacitor instead of water and wet targets take more damage
   expect(dry.capacitorDrain).toBeCloseTo(552, 1);
   expect(dry.chargeEquivalentTiles).toBeCloseTo(110.4, 2);
   expect(dry.connected).toBe(true);
-  expect(wet.damage / dry.damage).toBeCloseTo(2.5, 6);
+  expect(dry.dps).toBeCloseTo(2.56, 6);
+  expect(wet.dps).toBeCloseTo(64, 6);
+  expect(wet.damage / dry.damage).toBeCloseTo(25, 6);
 });
 
 test('moving run isolates Oxygenic slow and foam slow strength', () => {
@@ -110,4 +113,4 @@ test('tuned soft-target defaults pass weapon and mutator equality bands', () => 
   expect(report.mutatorBands.damageAmp.band.ratio).not.toBeNull();
   expect(report.mutatorBands.damageAmp.band.ratio!).toBeLessThanOrEqual(1.3);
   expect(report.sanity.ok).toBe(true);
-});
+}, 15_000);

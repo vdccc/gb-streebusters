@@ -3,7 +3,7 @@ import { type Color, type InstancedMesh, Matrix4, type ShaderMaterial, Vector3 }
 import { Game, STEP } from './game';
 import { MAX_FLIGHTS, type FlightPose } from './flight';
 import { WaterStreamBank } from './view-water-jets';
-import { Waterworks } from './view-water';
+import { HAMMER_SLUG_VISUAL_SCALE, Waterworks } from './view-water';
 import { SplashBeads } from './view-water-splashes';
 import { waterDropGeometry } from './view-water-drop';
 import { CounterjetFan } from './view-counterjet';
@@ -143,11 +143,63 @@ test('water hammer rounds render as aligned teardrops with trailing droplets', (
   expect(pos(4).z).toBeLessThan(pos(3).z);
   bullets.getMatrixAt(0, matrix);
   const scale = new Vector3().setFromMatrixScale(matrix);
+  const scaleAt = (i: number) => {
+    bullets.getMatrixAt(i, matrix);
+    return new Vector3().setFromMatrixScale(matrix);
+  };
+  const oldRadius = 0.39 * 0.34;
+  const radius = oldRadius * HAMMER_SLUG_VISUAL_SCALE;
+  expect(HAMMER_SLUG_VISUAL_SCALE).toBe(3);
+  expect(scale.x).toBeCloseTo(radius * 2);
+  expect(scale.z).toBeCloseTo(radius * 2);
+  expect(scale.y).toBeCloseTo(radius * 2 * 1.35);
   expect(scale.y).toBeGreaterThan(scale.x);
+  const firstTrail = scaleAt(1);
+  const secondTrail = scaleAt(2);
+  expect(firstTrail.x).toBeCloseTo(scale.x * 0.5);
+  expect(secondTrail.x).toBeCloseTo(scale.x * 0.32);
+  const tail = radius * 1.35 * 2.2;
+  expect(head.distanceTo(trail)).toBeCloseTo(tail, 1);
+  expect(head.distanceTo(pos(2))).toBeCloseTo(tail * 1.75, 1);
   const dropPositions = waterDropGeometry.getAttribute('position');
-  let tail = Infinity;
-  for (let i = 0; i < dropPositions.count; i++) tail = Math.min(tail, dropPositions.getY(i));
-  expect(tail).toBeLessThan(-0.7);
+  let geometryTail = Infinity;
+  for (let i = 0; i < dropPositions.count; i++)
+    geometryTail = Math.min(geometryTail, dropPositions.getY(i));
+  expect(geometryTail).toBeLessThan(-0.7);
+});
+
+test('GAU rounds stay small while hammer slugs use the threefold visual scale', () => {
+  const game = new Game();
+  const water = new Waterworks();
+  const base = {
+    x: 0,
+    z: 0,
+    ux: 1,
+    uz: 0,
+    travel: 1,
+    range: 8,
+    damage: 1,
+    mass: 1,
+    speed: 42,
+    pressure: 1,
+    slot: 0 as const,
+  };
+  const gau = { ...base, width: 0.09 };
+  const hammer = { ...base, z: 1, width: 0.39, slug: true };
+  game.player.rounds = [gau, hammer];
+  water.draw(game, STEP, false);
+  const bullets = water['bullets'] as InstancedMesh;
+  const matrix = new Matrix4();
+  const scaleAt = (i: number) => {
+    bullets.getMatrixAt(i, matrix);
+    return new Vector3().setFromMatrixScale(matrix);
+  };
+  const gauScale = scaleAt(0);
+  const hammerScale = scaleAt(3);
+  expect(bullets.count).toBe(6);
+  expect(gauScale.x).toBeCloseTo(0.075 * 2);
+  expect(hammerScale.x).toBeCloseTo(0.39 * 0.34 * HAMMER_SLUG_VISUAL_SCALE * 2);
+  expect(hammerScale.x / gauScale.x).toBeGreaterThan(4);
 });
 
 test('hammer rounds stay bounded and clear cleanly with many live slugs', () => {

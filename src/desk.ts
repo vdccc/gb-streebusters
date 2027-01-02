@@ -706,7 +706,9 @@ function surfaceFor(
   helper: boolean,
   configuring: boolean,
   briefing: boolean,
+  replay = false,
 ): Surface {
+  if (replay) return game ? 'field' : 'dispatch';
   if (briefing) return 'briefing';
   if (!game) return paused ?? (configuring ? 'settings' : 'dispatch');
   if (game.phase === 'summary') return 'summary';
@@ -820,8 +822,9 @@ export class Desk {
     helper: boolean,
     best: number,
     placement: BuildFeedback,
+    replay = false,
   ): void {
-    const next = surfaceFor(game, paused, helper, this.configuring, !!this.guideInvoker);
+    const next = surfaceFor(game, paused, helper, this.configuring, !!this.guideInvoker, replay);
     if (!game) this.menuBest(best);
     const entering = next !== this.surface;
     if (next === 'summary' && game) {
@@ -886,6 +889,8 @@ export class Desk {
     hide(el('resume-game'), !paused);
     hide(el('pause-restart'), !paused);
     hide(el('pause-menu'), !paused);
+    hide(el('pause-save-replay'), !paused);
+    hide(el('pause-replays'), !paused);
   }
 
   private drawMusicButton(paused: boolean): void {

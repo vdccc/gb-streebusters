@@ -129,6 +129,7 @@
             </button>
             <button type="button" id="polygon" data-ru="Полигон">Test Polygon</button>
             <button type="button" id="open-equipment" data-ru="Снаряжение">Equipment</button>
+            <button type="button" id="open-replays" data-ru="Повторы">Replays</button>
             <button
               type="button"
               id="open-briefing"
@@ -964,6 +965,18 @@
             >
               Next track
             </button>
+            <button
+              type="button"
+              id="pause-save-replay"
+              class="secondary"
+              data-ru="Скачать повтор"
+              hidden
+            >
+              Save replay
+            </button>
+            <button type="button" id="pause-replays" class="secondary" data-ru="Повторы" hidden>
+              Replays
+            </button>
             <button type="button" id="resume-game" class="primary" data-ru="Продолжить" hidden>
               Resume shift
             </button>
@@ -1232,6 +1245,104 @@
         </section>
       </div>
     </main>
+
+    <div id="replay-library-backdrop" class="replay-backdrop" hidden>
+      <section
+        id="replays"
+        class="sheet modal replay-library"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="replays-title"
+        aria-describedby="replays-caption"
+      >
+        <div class="sheet-body">
+          <header class="replay-library-head">
+            <div>
+              <h2 id="replays-title" tabindex="-1" data-ru="Повторы">Replays</h2>
+              <p id="replays-caption" class="sheet-caption">
+                Saved in this browser. Watch, download as JSON, or load a replay file.
+              </p>
+            </div>
+            <span id="replays-summary" class="replay-summary"></span>
+          </header>
+          <div class="replay-toolbar">
+            <button type="button" id="replay-load-file" class="secondary" data-ru="Загрузить файл">
+              Load replay file
+            </button>
+            <input
+              type="file"
+              id="replay-file-input"
+              accept=".json,application/json,.streetbusters-replay.json"
+              hidden
+            />
+            <button type="button" id="replay-clear-all" class="text-button" hidden data-ru="Удалить всё">
+              Clear all
+            </button>
+          </div>
+          <p id="replay-library-status" class="replay-status" role="status" aria-live="polite"></p>
+          <p id="replay-empty" class="replay-empty" hidden>
+            No saved replays yet. Play a shift, pause or finish it, then watch it here.
+          </p>
+          <ul id="replay-list" class="replay-list"></ul>
+        </div>
+        <div class="sheet-actions">
+          <button type="button" id="replay-library-close" class="primary" data-ru="Закрыть">
+            Close
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <section id="replay-overlay" class="replay-overlay" aria-label="Replay controls" hidden>
+      <header class="replay-overlay-head">
+        <div>
+          <h2 id="replay-title">Replay</h2>
+          <p id="replay-subtitle" class="replay-subtitle"></p>
+        </div>
+        <button type="button" id="replay-exit" class="secondary">Exit replay</button>
+      </header>
+      <div class="replay-now" aria-label="Replay state">
+        <div class="replay-stat"><span>Tick</span><strong id="replay-tick">0</strong></div>
+        <div class="replay-stat"><span>Time</span><strong id="replay-time">0:00</strong></div>
+        <div class="replay-stat"><span>Phase</span><strong id="replay-phase"></strong></div>
+        <div class="replay-stat"><span>Wave</span><strong id="replay-wave"></strong></div>
+        <div class="replay-stat"><span>Timer</span><strong id="replay-timer"></strong></div>
+        <div class="replay-stat"><span>HP</span><strong id="replay-hp"></strong></div>
+        <div class="replay-stat"><span>Water</span><strong id="replay-water"></strong></div>
+        <div class="replay-stat"><span>Capacitor</span><strong id="replay-capacitor"></strong></div>
+        <div class="replay-stat"><span>Position</span><strong id="replay-pos"></strong></div>
+        <div class="replay-stat"><span>Enemies</span><strong id="replay-enemies"></strong></div>
+        <div class="replay-stat"><span>Enemy HP</span><strong id="replay-enemy-hp"></strong></div>
+        <div class="replay-stat"><span>Points</span><strong id="replay-points"></strong></div>
+        <div class="replay-stat"><span>Score</span><strong id="replay-score"></strong></div>
+        <div class="replay-stat"><span>Nozzle</span><strong id="replay-nozzle"></strong></div>
+      </div>
+      <div class="replay-transport">
+        <button type="button" id="replay-play" class="primary" aria-pressed="false">Play</button>
+        <button type="button" id="replay-step" class="secondary">Step +1</button>
+        <label class="replay-speed" for="replay-speed">
+          Speed
+          <select id="replay-speed">
+            <option value="1">1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+          </select>
+        </label>
+      </div>
+      <div class="replay-scrub">
+        <label for="replay-slider">Timeline</label>
+        <input id="replay-slider" type="range" min="0" max="0" step="1" value="0" />
+        <output id="replay-slider-value" for="replay-slider"></output>
+      </div>
+      <section class="replay-log" aria-labelledby="replay-log-title">
+        <header>
+          <h3 id="replay-log-title">Events</h3>
+          <span id="replay-log-count"></span>
+        </header>
+        <ol id="replay-events" class="replay-events"></ol>
+        <p id="replay-outcome" class="replay-outcome" hidden></p>
+      </section>
+    </section>
 
     <noscript
       ><p class="no-script">

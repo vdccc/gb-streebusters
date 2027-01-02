@@ -887,7 +887,7 @@ export class CastEffects {
         : this.clock * 1.4 + m.id * 0.7;
     this.put(
       base ? this.crosscutBalls : this.spikyBalls,
-      base ? 0x1786e4 : mark.mode === 'blackhole' ? 0x3fc2ee : 0x4cd5fa,
+      base ? waterTone : mark.mode === 'blackhole' ? 0x3fc2ee : 0x4cd5fa,
       m.x,
       y,
       m.z,
@@ -897,8 +897,8 @@ export class CastEffects {
       yaw,
     );
     if (m.duration > 1 || mark.burst === 'hedge') {
-      this.ringAt(m.x, m.z, visual * 1.1, base ? 0x63d6ff : foamTone, 0.14);
-      this.patch(m.x, m.z, visual * 0.9, base ? 0x146fa8 : deepTone);
+      this.ringAt(m.x, m.z, visual * 1.1, base ? 0x8fe6ff : foamTone, 0.14);
+      this.patch(m.x, m.z, visual * 0.9, deepTone);
     }
   }
 
@@ -987,7 +987,7 @@ export class CastEffects {
       const cz = m.end.z - uz * length * 0.5;
       this.orient(
         base ? this.crosscutSpikes : this.spikes,
-        base ? 0x147cdc : sticky ? 0x66d9fa : 0x4cd5fa,
+        base ? waterTone : sticky ? 0x66d9fa : 0x4cd5fa,
         cx,
         0.52,
         cz,

@@ -43,7 +43,7 @@ function launch(game: Game) {
   return { primary, neighbor };
 }
 
-for (const nozzle of NOZZLE_ORDER.filter((id) => id !== 'conductor' && id !== 'W03')) {
+for (const nozzle of NOZZLE_ORDER.filter((id) => id !== 'conductor' && id !== 'W03' && id !== 'W06')) {
   test(`${nozzle} direct impact launches real drops, never on a dry trigger`, () => {
     const standpipe = nozzle === 'W08';
     const distance = standpipe ? 8.5 : 3.5;
@@ -52,9 +52,7 @@ for (const nozzle of NOZZLE_ORDER.filter((id) => id !== 'conductor' && id !== 'W
     const game = yard(nozzle);
     game.player.aim = { ...aim };
     const primary = bot(game, distance, 0.5);
-    // Hydrogenic's random fan reaches wider than the fixed splash neighbors;
-    // keep its neighbor clear of the cone arc plus the bubble collision radius.
-    const neighbor = bot(game, distance, nozzle === 'W06' ? 3.5 : 2.9);
+    const neighbor = bot(game, distance, 2.9);
     game.player.water = 0;
     for (let i = 0; i < 10; i++) game.step(STEP, input);
     expect(game.splashes).toHaveLength(0);
@@ -67,6 +65,20 @@ for (const nozzle of NOZZLE_ORDER.filter((id) => id !== 'conductor' && id !== 'W
     expect(neighbor.hp).toBe(100);
   });
 }
+
+test('Hydrogenic bubble contact neither launches drops nor soaks before a shock burst', () => {
+  const input = { ...spray, aim: { x: 3.5, z: 0.5 } };
+  const game = yard('W06');
+  game.player.aim = { ...input.aim };
+  const primary = bot(game, 3.5, 0.5);
+  const neighbor = bot(game, 3.5, 3.5);
+  for (let i = 0; i < 120; i++) game.step(STEP, input);
+  expect(primary.hp).toBeLessThan(100);
+  expect(primary.wet).toBe(0);
+  expect(primary.soak ?? 0).toBe(0);
+  expect(neighbor.wet).toBe(0);
+  expect(game.splashes).toHaveLength(0);
+});
 
 test('W03 Baller launches drops only on its range-limit burst, never on a dry trigger', () => {
   const input = { ...spray, aim: { x: 10, z: 0.5 } };
@@ -102,7 +114,7 @@ test('Conductor arcs a target for a little damage without launching water drops'
   const game = yard('conductor');
   const primary = bot(game, 3.5, 0.5);
   game.step(STEP, spray);
-  expect(primary.hp).toBeCloseTo(96.8, 8);
+  expect(primary.hp).toBeCloseTo(99.68, 8);
   expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(1);
   expect(game.splashes).toHaveLength(0);
   expect(primary.wet).toBe(0);
@@ -155,7 +167,7 @@ test('a paid hit launches finite droplets that only wet, after release and a rea
   run(game, 5);
   expect(neighbor.hp).toBe(94);
   expect(untouched.wet).toBe(0);
-  expect(untouched.hp).toBeCloseTo(97.6, 8);
+  expect(untouched.hp).toBeCloseTo(99.76, 8);
   expect(game.events.filter((event) => event.kind === 'arc')).toHaveLength(3);
 });
 

@@ -19,7 +19,7 @@ import { Fight } from './fight';
 import { language, t } from './i18n';
 import {
   approachVelocity,
-  CONDUCTOR_CAPACITOR_CHARGE,
+  chargeCapacitor,
   CONDUCTOR_CAPACITOR_MAX,
   DASH_MIN_SPEED,
   GLIDE_MIN_SPEED,
@@ -1607,9 +1607,8 @@ export class Game implements GameView {
 
     const moved = Math.hypot(p.x - x, p.z - z);
     p.moving = Math.abs(p.x - x) + Math.abs(p.z - z) > 0.001;
-    if (moved > 0.001 && p.capacitor < CONDUCTOR_CAPACITOR_MAX) {
-      p.capacitor = Math.min(CONDUCTOR_CAPACITOR_MAX, p.capacitor + moved * CONDUCTOR_CAPACITOR_CHARGE);
-    }
+    const firing = this.phase === 'combat' && p.nozzle === 'conductor' && input.spray;
+    chargeCapacitor(p, moved, firing);
     p.aim.x = input.aim.x;
     p.aim.z = input.aim.z;
     p.pulseCooldown = Math.max(0, p.pulseCooldown - dt);

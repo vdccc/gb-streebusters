@@ -20,7 +20,11 @@ import { mountNozzles } from './nozzle-controls';
 import { casualPair, readPair } from './nozzle-pair';
 import { FieldKitHUD } from './survivors-ui';
 import { TankRack } from './tank-rack';
+import { ReplayRecorder, type ReplayActionBody, type ReplayFile } from './replay';
+import { ReplayVault } from './replay-store';
+import { ReplayLibrary, ReplayView, downloadReplay } from './replay-ui';
 import './style.css';
+import './replay.css';
 import './touch.css';
 import './title-screen.css';
 import './placement.css';
@@ -70,7 +74,24 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   const pin = query.get('route') ?? '';
   const fixedRoute = /^[1-6]$/.test(pin) ? Number(pin) : undefined;
   const sound = new Sound(query.get('music') === '0' ? null : packagedMusic);
-  const fieldKit = new FieldKitHUD(openFieldDraft);
+  const replayVault = new ReplayVault();
+  let replayRecorder: ReplayRecorder | null = null;
+  let replaySavedRevision = '';
+  let replaying = false;
+  let liveBeforeReplay: {
+    game: Game;
+    paused: PausePanel | null;
+    helper: boolean;
+    overview: boolean;
+  } | null = null;
+  let replayView: ReplayView;
+  let replayLibrary: ReplayLibrary;
+  const fieldKit = new FieldKitHUD(openFieldDraft, (action) => {
+    if (replaying || !game) return;
+    if (action.kind === 'reroll') noteAction({ kind: 'rerollDraft' });
+    else if (action.kind === 'later') noteAction({ kind: 'laterDraft' });
+    else noteAction({ kind: 'chooseCard', card: action.card });
+  });
   const preview = new Game();
   const settings = { ...DEFAULT_SETTINGS, ...load<Partial<Settings>>('settings', {}) };
   settings.graphics = graphicsMode(settings.graphics);
@@ -114,6 +135,62 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     glide: false,
     dash: false,
   };
+  let replayWrite: Promise<void> = Promise.resolve();
+
+  function noteAction(body: ReplayActionBody) {
+    if (replaying || !replayRecorder || !game) return;
+    replayRecorder.recordAction(game, body);
+  }
+
+  function startRecording() {
+    if (!game) return;
+    replayRecorder = new ReplayRecorder(game, pair);
+    replaySavedRevision = '';
+  }
+
+  function saveLiveReplay(force = false) {
+    if (replaying || !replayRecorder || !game) return replayWrite;
+    const revision = `${replayRecorder.tick}:${replayRecorder.actionCount}:${game.phase}`;
+    if (!force && revision === replaySavedRevision) return replayWrite;
+    const previousRevision = replaySavedRevision;
+    replaySavedRevision = revision;
+    const file = replayRecorder.toFile(game);
+    const id = replayRecorder.id;
+    replayWrite = replayVault.save(file, { id, keepId: id }).then(
+      () => {
+        replaySavedRevision = revision;
+      },
+      (error) => {
+        replaySavedRevision = previousRevision;
+        console.warn('Streetbusters could not store the replay.', error);
+      },
+    );
+    return replayWrite;
+  }
+
+  function stopRecording() {
+    if (!replayRecorder) return replayWrite;
+    const pending = saveLiveReplay(true);
+    replayRecorder = null;
+    replaySavedRevision = '';
+    return pending;
+  }
+
+  function downloadLiveReplay() {
+    if (replaying || !replayRecorder || !game) return;
+    try {
+      downloadReplay(replayRecorder.toFile(game));
+    } catch (error) {
+      console.warn('Streetbusters could not export the replay.', error);
+    }
+  }
+
+  function notePlacement(placed: boolean) {
+    if (!placed || !game || replaying) return;
+    const item = game.deployables.at(-1);
+    if (!item) return;
+    noteAction({ kind: 'place', build: item.kind, x: item.x, z: item.z });
+  }
 
   const isTouch = touchLayout();
   const buildGuide = new BuildGuide();
@@ -121,9 +198,10 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   let overview = false;
   const mapView = document.querySelector<HTMLButtonElement>('#map-view')!;
   const bearings = new Bearings(streets);
-  const drafting = () => Boolean(game?.survivors.choices.length);
+  const drafting = () => !replaying && Boolean(game?.survivors.choices.length);
   function openFieldDraft() {
-    if (!inField() || !game?.openFieldDraft()) return;
+    if (replaying || !inField() || !game?.openFieldDraft()) return;
+    noteAction({ kind: 'openDraft' });
     sound.unlock();
     clearInput('draft');
     fieldKit.draw(game);
@@ -162,12 +240,14 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   const nozzles = mountNozzles(
     pair,
     (next) => {
-      if (polygon) return;
+      if (polygon || replaying) return;
       pair = structuredClone(next);
       save('nozzlePair', pair);
       dashboard.nozzlePair(next);
-      if (game) game.equip(next);
-      else practice.select(pair.slots[pair.active], pair.mutators[pair.active]);
+      if (game) {
+        game.equip(next);
+        noteAction({ kind: 'equip', pair: next });
+      } else practice.select(pair.slots[pair.active], pair.mutators[pair.active]);
       if (!paused) focusStreet();
     },
     inField,
@@ -187,6 +267,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     button.addEventListener('click', () => {
       const choice = button.dataset.impeller;
       if (atBench() && (choice === 'pump' || choice === 'clutch') && game?.fitImpeller(choice)) {
+        noteAction({ kind: 'impeller', fitting: choice });
         drawImpeller();
         document.getElementById('close-bench')?.focus({ preventScroll: true });
       }
@@ -229,20 +310,29 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   mapView.addEventListener('click', () => setOverview(!overview));
 
   function useField() {
-    if (!game || paused || helper || drafting()) return;
+    if (replaying || !game || paused || helper || drafting()) return;
     if (polygon) {
       if (game.interaction)
         polygon.session.action({ kind: 'interact', interaction: game.interaction.kind });
       return;
     }
-    if (game.interact()) {
+    const interaction = game.interaction;
+    const opened = game.interact();
+    if (interaction) noteAction({ kind: 'interact', interaction: interaction.kind });
+    if (opened) {
       clearInput();
       helper = true;
     }
   }
 
   function inField() {
-    return !paused && !helper && !drafting() && (game?.phase === 'prep' || game?.phase === 'combat');
+    return (
+      !replaying &&
+      !paused &&
+      !helper &&
+      !drafting() &&
+      (game?.phase === 'prep' || game?.phase === 'combat')
+    );
   }
 
   function pressBurst() {
@@ -278,7 +368,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
         press: () => {
           if (!game || !inField()) return;
           sound.unlock();
-          game.useEmergencyTank();
+          if (game.useEmergencyTank()) noteAction({ kind: 'useTank' });
           focusStreet();
         },
       },
@@ -304,7 +394,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
         const tile = streets.aim(x, y);
         if (!tile) return;
         sound.unlock();
-        buildGuide.tap(game, tile);
+        notePlacement(buildGuide.tap(game, tile));
       },
       // Both gestures mirror the quick-action buttons: Counterjet fires an instant
       // burst, Dash asks the game to dash along the current slide vector.
@@ -351,6 +441,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
       active.stopHose();
       active.player.thrusting = false;
       active.player.moving = false;
+      if (!replaying) noteAction({ kind: 'clearInput' });
     }
   }
 
@@ -364,6 +455,8 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     start: Game['start'] = 'campaign',
     variationSeed = Math.floor(Math.random() * 4294967296),
   ) {
+    if (replaying) return;
+    void stopRecording();
     practice.stop();
     clearInput();
     setOverview(false);
@@ -371,6 +464,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     nozzles.set(structuredClone(pair), game);
     dashboard.nozzlePair(pair);
     game.equip(pair);
+    startRecording();
     aimAt = null;
     pointer = null;
     Object.assign(input.aim, game.player.aim);
@@ -382,6 +476,10 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   }
 
   function pause(panel: PausePanel = 'settings') {
+    if (replaying) {
+      replayView.pause();
+      return;
+    }
     if (polygon) return polygon.pause();
     if (!game && panel === 'bench') {
       practice.stop();
@@ -394,30 +492,38 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     clearInput();
     if (panel === 'bench') nozzles.set(nozzles.current(), game);
     paused = panel;
+    void saveLiveReplay();
   }
 
   function resume() {
+    if (replaying) return;
     paused = null;
     sound.unlock();
     if (game) focusStreet();
   }
 
   function skip() {
-    if (paused || helper || drafting()) return;
+    if (replaying || paused || helper || drafting()) return;
+    const canSkip = !!game && game.phase === 'prep' && !game.survivors.choices.length;
     game?.skip();
+    if (canSkip) noteAction({ kind: 'skip' });
     focusStreet();
   }
 
   function chooseUpgrade(id: UpgradeId) {
-    if (paused || !game?.buyUpgrade(id)) return;
+    if (replaying || paused || !game?.buyUpgrade(id)) return;
+    noteAction({ kind: 'upgrade', upgrade: id });
     clearInput();
     buildGuide.reset();
     focusStreet();
   }
 
   function pickTool(kind: BuildKind) {
+    if (replaying) return;
     if (!paused && !helper) {
+      const canSelect = !!game && game.phase === 'prep' && !game.survivors.choices.length;
       game?.select(kind);
+      if (canSelect) noteAction({ kind: 'select', build: kind });
       mouseOnStreet = false;
       buildGuide.reset();
     }
@@ -436,7 +542,9 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
       pause: () => pause(),
       openBench: () => pause('bench'),
       menu: () => {
+        if (replaying) return;
         clearInput();
+        void stopRecording();
         game = null;
         nozzles.set(structuredClone(pair));
         dashboard.nozzlePair(pair);
@@ -446,18 +554,33 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
         paused = null;
       },
       restart: () => {
+        if (replaying) return;
         if (game) begin(game.short, game.route, game.start, game.variationSeed);
       },
       skip,
       select: pickTool,
       upgrade: chooseUpgrade,
       repairProperties: (index) => {
-        if (!paused && !helper && !drafting() && game?.repairProperties(index)) focusStreet();
+        if (replaying || paused || helper || drafting()) return;
+        if (!game?.repairProperties(index)) return;
+        noteAction({
+          kind: 'repairProperties',
+          ...(index === undefined ? {} : { index }),
+        });
+        focusStreet();
       },
       repairMech: (site) => {
-        if (paused || helper || drafting() || game?.phase !== (site === 'field' ? 'prep' : 'upgrade'))
+        if (
+          replaying ||
+          paused ||
+          helper ||
+          drafting() ||
+          game?.phase !== (site === 'field' ? 'prep' : 'upgrade')
+        )
           return;
-        if (game.repairMech() && site === 'field') focusStreet();
+        if (!game.repairMech()) return;
+        noteAction({ kind: 'repairMech' });
+        if (site === 'field') focusStreet();
       },
       settings: (patch) => {
         Object.assign(settings, patch);
@@ -479,17 +602,117 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   );
 
   const tankRack = new TankRack((action) => {
-    if (!game || paused || helper || drafting()) return;
-    if (action !== 'use') game.buyEmergencyTank(action === 'buy-all');
-    else game.useEmergencyTank();
+    if (replaying || !game || paused || helper || drafting()) return;
+    if (action !== 'use') {
+      if (game.buyEmergencyTank(action === 'buy-all'))
+        noteAction({ kind: 'buyTank', all: action === 'buy-all' });
+    } else if (game.useEmergencyTank()) noteAction({ kind: 'useTank' });
     focusStreet();
   });
   mobileHud = new MobileHud();
   new FullscreenControl();
 
+  replayView = new ReplayView({ onExit: exitReplay });
+  replayLibrary = new ReplayLibrary({
+    vault: replayVault,
+    onWatch: (file) => startReplay(file),
+  });
+  document.getElementById('open-replays')!.addEventListener('click', () => {
+    if (replaying || game || polygon) return;
+    practice.stop();
+    void replayLibrary.openSheet();
+  });
+  document.getElementById('pause-replays')!.addEventListener('click', () => {
+    if (replaying || !game) return;
+    void saveLiveReplay();
+    void replayLibrary.openSheet();
+  });
+  document.getElementById('pause-save-replay')!.addEventListener('click', () => {
+    downloadLiveReplay();
+  });
+
+  function startReplay(file: ReplayFile) {
+    if (replaying || polygon) return;
+    try {
+      replayView.open(file);
+    } catch (error) {
+      void replayLibrary.showError(
+        t(
+          `Could not play replay: ${error instanceof Error ? error.message : String(error)}`,
+          `Не удалось воспроизвести повтор: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+      );
+      return;
+    }
+    const restore = game ? { game, paused, helper, overview } : null;
+    if (restore) void saveLiveReplay(true);
+    else practice.stop();
+    replaying = true;
+    liveBeforeReplay = restore;
+    paused = null;
+    helper = false;
+    overview = false;
+    game = replayView.game;
+    keys.clear();
+    dashDirection = undefined;
+    mouseCapture = undefined;
+    pendingPress = null;
+    touchPress = null;
+    input.spray = false;
+    input.burst = false;
+    input.pulse = false;
+    input.glide = false;
+    input.dash = false;
+    elapsed = 0;
+    previous = performance.now();
+    document.getElementById('hud')!.inert = true;
+    document.getElementById('replay-play')?.focus({ preventScroll: true });
+  }
+
+  function exitReplay() {
+    if (!replaying) return;
+    replayView.close();
+    replaying = false;
+    document.body.classList.remove('in-replay');
+    const restore = liveBeforeReplay;
+    liveBeforeReplay = null;
+    const hud = document.getElementById('hud')!;
+    hud.inert = false;
+    keys.clear();
+    dashDirection = undefined;
+    pendingPress = null;
+    touchPress = null;
+    input.spray = false;
+    input.burst = false;
+    input.pulse = false;
+    input.glide = false;
+    input.dash = false;
+    elapsed = 0;
+    previous = performance.now();
+    if (restore) {
+      game = restore.game;
+      paused = restore.paused;
+      helper = restore.helper;
+      overview = restore.overview;
+      buildGuide.reset();
+      return;
+    }
+    game = null;
+    paused = null;
+    helper = false;
+    overview = false;
+    aimAt = null;
+    pointer = null;
+    mapView.setAttribute('aria-pressed', 'false');
+    buildGuide.reset();
+    nozzles.set(structuredClone(pair));
+    dashboard.nozzlePair(pair);
+    practice.select(pair.slots[pair.active], pair.mutators[pair.active]);
+  }
+
   const labButton = document.querySelector<HTMLButtonElement>('#polygon')!;
   labButton.addEventListener('click', () => {
-    if (game || polygon) return;
+    if (game || polygon || replaying) return;
     sound.unlock();
     practice.stop();
     clearInput();
@@ -533,6 +756,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   }
 
   function aimPointer(event: PointerEvent) {
+    if (replaying) return;
     if (polygon && event.target !== canvas) return;
     if (event.pointerType === 'touch') return;
     mouseOnStreet = event.target === canvas;
@@ -572,13 +796,15 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     if (pointer) aimAt = streets.aim(pointer.x, pointer.z);
   });
   canvas.addEventListener('pointerdown', (event) => {
-    if (!game || paused || helper || drafting()) return;
+    if (replaying || !game || paused || helper || drafting()) return;
     if (polygon?.session.paused) return;
     if (event.pointerType === 'touch') return;
     aimPointer(event);
     focusStreet();
     sound.unlock();
-    if (game?.phase === 'prep' && event.button === 0 && aimAt) buildGuide.attempt(game, aimAt);
+    if (game?.phase === 'prep' && event.button === 0 && aimAt) {
+      notePlacement(buildGuide.attempt(game, aimAt));
+    }
     if (game?.phase !== 'combat') return;
     if (event.button === 0) pressMouse(event);
     if (event.button === 2) pressBurst();
@@ -611,6 +837,39 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
   window.addEventListener('keydown', (event) => {
+    if (replayLibrary.isOpen()) return;
+    if (replaying) {
+      if (event.code === 'Escape' && !event.repeat) {
+        event.preventDefault();
+        exitReplay();
+        return;
+      }
+      const interactive =
+        event.target instanceof HTMLElement &&
+        !!event.target.closest('button, input, select, textarea, a[href]');
+      if (interactive || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.code === 'Space') {
+        event.preventDefault();
+        if (!event.repeat) replayView.toggle();
+      } else if (event.code === 'ArrowRight') {
+        event.preventDefault();
+        if (!event.repeat) replayView.step(1);
+      } else if (event.code === 'ArrowLeft') {
+        event.preventDefault();
+        if (!event.repeat) replayView.step(-1);
+      } else if (
+        MOVEMENT[event.code] ||
+        event.code === 'KeyF' ||
+        event.code === 'KeyQ' ||
+        event.code === 'KeyE' ||
+        event.code === 'KeyR' ||
+        event.code === 'Enter' ||
+        /^Digit/.test(event.code)
+      ) {
+        event.preventDefault();
+      }
+      return;
+    }
     if (!game && paused === 'bench' && event.key === 'Escape') {
       event.preventDefault();
       resume();
@@ -687,7 +946,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
       return;
     }
     if (code === 'KeyE') useField();
-    if (code === 'KeyR') game.useEmergencyTank();
+    if (code === 'KeyR' && game.useEmergencyTank()) noteAction({ kind: 'useTank' });
     if (code === 'Space' && game.phase === 'combat') input.pulse = true;
     const kind = BINDINGS[code];
     if (kind) pickTool(kind);
@@ -696,11 +955,23 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
   window.addEventListener('keyup', (event) => keys.delete(event.code));
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return;
+    if (replaying) {
+      replayView.pause();
+      return;
+    }
     if (!game) practice.stop();
     if (!helper) pause();
     clearInput();
+    if (game && replayRecorder && !paused) void saveLiveReplay();
+  });
+  window.addEventListener('pagehide', () => {
+    if (!replaying && game && replayRecorder) void saveLiveReplay();
   });
   window.addEventListener('blur', () => {
+    if (replaying) {
+      replayView.pause();
+      return;
+    }
     polygon?.pause();
     if (!game) practice.stop();
     clearInput();
@@ -710,13 +981,18 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     const frameSeconds = (now - previous) / 1000;
     const dt = Math.max(0, Math.min(0.1, frameSeconds));
     previous = now;
+    if (replaying) {
+      replayView.frame(dt);
+      const replayGame = replayView.game;
+      if (replayGame) game = replayGame;
+    }
     if (polygon && game !== polygon.session.game) {
       clearInput();
       game = polygon.session.game;
       aimAt = pointer = null;
       Object.assign(input.aim, game.player.aim);
     }
-    if (!game && practice.running) {
+    if (!replaying && !game && practice.running) {
       elapsed += dt;
       while (elapsed >= STEP && practice.running) {
         practice.step();
@@ -750,7 +1026,7 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
         (burstButton.hidden ? 0 : 1) + (pulseButton.hidden ? 0 : 1) + 1 + (tankButton.hidden ? 0 : 1),
       );
     }
-    if (game && (polygon || (!paused && !helper && !drafting()))) {
+    if (!replaying && game && (polygon || (!paused && !helper && !drafting()))) {
       const dx =
         +Boolean(keys.has('KeyD') || keys.has('ArrowRight')) -
         +Boolean(keys.has('KeyA') || keys.has('ArrowLeft'));
@@ -799,7 +1075,9 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
         input.x = dashDirection?.[0] ?? moveX;
         input.z = dashDirection?.[1] ?? moveZ;
         sampleHose();
+        replayRecorder?.beforeStep(input);
         game.step(STEP, input);
+        replayRecorder?.afterStep(game);
         dashDirection = undefined;
         input.burst = false;
         input.pulse = false;
@@ -809,12 +1087,15 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
           if (game.phase === 'prep') nozzles.set(nozzles.current(), game);
           clearInput('phase');
           buildGuide.reset();
+          if (game.phase === 'eviction' || game.phase === 'defeat') void saveLiveReplay();
+          if (game.phase === 'summary') void stopRecording();
         }
       }
     }
-    if (!polygon && game && !endingRecorded && (game.evicted || game.phase === 'defeat'))
+    if (!polygon && game && !replaying && !endingRecorded && (game.evicted || game.phase === 'defeat'))
       recordEnding(game);
     if (
+      !replaying &&
       game?.build &&
       game.phase === 'prep' &&
       !paused &&
@@ -826,23 +1107,33 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     ) {
       buildGuide.hover(streets.aim(pointer.x, pointer.z));
     }
-    const placement = buildGuide.draw(paused || helper || polygon ? null : game, isTouch());
-    if (!polygon) desk.draw(game, paused, helper, game?.short ? best.short : best.normal, placement);
+    const placement = buildGuide.draw(replaying || paused || helper || polygon ? null : game, isTouch());
+    if (!polygon)
+      desk.draw(
+        game,
+        replaying ? null : paused,
+        replaying ? false : helper,
+        game?.short ? best.short : best.normal,
+        placement,
+        replaying,
+      );
     else {
       document.getElementById('dispatch')!.hidden = true;
       document.getElementById('hud')!.hidden = false;
     }
-    catalogue(paused === 'settings' ? game : null);
+    if (replaying) document.getElementById('hud')!.inert = true;
+    catalogue(!replaying && paused === 'settings' ? game : null);
     if (game && !polygon) tankRack.draw(game);
     if (!polygon) drawImpeller();
     burstMeter.draw(playing && game?.phase === 'combat' ? game.player : null, pointer, isTouch());
-    fieldKit.draw(game && !polygon && !paused && !helper ? game : null);
+    fieldKit.draw(game && !polygon && !paused && !helper && !replaying ? game : null);
     const camera = !game ? 'attract' : overview ? 'district' : isTouch() ? 'follow' : 'field';
     if (!document.hidden && !paused && !helper) streets.sampleFrame(frameSeconds);
     streets.draw(game ?? preview, dt, settings.reduced, camera, placement);
     bearings.draw(polygon ? null : game, overview);
     if (game) {
-      const audible = !paused && !helper && !drafting() && !polygon?.session.paused && !document.hidden;
+      const audible =
+        !replaying && !paused && !helper && !drafting() && !polygon?.session.paused && !document.hidden;
       const menuMix = paused === 'settings' || game.phase === 'upgrade' || drafting();
       sound.render(
         game.events,
@@ -874,8 +1165,34 @@ function startStreet(canvas: HTMLCanvasElement, streets: Streets, query: URLSear
     requestAnimationFrame(update);
   }
 
+  async function openQueryReplay(id: string) {
+    try {
+      let file: ReplayFile | null = null;
+      if (id === 'latest') {
+        const items = await replayVault.list();
+        if (items[0]) file = await replayVault.load(items[0].id);
+      } else {
+        file = await replayVault.load(id);
+      }
+      if (file) startReplay(file);
+      else
+        await replayLibrary.showError(
+          t('No stored replay matched that link.', 'По этой ссылке не найден сохранённый повтор.'),
+        );
+    } catch (error) {
+      await replayLibrary.showError(
+        t(
+          `Could not load replay: ${error instanceof Error ? error.message : String(error)}`,
+          `Не удалось загрузить повтор: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+      );
+    }
+  }
+
   const short = query.get('short') === '1';
-  if (query.get('yokai') === '1') begin(short, fixedRoute, 'yokai');
+  const replayParam = query.get('replay');
+  if (replayParam) void openQueryReplay(replayParam);
+  else if (query.get('yokai') === '1') begin(short, fixedRoute, 'yokai');
   else if (query.get('crane') === '1' || query.get('spider-crane') === '1')
     begin(short, fixedRoute, 'crane');
   else if (short) begin(true);

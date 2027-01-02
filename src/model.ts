@@ -91,7 +91,7 @@ export interface Player extends Point {
   hp: number;
   water: number;
   tank: number;
-  /** Chain Conductor capacitor reserve, 0..CONDUCTOR_CAPACITOR_MAX. Recharged by movement. */
+  /** Chain Conductor capacitor reserve, 0..CONDUCTOR_CAPACITOR_MAX. Recharged by movement while not firing. */
   capacitor: number;
   pulseCooldown: number;
   perfectFlash: number;

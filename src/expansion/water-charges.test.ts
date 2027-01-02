@@ -7,6 +7,7 @@ import {
   isFullyRusted,
   rustStrength,
 } from '../corrosion';
+import { UNITS } from '../content';
 import { Game } from '../game';
 import { cellAt } from '../grid';
 import { enemyHardness, hardnessDamageScale } from '../hardness';
@@ -20,7 +21,7 @@ import { SpiderCrane } from '../spider-crane';
 import type { Frame } from './behavior';
 import type { Enemy, EnemyKind } from '../model';
 import { entries as reworked } from './mod-reworked';
-import { entries } from './water-charges';
+import { Hydrogenic, entries, hydrogenicBurstDamage } from './water-charges';
 
 function lane(id: keyof typeof entries, edits: readonly RuleEdit[] = []) {
   const rules = edits.length ? applyEdits(DEFAULT_RULES, edits) : undefined;
@@ -89,7 +90,20 @@ function lane(id: keyof typeof entries, edits: readonly RuleEdit[] = []) {
   function select(id: string) {
     Object.assign(game.player, { mutator: id });
   }
-  return { game, frame, ticks, spawn, bot, effect, pressure, select };
+  function attached(target: { id: number | string }) {
+    for (let i = game.effects.length - 1; i >= 0; i--) {
+      const mark = game.effects[i] as unknown as Record<string, unknown>;
+      if (
+        mark.source === 'W06' &&
+        mark.shape === 'disk' &&
+        mark.bubble !== true &&
+        mark.target === target.id
+      )
+        return Number(mark.bubbles ?? 0);
+    }
+    return 0;
+  }
+  return { game, frame, ticks, spawn, bot, effect, pressure, select, attached };
 }
 
 test('all three nozzles share the stock Needle reach', () => {
@@ -326,7 +340,9 @@ test('Hydrogenic tuning ships a dense, tiny-damage stream at 8.5 L/s', () => {
   expect(tuning.cost.shipped).toBeCloseTo(0.085, 10);
   expect(tuning.damage.shipped).toBeCloseTo(0.1, 10);
   expect(tuning.interval.shipped).toBe(6);
-  expect(tuning.burst.shipped).toBe(24);
+  expect(tuning.burst.shipped).toBe(8);
+  expect(tuning.capacity.shipped).toBe(15);
+  expect(tuning.capacityMax.shipped).toBe(15);
   // 10 bubbles per emission at 10 emissions/s: ~10x the old one-bubble density,
   // 8.5 L/s total (170 L over 20 s).
   expect(tuning.bubbles.shipped * tuning.cost.shipped).toBeCloseTo(0.85, 10);
@@ -523,12 +539,13 @@ test('Hydrogenic marks bubbled boss parts at their own positions', () => {
   expect(extra(attach!).bubbles as number).toBeGreaterThan(0);
 });
 
-test('Hydrogenic saturates small hulls at 5 and large hulls at 30 bubbles', () => {
+test('Hydrogenic saturates every hull at 15 bubbles', () => {
   const small = lane('W06', [{ kind: 'number', key: 'mechanic.W06.missChance', value: 0 }]);
   const clerk = small.bot(3, 0, 'clerk', 1000);
   small.ticks(320, true);
-  expect(1000 - clerk.hp).toBeCloseTo(5 * entries.W06.tuning.damage.shipped, 6);
-  expect(1000 - clerk.hp).toBeLessThan(1);
+  expect(small.attached(clerk)).toBe(15);
+  expect(1000 - clerk.hp).toBeCloseTo(15 * entries.W06.tuning.damage.shipped, 6);
+  expect(1000 - clerk.hp).toBeLessThan(2);
 
   const large = lane('W06', [{ kind: 'number', key: 'mechanic.W06.missChance', value: 0 }]);
   const market = large.bot(4, 0, 'market', 1000);
@@ -540,12 +557,140 @@ test('Hydrogenic saturates small hulls at 5 and large hulls at 30 bubbles', () =
     width: rules.mechanic.W06.width,
     pressure: 1,
   });
-  expect(1000 - market.hp).toBeCloseTo(30 * entries.W06.tuning.damage.shipped * hullScale, 5);
-  expect(1000 - market.hp).toBeLessThan(1);
+  expect(large.attached(market)).toBe(15);
+  expect(1000 - market.hp).toBeCloseTo(15 * entries.W06.tuning.damage.shipped * hullScale, 5);
+  expect(1000 - market.hp).toBeLessThan(2);
+});
+
+test('Hydrogenic bubbles attach and saturate without soaking the hull', () => {
+  const { bot, ticks, attached } = lane('W06', [
+    { kind: 'number', key: 'mechanic.W06.missChance', value: 0 },
+  ]);
+  const target = bot(3, 0, 'clerk', 1000);
+  ticks(320, true);
+  expect(attached(target)).toBe(15);
+  expect(target.wet).toBe(0);
+  expect(target.soak ?? 0).toBe(0);
+  expect(target.soakTick).toBeUndefined();
+  expect(1000 - target.hp).toBeCloseTo(15 * entries.W06.tuning.damage.shipped, 6);
+});
+
+test('Hydrogenic burst is tiny up to 10 bubbles, ramps 11-15 and caps at 240 HP', () => {
+  const base = entries.W06.tuning.burst.shipped;
+  const table = Array.from({ length: 16 }, (_, n) => hydrogenicBurstDamage(n, base));
+  expect(table).toEqual([0, 1, 1, 2, 3, 4, 5, 6, 7, 9, 10, 19, 47, 93, 157, 240]);
+  expect(hydrogenicBurstDamage(5, base)).toBeGreaterThan(hydrogenicBurstDamage(1, base));
+  expect(hydrogenicBurstDamage(5, base)).toBeLessThanOrEqual(6);
+  expect(hydrogenicBurstDamage(10, base) * 1.57).toBeLessThan(18);
+  expect(hydrogenicBurstDamage(11, base)).toBeGreaterThan(hydrogenicBurstDamage(10, base));
+  expect(hydrogenicBurstDamage(15, base)).toBe(240);
+  expect(hydrogenicBurstDamage(20, base)).toBe(240);
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]) {
+    const run = lane('W06', [
+      { kind: 'number', key: 'mechanic.W06.missChance', value: 0 },
+      { kind: 'number', key: 'mechanic.W06.capacity', value: n },
+      { kind: 'number', key: 'mechanic.W06.capacityMax', value: n },
+    ]);
+    const target = run.bot(3, 0, 'clerk', 10000);
+    run.ticks(500, true);
+    expect(run.attached(target)).toBe(n);
+    expect(target.wet).toBe(0);
+    const before = target.hp;
+    run.pressure(target);
+    expect(before - target.hp).toBeCloseTo(hydrogenicBurstDamage(n, base), 5);
+    expect(target.wet).toBeGreaterThan(0);
+  }
+});
+
+test('full-health light bots survive 1-10 bubble bursts at base and maximum pressure', () => {
+  const base = entries.W06.tuning.burst.shipped;
+  const contact = entries.W06.tuning.damage.shipped;
+  expect([1, 2, 5, 10, 11, 15].map((n) => hydrogenicBurstDamage(n, base))).toEqual([
+    1, 1, 4, 10, 19, 240,
+  ]);
+  for (const force of [0, 3]) {
+    const boost = 1 + 0.19 * force;
+    for (const kind of ['courier', 'clerk', 'sludge'] as const) {
+      const hp = UNITS[kind].hp;
+      for (let n = 1; n <= 10; n++) {
+        const run = lane('W06', [
+          { kind: 'number', key: 'mechanic.W06.missChance', value: 0 },
+          { kind: 'number', key: 'mechanic.W06.capacity', value: n },
+          { kind: 'number', key: 'mechanic.W06.capacityMax', value: n },
+        ]);
+        run.game.levels.force = force;
+        const target = run.bot(3, 0, kind, hp);
+        run.ticks(320, true);
+        expect(run.attached(target)).toBe(n);
+        expect(target.hp).toBeGreaterThan(0);
+        run.pressure(target);
+        expect(target.hp).toBeGreaterThan(0);
+        expect(target.hp).toBeCloseTo(hp - (hydrogenicBurstDamage(n, base) + n * contact) * boost, 4);
+      }
+    }
+  }
+});
+
+test('Hydrogenic chain detonations scale by each victim own attached bubbles', () => {
+  const { game, bot, ticks, pressure, attached } = lane('W06', [
+    { kind: 'number', key: 'mechanic.W06.missChance', value: 0 },
+  ]);
+  const small = bot(3, 0, 'clerk', 10000);
+  const medium = bot(4, 0, 'sludge', 10000);
+  ticks(500, true);
+  expect(attached(small)).toBe(15);
+  expect(attached(medium)).toBe(15);
+  const before = [small.hp, medium.hp];
+  pressure(small);
+  expect(game.events.filter((event) => event.kind === 'burst')).toHaveLength(2);
+  const blast =
+    hydrogenicBurstDamage(15, entries.W06.tuning.burst.shipped) +
+    hydrogenicBurstDamage(15, entries.W06.tuning.burst.shipped);
+  expect(small.hp).toBeCloseTo(before[0] - blast, 5);
+  expect(medium.hp).toBeCloseTo(before[1] - blast, 5);
+  expect(small.wet).toBeGreaterThan(0);
+  expect(medium.wet).toBeGreaterThan(0);
+  expect(medium.soak).toBeCloseTo(1, 5);
+});
+
+test('Hydrogenic electric discharge bursts and soaks, while Oxygenic refuses', () => {
+  const basic = lane('W06', [{ kind: 'number', key: 'mechanic.W06.missChance', value: 0 }]);
+  const target = basic.bot(3, 0, 'clerk', 1000);
+  basic.ticks(320, true);
+  const count = basic.attached(target);
+  expect(count).toBe(15);
+  const before = target.hp;
+  const handler = basic.effect as Hydrogenic;
+  expect(handler.discharge(basic.game.combat, target)).toBe(1);
+  expect(before - target.hp).toBeCloseTo(
+    hydrogenicBurstDamage(count, entries.W06.tuning.burst.shipped),
+    5,
+  );
+  expect(target.wet).toBeGreaterThan(0);
+  expect(handler.discharge(basic.game.combat, target)).toBe(0);
+  expect(target.hp).toBeCloseTo(
+    before - hydrogenicBurstDamage(count, entries.W06.tuning.burst.shipped),
+    5,
+  );
+
+  const oxy = lane('W06', [{ kind: 'number', key: 'mechanic.W06.missChance', value: 0 }]);
+  oxy.select('M29');
+  const corroded = oxy.bot(3, 0, 'clerk', 1000);
+  oxy.ticks(320, true);
+  expect(oxy.attached(corroded)).toBe(15);
+  expect(corroded.wet).toBe(0);
+  expect(corroded.soak ?? 0).toBe(0);
+  const hp = corroded.hp;
+  const oxyHandler = oxy.effect as Hydrogenic;
+  expect(oxyHandler.discharge(oxy.game.combat, corroded)).toBe(0);
+  expect(corroded.hp).toBe(hp);
+  expect(corroded.wet).toBe(0);
+  expect(corroded.soak ?? 0).toBe(0);
+  expect(corroded.corrosion ?? 0).toBeGreaterThan(0);
 });
 
 test('Hydrogenic single emissions barely scratch hulls while chain bursts stay heavy', () => {
-  const { bot, ticks, pressure } = lane('W06', [
+  const { bot, ticks, pressure, attached } = lane('W06', [
     { kind: 'number', key: 'mechanic.W06.missChance', value: 0 },
   ]);
   const target = bot(2, 0, 'clerk', 1000);
@@ -554,12 +699,19 @@ test('Hydrogenic single emissions barely scratch hulls while chain bursts stay h
   const scratched = 1000 - target.hp;
   expect(scratched).toBeGreaterThan(0);
   expect(scratched).toBeLessThanOrEqual(
-    entries.W06.tuning.bubbles.shipped * entries.W06.tuning.damage.shipped,
+    entries.W06.tuning.bubbles.shipped * entries.W06.tuning.damage.shipped + 1e-9,
   );
-  expect(scratched).toBeLessThan(1);
+  expect(scratched).toBeLessThan(2);
+  const count = attached(target);
+  expect(count).toBeGreaterThanOrEqual(1);
+  expect(count).toBeLessThanOrEqual(entries.W06.tuning.capacity.shipped);
+  const before = target.hp;
   pressure(target);
-  expect(target.hp).toBeCloseTo(1000 - scratched - entries.W06.tuning.burst.shipped, 5);
-  expect(entries.W06.tuning.burst.shipped).toBeGreaterThanOrEqual(20);
+  expect(before - target.hp).toBeCloseTo(
+    hydrogenicBurstDamage(count, entries.W06.tuning.burst.shipped),
+    5,
+  );
+  expect(target.wet).toBeGreaterThan(0);
 });
 
 test('Hydrogenic passes about one quarter of bubbles through each hull', () => {
@@ -598,40 +750,56 @@ test('Hydrogenic passes about one quarter of bubbles through each hull', () => {
 });
 
 test('Hydrogenic pulse or counterjet detonates bubbled bots in a chain and consumes bubbles', () => {
-  const { game, bot, ticks, pressure } = lane('W06', [
+  const { game, bot, ticks, pressure, attached } = lane('W06', [
     { kind: 'number', key: 'mechanic.W06.missChance', value: 0 },
   ]);
-  const first = bot(3),
-    second = bot(4);
+  const first = bot(3, 0, 'clerk', 1000);
+  const second = bot(4, 0, 'clerk', 1000);
   ticks(120);
   ticks(30, false);
-  expect(first.hp).toBeLessThan(100);
-  expect(second.hp).toBeLessThan(100);
+  expect(first.hp).toBeLessThan(1000);
+  expect(second.hp).toBeLessThan(1000);
+  expect(attached(first)).toBe(15);
+  expect(attached(second)).toBe(15);
+  expect(first.wet).toBe(0);
+  expect(second.wet).toBe(0);
   const before = [first.hp, second.hp];
   pressure(first);
   const bursts = game.events.filter((event) => event.kind === 'burst');
   expect(bursts.length).toBe(2);
-  expect(first.hp).toBeCloseTo(before[0] - 2 * entries.W06.tuning.burst.shipped, 5);
-  expect(second.hp).toBeCloseTo(before[1] - 2 * entries.W06.tuning.burst.shipped, 5);
+  const blast = hydrogenicBurstDamage(15, entries.W06.tuning.burst.shipped);
+  expect(first.hp).toBeCloseTo(before[0] - 2 * blast, 5);
+  expect(second.hp).toBeCloseTo(before[1] - 2 * blast, 5);
+  expect(first.wet).toBeGreaterThan(0);
+  expect(second.wet).toBeGreaterThan(0);
+  expect(first.soak).toBeCloseTo(1, 5);
   const after = [first.hp, second.hp];
+  const wet = [first.wet, second.wet];
   pressure(first);
   expect(game.events.filter((event) => event.kind === 'burst').length).toBe(2);
   expect([first.hp, second.hp]).toEqual(after);
+  expect([first.wet, second.wet]).toEqual(wet);
 });
 
 test('Hydrogenic ability hook reacts to pulse and counterjet for bubbled hulls in reach', () => {
   for (const source of ['pulse', 'counterjet'] as const) {
-    const { game, bot, ticks, effect } = lane('W06', [
+    const { game, bot, ticks, effect, attached } = lane('W06', [
       { kind: 'number', key: 'mechanic.W06.missChance', value: 0 },
     ]);
     Object.assign(game.player, { aim: { x: 12, z: 0.5 } });
-    const target = bot(2);
+    const target = bot(2, 0, 'clerk', 1000);
     ticks(1);
     ticks(20, false);
-    expect(target.hp).toBeLessThan(100);
+    expect(target.hp).toBeLessThan(1000);
+    const count = attached(target);
+    expect(count).toBeGreaterThanOrEqual(1);
     const before = target.hp;
     effect.ability!(game.combat, source);
-    expect(target.hp).toBeCloseTo(before - entries.W06.tuning.burst.shipped, 5);
+    expect(target.hp).toBeCloseTo(
+      before - hydrogenicBurstDamage(count, entries.W06.tuning.burst.shipped),
+      5,
+    );
+    expect(target.wet).toBeGreaterThan(0);
     expect(game.events.some((event) => event.kind === 'burst')).toBe(true);
   }
 });
@@ -672,7 +840,7 @@ test('Hydrogenic bubbles attach to and damage an exposed boss coupling', () => {
 });
 
 test('Hydrogenic pulse detonates bubbles on an exposed boss coupling', () => {
-  const { game, effect, ticks } = lane('W06', [
+  const { game, effect, ticks, attached } = lane('W06', [
     { kind: 'number', key: 'mechanic.W06.missChance', value: 0 },
   ]);
   const crane = new SpiderCrane(game);
@@ -683,10 +851,12 @@ test('Hydrogenic pulse detonates bubbles on an exposed boss coupling', () => {
   game.receiver = crane;
   ticks(1);
   ticks(30, false);
-  const attached = face.hp;
-  expect(attached).toBeLessThan(1000);
+  const hp = face.hp;
+  expect(hp).toBeLessThan(1000);
+  const count = attached(face);
+  expect(count).toBeGreaterThanOrEqual(1);
   effect.ability!(game.combat, 'pulse');
-  expect(attached - face.hp).toBeCloseTo(entries.W06.tuning.burst.shipped, 5);
+  expect(hp - face.hp).toBeCloseTo(hydrogenicBurstDamage(count, entries.W06.tuning.burst.shipped), 5);
   expect(game.events.filter((event) => event.kind === 'burst')).toHaveLength(1);
   const after = face.hp;
   effect.ability!(game.combat, 'pulse');
@@ -1072,12 +1242,20 @@ test('Oxygenic suppresses pulse and counterjet detonation while bubbles still co
   expect(first.hp).toBeLessThan(100);
   expect(second.hp).toBeLessThan(100);
   const before = [first.hp, second.hp];
+  expect(first.wet).toBe(0);
+  expect(first.soak ?? 0).toBe(0);
+  expect(second.wet).toBe(0);
+  expect(second.soak ?? 0).toBe(0);
   pressure(first);
   pressure(second, 'counterjet');
   effect.ability!(game.combat, 'pulse');
   effect.ability!(game.combat, 'counterjet');
   expect([first.hp, second.hp]).toEqual(before);
   expect(game.events.filter((event) => event.kind === 'burst')).toHaveLength(0);
+  expect(first.wet).toBe(0);
+  expect(first.soak ?? 0).toBe(0);
+  expect(second.wet).toBe(0);
+  expect(second.soak ?? 0).toBe(0);
   expect(first.corrosion ?? 0).toBeGreaterThan(0);
   expect(second.corrosion ?? 0).toBeGreaterThan(0);
 });
@@ -1093,6 +1271,8 @@ test('Oxygenic applies corrosion level 1 when no corrosion gear is fitted', () =
   ticks(130, false);
   expect(target.corrosion).toBeCloseTo(FULL_RUST, 5);
   expect(isFullyRusted(target.corrosion)).toBe(true);
+  expect(target.wet).toBe(0);
+  expect(target.soak ?? 0).toBe(0);
   expect(target.stun ?? 0).toBe(0);
   expect('rustHold' in target && typeof target.rustHold === 'number').toBe(true);
   if ('rustHold' in target && typeof target.rustHold === 'number')

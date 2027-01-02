@@ -15,7 +15,7 @@ import { SpiderCrane } from '../spider-crane';
 import { ThreatRack } from '../threats';
 import { Yokai } from '../yokai';
 import type { Frame } from './behavior';
-import { entries } from './water-charges';
+import { entries, hydrogenicBurstDamage } from './water-charges';
 
 function lane(extra: readonly RuleEdit[] = []) {
   const rules = applyEdits(DEFAULT_RULES, [
@@ -341,12 +341,55 @@ test('basic Hydrogenic still detonates bubbles on a Yokai part', () => {
   ticks(1);
   ticks(30, false);
   expect(body.hp).toBeLessThan(1000);
+  let count = 0;
+  for (let i = game.effects.length - 1; i >= 0; i--) {
+    const mark = game.effects[i] as unknown as Record<string, unknown>;
+    if (
+      mark.source === 'W06' &&
+      mark.shape === 'disk' &&
+      mark.bubble !== true &&
+      mark.target === body.id
+    ) {
+      count = Number(mark.bubbles ?? 0);
+      break;
+    }
+  }
+  expect(count).toBeGreaterThan(0);
   const attached = body.hp;
   ability('pulse');
   expect(game.events.filter((event) => event.kind === 'burst')).toHaveLength(1);
-  expect(attached - body.hp).toBeCloseTo(entries.W06.tuning.burst.shipped, 5);
+  expect(attached - body.hp).toBeCloseTo(
+    hydrogenicBurstDamage(count, entries.W06.tuning.burst.shipped),
+    5,
+  );
   const after = body.hp;
   ability('pulse');
   expect(body.hp).toBe(after);
   expect(game.events.filter((event) => event.kind === 'burst')).toHaveLength(1);
+});
+
+test('Hydrogenic caps a Yokai part at 15 bubbles and keeps the 240 HP burst ceiling', () => {
+  const { game, ticks, ability } = lane();
+  const { body } = yokaiBody(game);
+  ticks(320, true);
+  let count = 0;
+  for (let i = game.effects.length - 1; i >= 0; i--) {
+    const mark = game.effects[i] as unknown as Record<string, unknown>;
+    if (
+      mark.source === 'W06' &&
+      mark.shape === 'disk' &&
+      mark.bubble !== true &&
+      mark.target === body.id
+    ) {
+      count = Number(mark.bubbles ?? 0);
+      break;
+    }
+  }
+  expect(count).toBe(15);
+  const before = body.hp;
+  ability('pulse');
+  expect(game.events.filter((event) => event.kind === 'burst')).toHaveLength(1);
+  expect(before - body.hp).toBeCloseTo(240, 5);
+  expect(before - body.hp).toBeCloseTo(hydrogenicBurstDamage(15, entries.W06.tuning.burst.shipped), 5);
+  expect(body.wet).toBeGreaterThan(0);
 });

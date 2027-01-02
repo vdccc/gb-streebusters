@@ -34,7 +34,7 @@
  *     true`): only then do `arcs[*].damage` and `effects` carry nonzero damage.
  *     On a visual-only tick (`fired: false`), `arcs` still carries the current
  *     beam shape with `damage: 0`, and `effects` is empty. Apply damage and
- *     scramble from `effects` (or from fired arcs); never apply visual-only
+ *     debuffs from `effects` (or from fired arcs); never apply visual-only
  *     arcs twice.
  *
  * Target rules:
@@ -64,15 +64,20 @@
  *     never exceeds 3. A dry primary's jump-1 peers never expand further.
  *   - Damage for a target at jump `j` is linear:
  *       base(target) * max(0, 1 - damageDecay * j)
- *     where base is `unsoakedDamage` (2) for a dry target and `soakedDamage`
- *     (12) for a soaked target. Default decay 0.25 => soaked 12 / 9 / 6 / 3.
- *     Later pulses are spaced by `cooldownSeconds` (the re-arm window,
-     0.125 s = 7.5 fixed ticks, so pulses alternate 8/7 tick gaps and average
-     two discharges per 0.25 s).
+ *     where base is `unsoakedDamage` (0.32, 10% of the old dry value) for a
+ *     dry target and `soakedDamage` (8) for a soaked target. Default decay
+ *     0.25 => soaked 8 / 6 / 4 / 2 and dry 0.32 / 0.24. Later pulses are
+ *     spaced by `cooldownSeconds` (the re-arm window, 0.125 s = 7.5 fixed
+ *     ticks, so pulses alternate 8/7 tick gaps and average two discharges per
+ *     0.25 s).
  *   - Every zapped target receives a scramble command on a fired pulse:
  *     unit direction `(dx, dz)` from the injected RNG, `duration` seconds and
  *     suggested `speed` tiles/second. One RNG call per zapped target, in arc
  *     order; no RNG calls on empty, air-only or visual-only ticks.
+ *   - An unsoaked target also receives a slow command: `slow: { amount,
+ *     duration }` (default 30% speed loss for 1.2 s), so dry zaps are primarily
+ *     a debuff. Soaked targets carry `slow: null` and keep the heavy damage,
+ *     scramble and three-layer branch.
  *
  * Integration notes for Fight (`src/fight.ts`):
  *   - While the conductor trigger is held, call `stream.step(dt, { held,
@@ -90,10 +95,12 @@
  *       unit.scrambleDx = effect.scramble.dx;
  *       unit.scrambleDz = effect.scramble.dz;
  *       unit.scrambleSpeed = effect.scramble.speed;
+ *       when (effect.slow) apply a 30% slow for 1.2 s through the existing
+ *       status `slow` / `slowUntil` fields, taking the stronger active slow.
  *     While `time < unit.scrambleUntil`, enemy movement should walk along
  *     `(scrambleDx, scrambleDz) * scrambleSpeed` (or scale to the unit's own
- *     speed) instead of its route steering, then resume normally at expiry.
- *     A fresh pulse overwrites the direction and refreshes the timer.
+ *     speed, and still honor an active slow), then resume normally at expiry.
+ *     A fresh pulse overwrites the direction and refreshes both timers.
  *   - Disable the old one-shot `standard`/`conduct` path for the standard
  *     conductor when this stream is wired in, or call `castZap` from that hit
  *     path if a single pulse is wanted; `ZapStream` owns the cooldown/re-arm
@@ -136,14 +143,18 @@ export interface ZapConfig {
   soakedJumps: number;
   /** Linear fraction of base damage lost per jump (0.25 => 1, .75, .5, .25). */
   damageDecay: number;
-  /** Base damage dealt to an unsoaked target (2). */
+  /** Base damage dealt to an unsoaked target (0.32). */
   unsoakedDamage: number;
-  /** Base damage dealt to a soaked target (12). */
+  /** Base damage dealt to a soaked target (8). */
   soakedDamage: number;
   /** Scramble duration in seconds (0.9). */
   scrambleSeconds: number;
   /** Suggested scramble walk speed in tiles per second (1.6). */
   scrambleSpeed: number;
+  /** Fraction of walk speed removed from an unsoaked target (0.3). */
+  slow: number;
+  /** Seconds the unsoaked slow lasts (1.2). */
+  slowSeconds: number;
   /** Seconds between stream damage pulses and target re-arm (0.125). */
   cooldownSeconds: number;
   /** Fixed stream tick length in seconds (1/60). */
@@ -160,12 +171,21 @@ export interface ScrambleCommand {
   speed: number;
 }
 
+export interface SlowCommand {
+  /** Fraction of walk speed removed (0.3 => 30% slower). */
+  amount: number;
+  /** Seconds the slow lasts. */
+  duration: number;
+}
+
 export interface ZapEffect {
   id: number;
   jump: number;
   damage: number;
   soaked: boolean;
   scramble: ScrambleCommand;
+  /** Slow debuff for an unsoaked hit; null for a soaked hit. */
+  slow: SlowCommand | null;
 }
 
 export interface ZapArc {
@@ -236,10 +256,12 @@ export const ZAP_AIM_CONE = Math.PI / 3;
 export const ZAP_UNSOAKED_JUMPS = 1;
 export const ZAP_SOAKED_JUMPS = 3;
 export const ZAP_DAMAGE_DECAY = 0.25;
-export const ZAP_UNSOAKED_DAMAGE = 3.2;
+export const ZAP_UNSOAKED_DAMAGE = 0.32;
 export const ZAP_SOAKED_DAMAGE = 8;
 export const ZAP_SCRAMBLE_SECONDS = 0.9;
 export const ZAP_SCRAMBLE_SPEED = 1.6;
+export const ZAP_UNSOAKED_SLOW = 0.3;
+export const ZAP_UNSOAKED_SLOW_SECONDS = 1.2;
 export const ZAP_COOLDOWN_SECONDS = 0.125;
 export const ZAP_TICK_SECONDS = 1 / 60;
 
@@ -254,6 +276,8 @@ export const DEFAULT_ZAP_CONFIG: Readonly<ZapConfig> = Object.freeze({
   soakedDamage: ZAP_SOAKED_DAMAGE,
   scrambleSeconds: ZAP_SCRAMBLE_SECONDS,
   scrambleSpeed: ZAP_SCRAMBLE_SPEED,
+  slow: ZAP_UNSOAKED_SLOW,
+  slowSeconds: ZAP_UNSOAKED_SLOW_SECONDS,
   cooldownSeconds: ZAP_COOLDOWN_SECONDS,
   tickSeconds: ZAP_TICK_SECONDS,
 });
@@ -283,6 +307,8 @@ function resolveConfig(config?: Partial<ZapConfig>): Readonly<ZapConfig> {
     soakedDamage: config.soakedDamage ?? defaults.soakedDamage,
     scrambleSeconds: config.scrambleSeconds ?? defaults.scrambleSeconds,
     scrambleSpeed: config.scrambleSpeed ?? defaults.scrambleSpeed,
+    slow: config.slow ?? defaults.slow,
+    slowSeconds: config.slowSeconds ?? defaults.slowSeconds,
     cooldownSeconds: config.cooldownSeconds ?? defaults.cooldownSeconds,
     tickSeconds: config.tickSeconds ?? defaults.tickSeconds,
   };
@@ -412,6 +438,7 @@ function pushArc(
       damage,
       soaked,
       scramble: scrambleFor(rng, config),
+      slow: soaked ? null : { amount: config.slow, duration: config.slowSeconds },
     });
   }
 }

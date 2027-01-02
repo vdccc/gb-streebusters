@@ -36,6 +36,15 @@ export const CONDUCTOR_CAPACITOR_CHARGE = 5;
 /** Capacitor units drained per second at standard Chain Conductor flow. */
 export const CONDUCTOR_CAPACITOR_DRAIN = 24;
 
+/** Restores capacitor charge for distance travelled; holding the Conductor suspends it. */
+export function chargeCapacitor(player: Player, moved: number, firing: boolean) {
+  if (firing || moved <= 0.001 || player.capacitor >= CONDUCTOR_CAPACITOR_MAX) return;
+  player.capacitor = Math.min(
+    CONDUCTOR_CAPACITOR_MAX,
+    player.capacitor + moved * CONDUCTOR_CAPACITOR_CHARGE,
+  );
+}
+
 export function isSlipstream(tile: Tile) {
   return tile.ground === 'road' && !tile.solid && !tile.claimed && tile.dirt === 0 && tile.wet >= 0.25;
 }

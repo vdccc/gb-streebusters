@@ -133,7 +133,8 @@ export function compatible(id: NozzleId, value: unknown): Mutator {
   }
   if (value === 'M19' || value === 'M20' || value === 'M21') return value;
   for (const mod of signature[id]) if (mod === value) return mod;
-  return value === 'saver' ? value : 'standard';
+  // Flow Saver changes water flow; the capacitor-powered Conductor never takes it.
+  return value === 'saver' && id !== 'conductor' ? value : 'standard';
 }
 
 interface Fitting {

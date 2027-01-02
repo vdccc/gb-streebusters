@@ -160,8 +160,8 @@ test('Conductor zaps the lead hull and jumps to the hull behind it', () => {
   const front = target(g, 1, 0.5);
   const rear = target(g, 2, 0.5);
   ticks(g, 1);
-  expect(front.hp).toBeCloseTo(96.8, 8);
-  expect(rear.hp).toBeCloseTo(97.6, 8);
+  expect(front.hp).toBeCloseTo(99.68, 8);
+  expect(rear.hp).toBeCloseTo(99.76, 8);
   const arcs = g.events.filter((event) => event.kind === 'arc');
   expect(arcs).toHaveLength(2);
   expect(arcs[1].from).toMatchObject({ x: 1, z: 0.5 });
@@ -590,43 +590,53 @@ test('sustained per-target pressure trades damage for coverage and keeps hammer 
   expect(damage[4]).toBeCloseTo(27.06);
 });
 
-test.each(['standard', 'saver'] as const)(
-  'Conductor streams continuous arcs, fires pulses and meters water (%s)',
-  (modifier) => {
-    const game = yard('conductor');
-    game.player.mutator = modifier;
-    const left = target(game, 4.5, -0.78);
-    const right = target(game, 4.5, 1.78);
-    const center = target(game, 4.5, 0.5);
-    for (const unit of [left, center, right]) {
-      unit.wet = 1;
-      unit.hp = unit.capacity = 400;
-    }
-    const held = 90;
-    const water = game.player.water;
-    expect(water).toBe(300);
-    ticks(game, held);
-    expect(game.player.streamLanes).toHaveLength(0);
-    expect(game.player.spraying).toBe(true);
-    expect(game.events.filter((e) => e.kind === 'arc')).toHaveLength(3 * held);
-    expect(game.events.filter((e) => e.kind === 'crackle')).toHaveLength(12);
-    expect(game.player.water).toBe(water);
-    expect(game.liters).toBe(0);
-    const flow = 1.15 * (modifier === 'saver' ? 0.8 : 1);
-    expect(game.player.capacitor).toBeCloseTo(
-      CONDUCTOR_CAPACITOR_MAX - CONDUCTOR_CAPACITOR_DRAIN * flow * (held / 60),
-      8,
-    );
-    expect(center.hp).toBeCloseTo(400 - 12 * 8, 8);
-    expect([left.hp, right.hp]).toEqual([400 - 12 * 6, 400 - 12 * 6]);
-    expect(center.corrosion).toBeUndefined();
-    const charge = game.player.capacitor;
-    ticks(game, 15, released);
-    expect(game.player.capacitor).toBe(charge);
-    expect(game.events.filter((e) => e.kind === 'arc')).toHaveLength(3 * held);
-    expect(game.player.spraying).toBe(false);
-  },
-);
+test('Conductor streams continuous arcs, fires pulses and meters water', () => {
+  const game = yard('conductor');
+  const left = target(game, 4.5, -0.78);
+  const right = target(game, 4.5, 1.78);
+  const center = target(game, 4.5, 0.5);
+  for (const unit of [left, center, right]) {
+    unit.wet = 1;
+    unit.hp = unit.capacity = 400;
+  }
+  const held = 90;
+  const water = game.player.water;
+  expect(water).toBe(300);
+  ticks(game, held);
+  expect(game.player.streamLanes).toHaveLength(0);
+  expect(game.player.spraying).toBe(true);
+  expect(game.events.filter((e) => e.kind === 'arc')).toHaveLength(3 * held);
+  expect(game.events.filter((e) => e.kind === 'crackle')).toHaveLength(12);
+  expect(game.player.water).toBe(water);
+  expect(game.liters).toBe(0);
+  const flow = game.rules.nozzle.conductor.consumption;
+  expect(game.player.capacitor).toBeCloseTo(
+    CONDUCTOR_CAPACITOR_MAX - CONDUCTOR_CAPACITOR_DRAIN * flow * (held / 60),
+    8,
+  );
+  expect(center.hp).toBeCloseTo(400 - 12 * 8, 8);
+  expect([left.hp, right.hp]).toEqual([400 - 12 * 6, 400 - 12 * 6]);
+  expect(center.corrosion).toBeUndefined();
+  const charge = game.player.capacitor;
+  ticks(game, 15, released);
+  expect(game.player.capacitor).toBe(charge);
+  expect(game.events.filter((e) => e.kind === 'arc')).toHaveLength(3 * held);
+  expect(game.player.spraying).toBe(false);
+});
+
+test('a stale Flow Saver on Conductor neither fits nor discounts capacitor drain', () => {
+  const game = yard('conductor');
+  game.player.mutator = 'saver';
+  const held = 60;
+  ticks(game, held);
+  expect(game.player.spraying).toBe(true);
+  expect(game.player.capacitor).toBeCloseTo(
+    CONDUCTOR_CAPACITOR_MAX -
+      CONDUCTOR_CAPACITOR_DRAIN * game.rules.nozzle.conductor.consumption * (held / 60),
+    8,
+  );
+  expect(game.player.water).toBe(300);
+});
 
 test.each([false, true])('Street Fan primes a wet starter and three jumps (charged=%s)', (charged) => {
   const game = yard('wide');
@@ -906,10 +916,9 @@ test('Washboard is Polygon-only and excluded from casual play', () => {
 test('Chain Conductor drops its old mutators and matches stock Needle reach', () => {
   expect(BASE_NOZZLES.conductor.reach).toBe(BASE_NOZZLES.narrow.reach);
   expect(BASE_NOZZLES.conductor.reach).toBe(1.24);
-  for (const mod of ['M16', 'M17', 'M18', 'bank', 'quad'] as const) {
+  for (const mod of ['M16', 'M17', 'M18', 'saver', 'bank', 'quad'] as const) {
     expect(compatible('conductor', mod)).toBe('standard');
   }
-  expect(compatible('conductor', 'saver')).toBe('saver');
 });
 
 test('reworked water weapons accept only their own mutators and keep Standard', () => {

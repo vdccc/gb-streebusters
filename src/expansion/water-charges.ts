@@ -14,6 +14,7 @@ import { hullEntry } from '../grid';
 import { gatedCorrosionRate } from '../hardness';
 import { t } from '../i18n';
 import type { Enemy, Point } from '../model';
+import { soakSeconds } from '../soak';
 import { knob, type ContactEvent, type Family, type Frame, type Mechanic } from './behavior';
 import type { CombatContext, Footprint } from './contracts';
 import { sweepWater, type WaterTarget as Target } from './water-flight';
@@ -34,6 +35,28 @@ const BLACKHOLE_DEFAULTS = {
 } as const;
 const GLAVES_DEFAULTS = { perRing: 6, lifetime: 450, damage: 7.5, interval: 8 } as const;
 const OXYGENIC_DEFAULTS = { corrosion: 1, interval: 15, slow: 30 } as const;
+// Hydrogenic chain bursts grow convexly with the number of attached bubbles.
+// A bubble burst scales with attached count at the shipped base 8:
+// N=1..10 use round(0.5N + 0.05N²) → 1, 1, 2, 3, 4, 5, 6, 7, 9, 10 HP. Even at
+// max pressure (1.57×) ten bubbles plus contact chip stay below a courier's 18 HP.
+// N=11..15 ramp as 10 + 230×((N-10)/5)² → 19, 47, 93, 157, 240 HP, preserving the
+// original 240 HP ceiling (30× the base burst knob) at 15 bubbles.
+const BURST_CAP_MULTIPLIER = 30;
+const BURST_UNIT_BASE = 8;
+const BURST_RAMP_START = 10;
+const BURST_SMALL_CAP = 10;
+const MAX_BOT_BUBBLES = 15;
+
+export function hydrogenicBurstDamage(bubbles: number, base: number) {
+  const n = Math.max(0, Math.floor(bubbles));
+  if (n <= 0 || base <= 0) return 0;
+  const scale = base / BURST_UNIT_BASE;
+  if (n <= BURST_RAMP_START) return Math.round((0.5 * n + 0.05 * n * n) * scale);
+  const span = (n - BURST_RAMP_START) / (MAX_BOT_BUBBLES - BURST_RAMP_START);
+  const t = Math.min(1, span);
+  const max = BURST_CAP_MULTIPLIER * BURST_UNIT_BASE;
+  return Math.round((BURST_SMALL_CAP + (max - BURST_SMALL_CAP) * t * t) * scale);
+}
 const KNIFE_RINGS = [1.5, 2.3, 3.1] as const;
 // 3.5x the original 0.02 rad/tick orbit spin: knives visibly whirl instead of creeping.
 const KNIFE_SPIN = 0.07;
@@ -1331,7 +1354,7 @@ interface Stuck {
   oxygenic: boolean;
 }
 
-class Hydrogenic implements Mechanic {
+export class Hydrogenic implements Mechanic {
   private ready = 0;
   private serial = 0;
   private bubbleSerial = 0;
@@ -1502,7 +1525,16 @@ class Hydrogenic implements Mechanic {
       this.stuck.set(target, { target, expiries, nextCorrode: ctx.tick, oxygenic: bubble.oxygenic });
     else if (bubble.oxygenic) stuck.oxygenic = true;
     const boost = force(ctx);
-    ctx.hit(target, rules.damage * boost, 'W06', 0, bubble, true, true);
+    // Bubble contact deals chip damage only. Shock bursts are the only soak source,
+    // so preserve the hull's soak state around the shared hit pipeline.
+    const soaked =
+      'kind' in target ? { wet: target.wet, soak: target.soak, soakTick: target.soakTick } : undefined;
+    ctx.hit(target, rules.damage * boost, 'W06', 0, bubble, true, false);
+    if (soaked && 'kind' in target && target.hp > 0) {
+      target.wet = soaked.wet;
+      target.soak = soaked.soak;
+      target.soakTick = soaked.soakTick;
+    }
     ctx.signal('latch', target);
     this.mark(ctx, 'ring', target, { x: target.x + 0.1, z: target.z }, 0.45, 4, target.id, {
       bubble: true,
@@ -1513,11 +1545,16 @@ class Hydrogenic implements Mechanic {
     return true;
   }
 
+  private liveCount(stuck: Stuck, tick: number) {
+    let live = 0;
+    for (const expiry of stuck.expiries) if (expiry > tick) live++;
+    return live;
+  }
+
   private attachMarkers(ctx: CombatContext) {
     for (const [target, stuck] of this.stuck) {
       if (target.hp <= 0) continue;
-      let count = 0;
-      for (const expiry of stuck.expiries) if (expiry > ctx.tick) count++;
+      const count = this.liveCount(stuck, ctx.tick);
       if (!count) continue;
       const id = typeof target.id === 'number' ? target.id : 0;
       ctx.effect({
@@ -1549,8 +1586,9 @@ class Hydrogenic implements Mechanic {
       radius = target.radius;
     }
     const span = Math.max(0, Math.min(1, Math.max((mass - 1) / 9, (radius - 0.4) / 0.65)));
-    const ceiling = Math.max(rules.capacity, rules.capacityMax);
-    return Math.round(rules.capacity + (ceiling - rules.capacity) * span);
+    const floor = Math.min(MAX_BOT_BUBBLES, rules.capacity);
+    const ceiling = Math.min(MAX_BOT_BUBBLES, Math.max(floor, rules.capacityMax));
+    return Math.round(floor + (ceiling - floor) * span);
   }
 
   private corrode(ctx: CombatContext, rules: Settings['W06']) {
@@ -1603,28 +1641,42 @@ class Hydrogenic implements Mechanic {
     }
   }
 
+  /** Electric-discharge hook: burst every bubble-covered victim within `radius` of `at`. */
+  discharge(ctx: CombatContext, at: Point, radius = 0) {
+    if (this.isOxygenic(ctx)) return 0;
+    const targets: Victim[] = [];
+    for (const [target, stuck] of this.stuck) {
+      if (target.hp <= 0 || stuck.oxygenic || !this.liveCount(stuck, ctx.tick)) continue;
+      if (Math.hypot(target.x - at.x, target.z - at.z) > radius + 1e-9) continue;
+      targets.push(target);
+    }
+    let blasts = 0;
+    for (const target of targets) {
+      if (!this.stuck.has(target)) continue;
+      blasts += this.chain(ctx, target);
+    }
+    return blasts;
+  }
+
   private chain(ctx: CombatContext, first: Victim) {
     const rules = ctx.rules.mechanic.W06;
     const boost = force(ctx);
-    const queue: Victim[] = [];
+    const queue: { target: Victim; bubbles: number }[] = [];
     const claimed = new Set<Victim>();
     const claim = (target: Victim) => {
       if (claimed.has(target)) return;
       const stuck = this.stuck.get(target);
       if (!stuck || stuck.oxygenic) return;
-      let live = 0;
-      for (const expiry of stuck.expiries) if (expiry > ctx.tick) stuck.expiries[live++] = expiry;
-      if (!live) {
-        this.stuck.delete(target);
-        return;
-      }
+      const live = this.liveCount(stuck, ctx.tick);
       this.stuck.delete(target);
+      if (!live) return;
       claimed.add(target);
-      queue.push(target);
+      queue.push({ target, bubbles: live });
     };
     claim(first);
+    let blasts = 0;
     while (queue.length) {
-      const target = queue.shift()!;
+      const { target, bubbles } = queue.shift()!;
       const center = { x: target.x, z: target.z };
       for (const other of victims(ctx)) {
         if (other === target || other.hp <= 0) continue;
@@ -1633,14 +1685,21 @@ class Hydrogenic implements Mechanic {
       }
       this.mark(ctx, 'disk', center, center, rules.radius, 10);
       ctx.signal('burst', center);
+      const damage = hydrogenicBurstDamage(bubbles, rules.burst) * boost;
       for (const other of victims(ctx)) {
         if (other.hp <= 0) continue;
         if (other !== target && Math.hypot(other.x - center.x, other.z - center.z) > rules.radius + 1e-9)
           continue;
         const push = impulse(MASS.W06, rules.speed, 1) * boost;
-        ctx.hit(other, rules.burst * boost, 'W06', push, center, false, false);
+        if ('kind' in other && other.hp > 0) {
+          const mass = ctx.rules.enemy[other.kind]?.mass ?? 1;
+          ctx.wet(other, soakSeconds(mass));
+        }
+        ctx.hit(other, damage, 'W06', push, center, false, false);
       }
+      blasts++;
     }
+    return blasts;
   }
 
   private inReach(ctx: CombatContext, target: Victim, source: 'pulse' | 'counterjet') {
@@ -1707,8 +1766,8 @@ export const entries = {
   W06: {
     label: t('Hydrogenic', 'Гидрогеник'),
     description: t(
-      'While the trigger is held, continuously blow a dense cone of soap bubbles in uniformly random directions. Bubbles barely scratch on contact, float over obstacles, slow with distance and cling to bots. A quarter of bubbles pass through a bot; small hulls hold 5, large hulls up to 30, and bubbles last 10 seconds. Pulse or Counterjet detonates bubbled bots in a heavy chain explosion.',
-      'Пока спусковой крючок зажат, непрерывно выпускайте плотный конус мыльных пузырей в равномерно случайных направлениях. Пузыри почти не наносят урона при контакте, перелетают препятствия, замедляются с расстоянием и прилипают к ботам. Четверть пузырей пролетает сквозь бота; малый корпус вмещает 5, крупный — до 30, пузыри живут 10 секунд. Импульс или Противоток подрывает покрытых ботов мощной цепной реакцией.',
+      'While the trigger is held, continuously blow a dense cone of soap bubbles in uniformly random directions. Bubbles barely scratch on contact, float over obstacles, slow with distance and cling to bots. A quarter of bubbles pass through a bot; every hull holds up to 15 bubbles, and bubbles last 10 seconds. Bubbles do not soak on contact. Pulse or Counterjet detonates bubbled bots in a heavy chain explosion: up to 10 bubbles stay under light-bot health (1 bubble 1 HP, 5 bubbles 4 HP, 10 bubbles 10 HP), then 11–15 bubbles ramp steeply to a 240 HP maximum, and the blast soaks.',
+      'Пока спусковой крючок зажат, непрерывно выпускайте плотный конус мыльных пузырей в равномерно случайных направлениях. Пузыри почти не наносят урона при контакте, перелетают препятствия, замедляются с расстоянием и прилипают к ботам. Четверть пузырей пролетает сквозь бота; каждый корпус вмещает до 15 пузырей, пузыри живут 10 секунд. Прилипание не пропитывает корпус. Импульс или Противоток подрывает покрытых ботов мощной цепной реакцией: до 10 пузырей урон не убивает лёгкого бота (1 пузырь — 1 ОЗ, 5 — 4 ОЗ, 10 — 10 ОЗ), затем 11–15 пузырей резко растут до потолка 240 ОЗ, а взрыв пропитывает попавших под него.',
     ),
     tuning: {
       // Dense continuous stream: 10 bubbles every 6 ticks (100/s). Each bubble
@@ -1717,11 +1776,24 @@ export const entries = {
       cost: knob(t('Cost per bubble', 'Расход на пузырь'), 'L', 0.085, 0, 10, 0.005),
       damage: knob(t('Bubble contact damage', 'Урон пузыря при контакте'), 'HP', 0.1, 0, 120, 0.01),
       bubbles: knob(t('Bubbles per emission', 'Пузырей за выпуск'), 'bubbles', 10, 1, 30, 1),
-      capacity: knob(t('Small hull capacity', 'Ёмкость малого корпуса'), 'bubbles', 5, 1, 30),
-      capacityMax: knob(t('Large hull capacity', 'Ёмкость крупного корпуса'), 'bubbles', 30, 1, 30),
+      capacity: knob(t('Hull bubble capacity', 'Ёмкость корпуса по пузырям'), 'bubbles', 15, 1, 15),
+      capacityMax: knob(
+        t('Maximum hull bubble capacity', 'Предельная ёмкость корпуса'),
+        'bubbles',
+        15,
+        1,
+        15,
+      ),
       expiry: knob(t('Bubble lifetime', 'Срок жизни пузырей'), 'ticks', 600, 1, 600),
       missChance: knob(t('Pass-through chance', 'Шанс пролёта'), '%', 25, 0, 100),
-      burst: knob(t('Chain explosion damage', 'Урон цепного взрыва'), 'HP', 24, 0, 120, 0.1),
+      burst: knob(
+        t('Burst damage scale (8 → 240 cap)', 'Масштаб урона взрыва (8 → потолок 240)'),
+        'HP',
+        8,
+        0,
+        120,
+        0.1,
+      ),
       radius: knob(t('Explosion radius', 'Радиус взрыва'), 'tiles', 2.4, 0.1, 10, 0.1),
     },
     behavior: { create: () => new Hydrogenic() },

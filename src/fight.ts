@@ -10,6 +10,7 @@ import { isWater } from './nozzles';
 import type { Pattern } from './expansion/behavior';
 import type { Device } from './expansion/contracts';
 import { LocalQueue, type LocalSeat } from './expansion/dispatch';
+import { Hydrogenic } from './expansion/water-charges';
 import { hullEntry } from './grid';
 import { IntentBoard } from './expansion/intents';
 import type { Status } from './expansion/contracts';
@@ -70,7 +71,7 @@ import type {
   ThreatBolt,
 } from './model';
 import { conductingCells } from './conduction';
-import { ZapStream, type ZapEffect, type ZapTarget, type ZapTickResult } from './zap';
+import { ZapStream, ZAP_TICK_SECONDS, type ZapEffect, type ZapTarget, type ZapTickResult } from './zap';
 import { cellAt, DEPTH, distance, Flow, frontage, NO_CELL, WIDTH } from './world';
 import {
   HAMMER_INTERVAL,
@@ -2396,6 +2397,8 @@ export class Fight {
       status.arcShield = false;
       return;
     }
+    this.shockHydrogenic(unit);
+    if (unit.hp <= 0) return;
     if ('kind' in unit) {
       if (this.game.mechanics) this.lastSource.set(unit.id, 'arc');
       this.loseHp(unit, this.hullDamage(unit, damage), 'arc', damage);
@@ -2443,10 +2446,8 @@ export class Fight {
       this.zapStream = new ZapStream({ config: { range }, rng: () => game.random() });
       this.zapRange = range;
     }
-    p.capacitor = Math.max(
-      0,
-      p.capacitor - dt * CONDUCTOR_CAPACITOR_DRAIN * fitting.consumption * mod.consumption,
-    );
+    // Flow Saver is a water mutator and never discounts the capacitor's draw.
+    p.capacitor = Math.max(0, p.capacitor - dt * CONDUCTOR_CAPACITOR_DRAIN * fitting.consumption);
     if (p.capacitor <= 1e-8) p.capacitor = 0;
     p.spraying = true;
     p.streamLanes.length = 0;
@@ -2512,6 +2513,8 @@ export class Fight {
       status.arcShield = false;
       return;
     }
+    this.shockHydrogenic(unit);
+    if (unit.hp <= 0) return;
     if ('kind' in unit) {
       const attack = this.sourceAttack('conductor', 0);
       this.soak(unit, damage, 0, true, from, 0, 'conductor', undefined, false, false, 0, attack);
@@ -2521,6 +2524,7 @@ export class Fight {
       unit.scrambleDx = effect.scramble.dx;
       unit.scrambleDz = effect.scramble.dz;
       unit.scrambleSpeed = effect.scramble.speed;
+      if (effect.slow) this.applyZapSlow(unit, effect.slow.amount, effect.slow.duration);
     } else if ('maxHp' in unit) {
       this.hitFace(unit, damage, 'conductor');
     } else {
@@ -2537,6 +2541,24 @@ export class Fight {
         this.game.observe,
       );
     }
+  }
+
+  /** Electric discharge ruptures bubble-covered hulls through the W06 mechanic. */
+  private shockHydrogenic(unit: Hull) {
+    const handler = this.game.mechanics?.mounted.get('W06')?.handler;
+    if (handler instanceof Hydrogenic) handler.discharge(this.context, unit);
+  }
+
+  /** Applies the Conductor's unsoaked slow through the shared status fields. */
+  private applyZapSlow(unit: Unit, amount: number, duration: number) {
+    const status = this.context.status(unit);
+    const tick = this.game.combatTick;
+    const active = (status.slowUntil ?? 0) > tick;
+    // A stronger active slow (e.g. foam wall) is left untouched.
+    if (active && (status.slow ?? 0) > amount) return;
+    const until = tick + Math.max(1, Math.round(duration / ZAP_TICK_SECONDS));
+    status.slow = Math.max(0, Math.min(1, amount));
+    status.slowUntil = Math.max(status.slowUntil ?? 0, until);
   }
 
   private recoil(ux: number, uz: number, kick: number, grounded = false) {
@@ -3948,7 +3970,9 @@ export class Fight {
     const dx = unit.scrambleDx ?? 0;
     const dz = unit.scrambleDz ?? 0;
     const config = unit.tuning ?? UNITS[unit.kind];
-    const speed = Math.min(unit.scrambleSpeed ?? config.speed, config.speed * 1.4);
+    const status = this.activeContext?.statuses.get(unit.id);
+    const slow = status && (status.slowUntil ?? 0) > this.game.combatTick ? (status.slow ?? 0) : 0;
+    const speed = Math.min(unit.scrambleSpeed ?? config.speed, config.speed * 1.4) * (1 - slow);
     if (!(speed > 0) || !(dt > 0)) return;
     const stepTime = Math.min(dt, 0.28 / speed);
     const x = unit.x;

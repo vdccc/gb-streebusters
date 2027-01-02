@@ -6,6 +6,10 @@ import {
   ZAP_JUMP_RANGE,
   ZAP_RANGE_CAP,
   ZAP_RANGE_SCALE,
+  ZAP_SOAKED_DAMAGE,
+  ZAP_UNSOAKED_DAMAGE,
+  ZAP_UNSOAKED_SLOW,
+  ZAP_UNSOAKED_SLOW_SECONDS,
   zapReach,
   ZapStream,
   type ZapConfig,
@@ -44,17 +48,22 @@ test('an unsoaked primary zaps every peer within jump range and stops after one 
     [1, 1, 3],
   ]);
   expect(pulse.arcs).toHaveLength(3);
-  for (const [index, expected] of [3.2, 2.4, 2.4].entries())
+  for (const [index, expected] of [0.32, 0.24, 0.24].entries())
     expect(pulse.arcs[index].damage).toBeCloseTo(expected, 8);
   expect(pulse.arcs[0].soaked).toBe(false);
   expect(pulse.arcs[0].from).toEqual(ORIGIN);
   expect(pulse.arcs[0].to).toEqual({ x: 1, z: 0 });
   expect(pulse.effects.map((effect) => effect.id)).toEqual([1, 2, 3]);
   expect(pulse.effects).toHaveLength(3);
-  for (const [index, expected] of [3.2, 2.4, 2.4].entries())
+  for (const [index, expected] of [0.32, 0.24, 0.24].entries())
     expect(pulse.effects[index].damage).toBeCloseTo(expected, 8);
   expect(pulse.effects[0].scramble).toEqual({ dx: 1, dz: 0, duration: 0.9, speed: 1.6 });
   expect(pulse.effects[1].scramble).toEqual({ dx: 1, dz: 0, duration: 0.9, speed: 1.6 });
+  for (const effect of pulse.effects)
+    expect(effect.slow).toEqual({
+      amount: ZAP_UNSOAKED_SLOW,
+      duration: ZAP_UNSOAKED_SLOW_SECONDS,
+    });
   expect(pulse.arcs.some((arc) => arc.toId === 4)).toBe(false);
   expect(pulse.effects.some((effect) => effect.id === 4)).toBe(false);
 });
@@ -81,6 +90,7 @@ test('a soaked primary chains three jumps with linearly decaying significant dam
   expect(pulse.arcs.map((arc) => arc.damage)).toEqual([8, 6, 4, 2]);
   expect(pulse.arcs.every((arc) => arc.soaked)).toBe(true);
   expect(pulse.effects.map((effect) => effect.damage)).toEqual([8, 6, 4, 2]);
+  expect(pulse.effects.every((effect) => effect.slow === null)).toBe(true);
 
   const dry = castZap({
     origin: ORIGIN,
@@ -88,7 +98,10 @@ test('a soaked primary chains three jumps with linearly decaying significant dam
     targets: [bot(1, 2, 0)],
     rng: () => 0,
   });
-  expect(pulse.arcs[0].damage / dry.arcs[0].damage).toBeCloseTo(2.5, 8);
+  expect(dry.arcs[0].damage).toBeCloseTo(ZAP_UNSOAKED_DAMAGE, 8);
+  expect(dry.arcs[0].damage).toBeCloseTo(0.32, 8);
+  expect(pulse.arcs[0].damage / dry.arcs[0].damage).toBeCloseTo(25, 8);
+  expect(ZAP_SOAKED_DAMAGE / ZAP_UNSOAKED_DAMAGE).toBeCloseTo(25, 8);
 });
 
 test('chain selection chooses the fewest-jump path and breaks ties by distance then id', () => {
@@ -439,8 +452,9 @@ test('continuous stream emits a beam every tick and fires damage on the cooldown
 
   for (const index of [0, 8, 15]) {
     expect(results[index].arcs).toHaveLength(2);
-    expect(results[index].arcs[0].damage).toBeCloseTo(3.2, 8);
-    expect(results[index].arcs[1].damage).toBeCloseTo(2.4, 8);
+    expect(results[index].arcs[0].damage).toBeCloseTo(0.32, 8);
+    expect(results[index].arcs[1].damage).toBeCloseTo(0.24, 8);
+    expect(results[index].effects.every((effect) => effect.slow?.amount === 0.3)).toBe(true);
   }
   expect(results[0].effects.map((effect) => effect.id)).toEqual([1, 2]);
   expect(results[8].effects).toHaveLength(2);
@@ -466,7 +480,7 @@ test('default discharge cadence fires twice per 0.25 s while arcs stay continuou
     }
   }
   expect(fired).toEqual([0, 8, 15, 23, 30, 38, 45, 53]);
-  expect(damage).toBeCloseTo(25.6, 8);
+  expect(damage).toBeCloseTo(2.56, 8);
 
   stream.stop();
   expect(stream.cooldown).toBeCloseTo(0.125, 8);
@@ -474,6 +488,63 @@ test('default discharge cadence fires twice per 0.25 s while arcs stay continuou
   stream.reset();
   stream.tick(input);
   expect(stream.cooldown).toBeCloseTo((7.5 - 1) / 60, 8);
+});
+
+test('dry pulses mostly debuff: a clerk survives sustained fire while soaked takes heavy damage', () => {
+  const simulate = (wet: boolean, ticks: number) => {
+    const stream = new ZapStream({ rng: () => 0 });
+    const target = bot(1, 2, 0, wet);
+    let hp = 100;
+    let pulses = 0;
+    let scrambled = 0;
+    let slowed = 0;
+    for (let tick = 0; tick < ticks; tick++) {
+      const result = stream.tick({ held: true, origin: ORIGIN, targets: [target] });
+      if (!result.fired) continue;
+      pulses++;
+      const [effect] = result.effects;
+      hp -= effect.damage;
+      if (Math.hypot(effect.scramble.dx, effect.scramble.dz) > 0.99) scrambled++;
+      if (effect.slow?.amount === ZAP_UNSOAKED_SLOW) slowed++;
+    }
+    return { hp, pulses, scrambled, slowed };
+  };
+
+  const dry = simulate(false, 240);
+  expect(dry.pulses).toBe(32);
+  expect(dry.hp).toBeCloseTo(100 - 32 * 0.32, 8);
+  expect(dry.hp).toBeGreaterThan(80);
+  expect(dry.scrambled).toBe(32);
+  expect(dry.slowed).toBe(32);
+
+  const soaked = simulate(true, 240);
+  expect(soaked.pulses).toBe(32);
+  expect(soaked.hp).toBeCloseTo(100 - 32 * 8, 8);
+  expect(soaked.hp).toBeLessThan(0);
+  expect(soaked.scrambled).toBe(32);
+  expect(soaked.slowed).toBe(0);
+});
+
+test('a soaked chain leaves a dry peer with tiny damage and the slow debuff', () => {
+  const pulse = castZap({
+    origin: ORIGIN,
+    primaryId: 1,
+    targets: [bot(1, 2, 0, true), bot(2, 3, 0)],
+    rng: () => 0,
+  });
+  expect(pulse.effects.map((effect) => [effect.id, effect.damage, effect.soaked, effect.slow])).toEqual([
+    [1, 8, true, null],
+    [2, 0.24, false, { amount: ZAP_UNSOAKED_SLOW, duration: ZAP_UNSOAKED_SLOW_SECONDS }],
+  ]);
+
+  const custom = castZap({
+    origin: ORIGIN,
+    primaryId: 1,
+    targets: [bot(1, 2, 0)],
+    config: { slow: 0.5, slowSeconds: 2 },
+    rng: () => 0,
+  });
+  expect(custom.effects[0].slow).toEqual({ amount: 0.5, duration: 2 });
 });
 
 test('continuous stream re-acquires moved targets and drops an empty board', () => {

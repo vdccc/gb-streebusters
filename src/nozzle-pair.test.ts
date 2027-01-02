@@ -138,11 +138,18 @@ test('both slots can equip all 18 nozzles, exchange without duplicates and resto
   expect(pair.slots).toEqual(['wide', 'narrow']);
 });
 
-test('Fan and Conductor exchange with Flow Saver but neither accepts a specialized valve', () => {
+test('Flow Saver follows Fan on a swap but never fits Chain Conductor', () => {
   const pair = readPair({ slots: ['wide', 'conductor'], active: 1 });
-  const saved = tune(pair, 1, 'saver');
+  const saved = tune(pair, 0, 'saver');
+  expect(saved.mutators).toEqual(['saver', 'standard']);
+  expect(tune(pair, 1, 'saver')).toEqual(pair);
+  expect(readPair({ slots: ['conductor', 'wide'], mutators: ['saver', 'saver'] })).toEqual({
+    slots: ['conductor', 'wide'],
+    mutators: ['standard', 'saver'],
+    active: 0,
+  });
   const swapped = equip(saved, 0, 'conductor');
-  expect(swapped).toEqual({ slots: ['conductor', 'wide'], mutators: ['saver', 'standard'], active: 1 });
+  expect(swapped).toEqual({ slots: ['conductor', 'wide'], mutators: ['standard', 'saver'], active: 1 });
   expect(readPair(JSON.parse(JSON.stringify(swapped)))).toEqual(swapped);
   expect(equip(swapped, 1, 'conductor')).toEqual(saved);
   for (const modifier of ['bank', 'gau'] as const) {

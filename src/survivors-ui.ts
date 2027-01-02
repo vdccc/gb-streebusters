@@ -20,6 +20,11 @@ function draftEffect(card: FieldCard, effect: string) {
   return t(`${effect} Locks out: ${names}.`, `${effect} Блокирует: ${names}.`);
 }
 
+export type FieldKitAction =
+  | { kind: 'reroll' }
+  | { kind: 'later' }
+  | { kind: 'choose'; card: FieldCard };
+
 export class FieldKitHUD {
   private queue = document.querySelector<HTMLButtonElement>('#field-upgrades')!;
   private count = this.queue.querySelector('span')!;
@@ -35,7 +40,10 @@ export class FieldKitHUD {
   private reroll = document.createElement('button');
   private cards: readonly FieldCard[] | null = null;
   private game: Game | null = null;
-  constructor(openDraft: () => void) {
+  constructor(
+    openDraft: () => void,
+    private readonly onAction?: (action: FieldKitAction) => void,
+  ) {
     this.queue.onclick = openDraft;
     this.meter.className = 'kit-meter';
     this.bar.setAttribute('aria-label', t('Salvage experience', 'Опыт за сбор лома'));
@@ -58,7 +66,7 @@ export class FieldKitHUD {
     this.reroll.type = 'button';
     this.reroll.className = 'kit-reroll';
     this.reroll.onclick = () => {
-      this.game?.survivors.reroll();
+      if (this.game?.survivors.reroll()) this.onAction?.({ kind: 'reroll' });
       this.draw(this.game);
     };
     const actions = document.createElement('footer');
@@ -98,6 +106,7 @@ export class FieldKitHUD {
   }
   private dismiss() {
     if (!this.game?.closeFieldDraft()) return;
+    this.onAction?.({ kind: 'later' });
     this.returnToField(this.game);
   }
   private returnToField(game: Game) {
@@ -108,6 +117,7 @@ export class FieldKitHUD {
     const game = this.game,
       card = game?.survivors.choices[index];
     if (!game || !card || !game.chooseFieldCard(card)) return;
+    this.onAction?.({ kind: 'choose', card });
     this.returnToField(game);
   }
   private drawMeter(field: Game['survivors']) {

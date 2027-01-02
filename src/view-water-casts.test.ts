@@ -431,7 +431,7 @@ test('Crosscut renders spiky water balls, tapered water cones and a lumping blac
   expect(grown.scale.y).toBeCloseTo(1);
 });
 
-test('basic Crosscut casts use a richer blue water material and larger spiky bodies', () => {
+test('basic Crosscut casts use standard water with lit blue accents and larger spiky bodies', () => {
   const view = scene([
     mark({
       source: 'W04',
@@ -464,23 +464,27 @@ test('basic Crosscut casts use a richer blue water material and larger spiky bod
   expect(balls.count).toBe(1);
   expect(spikes.count).toBe(1);
   const material = balls.material as T.ShaderMaterial;
+  const generic = view.mesh('Spiky balls').material as T.ShaderMaterial;
   expect(material).toBe(spikes.material as T.ShaderMaterial);
-  expect(material.uniforms.rich.value).toBe(1);
-  expect(material.uniforms.opacity.value).toBeGreaterThan(
-    (view.mesh('Spiky balls').material as T.ShaderMaterial).uniforms.opacity.value,
-  );
-  expect((view.mesh('Spiky balls').material as T.ShaderMaterial).uniforms.rich.value).toBe(0);
+  expect(material).not.toBe(generic);
+  expect(material.uniforms.rich.value).toBe(0);
+  expect(material.uniforms.opacity.value).toBe(generic.uniforms.opacity.value);
+  expect(material.uniforms.froth.value).toBe(generic.uniforms.froth.value);
+  expect(material.uniforms.soap.value).toBe(0);
+  expect(material.uniforms.accent.value).toBe(1);
+  const accent = material.uniforms.accentColor.value as T.Color;
+  expect(accent.getHex()).toBe(0x4ad6ff);
+  expect(accent.b).toBeGreaterThan(0.85);
+  expect(generic.uniforms.rich.value).toBe(0);
+  expect(generic.uniforms.accent.value).toBe(0);
 
   const tint = (mesh: T.InstancedMesh) => {
     const color = new T.Color();
     mesh.getColorAt(0, color);
     return color.getHex();
   };
-  const channel = (hex: number, shift: number) => (hex >> shift) & 255;
   for (const hex of [tint(balls), tint(spikes)]) {
-    expect(channel(hex, 0)).toBeGreaterThan(190);
-    expect(channel(hex, 0)).toBeGreaterThan(channel(hex, 16) * 3);
-    expect(channel(hex, 0)).toBeGreaterThan(channel(hex, 8));
+    expect(hex).toBe(0x4cd5fa);
   }
 
   const ball = poses(balls)[0];
@@ -516,6 +520,8 @@ test('basic Crosscut casts use a richer blue water material and larger spiky bod
   ]);
   expect(hedge.mesh('Spiky balls').count).toBe(1);
   expect(hedge.mesh('Water spikes').count).toBe(1);
+  expect(hedge.mesh('Spiky balls').material).toBe(generic);
+  expect(hedge.mesh('Water spikes').material).toBe(generic);
   expect(hedge.mesh('Crosscut balls').count).toBe(0);
   expect(hedge.mesh('Crosscut spikes').count).toBe(0);
 
@@ -531,6 +537,7 @@ test('basic Crosscut casts use a richer blue water material and larger spiky bod
     }),
   ]);
   expect(hole.mesh('Spiky balls').count).toBe(1);
+  expect(hole.mesh('Spiky balls').material).toBe(generic);
   expect(hole.mesh('Crosscut balls').count).toBe(0);
 });
 

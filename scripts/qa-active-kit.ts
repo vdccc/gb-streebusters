@@ -32,6 +32,11 @@ async function checkFittings(page: Page, touch: boolean) {
     assert.equal(await selected.innerText(), label);
     assert.equal(await selected.locator('.item-mark').count(), 1);
     assert.equal(await bank.isEnabled(), id === 'narrow');
+    assert.equal(
+      await modA.locator('option[value=saver]').isEnabled(),
+      id !== 'conductor',
+      `Flow Saver option for ${id}`,
+    );
     await checkDemo(a, `nozzle:${id}`);
     if (id === 'rotary') {
       for (const variant of ['quad', 'octo']) {
@@ -56,9 +61,6 @@ async function checkFittings(page: Page, touch: boolean) {
         await a.locator('output').innerText(),
         /Reach 6\.60 m.*Capacitor 27\.6%\/s.*within 4\.5 m of each struck bot/,
       );
-      await modA.selectOption('saver');
-      assert.match(await a.locator('output').innerText(), /Capacitor 22\.1%\/s/);
-      await modA.selectOption('standard');
     }
   }
 
@@ -68,7 +70,7 @@ async function checkFittings(page: Page, touch: boolean) {
   await checkDemo(a, 'mutator:bank');
   await checkDemo(b, 'mutator:saver');
   assert.equal(illustrations.size, 13, 'Each nozzle and mutator has a different illustration');
-  assert.match(await a.locator('output').innerText(), /Reach 105%.*Flow 101%/);
+  assert.match(await a.locator('output').innerText(), /Reach 105%.*Flow 108%/);
 
   const fan = a.getByRole('button', { name: 'Street Fan' });
   if (touch) await fan.tap();
@@ -85,27 +87,34 @@ async function checkFittings(page: Page, touch: boolean) {
 }
 
 async function checkConductor(page: Page, touch: boolean, press: (selector: string) => Promise<void>) {
-  await press('#open-bench');
   const slot = page.getByRole('group', { name: 'Slot A', exact: true });
   const fitting = slot.getByRole('button', { name: 'Chain Conductor' });
   if (touch) await fitting.tap();
   else await fitting.press('Enter');
   assert.equal(await page.locator('#mutator-a').inputValue(), 'standard');
-  await page.locator('#mutator-a').selectOption('saver');
+  assert(
+    await page.locator('#mutator-a option[value=saver]').isDisabled(),
+    'Flow Saver must be unavailable on Chain Conductor',
+  );
   await page.locator('#nozzle-b').selectOption('conductor');
   assert.equal(await page.locator('#nozzle-a').inputValue(), 'wide');
-  assert.equal(await page.locator('#mutator-b').inputValue(), 'saver');
+  assert.equal(await page.locator('#mutator-a').inputValue(), 'saver');
+  assert.equal(await page.locator('#mutator-b').inputValue(), 'standard');
   await press('#close-bench');
 
   await page.locator('#hud[data-phase=prep]:not([inert])').waitFor();
-  const active = page.locator('#swap-nozzle[data-nozzle=conductor][data-mutator=saver]');
-  if (touch) await press('#swap-nozzle');
-  else await page.keyboard.press('q');
+  const active = page.locator('#swap-nozzle[data-nozzle=conductor][data-mutator=standard]');
   await active.waitFor();
   const meter = page.locator('#dash-capacitor');
   assert(await meter.isVisible(), 'conductor capacitor meter visible without Bank');
   assert.equal(await meter.getAttribute('data-slot'), '1');
   assert.equal(await meter.getAttribute('data-bank'), '0');
+  if (touch) await press('#swap-nozzle');
+  else await page.keyboard.press('q');
+  await page.locator('#swap-nozzle[data-nozzle=wide][data-mutator=saver]').waitFor();
+  if (touch) await press('#swap-nozzle');
+  else await page.keyboard.press('q');
+  await active.waitFor();
   await page.reload();
   await page.locator('[data-fitting=conductor][aria-pressed=true]').waitFor();
   await press('#start-run');

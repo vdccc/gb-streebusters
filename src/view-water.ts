@@ -28,6 +28,13 @@ const up = new T.Vector3(0, 1, 0);
 const rippleGeo = groundRing(0.88, 1, 40);
 const dropletCap = 360;
 const rippleCap = 19;
+// Big slugs are authored against the collision width; the old 0.34 factor left them ~3x tiny.
+export const HAMMER_SLUG_VISUAL_SCALE = 3;
+const HAMMER_SLUG_MIN_WIDTH = 0.2;
+const ROUND_RADIUS_FACTOR = 0.34;
+const ROUND_RADIUS_MIN = 0.075;
+const ROUND_RADIUS_MAX = 0.26;
+const ROUND_STRETCH = 1.35;
 const ringCapacity = rippleCap + MAX_ENEMIES * 3 + MAX_FLIGHTS;
 
 interface Drop {
@@ -406,11 +413,22 @@ export class Waterworks {
     this.bullets.setMatrixAt(this.bullets.count++, bullet.matrix);
   }
 
+  private roundRadius(width: number, slug: boolean) {
+    const base = T.MathUtils.clamp(
+      (width || 0.39) * ROUND_RADIUS_FACTOR,
+      ROUND_RADIUS_MIN,
+      ROUND_RADIUS_MAX,
+    );
+    return slug ? base * HAMMER_SLUG_VISUAL_SCALE : base;
+  }
+
   private hammerRound(p: GameView['player']) {
     const batch = this.bullets;
     batch.count = 0;
     if (p.rounds)
-      for (const { x, z, ux, uz, travel, range, width } of p.rounds) {
+      for (const round of p.rounds) {
+        const { x, z, ux, uz, travel, range, width } = round;
+        const slug = (round as { slug?: boolean }).slug === true || width >= HAMMER_SLUG_MIN_WIDTH;
         // Blend the offset barrel into the centerline without steering rounds after launch.
         const offset = Math.max(0, 1 - travel / 3);
         const bx = x + offset * (0.89 * ux - 0.398 * uz);
@@ -422,8 +440,8 @@ export class Waterworks {
         if (dir.lengthSq() < 1e-8) dir.set(ux, 0, uz);
         dir.normalize();
         this.bullet.quaternion.setFromUnitVectors(up, dir);
-        const radius = T.MathUtils.clamp((width || 0.39) * 0.34, 0.075, 0.26);
-        const stretch = 1.35;
+        const radius = this.roundRadius(width, slug);
+        const stretch = ROUND_STRETCH;
         this.putBullet(bx, y, bz, radius, stretch);
         // Two smaller droplets trail the main slug and inherit its bearing.
         const tail = radius * stretch * 2.2;

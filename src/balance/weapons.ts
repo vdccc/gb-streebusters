@@ -119,7 +119,7 @@ export const MUTATOR_PLANS: readonly MutatorPlan[] = [
     weapon: 'narrow',
     category: 'shape-utility',
     special: false,
-    note: 'Flow Saver; flow 0.8x, shove 0.7x, damage unchanged.',
+    note: 'Flow Saver; flow 0.8x, shove 0.7x, damage unchanged. Never fits Chain Conductor.',
   },
   {
     id: 'gau',
@@ -877,6 +877,8 @@ export function assertMutatorPlans() {
   for (const item of UNPLAYABLE_MUTATORS)
     if (NOZZLE_ORDER.some((nozzle) => compatible(nozzle, item.id) === item.id))
       throw new Error(`${item.id} unexpectedly became compatible`);
+  if (compatible('conductor', 'saver') === 'saver')
+    throw new Error('Flow Saver must not fit Chain Conductor');
 }
 
 /** Run the full deterministic baseline: weapons, mutators, bands and sanity checks. */
@@ -1009,9 +1011,11 @@ export function measureBalance(): BalanceReport {
   const dpsExcluded: { id: BenchWeaponId; reason: string }[] = [];
   for (const id of WEAPON_IDS) {
     if (id === 'conductor') {
-      const reason = 'water-exempt capacitor weapon';
-      waterExcluded.push({ id, reason });
-      dpsExcluded.push({ id, reason });
+      waterExcluded.push({ id, reason: 'water-exempt capacitor weapon' });
+      dpsExcluded.push({
+        id,
+        reason: 'water-exempt capacitor weapon; dry DPS is debuff-only (10% damage plus slow/scramble)',
+      });
     } else if (SPECIAL_WEAPONS[id]) {
       dpsExcluded.push({ id, reason: 'special (near-zero DPS allowed)' });
     }
@@ -1073,7 +1077,7 @@ export function measureBalance(): BalanceReport {
         'Hits: impact events with effective > 0 on the soft target; kills must be 0.',
         'Slowdown: moving soft Clerk patrols north/south in 50-tick legs around the benchmark point with wetness held at 1 each tick. slowdownPct = (1 - mutator progress / standard-same-weapon progress) * 100; positive means slower than standard. slowdownVsFreePct uses a no-spray run at the same patrol point. ccUptimePct is the tick share with slow/held/stun or scramble active.',
         'Damage amp: ampPct = (mutator stationary damage / standard-same-weapon stationary damage - 1) * 100; negative means damage reduction.',
-        'Weapon water band: max/min <= 1.15 across all water-consuming weapons, including special weapons W01/W03/W06; only water-exempt Conductor is excluded. DPS band: max/min <= 1.15 across non-special water-consuming weapons (W01/W03/W06 specials and Conductor excluded). Outliers report excess/deficit relative to the feasible max/min interval.',
+        'Weapon water band: max/min <= 1.15 across all water-consuming weapons, including special weapons W01/W03/W06; only water-exempt Conductor is excluded. DPS band: max/min <= 1.15 across non-special water-consuming weapons (W01/W03/W06 specials and Conductor excluded; Conductor dry DPS is a debuff baseline, while its wet supplementary run shows the significant damage). Outliers report excess/deficit relative to the feasible max/min interval.',
         'Mutator bands: cc-debuff slowdown = cc-debuff and cc-debuff+damage-amp categories, max/min <= 1.30 on slowdownPct; damage-amp amp = damage-amp and cc-debuff+damage-amp categories, max/min <= 1.30 on ampPct. Each group evaluates only its own metric; shape-utility and baseline are excluded. Values <= 0 or mixed signs fail the ratio test and are reported against a ±15% mean band.',
       ],
     },
